@@ -134,7 +134,7 @@ async function byIds<T>(db: Db, table: string, ids: string[], columns: string): 
  * (iClosed, pris dans l'app, ou importé de Google) n'est montré que par ce rendez-vous, et le même événement présent
  * dans les agendas de deux membres n'apparaît qu'une fois.
  */
-export async function upcomingCalls(crm: Crm, opts: { now: Date; until: Date }): Promise<UpcomingData> {
+export async function upcomingCalls(crm: Pick<Crm, "db" | "session">, opts: { now: Date; until: Date; team?: Member[] }): Promise<UpcomingData> {
   const profile = crm.session.profile, me = crm.session.user.id;
   const ready = googleReady();
   const account = ready ? await myGoogleAccount(me).catch(() => null) : null;
@@ -147,7 +147,8 @@ export async function upcomingCalls(crm: Crm, opts: { now: Date; until: Date }):
   const [appts, events, team] = await Promise.all([
     crm.db.list<Appointment>("marketing_appointments", { where: [["eq", "status", "confirme"], ["gte", "starts_at", since], ["lt", "starts_at", untilIso]], order: ["starts_at", "asc"], limit: 500 }).catch(() => [] as Appointment[]),
     crm.db.list<EventRow>("marketing_calendar_events", { where: [["lt", "starts_at", untilIso], ["gt", "ends_at", nowIso]], order: ["starts_at", "asc"], limit: 500 }).catch(() => [] as EventRow[]),
-    members(),
+    // Sans session (API du cockpit) : l'équipe est fournie, lue avec la clé service.
+    opts.team ? Promise.resolve(opts.team) : members(),
   ]);
   const live = appts.filter((a) => a.ends_at > nowIso && (a.result ?? "a_venir") === "a_venir");
   // Une ligne Google reliée à un rendez-vous n'est sautée que si ce rendez-vous a été lu (sous mes droits, il peut m'être invisible).

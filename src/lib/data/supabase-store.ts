@@ -54,14 +54,18 @@ const clientDefaults = (c: Row): Client => {
 };
 
 
+/** Options d'un magasin : `via` est ajouté au journal d'activité (ex. « via le cockpit (API) »). */
+export interface StoreOptions { via?: string }
+
 export class SupabaseStore implements DataStore {
-  constructor(private sb: SupabaseClient, public readonly session: Session) {}
+  constructor(protected sb: SupabaseClient, public readonly session: Session, protected readonly options: StoreOptions = {}) {}
   private get isAgency() { return this.session.profile.role === "agency"; }
   private get myClient() { return this.session.profile.client_id; }
-  private agencyOnly() { if (!this.isAgency) throw new StoreError("not_an_agency"); }
-  private t(name: string) { return this.sb.from(name) as any; }
-  private async log(kind: Activity["kind"], summary: string, client_id: string | null = null, entity_id: string | null = null) {
-    await this.t("activity_log").insert({ kind, summary, client_id, entity_id, actor_id: this.session.user.id });
+  protected agencyOnly() { if (!this.isAgency) throw new StoreError("not_an_agency"); }
+  protected t(name: string) { return this.sb.from(name) as any; }
+  protected async log(kind: Activity["kind"], summary: string, client_id: string | null = null, entity_id: string | null = null) {
+    const text = this.options.via ? `${summary} · ${this.options.via}` : summary;
+    await this.t("activity_log").insert({ kind, summary: text, client_id, entity_id, actor_id: this.session.user.id });
   }
 
   // People

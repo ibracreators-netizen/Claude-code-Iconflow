@@ -101,7 +101,8 @@ export function demoSession(persona: string): Session | null {
 }
 
 export class DemoStore implements DataStore {
-  constructor(public readonly session: Session) {}
+  /** `options.via` est ajouté au journal d'activité (ex. « via le cockpit (API) »). */
+  constructor(public readonly session: Session, private readonly options: { via?: string } = {}) {}
   private get isAgency() { return this.session.profile.role === "agency"; }
   private get myClient() { return this.session.profile.client_id; }
   private agencyOnly() { if (!this.isAgency) throw new StoreError("not_an_agency"); }
@@ -113,7 +114,7 @@ export class DemoStore implements DataStore {
     return clientId === undefined ? base : base.filter((r) => r.client_id === clientId);
   }
   private async log(kind: Activity["kind"], summary: string, client_id: string | null = null, entity_id: string | null = null) {
-    db().activity.unshift({ id: uid("ac"), kind, actor_id: this.session.user.id, client_id, entity_id, summary, created_at: now() });
+    db().activity.unshift({ id: uid("ac"), kind, actor_id: this.session.user.id, client_id, entity_id, summary: this.options.via ? `${summary} · ${this.options.via}` : summary, created_at: now() });
   }
 
   // People

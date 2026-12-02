@@ -1,6 +1,8 @@
 import "server-only";
 import { MCP_TOOLS, callTool } from "./tools";
 import { mcpAgencyStore } from "./server-store";
+import { COCKPIT_TOOLS, COCKPIT_TOOL_NAMES, callCockpitTool } from "@/lib/api/mcp-tools";
+import type { ApiContext } from "@/lib/api/resources";
 
 const SERVER_INFO = { name: "iconflow-briefs", version: "1.0.0" };
 const DEFAULT_PROTOCOL = "2025-06-18";
@@ -11,8 +13,12 @@ export interface RpcMessage { jsonrpc?: string; id?: RpcId; method?: string; par
 const ok = (id: RpcId, result: unknown) => ({ jsonrpc: "2.0", id, result });
 const fail = (id: RpcId, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
 
-/** Traite un message JSON-RPC MCP. Renvoie l'objet réponse, ou null pour une notification (pas de réponse). */
-export async function handleRpc(msg: RpcMessage): Promise<object | null> {
+/**
+ * Traite un message JSON-RPC MCP. Renvoie l'objet réponse, ou null pour une notification (pas de réponse).
+ * `cockpit` : l'appel porte le jeton du cockpit fondateur ; les outils studio_* s'ajoutent, et tout agit comme le
+ * compte administrateur du jeton (les outils de briefs compris). Sans lui, rien ne change.
+ */
+export async function handleRpc(msg: RpcMessage, cockpit?: ApiContext): Promise<object | null> {
   const id: RpcId = msg?.id ?? null;
   const method = msg?.method;
   const params = msg?.params ?? {};
@@ -25,18 +31,24 @@ export async function handleRpc(msg: RpcMessage): Promise<object | null> {
         protocolVersion: typeof params.protocolVersion === "string" ? params.protocolVersion : DEFAULT_PROTOCOL,
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
-        instructions: "Outils pour créer et lister des briefs dans les espaces clients d'IconFlow Studio.",
+        instructions: cockpit
+          ? "Cockpit fondateur d'IconFlow : lire, créer et mettre à jour Studio (clients, briefs, livrables, tâches, factures, documents, planning) et Marketing (prospects, contacts, KPI, appels) comme l'administrateur du jeton. Commence par studio_aide ou studio_resume. Aucune suppression, aucun envoi au client."
+          : "Outils pour créer et lister des briefs dans les espaces clients d'IconFlow Studio.",
       });
     case "ping":
       return ok(id, {});
     case "tools/list":
-      return ok(id, { tools: MCP_TOOLS });
+      return ok(id, { tools: cockpit ? [...MCP_TOOLS, ...COCKPIT_TOOLS] : MCP_TOOLS });
     case "tools/call": {
       const name = params.name;
       if (typeof name !== "string") return fail(id, -32602, "tools/call : « name » manquant.");
       const args = (params.arguments && typeof params.arguments === "object" ? params.arguments : {}) as Record<string, unknown>;
       try {
-        const store = await mcpAgencyStore();
+        if (cockpit && COCKPIT_TOOL_NAMES.has(name)) {
+          const value = await callCockpitTool(cockpit, name, args);
+          return ok(id, { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] });
+        }
+        const store = cockpit ? cockpit.store : await mcpAgencyStore();
         const value = await callTool(store, name, args);
         const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
         return ok(id, { content: [{ type: "text", text }] });

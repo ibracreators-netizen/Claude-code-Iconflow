@@ -13,6 +13,8 @@ import { mailerStatus } from "@/lib/email/mailer";
 import { hasFullAccess } from "@/lib/permissions";
 import { AppearancePicker } from "./_appearance";
 import { EmailTestButton } from "./_email-test";
+import { CockpitApiCard } from "./_cockpit-api";
+import { cockpitCard } from "@/lib/api/auth-server";
 
 export const metadata = { title: "Paramètres" };
 
@@ -27,6 +29,9 @@ export default async function SettingsPage() {
   const missing = checks.filter((c) => c.required && c.ok === false).length;
   const admin = hasFullAccess(me);
   const mailer = mailerStatus();
+  // Accès API du cockpit fondateur : seulement pour un administrateur à accès complet (invisible sinon).
+  const cockpit = admin ? await cockpitCard() : null;
+  const publicUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") || null;
   const missingVar = mailer.missing.length === 1 ? (mailer.missing[0] === "EMAIL_FROM" ? " EMAIL_FROM manque ou n'est pas une adresse valide." : " RESEND_API_KEY manque.") : "";
   return (
     <>
@@ -93,6 +98,7 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<clé publique>`}</pre>
             </CardBody>
           </Card>
         ) : null}
+        {cockpit ? <CockpitApiCard card={cockpit} appUrl={publicUrl} demo={!configured} /> : null}
       </div>
     </>
   );
