@@ -1,7 +1,7 @@
 import "server-only";
 import { MCP_TOOLS, callTool } from "./tools";
 import { mcpAgencyStore } from "./server-store";
-import { COCKPIT_TOOLS, COCKPIT_TOOL_NAMES, callCockpitTool } from "@/lib/api/mcp-tools";
+import { COCKPIT_TOOLS, COCKPIT_TOOL_NAMES, callCockpitTool, cockpitToolError } from "@/lib/api/mcp-tools";
 import type { ApiContext } from "@/lib/api/resources";
 
 const SERVER_INFO = { name: "iconflow-briefs", version: "1.0.0" };
@@ -53,7 +53,9 @@ export async function handleRpc(msg: RpcMessage, cockpit?: ApiContext): Promise<
         const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
         return ok(id, { content: [{ type: "text", text }] });
       } catch (e) {
-        return ok(id, { content: [{ type: "text", text: `Erreur : ${e instanceof Error ? e.message : String(e)}` }], isError: true });
+        // Avec le jeton du cockpit : message en français, sans détail technique (le détail va au journal du serveur).
+        const message = cockpit ? cockpitToolError(cockpit, name, e) : e instanceof Error ? e.message : String(e);
+        return ok(id, { content: [{ type: "text", text: `Erreur : ${message}` }], isError: true });
       }
     }
     default:

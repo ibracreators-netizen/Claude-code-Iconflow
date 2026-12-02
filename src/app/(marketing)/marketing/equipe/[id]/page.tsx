@@ -10,7 +10,7 @@ import { teamForPages } from "@/lib/marketing/team-view";
 import { INVITE_ROLE_LABEL, isInviteRole, memberRoleLabel } from "@/lib/marketing/invite-errors";
 import { euro } from "@/lib/marketing/ui";
 import { moduleLabel } from "@/lib/permissions";
-import { KPI_FIELDS, PROSPECT_EVENT, type KpiEntry, type Prospect, type ProspectEvent, type ProspectEventKind, type TeamLogEntry } from "@/lib/marketing/types";
+import { KPI_FIELDS, PROSPECT_EVENT, eventVia, type KpiEntry, type Prospect, type ProspectEvent, type ProspectEventKind, type TeamLogEntry } from "@/lib/marketing/types";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/misc";
 import { buttonVariants } from "@/components/ui/button";
@@ -135,7 +135,7 @@ export default async function MembrePage({ params }: { params: Promise<{ id: str
                 {events.map((e) => { const line = eventLine(e); return (
                   <li key={e.id} className="flex flex-col gap-1 border-b border-mk-line px-4 py-3 transition-colors last:border-b-0 hover:bg-surface-2 sm:flex-row sm:items-baseline sm:gap-4 sm:px-5">
                     <span className="shrink-0 text-[13px] text-mk-sub tabular-nums sm:w-[150px]">{when(e.created_at)}</span>
-                    <span className="min-w-0 flex-1 text-[14px] text-mk-text"><span className="font-medium text-mk-strong">{PROSPECT_EVENT[e.kind as ProspectEventKind] ?? e.kind}</span>{line ? <span> · {line}</span> : null}</span>
+                    <span className="min-w-0 flex-1 text-[14px] text-mk-text"><span className="font-medium text-mk-strong">{PROSPECT_EVENT[e.kind as ProspectEventKind] ?? e.kind}</span>{line ? <span> · {line}</span> : null}{eventVia(e.data) ? <span className="text-mk-sub"> · {eventVia(e.data)}</span> : null}</span>
                     <Link href={`/marketing/crm/${e.prospect_id}`} className="shrink-0 text-[13px] font-medium text-accent-2 hover:underline">{leadName.get(e.prospect_id) ?? "lead"}</Link>
                   </li>
                 ); })}

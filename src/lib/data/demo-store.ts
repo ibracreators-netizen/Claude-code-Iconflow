@@ -13,7 +13,7 @@ import type {
   IaPlan, IaPlanData, ShareLink, Task, TaskStatus, Validation,
 } from "./types";
 import {
-  briefTransition, allowedLivrableTransition, AVATAR_ARCHIVE_DAYS, BRIEF_STATUS, LIVRABLE_STATUS, DEFAULT_STAGES, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel, stageLabel, isClientVisibleActivity,
+  briefTransition, allowedLivrableTransition, AVATAR_ARCHIVE_DAYS, BRIEF_STATUS, LIVRABLE_STATUS, DEFAULT_STAGES, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel, stageLabel, clientActivity,
 } from "./types";
 
 type StoredIntegration = Integration & { access_token: string };
@@ -751,7 +751,7 @@ export class DemoStore implements DataStore {
   }
   async activity(opts?: { clientId?: string; actorId?: string; limit?: number }) {
     let rows = this.visible(db().activity, opts?.clientId);
-    if (!this.isAgency) rows = rows.filter(isClientVisibleActivity); // événements internes à l'agence
+    if (!this.isAgency) rows = clientActivity(rows); // sans les événements internes à l'agence ni la mention du cockpit (API)
     if (opts?.actorId) rows = rows.filter((a) => a.actor_id === opts.actorId);
     return rows.sort(byDateDesc).slice(0, opts?.limit ?? 50);
   }
@@ -763,6 +763,7 @@ export class DemoStore implements DataStore {
     if (opts?.to) rows = rows.filter((e) => e.starts_at <= opts.to!);
     return rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   }
+  async event(id: string) { return (await this.events()).find((e) => e.id === id) ?? null; }
   async createEvent(input: Parameters<DataStore["createEvent"]>[0]) { this.agencyOnly(); const e: CalendarEvent = { id: uid("e"), created_by: this.session.user.id, link: null, ...input }; db().events.push(e); return e; }
   async deleteEvent(id: string) { this.agencyOnly(); db().events = db().events.filter((e) => e.id !== id); }
   async metrics(opts?: { clientId?: string; from?: string; to?: string }) {

@@ -51,20 +51,26 @@ export function mergeConceptContent(kind: BriefKind, current: Record<string, unk
   return out;
 }
 
+/**
+ * Erreur de saisie (titre, type, mois, client) : la seule que l'API renvoie telle quelle (400). Toute autre erreur
+ * (base, réseau) suit la règle commune : 500 générique, détail au journal du serveur seulement.
+ */
+export class BriefInputError extends Error { constructor(message: string) { super(message); this.name = "BriefInputError"; } }
+
 export function checkMonth(v: unknown): string {
-  if (typeof v !== "string" || !/^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/.test(v)) throw new Error("mois invalide : attendu YYYY-MM.");
+  if (typeof v !== "string" || !/^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/.test(v)) throw new BriefInputError("mois invalide : attendu AAAA-MM.");
   return v.slice(0, 7);
 }
 
 export interface BriefCreateArgs { client_id?: unknown; client?: unknown; titre?: unknown; type?: unknown; mois?: unknown; concepts?: unknown }
 export interface BriefCreated { brief: Brief; clientName: string; kind: BriefKind; month: string; concepts: number }
 
-/** Crée le brief et ses concepts. Erreurs en français (titre, type, mois, client). */
+/** Crée le brief et ses concepts. Erreurs de saisie en français (BriefInputError : titre, type, mois, client). */
 export async function createBriefWithConcepts(store: DataStore, args: BriefCreateArgs): Promise<BriefCreated> {
   const title = str(args.titre).trim();
-  if (!title) throw new Error("titre requis.");
+  if (!title) throw new BriefInputError("titre requis.");
   const kind = args.type === "video" || args.type === "statique" ? (args.type as BriefKind) : null;
-  if (!kind) throw new Error('type requis : "video" ou "statique".');
+  if (!kind) throw new BriefInputError('type requis : "video" ou "statique".');
   const month = checkMonth(args.mois);
 
   // Résolution du client : id direct, ou correspondance exacte par nom.
@@ -73,12 +79,12 @@ export async function createBriefWithConcepts(store: DataStore, args: BriefCreat
   if (!clientId && typeof args.client === "string" && args.client.trim()) {
     const wanted = args.client.trim().toLowerCase();
     const matches = clients.filter((c) => c.name.toLowerCase() === wanted);
-    if (matches.length === 0) throw new Error(`Aucun client nommé « ${args.client} ». Utilise lister_clients pour le bon nom ou l'id.`);
-    if (matches.length > 1) throw new Error(`Plusieurs clients nommés « ${args.client} » : précise client_id.`);
+    if (matches.length === 0) throw new BriefInputError(`Aucun client nommé « ${args.client} ». Vérifie le nom exact, ou donne son id (voir GET /api/v1/clients ou l'outil lister_clients).`);
+    if (matches.length > 1) throw new BriefInputError(`Plusieurs clients nommés « ${args.client} » : précise client_id.`);
     clientId = matches[0].id;
   }
-  if (!clientId) throw new Error("Fournis client_id ou client (nom).");
-  if (!clients.some((c) => c.id === clientId)) throw new Error("client_id inconnu.");
+  if (!clientId) throw new BriefInputError("Fournis client_id ou client (nom).");
+  if (!clients.some((c) => c.id === clientId)) throw new BriefInputError("client_id inconnu.");
 
   const brief = await store.createBrief({ client_id: clientId, month, kind, title });
   const concepts = Array.isArray(args.concepts) ? (args.concepts as ConceptInput[]) : [];

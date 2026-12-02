@@ -24,8 +24,13 @@ export interface RecurringRevenue {
 
 export const sumRetainers = (list: Client[]) => list.reduce((a, c) => a + c.retainer, 0);
 
-export function recurringRevenue(all: Client[], now = Date.now()): RecurringRevenue {
-  const today = new Date(now).toISOString().slice(0, 10), in90 = new Date(now + 90 * 86400000).toISOString().slice(0, 10);
+/**
+ * `day` : le jour civil d'aujourd'hui (AAAA-MM-JJ) quand l'appelant le connaît dans un fuseau précis (l'API du cockpit
+ * passe celui de l'espace) ; sinon le jour UTC de `now`, comme la page Facturation › Revenus récurrents.
+ */
+export function recurringRevenue(all: Client[], now = Date.now(), day?: string): RecurringRevenue {
+  const today = day ?? new Date(now).toISOString().slice(0, 10);
+  const in90 = new Date(Date.parse(`${today}T00:00:00Z`) + 90 * 86400000).toISOString().slice(0, 10);
   const paying = all.filter((c) => c.status !== "archived" && c.retainer > 0);
   const active = paying.filter((c) => c.status === "active"), coming = paying.filter((c) => c.status === "onboarding"), paused = paying.filter((c) => c.status === "paused");
   return {

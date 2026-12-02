@@ -178,6 +178,12 @@ export interface LeadInput extends ContactInput {
   newDeal?: boolean;
   /** Contact déjà identifié (par une référence externe) : on ne le recherche pas à nouveau. */
   contact_id?: string | null;
+  /**
+   * Vrai : sur une affaire déjà ouverte, ne complète que l'identité (nom, téléphone, marque, source…), jamais setter,
+   * closer ni montant ; l'appelant les applique lui-même avec updateProspect, qui les écrit dans la chronologie
+   * (API du cockpit). Par défaut (faux) : comportement d'origine.
+   */
+  keepDeal?: boolean;
 }
 export interface LeadResult { contact: Contact; prospect: Prospect; createdContact: boolean; createdProspect: boolean }
 
@@ -207,7 +213,8 @@ export async function upsertLead(db: Db, input: LeadInput, origin: { kind: Prosp
     const fill = (k: keyof Prospect, v: unknown) => { if ((existing[k] === null || existing[k] === undefined) && v !== null && v !== undefined && v !== "") patch[k] = v; };
     fill("name", clean(input.name)); fill("phone", clean(input.phone, 40)); fill("marque", clean(input.marque ?? input.company, 120)); fill("utm", input.utm ?? null);
     fill("site", clean(input.site, 120)); fill("landing_page", clean(input.landing_page, 500)); fill("referrer", clean(input.referrer, 500)); fill("opted_in_at", at);
-    fill("source", clean(input.source, 120)); fill("setter_id", input.setter_id ?? null); fill("closer_id", input.closer_id ?? null); fill("value", input.value ?? null);
+    fill("source", clean(input.source, 120));
+    if (!input.keepDeal) { fill("setter_id", input.setter_id ?? null); fill("closer_id", input.closer_id ?? null); fill("value", input.value ?? null); }
     const prospect = Object.keys(patch).length ? await db.update<Prospect>(T.prospects, existing.id, patch) : existing;
     if (at && !existing.opted_in_at) await logEvent(db, prospect.id, "opt_in", { source: prospect.source, landing_page: prospect.landing_page ?? null });
     return { contact, prospect, createdContact, createdProspect: false };

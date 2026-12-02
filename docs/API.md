@@ -24,14 +24,44 @@ export ICONFLOW_URL="https://<ton-app>"
 
 Sur la même carte :
 
-- **Afficher / Copier** : le jeton reste le même tant que tu ne le remplaces pas.
-- **Remplacer le jeton** : un nouveau jeton est créé, **l'ancien cesse aussitôt de marcher**. À faire si le jeton a
-  circulé (capture d'écran, message, adresse d'une page…).
-- **Accès actif** : coupe tout accès d'un clic ; rallumé, le même jeton remarche.
+- **Afficher / Copier** : le jeton reste le même tant que tu ne le remplaces pas. Le jeton appartient à
+  l'administrateur qui l'a créé : **lui seul** peut l'afficher ou le copier. Les autres administrateurs à accès complet
+  voient la carte sans ces deux boutons (et sans aucun caractère du jeton), avec la phrase « Jeton créé par <nom> :
+  seul son créateur peut l'afficher ou le copier. Tu peux couper l'accès, ou remplacer le jeton : le nouveau sera à
+  ton nom. »
+- **Remplacer le jeton** : un nouveau jeton est créé, **l'ancien cesse aussitôt de marcher** (et ne remarchera jamais,
+  même si la version repart de 1). À faire si le jeton a circulé (capture d'écran, message, adresse d'une page…). Un
+  autre administrateur à accès complet peut le faire : il devient le créateur du nouveau jeton, qui est à son nom.
+- **Accès actif** : coupe tout accès d'un clic ; n'importe quel administrateur à accès complet peut **couper**.
+  **Rallumer** (le même jeton remarche) est réservé à l'administrateur qui a créé le jeton ; un autre administrateur
+  ne peut que le remplacer.
+- Si deux changements arrivent en même temps (deux onglets, deux administrateurs), le second est refusé avec « Le jeton
+  vient de changer : recharge la page. » : rien n'est écrasé.
 
-Le jeton est à ton nom : tout ce que le cockpit fait est attribué à ton compte, et marqué « via le cockpit (API) » dans
-le journal d'activité de Studio et dans la chronologie des prospects. Si tu perds l'accès complet (ou si ton compte est
-désactivé), le jeton cesse de marcher : un autre administrateur le remplace, et il passe à son nom.
+En résumé, pour un jeton créé par quelqu'un d'autre, un administrateur à accès complet peut seulement **couper l'accès**
+ou **remplacer le jeton**.
+
+Le jeton est à ton nom : tout ce que le cockpit fait est attribué à ton compte, et marqué « via le cockpit (API) ».
+Voici exactement où cette mention apparaît :
+
+- **Studio, journal d'activité** : chaque écriture laisse une ligne terminée par « · via le cockpit (API) » (fiche
+  client, brief et concepts, livrable, tâche, facture, document, base de connaissances, planning). Tu la lis dans
+  « Activité récente » du tableau de bord, dans l'onglet « Activité » de la fiche du client (« Journal d'activité »),
+  sur la page d'un membre dans Équipe & accès, et par `GET /api/v1/activite`. Il n'y a pas de mention sur la fiche
+  elle-même (le brief, la facture…) : seulement dans le journal.
+- **Espace du client** : la mention n'y apparaît **jamais**. Les lignes que l'API ajoute elle-même sont de type
+  « note », réservées à l'agence ; et sur les lignes que le client voit (livrable envoyé en validation, facture
+  envoyée…), la mention est retirée.
+- **Marketing, chronologie** : sur la fiche d'un prospect, sur la fiche d'un contact, et dans les dernières actions de
+  la page d'un membre de l'équipe Marketing, chaque événement écrit par l'API affiche « par <toi> · via le cockpit
+  (API) ». Ailleurs dans Marketing (listes, pipeline, tâches), il n'y a pas de mention.
+
+Si tu perds l'accès complet (ou si ton compte est désactivé), le jeton cesse de marcher : un autre administrateur le
+remplace, et il passe à son nom.
+
+Si la carte affiche « L'accès API n'est pas disponible », elle dit pourquoi : la clé service de Supabase manque chez
+l'hébergeur, la table `app_settings` manque dans la base (exécute `supabase/migrations/0002_studio_v2.sql` puis les
+suivantes), la base a refusé l'écriture (mauvaise clé), ou la base ne répond pas.
 
 Aucune variable d'environnement n'est à ajouter : le jeton est dérivé de la clé service de Supabase (déjà en place).
 En démo (sans base reliée), il marche sur ton serveur local et les écritures vont dans la base de démonstration.
@@ -57,20 +87,32 @@ modification, actions. C'est la référence à jour.
 ## 3. Format des réponses
 
 - Succès : `{ "data": … }`. Les listes ajoutent `"pagination": { "limit", "offset", "total", "suivant" }`
-  (`suivant` = l'`offset` de la page suivante, ou `null`).
+  (`suivant` = l'`offset` de la page suivante, ou `null`). Les totaux portent sur toutes les lignes (la base est lue
+  page par page, jamais tronquée à 1 000). Un total n'est jamais faux en silence : le journal d'activité annonce sa
+  fenêtre (`total: null`, 500 dernières entrées), le rapport KPI se dit `"partiel": true` au-delà de 20 000 saisies sur
+  la période, et une liste démesurée (plus de 100 000 lignes) répond 500 plutôt que d'être coupée.
 - Erreur : `{ "error": { "code": "…", "message": "…" } }`, message en français.
 - Sans base reliée (démo) : `"demo": true` en plus.
 - Pagination : `?limit=` (1 à 200, défaut 50) et `?offset=`.
 - Jamais mis en cache (`Cache-Control: no-store`).
 - Dates : `AAAA-MM-JJ` pour un jour, ISO 8601 avec fuseau pour un instant (`2026-12-08T09:00:00+01:00`).
+- Fuseau : « aujourd'hui », « ce mois-ci », « en retard », l'échéance passée d'une facture, les fins de contrat et les
+  jours du planning se calculent dans le **fuseau de l'espace** (réglages Marketing, `Europe/Paris` par défaut), celui
+  que le résumé annonce dans `fuseau`.
+- Identifiants : ceux que l'API renvoie (des UUID). Un identifiant qui ne peut pas exister donne `404` pour une fiche et
+  `400` pour un filtre ou une référence (`client_id`, `brief_id`…).
 
 ### Écrire
 
 - `POST /api/v1/<ressource>` crée (réponse **201**), `PATCH /api/v1/<ressource>/<id>` modifie seulement les champs
   envoyés, `POST /api/v1/<ressource>/<id>/<action>` agit (transition, archivage, déplacement, note).
+- `POST /api/v1/prospects` et `POST /api/v1/contacts` rapprochent la personne d'une fiche existante (e-mail, puis
+  téléphone) : **201** si une fiche est créée, **200** si une fiche existante est retrouvée (`"cree": false`).
 - Corps JSON avec `Content-Type: application/json`, 256 Ko au plus.
 - Validation stricte : un champ inconnu est refusé, tout comme `id`, `created_at` ou un champ interne. Les textes sont
   nettoyés (caractères invisibles, espaces), les tailles sont limitées.
+- Filtres de liste : un filtre inconnu, ou une valeur inconnue (`?priorite=urgent` au lieu de `urgente`), est refusé
+  (400, avec les valeurs possibles) : jamais une liste vide trompeuse.
 
 ## 4. Les ressources
 
@@ -95,14 +137,14 @@ curl -s "$ICONFLOW_URL/api/v1/resume" -H "Authorization: Bearer $COCKPIT_TOKEN"
 |---|---|---|---|---|
 | `clients` | liste (`statut`, `etape`, `q`, `archives`), fiche (avec contacts et notes de suivi) | oui | oui (dont `etape`, `notes_suivi`, `sante`, `fin_contrat`) | `archiver`, `desarchiver` |
 | `etapes` | étapes du pipeline clients | | | |
-| `briefs` | liste (`client_id`, `mois`, `statut`, `corbeille`), fiche avec ses concepts | oui, avec concepts (naît en rédaction) | `titre`, `mois`, `echeance`, `assigne_id`, `concepts`, `nouveaux_concepts` | `transition` |
+| `briefs` | liste (`client_id`, `mois`, `statut`, `corbeille`), fiche avec ses concepts | oui, avec concepts (naît en rédaction) | `titre`, `mois`, `echeance`, `assigne_id`, `concepts` (renommer un concept ne change pas le statut ; changer son texte remet le brief en rédaction, comme dans Studio), `nouveaux_concepts` | `transition` |
 | `livrables` | liste (`client_id`, `mois`, `statut`), fiche | oui | oui | `transition` (vers `attente_client`) |
 | `taches` | liste (`client_id`, `assigne_id`, `statut`, `priorite`, `ouvertes`, `en_retard`), fiche | oui | oui | `deplacer` |
-| `factures` | liste (`client_id`, `statut`, `type`), fiche avec totaux | oui (toujours en brouillon) | oui, dont `statut` | |
+| `factures` | liste (`client_id`, `statut`, `type`), fiche avec totaux | oui (toujours en brouillon ; émise aujourd'hui sauf `emise_le`, et `echeance` jamais avant l'émission) | oui, dont `statut` (les dates ne sont contrôlées que si l'appel en change une) | |
 | `documents` | liste (`client_id` ou `interne`, `type`, `q`, `archives`), fiche (texte et HTML) | oui (contenu en texte simple) | oui | `archiver`, `desarchiver` |
 | `connaissances` | liste (`categorie`, `segment`, `q`, `epingle`), fiche | oui | oui | |
-| `planning` | événements (`from`, `to`, `client_id`, `type` ; par défaut aujourd'hui → +60 jours) | oui | | |
-| `activite` | journal d'activité (`client_id`), lecture seule | | | |
+| `planning` | événements (`from`, `to`, `client_id`, `type` ; par défaut aujourd'hui → +60 jours ; un jour se lit de 00:00 à 23:59 dans le fuseau de l'espace, la réponse donne `fenetre`), fiche | oui | | |
+| `activite` | journal d'activité (`client_id`), lecture seule, sur ses **500 dernières entrées** : `offset` + `limit` ≤ 500 (sinon 400) ; `fin_de_fenetre: true` si des entrées plus anciennes existent | | | |
 
 ```bash
 # Clients actifs
@@ -147,11 +189,11 @@ curl -s "$ICONFLOW_URL/api/v1/planning?from=2026-12-07&to=2026-12-13" -H "Author
 
 | Ressource | Lire | Créer | Modifier | Actions |
 |---|---|---|---|---|
-| `prospects` | liste (`etape`, `type_etape`, `setter_id`, `closer_id`, `q`), fiche avec tâches et chronologie | oui (rapproche le contact par e-mail ou téléphone) | `etape`, `setter_id`, `closer_id`, `valeur`, `montant_signe`, `resultat_appel`, `issue`, `notes`, `besoin`, `budget`, `prochaine_action_le`… | `note` |
-| `contacts` | liste (`q`, `etiquette`), fiche avec ses affaires | oui | oui | |
+| `prospects` | liste (`etape`, `type_etape`, `setter_id`, `closer_id`, `q`), fiche avec ses 100 dernières tâches et les 100 derniers événements de sa chronologie | oui (rapproche le contact par e-mail ou téléphone ; voir plus bas) | `etape`, `setter_id`, `closer_id`, `valeur`, `montant_signe`, `resultat_appel`, `issue`, `notes`, `besoin`, `budget`, `prochaine_action_le`… | `note` |
+| `contacts` | liste (`q`, `etiquette`), fiche avec ses 50 dernières affaires | oui | oui | |
 | `taches-marketing` | liste (`statut`, `type`, `assigne_id`, `prospect_id`, `en_retard`), fiche | oui (rattachée à un prospect) | oui, dont `statut` (`faite`, `annulee`, `ouverte`) | |
 | `etapes-marketing` | étapes du pipeline des prospects, avec leurs effectifs | | | |
-| `membres` | équipe à qui attribuer un prospect ou une tâche | | | |
+| `membres` | équipe de l'espace Marketing à qui attribuer un prospect ou une tâche (comptes commerciaux, et membres de l'agence à accès complet ou avec un module Marketing, comme dans l'app) | | | |
 | `kpi` | rapport déclaré des closers et des setters (`jours`, défaut 30), membres et liens de saisie | | | |
 | `appels` | appels à venir (`jours`, défaut 7) | | | |
 
@@ -172,6 +214,12 @@ curl -s -X PATCH "$ICONFLOW_URL/api/v1/prospects/{id}" -H "Authorization: Bearer
 curl -s "$ICONFLOW_URL/api/v1/kpi?jours=7" -H "Authorization: Bearer $COCKPIT_TOKEN"
 ```
 
+**Prospect déjà en cours.** Si le contact a déjà une affaire ouverte, `POST /api/v1/prospects` n'en crée pas une
+deuxième : il répond **200** avec `"cree": false` et applique à l'affaire existante, comme un `PATCH` (chaque changement
+dans la chronologie, automatisations comprises), les champs envoyés parmi `etape`, `valeur`, `titre`, `setter_id` et
+`closer_id`. `notes` est posée si l'affaire n'en a pas encore ; sinon elle s'ajoute à la chronologie comme une note
+(rien n'est écrasé). Une valeur `null` n'efface rien ici : utilise `PATCH /api/v1/prospects/{id}`.
+
 Les étapes se désignent par leur identifiant ou leur clé (`nouveau_lead`, `audit_reserve`, `proposition`, `gagne`…,
 voir `GET /api/v1/etapes-marketing`). Les automatisations internes de l'espace Marketing tournent comme dans l'app
 (tâche de relance après un absent, passage en « Gagné » après une signature) ; aucune n'envoie d'e-mail depuis l'API.
@@ -180,16 +228,16 @@ voir `GET /api/v1/etapes-marketing`). Les automatisations internes de l'espace M
 
 | Statut | Code | Quand |
 |---|---|---|
-| 400 | `entree_invalide` | champ inconnu ou interdit (`id`, `created_at`…), type, taille, date, filtre inconnu, JSON invalide |
+| 400 | `entree_invalide` | champ inconnu ou interdit (`id`, `created_at`…), type, taille, date, filtre ou valeur de filtre inconnus, identifiant invalide dans un filtre ou une référence, journal lu au-delà de 500 entrées, JSON invalide |
 | 400 | `jeton_dans_adresse` | le jeton est dans l'adresse : utilise l'en-tête, puis remplace le jeton |
 | 401 | `non_autorise` | « Jeton invalide ou révoqué. » : absent, faux, remplacé, accès coupé, compte qui n'a plus l'accès complet |
 | 403 | `acces_refuse` | action refusée par l'app pour ce compte |
-| 404 | `introuvable` | ressource, élément ou action inconnus |
+| 404 | `introuvable` | ressource, élément ou action inconnus (dont un identifiant qui ne peut pas exister) |
 | 405 | `methode_non_permise` | `DELETE` (aucune suppression), `PUT`, ou méthode non prévue à cette adresse |
 | 409 | `conflit` | doublon, ou transition impossible depuis l'état actuel (le message dit ce qui est possible) |
 | 413 / 415 | `trop_volumineux` / `type_non_supporte` | corps de plus de 256 Ko, ou pas du JSON |
-| 429 | `trop_de_requetes` | plus de **120 requêtes par minute** pour ce jeton (en-tête `Retry-After: 60`) |
-| 500 | `erreur_interne` | erreur inattendue : jamais de détail technique dans la réponse (il est dans le journal du serveur, sans le jeton) |
+| 429 | `trop_de_requetes` | plus de **120 requêtes par minute** pour ce jeton, par instance du serveur (en-tête `Retry-After: 60`) ; ou plus de 30 requêtes refusées (jeton absent, faux ou révoqué) par minute depuis la même adresse IP |
+| 500 | `erreur_interne` | erreur inattendue (base, réseau) : « Une erreur est survenue. Réessaie dans un instant. » Jamais de détail technique ni de texte de la base dans la réponse (il est dans le journal du serveur, sans le jeton) |
 
 ## 6. CORS (facultatif)
 
@@ -219,7 +267,13 @@ Le même jeton ouvre `/api/mcp`. En plus des outils de briefs existants (`lister
 | `studio_modifier` | `{ ressource, id, donnees }` | `PATCH /api/v1/<ressource>/<id>` |
 | `studio_action` | `{ ressource, id, action, donnees }` | `POST /api/v1/<ressource>/<id>/<action>` |
 
-Les outils appellent exactement le même code que le REST : mêmes validations, mêmes réponses, mêmes erreurs.
+Les outils appellent exactement le même code que le REST : mêmes validations, mêmes réponses, mêmes erreurs (en
+français, sans détail technique, pour les outils `studio_*` comme pour les outils de briefs).
+
+Avec le jeton du cockpit, `/api/mcp` applique les mêmes limites que le REST (120 requêtes par minute, échecs freinés par
+adresse IP) et accepte un lot JSON-RPC de **20 messages au plus**, exécutés l'un après l'autre : chaque message du lot
+compte dans la limite de 120 par minute. Un lot plus grand est refusé (erreur JSON-RPC `-32600`, « Lot trop grand
+(20 messages au plus). ») ; un corps de plus de 256 Ko aussi (413).
 
 **Claude Desktop** (ou tout client MCP qui accepte un en-tête), par exemple avec `mcp-remote` :
 
@@ -258,10 +312,30 @@ curl -s "$ICONFLOW_URL/api/mcp" -H "Authorization: Bearer $COCKPIT_TOKEN" -H "Co
 
 ## 9. Sécurité, en bref
 
-- Le jeton n'est jamais stocké : il est recalculé à partir de la clé service et d'un numéro de version gardé en base.
-  « Remplacer » change la version, l'ancien jeton ne marche plus.
-- Chaque requête revérifie la signature, l'accès actif, la version, et que ton compte existe, n'est pas désactivé et a
-  toujours l'accès complet.
-- 120 requêtes par minute par jeton ; trop d'échecs d'une même adresse IP sont aussi freinés.
-- Le jeton n'apparaît jamais dans les journaux d'erreurs du serveur.
+- Le jeton n'est jamais stocké : il est recalculé à partir de la clé service et d'un réglage gardé en base (version,
+  nombre aléatoire tiré à chaque création ou remplacement, créateur, accès actif). Le réglage seul ne permet pas de
+  fabriquer le jeton. « Remplacer » change la version et le nombre aléatoire : l'ancien jeton ne marche plus, et ne
+  remarche jamais, même si le réglage est effacé puis recréé.
+- Le réglage est rangé dans la table `app_settings` (clé `cockpit_api`, migration 0002) : la RLS n'y donne que la
+  **lecture** aux membres de l'agence, aucune écriture ; seul le serveur l'écrit, avec la clé service, pour un
+  administrateur à accès complet. Un membre qui n'a que des modules (par exemple « Réglages marketing ») ne peut donc
+  ni rallumer un accès coupé, ni remettre un ancien jeton, ni effacer le réglage. Ce qu'un membre de l'agence peut y
+  lire (version, nombre aléatoire, créateur) ne suffit pas à fabriquer le jeton : il faut la clé service.
+- La table `marketing_settings` (que le module « Réglages marketing » peut écrire) n'est jamais lue pour le jeton : un
+  réglage qui y serait resté d'une version précédente est ignoré, et les jetons de l'ancien format sont refusés. Crée
+  simplement un nouveau jeton.
+- Chaque écriture du réglage est conditionnelle (sur la ligne lue) : deux changements simultanés ne remettent jamais
+  une ancienne version.
+- Seul le créateur du jeton peut l'afficher, le copier, ou rallumer un accès coupé : un autre administrateur qui
+  partirait de l'agence n'en garde pas de copie à ton nom, et ne peut pas remettre en service un jeton qu'il ne voit
+  pas. Il peut seulement couper l'accès ou remplacer le jeton (qui passe alors à son nom).
+- Chaque requête revérifie la signature, l'accès actif, la version, le nombre aléatoire, et que le compte du jeton
+  existe, n'est pas désactivé et a toujours l'accès complet.
+- La signature est vérifiée avant toute lecture en base. 120 requêtes par minute par jeton signé ; un jeton absent
+  ou faux ne compte que pour l'adresse IP (30 refus par minute, puis 429), et un jeton bien signé mais révoqué compte
+  aussi comme un refus pour cette adresse. Ces compteurs sont en mémoire,
+  **par instance du serveur** (sur un hébergement qui lance plusieurs instances, la limite vaut pour chacune), et
+  bornés : un flot de faux jetons ne peut ni les remplir ni ralentir le serveur.
+- Le jeton n'apparaît jamais dans les journaux d'erreurs du serveur. Une erreur inattendue (base, réseau) répond 500
+  avec un message générique ; le détail ne va qu'au journal.
 - Vérification hors ligne : `pnpm dlx tsx scripts/cockpit-api-selfcheck.ts`.

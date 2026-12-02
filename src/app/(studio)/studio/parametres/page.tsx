@@ -30,7 +30,7 @@ export default async function SettingsPage() {
   const admin = hasFullAccess(me);
   const mailer = mailerStatus();
   // Accès API du cockpit fondateur : seulement pour un administrateur à accès complet (invisible sinon).
-  const cockpit = admin ? await cockpitCard() : null;
+  const cockpit = admin ? await cockpitCard(store.session.user.id) : null;
   const publicUrl = process.env.NEXT_PUBLIC_APP_URL?.trim().replace(/\/+$/, "") || null;
   const missingVar = mailer.missing.length === 1 ? (mailer.missing[0] === "EMAIL_FROM" ? " EMAIL_FROM manque ou n'est pas une adresse valide." : " RESEND_API_KEY manque.") : "";
   return (

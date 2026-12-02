@@ -9,18 +9,19 @@ import { MemoryDb, type Db } from "@/lib/marketing/db";
 import { SupabaseDb } from "@/lib/marketing/db-supabase";
 import { demoBag, demoTables } from "@/lib/marketing/demo-store";
 import { systemDb } from "@/lib/marketing/crm-server";
-import { teamForSystem } from "@/lib/marketing/team-system";
 import { upcomingCalls } from "@/lib/marketing/dashboard-server";
 import { publicMarketingSettings } from "@/lib/marketing/public";
 import type { MarketingRole, Member } from "@/lib/marketing/types";
 import { CockpitStore } from "./cockpit-store";
-import { VIA, withVia, type ApiContext, type CallView } from "./resources";
+import { VIA, marketingTeam, withVia, type ApiContext, type CallView } from "./resources";
+import { SettingUnavailable, UNAVAILABLE, appSettingsSource, unavailableReason, type UnavailableReason } from "./setting-source";
 import * as tk from "./token";
 
 /*
- * Jeton du cockpit, côté serveur : le secret, le réglage (version, actif, créateur) gardé dans marketing_settings avec la
- * clé service, le contexte d'un appel (Studio et Marketing au nom du compte du jeton) et ce dont la carte de Studio ›
- * Paramètres a besoin. La logique pure (format, signature, vérification) est dans token.ts.
+ * Jeton du cockpit, côté serveur : le secret, le réglage (version, nombre aléatoire, actif, créateur) gardé dans
+ * app_settings (que seule la clé service peut écrire : setting-source.ts), le contexte d'un appel (Studio et Marketing
+ * au nom du compte du jeton) et ce dont la carte de Studio › Paramètres a besoin. La logique pure (format, signature,
+ * vérification, écriture conditionnelle du réglage) est dans token.ts.
  */
 
 /** Secret serveur : la clé service de Supabase en ligne ; un secret fixe de démo sans base. null : clé absente chez l'hébergeur. */
@@ -29,7 +30,31 @@ function secret(): string | null {
   const k = (process.env.SUPABASE_SERVICE_ROLE_KEY ?? "").trim();
   return k.length >= 20 ? k : null;
 }
-async function readSetting(db: Db): Promise<tk.CockpitSetting | null> { return tk.parseSetting(await db.setting(tk.SETTING_KEY)); }
+let keyCache: { secret: string; key: Buffer } | null = null;
+function serverKey(): Buffer | null {
+  const s = secret();
+  if (!s) return null;
+  if (keyCache?.secret !== s) keyCache = { secret: s, key: tk.deriveKey(s) };
+  return keyCache.key;
+}
+/** Signature du jeton juste (calcul local, aucune lecture en base) : la garde des routes l'appelle avant tout le reste. */
+export const cockpitSignatureOk = (token: string): boolean => tk.signatureOk(serverKey(), token);
+
+/**
+ * Réglage de la démo (sans base) : en mémoire, dans un emplacement à part. Jamais dans les réglages Marketing de la démo,
+ * qu'un membre « Réglages marketing » peut écrire.
+ */
+function demoSettingBag(): Record<string, unknown> {
+  const g = globalThis as { __iconflowCockpitDemoSetting?: Record<string, unknown> };
+  return (g.__iconflowCockpitDemoSetting ??= {});
+}
+const logLine = (line: string) => console.error(tk.redactTokens(line));
+/** Le réglage : app_settings avec la clé service en production (setting-source.ts), la mémoire en démo. null : clé service absente. */
+function settingSource(): tk.SettingSource | null {
+  if (!isSupabaseConfigured()) return tk.memorySettingSource(demoSettingBag());
+  const admin = createAdminClient();
+  return admin ? appSettingsSource(admin, logLine) : null;
+}
 
 /** Le compte, relu à chaque requête (clé service en production, base démo vivante sans base). */
 async function accountById(id: string): Promise<Profile | null> {
@@ -51,6 +76,16 @@ function demoMembers(p: Profile): Member[] {
   return [me, ...trial];
 }
 const once = <T,>(fn: () => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= fn()); };
+/**
+ * Équipe de l'espace Marketing, comme la fonction marketing_members de l'app (0022) : comptes commerciaux, et membres
+ * de l'agence à accès complet ou avec au moins un module Marketing. Lue avec la clé service (la fonction de la base,
+ * elle, ne rend rien sans session).
+ */
+async function teamOf(admin: NonNullable<ReturnType<typeof createAdminClient>>): Promise<Member[]> {
+  const { data, error } = await admin.from("profiles").select("*").in("role", ["agency", "marketing"]).is("disabled_at", null);
+  if (error) throw new Error(error.message);
+  return marketingTeam((data ?? []) as Parameters<typeof marketingTeam>[0]);
+}
 
 /** Contexte d'un appel, au nom du compte du jeton. */
 function contextFor(p: Profile, sys: Db, origin: string | null): ApiContext {
@@ -59,7 +94,7 @@ function contextFor(p: Profile, sys: Db, origin: string | null): ApiContext {
   const admin = demo ? null : createAdminClient();
   if (!demo && !admin) throw new Error("SUPABASE_SERVICE_ROLE_KEY manquante.");
   const base: Db = demo ? new MemoryDb(demoTables(), p.id, demoBag()) : new SupabaseDb(admin!, p.id);
-  const members = once(async () => (demo ? demoMembers(p) : teamForSystem()));
+  const members = once(async () => (demo ? demoMembers(p) : teamOf(admin!)));
   const timezone = once(async () => (await publicMarketingSettings().catch(() => null))?.timezone || "Europe/Paris");
   return {
     account: { id: p.id, name: p.display_name?.trim() || p.email || "Administrateur" },
@@ -75,13 +110,13 @@ function contextFor(p: Profile, sys: Db, origin: string | null): ApiContext {
   };
 }
 
-/** Contexte de l'appel si le jeton est bon (signature, réglage actif, version, créateur, compte toujours administrateur), sinon null. */
+/** Contexte de l'appel si le jeton est bon (signature, réglage actif, version, nombre aléatoire, créateur, compte toujours administrateur), sinon null. */
 export async function cockpitContext(token: string, origin: string | null = null): Promise<ApiContext | null> {
-  const s = secret(), sys = systemDb();
-  if (!s || !sys) return null;
+  const key = serverKey(), sys = systemDb(), src = settingSource();
+  if (!key || !sys || !src) return null;
   return tk.authenticate(token, {
-    key: tk.deriveKey(s),
-    setting: () => readSetting(sys),
+    key,
+    setting: () => tk.readSettingFrom(src),
     account: accountById,
     build: async (p) => contextFor(p, sys, origin),
   });
@@ -89,55 +124,82 @@ export async function cockpitContext(token: string, origin: string | null = null
 
 /* ─────────────────────────── Carte de Studio › Paramètres ─────────────────────────── */
 
-/** État de la carte. Le jeton n'y figure que masqué : il n'est envoyé en clair que sur « Afficher » ou « Copier » (revealCockpitToken). */
+/**
+ * État de la carte. Le jeton n'y figure que masqué : il n'est envoyé en clair que sur « Afficher » ou « Copier »
+ * (revealCockpitToken), et seulement à l'administrateur qui l'a créé (`mine`). Les autres administrateurs voient la
+ * carte, peuvent couper l'accès ou remplacer le jeton (qui passe alors à leur nom), mais jamais le lire ni rallumer
+ * un accès coupé. Indisponible : la raison est dite (clé service absente, table absente → migration 0002, base muette).
+ */
 export type CockpitCard =
-  | { state: "unavailable" }
+  | { state: "unavailable"; reason: UnavailableReason; message: string }
   | { state: "none" }
-  | { state: "ok"; masked: string; enabled: boolean; createdAt: string | null; createdBy: string | null; ownerOk: boolean };
-export const UNAVAILABLE = "L'accès API n'est pas disponible : la clé service de Supabase (SUPABASE_SERVICE_ROLE_KEY) manque chez l'hébergeur, ou la base ne répond pas.";
+  | { state: "ok"; masked: string; enabled: boolean; createdAt: string | null; createdBy: string | null; ownerOk: boolean; mine: boolean };
+const unavailable = (reason: UnavailableReason): CockpitCard => ({ state: "unavailable", reason, message: UNAVAILABLE[reason] });
+/** Erreur lue comme une indisponibilité (déjà expliquée, ou erreur brute de la base : jamais son texte). */
+const reasonOf = (e: unknown): UnavailableReason => (e instanceof SettingUnavailable ? e.reason : unavailableReason({ message: e instanceof Error ? e.message : String(e), code: (e as { code?: string })?.code }));
 
-async function cardOf(setting: tk.CockpitSetting | null, key: Buffer): Promise<CockpitCard> {
+const nameOf = (p: Profile | null) => (p ? p.display_name?.trim() || p.email || null : null);
+const ownerName = async (id: string) => nameOf(await accountById(id).catch(() => null));
+async function cardOf(setting: tk.CockpitSetting | null, key: Buffer, viewerId: string): Promise<CockpitCard> {
   if (!setting) return { state: "none" };
   const owner = setting.created_by ? await accountById(setting.created_by).catch(() => null) : null;
   return {
-    state: "ok", masked: tk.maskToken(tk.tokenFor(key, setting)), enabled: setting.enabled, createdAt: setting.created_at,
-    createdBy: owner ? owner.display_name?.trim() || owner.email || null : null, ownerOk: tk.accountAllowed(owner),
+    state: "ok", masked: tk.maskedFor(key, setting, viewerId), enabled: setting.enabled, createdAt: setting.created_at,
+    createdBy: nameOf(owner), ownerOk: tk.accountAllowed(owner), mine: setting.created_by === viewerId,
   };
 }
-async function parts(): Promise<{ key: Buffer; db: Db } | null> {
-  const s = secret(), db = systemDb();
-  return s && db ? { key: tk.deriveKey(s), db } : null;
+function parts(): { key: Buffer; src: tk.SettingSource } {
+  const key = serverKey(), src = settingSource();
+  if (!key || !src) throw new SettingUnavailable("cle");
+  return { key, src };
 }
-/** État de la carte. À n'appeler que pour un administrateur à accès complet (vérifié par l'appelant). */
-export async function cockpitCard(): Promise<CockpitCard> {
-  const p = await parts();
-  if (!p) return { state: "unavailable" };
-  try { return await cardOf(await readSetting(p.db), p.key); }
-  catch (e) { console.error("[api cockpit] réglage illisible :", tk.redactTokens(e instanceof Error ? e.message : String(e))); return { state: "unavailable" }; }
+/** État de la carte pour cet administrateur. À n'appeler que pour un administrateur à accès complet (vérifié par l'appelant). */
+export async function cockpitCard(viewerId: string): Promise<CockpitCard> {
+  try { const p = parts(); return await cardOf(await tk.readSettingFrom(p.src), p.key, viewerId); }
+  catch (e) {
+    if (!(e instanceof SettingUnavailable)) logLine(`[api cockpit] réglage illisible : ${e instanceof Error ? e.message : String(e)}`.slice(0, 300));
+    return unavailable(reasonOf(e));
+  }
 }
-/** « Créer le jeton » puis « Remplacer le jeton » : version suivante, au nom de cet administrateur. L'ancien jeton cesse aussitôt de marcher. */
+/** Une erreur inattendue (ni refus expliqué, ni conflit) ne sort jamais telle quelle : elle est journalisée et expliquée. */
+async function safely<T>(fn: () => Promise<T>): Promise<T> {
+  try { return await fn(); }
+  catch (e) {
+    if (e instanceof SettingUnavailable || e instanceof tk.SettingConflict || (e instanceof Error && e.name === "Error" && !("code" in e))) throw e;
+    logLine(`[api cockpit] réglage : ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`.slice(0, 300));
+    throw new SettingUnavailable(reasonOf(e));
+  }
+}
+/**
+ * « Créer le jeton » puis « Remplacer le jeton » : version suivante et nouveau nombre aléatoire, au nom de cet
+ * administrateur. L'ancien jeton cesse aussitôt de marcher. Refusé si le réglage a changé entre la lecture et l'écriture.
+ */
 export async function issueCockpitToken(adminId: string): Promise<{ card: CockpitCard; token: string }> {
-  const p = await parts();
-  if (!p) throw new Error(UNAVAILABLE);
-  const next = tk.nextSetting(await readSetting(p.db), adminId);
-  await p.db.saveSetting(tk.SETTING_KEY, next);
-  return { card: await cardOf(next, p.key), token: tk.tokenFor(p.key, next) };
+  return safely(async () => {
+    const p = parts();
+    const next = await tk.issueSetting(p.src, adminId);
+    return { card: await cardOf(next, p.key, adminId), token: tk.tokenFor(p.key, next) };
+  });
 }
-/** Le jeton en clair (« Afficher », « Copier »). À n'appeler que pour un administrateur à accès complet (vérifié par l'appelant). */
-export async function revealCockpitToken(): Promise<string> {
-  const p = await parts();
-  if (!p) throw new Error(UNAVAILABLE);
-  const cur = await readSetting(p.db);
-  if (!cur) throw new Error("Crée d'abord le jeton.");
-  return tk.tokenFor(p.key, cur);
+/**
+ * Le jeton en clair (« Afficher », « Copier »), seulement pour l'administrateur qui l'a créé : un co-administrateur qui
+ * le copierait garderait l'accès après avoir été désactivé ou rétrogradé, sous le nom du créateur.
+ */
+export async function revealCockpitToken(viewerId: string): Promise<string> {
+  return safely(async () => {
+    const p = parts();
+    const cur = await tk.readSettingFrom(p.src);
+    const owner = cur?.created_by && cur.created_by !== viewerId ? await ownerName(cur.created_by) : null;
+    return tk.revealToken(p.key, cur, viewerId, owner);
+  });
 }
-/** « Accès actif » : coupé, aucun jeton ne passe ; rallumé, le même jeton remarche. */
-export async function setCockpitEnabled(enabled: boolean): Promise<CockpitCard> {
-  const p = await parts();
-  if (!p) throw new Error(UNAVAILABLE);
-  const cur = await readSetting(p.db);
-  if (!cur) throw new Error("Crée d'abord le jeton.");
-  const next = { ...cur, enabled: enabled === true };
-  await p.db.saveSetting(tk.SETTING_KEY, next);
-  return cardOf(next, p.key);
+/**
+ * « Accès actif » : coupé, aucun jeton ne passe ; rallumé, le même jeton remarche. Couper : tout administrateur à accès
+ * complet ; rallumer : seulement le créateur du jeton. Refusé si le jeton a changé entre-temps.
+ */
+export async function setCockpitEnabled(enabled: boolean, viewerId: string): Promise<CockpitCard> {
+  return safely(async () => {
+    const p = parts();
+    return cardOf(await tk.toggleSetting(p.src, enabled === true, viewerId, ownerName), p.key, viewerId);
+  });
 }

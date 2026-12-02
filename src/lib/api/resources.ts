@@ -3,8 +3,9 @@
  * (studio_*). Une seule logique : la même validation, les mêmes lectures, les mêmes écritures, les mêmes réponses.
  *
  * Tout agit comme le compte administrateur du jeton :
- *   • Studio passe par le DataStore de l'app (SupabaseStore avec la clé service en production, DemoStore sans base),
- *     qui tient lui-même le journal d'activité, marqué « via le cockpit (API) » ;
+ *   • Studio passe par le DataStore de l'app (SupabaseStore avec la clé service en production, DemoStore sans base) ;
+ *     chaque écriture laisse une ligne au journal d'activité, marquée « via le cockpit (API) » (celle du magasin quand il
+ *     en écrit une, sinon une ligne ajoutée ici, réservée à l'agence) ;
  *   • Marketing passe par l'interface Db et les fonctions du CRM (crm.ts) : la chronologie de chaque prospect garde
  *     l'auteur et la mention du cockpit.
  *
@@ -22,7 +23,7 @@
 import { z } from "zod";
 import { humanError, type DataStore } from "@/lib/data/store";
 import {
-  BRIEF_STATUS, CLIENT_STATUS, DOC_KIND, EVENT_KIND, HEALTH, INVOICE_STATUS, INVOICE_TYPE, KNOWLEDGE_CATEGORY, LIVRABLE_KIND, LIVRABLE_STATUS, SEGMENTS, TASK_PRIORITY,
+  BRIEF_STATUS, CLIENT_STATUS, COCKPIT_VIA, DOC_KIND, EVENT_KIND, HEALTH, INVOICE_STATUS, INVOICE_TYPE, KNOWLEDGE_CATEGORY, LIVRABLE_KIND, LIVRABLE_STATUS, SEGMENTS, TASK_PRIORITY,
   TASK_STATUS, allowedLivrableTransition, briefTransition, invoiceTotals, type Brief, type BriefConcept, type CalendarEvent, type Client, type Document, type Invoice, type Knowledge, type Livrable, type LivrableItem,
   type PipelineStage, type Task,
 } from "@/lib/data/types";
@@ -32,12 +33,13 @@ import * as crm from "@/lib/marketing/crm";
 import { afterProspectChange, automationSettings } from "@/lib/marketing/automations";
 import { closerPeople, closerReport, hasSetterFigures, type CloserReport } from "@/lib/marketing/closer-report";
 import { ENTRIES_TABLE, PEOPLE_TABLE, isMissingTable, shiftDay, todayIn } from "@/lib/marketing/kpi-links";
+import { formatDateTimeInZone, zonedTimeToUtc } from "@/lib/marketing/slots";
 import { cleanText, safeHttpsUrl } from "@/lib/marketing/payments";
 import {
   CALL_RESULT, KPI_FIELDS, OUTCOME, PROSPECT_EVENT, STAGE_KIND, TASK_KIND as MK_TASK_KIND, TASK_STATUS as MK_TASK_STATUS,
   type Contact as MkContact, type MarketingTask, type Member, type Prospect, type ProspectEvent, type Stage,
 } from "@/lib/marketing/types";
-import { conceptContent, createBriefWithConcepts, mergeConceptContent } from "./brief-create";
+import { BriefInputError, conceptContent, createBriefWithConcepts, mergeConceptContent } from "./brief-create";
 
 /* ═══════════════════════════ Contexte ═══════════════════════════ */
 
@@ -64,7 +66,8 @@ export interface ApiContext {
   logError?: (line: string) => void;
 }
 
-export const VIA = "via le cockpit (API)";
+/** Mention des écritures de l'API au journal d'activité (retirée de ce que voit un compte client : data/types.ts). */
+export const VIA = COCKPIT_VIA;
 /** Chronologie Marketing : chaque événement écrit par l'API porte la mention du cockpit (donnée en plus, sans migration). */
 export function withVia(db: Db, via = "cockpit (API)"): Db {
   return {
@@ -85,7 +88,8 @@ export const badRequest = (m: string) => new ApiError(400, "entree_invalide", m)
 export const notFound = (m = "Élément introuvable.") => new ApiError(404, "introuvable", m);
 export const INTERNAL = "Une erreur est survenue. Réessaie dans un instant.";
 
-const NOT_FOUND_CODES = new Set(["brief_not_found", "livrable_not_found", "target_not_found", "prospect_not_found", "not_found", "PGRST116"]);
+// 22P02 : identifiant qui n'est pas un UUID (filet de sécurité : les identifiants sont vérifiés avant d'aller en base).
+const NOT_FOUND_CODES = new Set(["brief_not_found", "livrable_not_found", "target_not_found", "prospect_not_found", "not_found", "PGRST116", "22P02"]);
 const CONFLICT_CODES = new Set(["stale_revision", "already_decided", "client_not_available", "last_stage", "last_concept", "email_taken", "slot_taken", "23505", "23P01"]);
 const FORBIDDEN_CODES = new Set(["admin_only", "forbidden_module", "not_an_agency", "not_a_client", "wrong_client", "42501"]);
 const BAD_CODES = new Set(["bad_stage", "bad_notes", "bad_decision", "email_invalid", "bad_range", "no_slot", "delete_archived_only"]);
@@ -93,22 +97,30 @@ const TECHNICAL = /(fetch|ECONN|ETIMEDOUT|EAI_AGAIN|socket|relation |column |vio
 /** Message lisible par un humain (phrase française), sans détail technique ? */
 const human = (m: string) => m.length >= 3 && m.length <= 300 && /\s/.test(m) && !/[<>{}]/.test(m) && !TECHNICAL.test(m);
 
-/** Toute erreur → réponse en français, avec le bon statut. Un détail technique ne sort jamais (500, message générique). */
+/**
+ * Toute erreur → réponse en français, avec le bon statut. Un détail technique ne sort jamais (500, message générique).
+ * Seul le texte d'une erreur levée par l'app elle-même (message métier en français, sans code de la base) est rendu.
+ * Une erreur qui porte un code de la base (Postgres, PostgREST, réseau) est reconnue par ce code, ou rendue en 500
+ * générique : son texte, en anglais, ne sort jamais.
+ */
 export function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
   const msg = String((e as { message?: string })?.message ?? "").trim();
-  const code = String((e as { code?: string })?.code ?? "");
+  const rawCode = e && typeof e === "object" ? (e as { code?: unknown }).code : undefined;
+  const code = String(rawCode ?? "");
   const name = (e as { name?: string })?.name ?? "";
+  // Erreur de l'app : pas de code, ou le code par défaut du magasin (« STORE »). Tout autre code vient de la base.
+  const fromDb = name === "DbError" || (rawCode !== undefined && rawCode !== null && code !== "STORE");
   const key = msg.startsWith("wrong_state:") ? "wrong_state" : msg;
   if (key === "wrong_state") return new ApiError(409, "conflit", humanError(msg));
   if (NOT_FOUND_CODES.has(key) || NOT_FOUND_CODES.has(code)) return notFound(humanError(msg) !== msg ? humanError(msg) : "Élément introuvable.");
   if (CONFLICT_CODES.has(key) || CONFLICT_CODES.has(code) || /duplicate key/i.test(msg)) return new ApiError(409, "conflit", humanError(CONFLICT_CODES.has(key) ? msg : /23P01/.test(code) ? "slot_taken" : "23505"));
   if (FORBIDDEN_CODES.has(key) || FORBIDDEN_CODES.has(code)) return new ApiError(403, "acces_refuse", humanError(FORBIDDEN_CODES.has(key) ? msg : "42501"));
   if (BAD_CODES.has(key)) return badRequest(humanError(msg));
-  // Erreurs de la base (couche Marketing) : jamais leur texte.
-  if (name === "DbError") return new ApiError(500, "erreur_interne", INTERNAL);
-  // Messages métier en français (magasin Studio, CRM Marketing) : rendus tels quels.
-  if ((name === "Error" || name === "StoreError") && human(msg)) return /introuvable|n'est plus accessible/i.test(msg) ? notFound(msg) : badRequest(msg);
+  // Erreurs de la base (Studio comme Marketing) non reconnues ci-dessus : jamais leur texte.
+  if (fromDb) return new ApiError(500, "erreur_interne", INTERNAL);
+  // Messages métier en français (magasin Studio, CRM Marketing, saisie d'un brief) : rendus tels quels.
+  if ((name === "Error" || name === "StoreError" || name === "BriefInputError") && human(msg)) return /introuvable|n'est plus accessible/i.test(msg) ? notFound(msg) : badRequest(msg);
   return new ApiError(500, "erreur_interne", INTERNAL);
 }
 
@@ -141,6 +153,12 @@ export function parse<S extends z.ZodType>(schema: S, raw: unknown): z.output<S>
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/**
+ * Identifiant acceptable pour la base : en production, un UUID (toutes les colonnes id le sont ; autre chose ferait
+ * échouer Postgres et rendrait une erreur 500) ; en démo, les identifiants courts de la base de démonstration.
+ */
+const idOk = (ctx: ApiContext, v: string) => (ctx.demo ? ID_RE.test(v) : UUID_RE.test(v));
 const id = z.string().regex(ID_RE, "doit être un identifiant valide.");
 /** Texte d'une ligne, nettoyé (caractères de contrôle et invisibles retirés, espaces réduits). */
 const line = (max: number) => z.string().max(max).transform((s) => cleanText(s));
@@ -184,7 +202,16 @@ const slice = <T>(rows: T[], p: Page) => ({ rows: rows.slice(p.offset, p.offset 
 /* ═══════════════════════════ Outils communs ═══════════════════════════ */
 
 const nn = <T>(v: T | null | undefined): T | null => (v === undefined ? null : v);
-const today = (ctx: ApiContext) => ctx.now().toISOString().slice(0, 10);
+/** Fuseau de l'espace (réglages Marketing), Europe/Paris par défaut : « aujourd'hui » et « en retard » s'y calculent. */
+const zoneOf = (ctx: ApiContext) => ctx.timezone().catch(() => "Europe/Paris");
+/** Jour civil (AAAA-MM-JJ) d'aujourd'hui dans le fuseau de l'espace. */
+const dayOf = async (ctx: ApiContext) => todayIn(await zoneOf(ctx), ctx.now());
+/** Début (00:00) d'un jour civil dans un fuseau, en instant ISO (UTC). `plus` décale de quelques jours. */
+const dayStart = (day: string, tz: string, plus = 0) => {
+  const [y, m, d] = day.split("-").map(Number);
+  const at = new Date(Date.UTC(y, m - 1, d + plus));
+  return zonedTimeToUtc(at.getUTCFullYear(), at.getUTCMonth() + 1, at.getUTCDate(), 0, 0, tz).toISOString();
+};
 const contains = (hay: Array<string | null | undefined>, needle: string | undefined) => !needle || hay.some((h) => typeof h === "string" && h.toLowerCase().includes(needle.toLowerCase()));
 const has = <T extends object>(o: T, k: PropertyKey) => Object.prototype.hasOwnProperty.call(o, k);
 
@@ -222,6 +249,28 @@ async function requireTeamMember(ctx: ApiContext, memberId: string | null | unde
   return memberId;
 }
 const memberNames = async (ctx: ApiContext) => Object.fromEntries((await ctx.members()).map((m) => [m.id, m.name]));
+/**
+ * Ligne du journal d'activité pour une écriture que le magasin ne journalise pas lui-même (type « note », réservé à
+ * l'agence : jamais visible dans l'espace du client). Le magasin y ajoute « · via le cockpit (API) ».
+ */
+async function journal(ctx: ApiContext, summary: string, clientId: string | null = null, entityId: string | null = null): Promise<void> {
+  await ctx.store.logActivity({ kind: "note", summary: summary.slice(0, 300), client_id: clientId, entity_id: entityId });
+}
+/** Champs envoyés (pour le journal), sauf ceux que le magasin journalise déjà. */
+const sent = (d: Record<string, unknown>, skip: string[] = []) => Object.keys(d).filter((k) => d[k] !== undefined && !skip.includes(k));
+/**
+ * Équipe de l'espace Marketing, comme la fonction marketing_members de l'app (0022) : comptes commerciaux actifs, et
+ * membres de l'agence à accès complet ou avec au moins un module Marketing. Un membre Studio seul n'en fait pas partie.
+ */
+export interface TeamProfile { id: string; display_name: string | null; email: string | null; role: string; permissions: unknown; disabled_at?: string | null; marketing_role?: string | null }
+export function marketingTeam(rows: TeamProfile[]): Member[] {
+  const inSpace = (p: TeamProfile) => !p.disabled_at && (p.role === "marketing" || (p.role === "agency" && (p.permissions == null
+    || (Array.isArray(p.permissions) && p.permissions.some((m) => typeof m === "string" && m.startsWith("marketing_"))))));
+  return rows.filter(inSpace).map((p) => ({
+    id: p.id, name: p.display_name?.trim() || p.email || "Membre", email: p.email, admin: p.role === "agency" && p.permissions == null, sales: p.role === "marketing",
+    marketing_role: (p.marketing_role === "setter" || p.marketing_role === "closer" || p.marketing_role === "media_buyer" ? p.marketing_role : null),
+  }));
+}
 
 /* ═══════════════════════════ Vues (projection champ par champ) ═══════════════════════════ */
 
@@ -269,12 +318,12 @@ function livrableView(ctx: ApiContext, l: Livrable, names: Map<string, string>) 
     elements: itemsOut(l.items), cree_le: l.created_at, modifie_le: l.updated_at, url: `${ctx.appUrl}/studio/livrables/${l.id}`,
   };
 }
-function taskView(ctx: ApiContext, t: Task, clients: Map<string, string>, people: Map<string, string>) {
+function taskView(t: Task, clients: Map<string, string>, people: Map<string, string>, day: string) {
   return {
     id: t.id, titre: t.title, description: t.description, statut: t.status, statut_libelle: TASK_STATUS[t.status] ?? t.status, priorite: t.priority,
     priorite_libelle: TASK_PRIORITY[t.priority] ?? t.priority, assigne_id: t.assignee_id, assigne: t.assignee_id ? people.get(t.assignee_id) ?? null : null,
     client_id: t.client_id, client: t.client_id ? clients.get(t.client_id) ?? null : null, brief_id: t.brief_id, livrable_id: t.livrable_id,
-    echeance: t.due_date, en_retard: t.status !== "termine" && !!t.due_date && t.due_date < today(ctx), etiquettes: t.labels ?? [], position: t.position,
+    echeance: t.due_date, en_retard: t.status !== "termine" && !!t.due_date && t.due_date < day, etiquettes: t.labels ?? [], position: t.position,
     cree_le: t.created_at, modifie_le: t.updated_at,
   };
 }
@@ -407,6 +456,7 @@ const clients: Resource = {
   list: async (ctx, q, page) => {
     if (q.statut && !has(CLIENT_STATUS, q.statut)) throw badRequest("« statut » : valeur non reconnue. Valeurs possibles : onboarding, active, paused, archived.");
     const [all, { stages, mgmt }] = await Promise.all([ctx.store.clients({ includeArchived: yes(q.archives) || q.statut === "archived" }), clientContext(ctx)]);
+    if (q.etape && !stages.some((s) => s.key === q.etape)) throw badRequest(`« etape » : valeur non reconnue. Valeurs possibles : ${stages.map((s) => s.key).join(", ")}.`);
     const rows = all.filter((c) => (!q.statut || c.status === q.statut) && contains([c.name], q.q) && (!q.etape || stageOfClient(stages, mgmt, c.id) === q.etape));
     return slice(rows.map((c) => clientView(ctx, c, stages, mgmt)), page);
   },
@@ -421,13 +471,16 @@ const clients: Resource = {
     return clientFull(ctx, c.id);
   }),
   update: patcher(clientUpdate, async (ctx, cid, d) => {
-    await oneClient(ctx, cid);
+    const before = await oneClient(ctx, cid);
     const patch: Partial<Client> = {};
     const map: Array<[keyof typeof d, keyof Client]> = [["nom", "name"], ["secteur", "sector"], ["segment", "segment"], ["email_contact", "contact_email"], ["site_web", "website"], ["ville", "city"],
       ["budget_pub_mensuel", "monthly_budget"], ["honoraires_mensuels", "retainer"], ["part_resultats_pct", "performance_fee_pct"], ["sante", "health"], ["etiquettes", "tags"], ["fin_contrat", "contract_end"], ["statut", "status"]];
     for (const [from, to] of map) if (d[from] !== undefined) (patch as Record<string, unknown>)[to] = d[from];
     if (Object.keys(patch).length) await ctx.store.updateClient(cid, patch);
     await saveStage(ctx, cid, { etape: d.etape, notes_suivi: d.notes_suivi, statut: d.statut });
+    // Le changement d'étape est journalisé par le magasin ; le reste ici.
+    const fields = sent(d, ["etape"]);
+    if (fields.length) await journal(ctx, `Fiche client modifiée : ${d.nom ?? before.name} (${fields.join(", ")})`, cid, cid);
     return clientFull(ctx, cid);
   }),
   actions: {
@@ -455,6 +508,8 @@ const conceptFields = {
   ctas: z.array(multi(2000)).max(20).optional(), acting: multi(5000).optional(), reference: multi(5000).optional(), angle: multi(10000).optional(), overlay: multi(5000).optional(),
 };
 const conceptIn = z.strictObject(conceptFields);
+/** Champs qui touchent le texte d'un concept (tout sauf le titre). */
+const CONCEPT_CONTENT_KEYS = ["texte", "concept", "hooks", "corps", "ctas", "acting", "reference", "angle", "overlay"] as const;
 const briefCreate = z.strictObject({ client_id: id.optional(), client: line(160).optional(), titre: req(200), type: z.enum(["video", "statique"]), mois: month, concepts: z.array(conceptIn).max(30).optional() });
 const briefUpdate = z.strictObject({
   titre: req(200).optional(), mois: month.optional(), echeance: day.nullable().optional(), assigne_id: id.nullable().optional(),
@@ -485,7 +540,9 @@ const briefs: Resource = {
   get: (ctx, bid) => briefFull(ctx, bid),
   create: writer(briefCreate, async (ctx, d) => {
     if (!d.client_id && !d.client) throw badRequest("Fournis « client_id » (ou « client », le nom exact).");
-    const r = await createBriefWithConcepts(ctx.store, d).catch((e: unknown) => { throw badRequest(e instanceof Error ? e.message : String(e)); });
+    // Seules les erreurs de saisie (titre, type, mois, client) sont rendues telles quelles ; une panne de la base ou du
+    // réseau suit la règle commune (500 générique, détail au journal du serveur).
+    const r = await createBriefWithConcepts(ctx.store, d).catch((e: unknown) => { throw e instanceof BriefInputError ? badRequest(e.message) : e; });
     return briefFull(ctx, r.brief.id);
   }),
   update: patcher(briefUpdate, async (ctx, bid, d) => {
@@ -497,18 +554,27 @@ const briefs: Resource = {
     if (d.echeance !== undefined) patch.due_date = d.echeance;
     if (d.assigne_id !== undefined) patch.assignee_id = d.assigne_id;
     if (Object.keys(patch).length) await ctx.store.updateBrief(bid, patch);
+    let contentChanged = false;
     if (d.concepts?.length) {
       const existing = new Map((await ctx.store.concepts(bid)).map((c) => [c.id, c]));
+      for (const c of d.concepts) if (!existing.has(c.concept_id)) throw notFound(`Concept introuvable dans ce brief : « ${c.concept_id} ».`);
       for (const c of d.concepts) {
-        const cur = existing.get(c.concept_id);
-        if (!cur) throw notFound(`Concept introuvable dans ce brief : « ${c.concept_id} ».`);
-        await ctx.store.updateConcept(cur.id, { ...(c.titre ? { title: c.titre } : {}), content: mergeConceptContent(b.kind, cur.content as Record<string, unknown>, c) });
+        const cur = existing.get(c.concept_id)!;
+        // Renommer seulement : le contenu n'est pas réécrit, donc le brief garde son statut (comme dans le studio).
+        // Changer le texte remet le brief en rédaction, comme dans le studio.
+        const touchesContent = CONCEPT_CONTENT_KEYS.some((k) => c[k] !== undefined);
+        if (!c.titre && !touchesContent) continue;
+        if (touchesContent) contentChanged = true;
+        await ctx.store.updateConcept(cur.id, { ...(c.titre ? { title: c.titre } : {}), ...(touchesContent ? { content: mergeConceptContent(b.kind, cur.content as Record<string, unknown>, c) } : {}) });
       }
     }
     if (d.nouveaux_concepts?.length) {
       let n = (await ctx.store.concepts(bid)).length;
       for (const c of d.nouveaux_concepts) await ctx.store.createConcept(bid, { title: c.titre || `Concept ${++n}`, content: conceptContent(b.kind, c) });
     }
+    const after = await oneBrief(ctx, bid);
+    const back = contentChanged && b.status !== after.status ? ` · repassé « ${BRIEF_STATUS[after.status] ?? after.status} »` : "";
+    await journal(ctx, `Brief modifié : ${after.title} (${sent(d).join(", ")})${back}`, after.client_id, bid);
     return briefFull(ctx, bid);
   }),
   actions: {
@@ -549,7 +615,7 @@ async function livrableFull(ctx: ApiContext, lid: string) {
 }
 async function checkBrief(ctx: ApiContext, briefId: string | null | undefined, clientId: string) {
   if (!briefId) return;
-  const b = await ctx.store.brief(briefId);
+  const b = idOk(ctx, briefId) ? await ctx.store.brief(briefId) : null;
   if (!b || b.client_id !== clientId) throw badRequest("« brief_id » : ce brief n'existe pas pour ce client.");
 }
 const livrables: Resource = {
@@ -581,7 +647,10 @@ const livrables: Resource = {
     if (d.brief_id !== undefined) patch.brief_id = d.brief_id;
     if (d.duree_sec !== undefined) patch.duration_sec = d.duree_sec;
     if (d.elements !== undefined) { patch.items = itemsIn(d.elements); patch.duration_sec = patch.items.length ? totalDuration(patch.items) : d.duree_sec ?? null; }
-    if (Object.keys(patch).length) await ctx.store.updateLivrable(lid, patch);
+    if (Object.keys(patch).length) {
+      await ctx.store.updateLivrable(lid, patch);
+      await journal(ctx, `Livrable modifié : ${d.titre ?? cur.title} (${sent(d).join(", ")})`, cur.client_id, lid);
+    }
     return livrableFull(ctx, lid);
   }),
   actions: {
@@ -608,12 +677,12 @@ const taskFields = {
 const taskCreate = z.strictObject(taskFields);
 const taskUpdate = z.strictObject({ ...taskFields, titre: req(200).optional() });
 async function oneTask(ctx: ApiContext, tid: string) { const t = (await ctx.store.tasks()).find((x) => x.id === tid); if (!t) throw notFound("Tâche introuvable."); return t; }
-async function taskOut(ctx: ApiContext, tid: string) { const [t, c, p] = await Promise.all([oneTask(ctx, tid), clientNames(ctx), profileNames(ctx)]); return taskView(ctx, t, c, p); }
+async function taskOut(ctx: ApiContext, tid: string) { const [t, c, p, day] = await Promise.all([oneTask(ctx, tid), clientNames(ctx), profileNames(ctx), dayOf(ctx)]); return taskView(t, c, p, day); }
 async function checkTaskRefs(ctx: ApiContext, d: { assigne_id?: string | null; client_id?: string | null; brief_id?: string | null; livrable_id?: string | null }) {
   if (d.assigne_id) await requireAgencyMember(ctx, d.assigne_id, "assigne_id");
   if (d.client_id) await requireClient(ctx, d.client_id);
-  if (d.brief_id && !(await ctx.store.brief(d.brief_id))) throw badRequest("« brief_id » : ce brief n'existe pas.");
-  if (d.livrable_id && !(await ctx.store.livrable(d.livrable_id))) throw badRequest("« livrable_id » : ce livrable n'existe pas.");
+  if (d.brief_id && !(idOk(ctx, d.brief_id) && (await ctx.store.brief(d.brief_id)))) throw badRequest("« brief_id » : ce brief n'existe pas.");
+  if (d.livrable_id && !(idOk(ctx, d.livrable_id) && (await ctx.store.livrable(d.livrable_id)))) throw badRequest("« livrable_id » : ce livrable n'existe pas.");
 }
 const taches: Resource = {
   space: "studio",
@@ -621,8 +690,9 @@ const taches: Resource = {
   filters: { client_id: "espace client", assigne_id: "membre de l'agence", statut: "a_faire | en_cours | revue | termine", priorite: "basse | normale | haute | urgente", ouvertes: "true : non terminées", en_retard: "true : non terminées et échéance passée" },
   list: async (ctx, q, page) => {
     if (q.statut && !has(TASK_STATUS, q.statut)) throw badRequest(`« statut » : valeur non reconnue. Valeurs possibles : ${Object.keys(TASK_STATUS).join(", ")}.`);
-    const [all, c, p] = await Promise.all([ctx.store.tasks({ clientId: q.client_id, assigneeId: q.assigne_id }), clientNames(ctx), profileNames(ctx)]);
-    const rows = all.map((t) => taskView(ctx, t, c, p)).filter((t) => (!q.statut || t.statut === q.statut) && (!q.priorite || t.priorite === q.priorite) && (!yes(q.ouvertes) || t.statut !== "termine") && (!yes(q.en_retard) || t.en_retard));
+    if (q.priorite && !has(TASK_PRIORITY, q.priorite)) throw badRequest(`« priorite » : valeur non reconnue. Valeurs possibles : ${Object.keys(TASK_PRIORITY).join(", ")}.`);
+    const [all, c, p, day] = await Promise.all([ctx.store.tasks({ clientId: q.client_id, assigneeId: q.assigne_id }), clientNames(ctx), profileNames(ctx), dayOf(ctx)]);
+    const rows = all.map((t) => taskView(t, c, p, day)).filter((t) => (!q.statut || t.statut === q.statut) && (!q.priorite || t.priorite === q.priorite) && (!yes(q.ouvertes) || t.statut !== "termine") && (!yes(q.en_retard) || t.en_retard));
     return slice(rows, page);
   },
   get: (ctx, tid) => taskOut(ctx, tid),
@@ -632,22 +702,32 @@ const taches: Resource = {
       title: d.titre, description: d.description ?? null, priority: d.priorite ?? "normale", status: d.statut ?? "a_faire", assignee_id: d.assigne_id ?? null, client_id: d.client_id ?? null,
       brief_id: d.brief_id ?? null, livrable_id: d.livrable_id ?? null, due_date: d.echeance ?? null, labels: d.etiquettes ?? [],
     });
+    await journal(ctx, `Tâche créée : ${t.title}`, t.client_id, t.id);
     return taskOut(ctx, t.id);
   }),
   update: patcher(taskUpdate, async (ctx, tid, d) => {
-    await oneTask(ctx, tid);
+    const cur = await oneTask(ctx, tid);
     await checkTaskRefs(ctx, d);
     const patch: Partial<Task> = {};
     const map: Array<[keyof typeof d, keyof Task]> = [["titre", "title"], ["description", "description"], ["priorite", "priority"], ["statut", "status"], ["assigne_id", "assignee_id"],
       ["client_id", "client_id"], ["brief_id", "brief_id"], ["livrable_id", "livrable_id"], ["echeance", "due_date"], ["etiquettes", "labels"]];
     for (const [from, to] of map) if (d[from] !== undefined) (patch as Record<string, unknown>)[to] = d[from];
     if (Object.keys(patch).length) await ctx.store.updateTask(tid, patch);
+    // « terminée » est journalisé par le magasin ; le reste ici.
+    const fields = sent(d, d.statut === "termine" ? ["statut"] : []);
+    if (fields.length) await journal(ctx, `Tâche modifiée : ${d.titre ?? cur.title} (${fields.join(", ")})`, d.client_id !== undefined ? d.client_id : cur.client_id, tid);
     return taskOut(ctx, tid);
   }),
   actions: {
     deplacer: action("Déplace la tâche dans une colonne (statut), à une position (0 = en haut ; par défaut en bas).",
       z.strictObject({ statut: TASK_STATUS_E, position: z.number().int().min(0).max(100000).optional() }),
-      async (ctx, tid, d) => { await oneTask(ctx, tid); await ctx.store.moveTask(tid, d.statut, d.position ?? 100000); return taskOut(ctx, tid); }),
+      async (ctx, tid, d) => {
+        const cur = await oneTask(ctx, tid);
+        await ctx.store.moveTask(tid, d.statut, d.position ?? 100000);
+        // « terminée » est journalisé par le magasin.
+        if (d.statut !== "termine" && d.statut !== cur.status) await journal(ctx, `Tâche déplacée : ${cur.title} → ${TASK_STATUS[d.statut] ?? d.statut}`, cur.client_id, tid);
+        return taskOut(ctx, tid);
+      }),
   },
 };
 
@@ -674,21 +754,34 @@ const factures: Resource = {
   get: (ctx, iid) => invoiceOut(ctx, iid),
   create: writer(invoiceCreate, async (ctx, d) => {
     await requireClient(ctx, d.client_id);
-    if (d.emise_le && d.echeance && d.echeance < d.emise_le) throw badRequest("« echeance » ne peut pas précéder « emise_le ».");
-    const i = await ctx.store.createInvoice({ client_id: d.client_id, type: d.type ?? "facture", status: "brouillon", lines: linesIn(d.lignes ?? []), notes: d.notes ?? null, issue_date: d.emise_le, due_date: d.echeance });
+    // La date d'émission réelle : celle fournie, sinon aujourd'hui (fuseau de l'espace), écrite explicitement.
+    const issue = d.emise_le ?? (await dayOf(ctx));
+    if (d.echeance && d.echeance < issue) throw badRequest(`« echeance » ne peut pas précéder la date d'émission (${issue}${d.emise_le ? "" : ", aujourd'hui"}).`);
+    const i = await ctx.store.createInvoice({ client_id: d.client_id, type: d.type ?? "facture", status: "brouillon", lines: linesIn(d.lignes ?? []), notes: d.notes ?? null, issue_date: issue, due_date: d.echeance });
+    await journal(ctx, `${i.number} créée en brouillon (${INVOICE_TYPE[i.type] ?? i.type})`, i.client_id, i.id);
     return invoiceOut(ctx, i.id);
   }),
   update: patcher(invoiceUpdate, async (ctx, iid, d) => {
     const cur = await oneInvoice(ctx, iid);
-    const issue = d.emise_le ?? cur.issue_date, due = d.echeance ?? cur.due_date;
-    if (due < issue) throw badRequest("« echeance » ne peut pas précéder « emise_le ».");
+    // Les dates ne sont comparées que si l'appel en change une : une autre modification passe toujours.
+    if (d.emise_le !== undefined || d.echeance !== undefined) {
+      const issue = d.emise_le ?? cur.issue_date, due = d.echeance ?? cur.due_date;
+      if (due < issue) throw badRequest(d.echeance !== undefined && d.emise_le !== undefined ? "« echeance » ne peut pas précéder « emise_le »."
+        : d.echeance !== undefined ? `« echeance » ne peut pas précéder la date d'émission de la facture (${issue}).` : `« emise_le » ne peut pas suivre l'échéance de la facture (${due}).`);
+    }
     const patch: Partial<Invoice> = {};
     if (d.lignes !== undefined) patch.lines = linesIn(d.lignes);
     if (d.notes !== undefined) patch.notes = d.notes;
     if (d.emise_le !== undefined) patch.issue_date = d.emise_le;
     if (d.echeance !== undefined) patch.due_date = d.echeance;
     if (d.statut !== undefined && d.statut !== cur.status) patch.status = d.statut;
-    if (Object.keys(patch).length) await ctx.store.updateInvoice(iid, patch);
+    if (Object.keys(patch).length) {
+      await ctx.store.updateInvoice(iid, patch);
+      // « envoyée » et « payée » sont journalisées par le magasin ; le reste ici.
+      const byStore = patch.status === "envoyee" || patch.status === "payee";
+      const fields = sent(d, byStore || patch.status === undefined ? ["statut"] : []);
+      if (fields.length) await journal(ctx, `${cur.number} modifiée (${fields.join(", ")})${patch.status && !byStore ? ` → ${INVOICE_STATUS[patch.status] ?? patch.status}` : ""}`, cur.client_id, iid);
+    }
     return invoiceOut(ctx, iid);
   }),
 };
@@ -717,6 +810,7 @@ const documents: Resource = {
   description: "Documents de l'agence (stratégie, comptes-rendus, SOP…). Le contenu s'écrit en texte simple ; il est lu en texte et en HTML.",
   filters: { client_id: "espace client, ou « interne » pour les documents sans client", type: Object.keys(DOC_KIND).join(" | "), q: "titre contient…", archives: "true pour inclure les archivés" },
   list: async (ctx, q, page) => {
+    if (q.type && !has(DOC_KIND, q.type)) throw badRequest(`« type » : valeur non reconnue. Valeurs possibles : ${Object.keys(DOC_KIND).join(", ")}.`);
     const [all, names] = await Promise.all([ctx.store.documents({ clientId: q.client_id === "interne" ? null : q.client_id, includeArchived: yes(q.archives) }), clientNames(ctx)]);
     return slice(all.filter((d) => (!q.type || d.kind === q.type) && contains([d.title], q.q)).map((d) => documentView(ctx, d, names)), page);
   },
@@ -725,6 +819,7 @@ const documents: Resource = {
     await checkDocRefs(ctx, d);
     if (d.partage_client && !d.client_id) throw badRequest("« partage_client » demande un « client_id ».");
     const doc = await ctx.store.createDocument({ title: d.titre, kind: d.type ?? "doc", content: textToHtml(d.contenu ?? ""), client_id: d.client_id ?? null, shared_with_client: d.partage_client ?? false, folder_id: d.dossier_id ?? null, ...(d.icone ? { icon: d.icone } : {}) });
+    await journal(ctx, `Document créé : ${doc.title}${doc.shared_with_client ? " (partagé avec le client)" : ""}`, doc.client_id, doc.id);
     return docOut(ctx, doc.id);
   }),
   update: patcher(docUpdate, async (ctx, did, d) => {
@@ -739,12 +834,19 @@ const documents: Resource = {
     if (d.partage_client !== undefined) patch.shared_with_client = d.partage_client;
     if (d.dossier_id !== undefined) patch.folder_id = d.dossier_id;
     if (d.icone !== undefined) patch.icon = d.icone;
-    if (Object.keys(patch).length) await ctx.store.updateDocument(did, patch);
+    if (Object.keys(patch).length) {
+      await ctx.store.updateDocument(did, patch);
+      await journal(ctx, `Document modifié : ${d.titre ?? cur.title} (${sent(d).join(", ")})`, d.client_id !== undefined ? d.client_id : cur.client_id, did);
+    }
     return docOut(ctx, did);
   }),
   actions: {
-    archiver: action("Range le document dans les archives (réversible).", empty, async (ctx, did) => { await oneDoc(ctx, did); await ctx.store.archiveDocument(did, true); return docOut(ctx, did); }),
-    desarchiver: action("Sort le document des archives.", empty, async (ctx, did) => { await oneDoc(ctx, did); await ctx.store.archiveDocument(did, false); return docOut(ctx, did); }),
+    archiver: action("Range le document dans les archives (réversible).", empty, async (ctx, did) => {
+      const cur = await oneDoc(ctx, did); await ctx.store.archiveDocument(did, true); await journal(ctx, `Document archivé : ${cur.title}`, cur.client_id, did); return docOut(ctx, did);
+    }),
+    desarchiver: action("Sort le document des archives.", empty, async (ctx, did) => {
+      const cur = await oneDoc(ctx, did); await ctx.store.archiveDocument(did, false); await journal(ctx, `Document sorti des archives : ${cur.title}`, cur.client_id, did); return docOut(ctx, did);
+    }),
   },
 };
 
@@ -762,20 +864,26 @@ const connaissances: Resource = {
   description: "Base de connaissances de l'agence (Brain) : angles, hooks, frameworks, SOP, objections…",
   filters: { categorie: Object.keys(KNOWLEDGE_CATEGORY).join(" | "), segment: "segment client, ou « tous »", q: "titre ou contenu contient…", epingle: "true : seulement les épinglées" },
   list: async (ctx, q, page) => {
+    if (q.categorie && !has(KNOWLEDGE_CATEGORY, q.categorie)) throw badRequest(`« categorie » : valeur non reconnue. Valeurs possibles : ${Object.keys(KNOWLEDGE_CATEGORY).join(", ")}.`);
+    if (q.segment && q.segment !== "tous" && !has(SEGMENTS, q.segment)) throw badRequest(`« segment » : valeur non reconnue. Valeurs possibles : ${[...Object.keys(SEGMENTS), "tous"].join(", ")}.`);
     const all = await ctx.store.knowledge();
     return slice(all.filter((k) => (!q.categorie || k.category === q.categorie) && (!q.segment || k.segment === q.segment) && (!yes(q.epingle) || k.pinned) && contains([k.title, k.body], q.q)).map(knowledgeView), page);
   },
   get: async (ctx, kid) => knowledgeView(await oneKnowledge(ctx, kid)),
   create: writer(knowledgeCreate, async (ctx, d) => {
     const k = await ctx.store.createKnowledge({ title: d.titre, category: d.categorie, body: d.contenu, tags: d.etiquettes, segment: d.segment as Knowledge["segment"] | undefined, score: d.score ?? null, pinned: d.epingle });
+    await journal(ctx, `Fiche de connaissance créée : ${k.title}`, null, k.id);
     return knowledgeView(await oneKnowledge(ctx, k.id));
   }),
   update: patcher(knowledgeUpdate, async (ctx, kid, d) => {
-    await oneKnowledge(ctx, kid);
+    const cur = await oneKnowledge(ctx, kid);
     const patch: Partial<Knowledge> = {};
     const map: Array<[keyof typeof d, keyof Knowledge]> = [["titre", "title"], ["categorie", "category"], ["contenu", "body"], ["etiquettes", "tags"], ["segment", "segment"], ["score", "score"], ["epingle", "pinned"]];
     for (const [from, to] of map) if (d[from] !== undefined) (patch as Record<string, unknown>)[to] = d[from];
-    if (Object.keys(patch).length) await ctx.store.updateKnowledge(kid, patch);
+    if (Object.keys(patch).length) {
+      await ctx.store.updateKnowledge(kid, patch);
+      await journal(ctx, `Fiche de connaissance modifiée : ${d.titre ?? cur.title} (${sent(d).join(", ")})`, null, kid);
+    }
     return knowledgeView(await oneKnowledge(ctx, kid));
   }),
 };
@@ -783,49 +891,59 @@ const connaissances: Resource = {
 /* ─────────── Studio : planning ─────────── */
 
 const eventCreate = z.strictObject({ titre: req(200), type: enumOf(EVENT_KIND), debut: datetime, fin: datetime.nullable().optional(), client_id: id.nullable().optional(), notes: multi(2000).nullable().optional() });
-const isoOrDay = (v: string | undefined, name: string): string | undefined => {
+/**
+ * Borne de la fenêtre du planning : un jour (AAAA-MM-JJ) se lit dans le fuseau de l'espace (de 00:00 à 23:59:59.999,
+ * heure locale) ; un instant ISO 8601 est pris tel quel.
+ */
+const boundOf = (v: string | undefined, name: string, tz: string, end: boolean): string | undefined => {
   if (v === undefined || v === "") return undefined;
-  if (day.safeParse(v).success) return v;
+  if (day.safeParse(v).success) return end ? new Date(Date.parse(dayStart(v, tz, 1)) - 1).toISOString() : dayStart(v, tz);
   if (datetime.safeParse(v).success) return new Date(v).toISOString();
   throw badRequest(`« ${name} » : date (AAAA-MM-JJ) ou date et heure ISO 8601 attendue.`);
 };
 const planning: Resource = {
   space: "studio",
-  description: "Planning de l'agence : tournages, livraisons, appels, deadlines. Par défaut, du jour même à 60 jours.",
-  filters: { from: "début de la fenêtre (AAAA-MM-JJ ou ISO 8601) ; par défaut aujourd'hui", to: "fin de la fenêtre ; par défaut 60 jours après « from »", client_id: "espace client", type: Object.keys(EVENT_KIND).join(" | ") },
+  description: "Planning de l'agence : tournages, livraisons, appels, deadlines. Par défaut, du jour même à 60 jours. Les jours se lisent dans le fuseau de l'espace.",
+  filters: { from: "début de la fenêtre (AAAA-MM-JJ, dans le fuseau de l'espace, ou ISO 8601) ; par défaut aujourd'hui", to: "fin de la fenêtre (un jour : jusqu'à sa fin, dans le fuseau de l'espace) ; par défaut 60 jours après « from »", client_id: "espace client", type: Object.keys(EVENT_KIND).join(" | ") },
   list: async (ctx, q, page) => {
-    const from = isoOrDay(q.from, "from") ?? today(ctx);
-    const to = isoOrDay(q.to, "to") ?? new Date(Date.parse(from.length === 10 ? `${from}T00:00:00Z` : from) + 60 * 86400000).toISOString();
-    const toBound = to.length === 10 ? `${to}T23:59:59.999Z` : to;
-    if (toBound < from) throw badRequest("« to » ne peut pas précéder « from ».");
-    const [all, names] = await Promise.all([ctx.store.events({ from, to: toBound, clientId: q.client_id }), clientNames(ctx)]);
+    if (q.type && !has(EVENT_KIND, q.type)) throw badRequest(`« type » : valeur non reconnue. Valeurs possibles : ${Object.keys(EVENT_KIND).join(", ")}.`);
+    const tz = await zoneOf(ctx);
+    const from = boundOf(q.from, "from", tz, false) ?? dayStart(todayIn(tz, ctx.now()), tz);
+    const to = boundOf(q.to, "to", tz, true) ?? new Date(Date.parse(from) + 60 * 86400000).toISOString();
+    if (to < from) throw badRequest("« to » ne peut pas précéder « from ».");
+    const [all, names] = await Promise.all([ctx.store.events({ from, to, clientId: q.client_id }), clientNames(ctx)]);
     const res = slice(all.filter((e) => !q.type || e.kind === q.type).map((e) => eventView(e, names)), page);
-    return { ...res, fenetre: { from, to: toBound } } as ListResult;
+    return { ...res, fenetre: { from, to, fuseau: tz } } as ListResult;
   },
   get: async (ctx, eid) => {
-    const [all, names] = await Promise.all([ctx.store.events(), clientNames(ctx)]);
-    const e = all.find((x) => x.id === eid); if (!e) throw notFound("Événement introuvable.");
+    const [e, names] = await Promise.all([ctx.store.event(eid), clientNames(ctx)]);
+    if (!e) throw notFound("Événement introuvable.");
     return eventView(e, names);
   },
   create: writer(eventCreate, async (ctx, d) => {
     if (d.fin && Date.parse(d.fin) < Date.parse(d.debut)) throw badRequest("« fin » ne peut pas précéder « debut ».");
     if (d.client_id) await requireClient(ctx, d.client_id);
     const e = await ctx.store.createEvent({ title: d.titre, kind: d.type, starts_at: new Date(d.debut).toISOString(), ends_at: d.fin ? new Date(d.fin).toISOString() : null, client_id: d.client_id ?? null, notes: d.notes ?? null });
+    await journal(ctx, `Planning : ${e.title} (${EVENT_KIND[e.kind] ?? e.kind}, ${formatDateTimeInZone(e.starts_at, await zoneOf(ctx))})`, e.client_id, e.id);
     return eventView(e, await clientNames(ctx));
   }),
 };
 
 /* ─────────── Studio : activité ─────────── */
 
+/** Le journal se lit sur ses 500 dernières entrées (comme dans l'app) : au-delà, la requête est refusée, jamais tronquée en silence. */
+export const ACTIVITY_MAX = 500;
 const activite: Resource = {
   space: "studio",
-  description: "Journal d'activité du studio (lecture seule), du plus récent au plus ancien. Les écritures faites par l'API portent « via le cockpit (API) ».",
+  description: `Journal d'activité du studio (lecture seule), du plus récent au plus ancien, sur ses ${ACTIVITY_MAX} dernières entrées (« offset » + « limit » ≤ ${ACTIVITY_MAX}). Les écritures faites par l'API portent « via le cockpit (API) ».`,
   filters: { client_id: "espace client" },
   list: async (ctx, q, page) => {
-    const want = Math.min(page.offset + page.limit + 1, 501);
-    const all = await ctx.store.activity({ clientId: q.client_id, limit: want });
+    if (page.offset + page.limit > ACTIVITY_MAX) throw badRequest(`Le journal se lit sur ses ${ACTIVITY_MAX} dernières entrées : « offset » + « limit » ne peut pas dépasser ${ACTIVITY_MAX}.`);
+    const all = await ctx.store.activity({ clientId: q.client_id, limit: page.offset + page.limit + 1 });
     const rows = all.slice(page.offset, page.offset + page.limit).map((a) => ({ id: a.id, type: a.kind, resume: a.summary, client_id: a.client_id, element_id: a.entity_id, auteur_id: a.actor_id, cree_le: a.created_at }));
-    return { rows, total: null, next: all.length > page.offset + page.limit };
+    // Page suivante seulement dans la fenêtre lisible ; `fin_de_fenetre` dit si des entrées plus anciennes existent au-delà.
+    const more = all.length > page.offset + page.limit;
+    return { rows, total: null, next: more && page.offset + page.limit < ACTIVITY_MAX, limite_journal: ACTIVITY_MAX, fin_de_fenetre: more && page.offset + page.limit >= ACTIVITY_MAX } as ListResult;
   },
 };
 
@@ -870,7 +988,14 @@ async function stageRef(ctx: ApiContext, ref: string): Promise<Stage> {
   if (!s) throw badRequest("« etape » : étape inconnue (identifiant ou clé, voir GET /api/v1/etapes-marketing).");
   return s;
 }
-async function oneProspect(ctx: ApiContext, pid: string) { const p = await ctx.db.get<Prospect>("marketing_prospects", pid); if (!p) throw notFound("Prospect introuvable."); return p; }
+async function oneProspect(ctx: ApiContext, pid: string) { const p = idOk(ctx, pid) ? await ctx.db.get<Prospect>("marketing_prospects", pid) : null; if (!p) throw notFound("Prospect introuvable."); return p; }
+/** Les automatisations internes (tâche de relance, passage en « Gagné ») tournent au nom du système, comme dans l'app. Aucun e-mail ici. */
+async function automations(ctx: ApiContext, before: Prospect, after: Prospect): Promise<void> {
+  try {
+    const members = await ctx.members();
+    await afterProspectChange(ctx.systemDb, before, after, { settings: await automationSettings(ctx.systemDb), members, effects: { now: ctx.now, notifyMember: async () => ({ status: "desactivee" }) } });
+  } catch { /* best-effort, comme dans l'app */ }
+}
 async function prospectFull(ctx: ApiContext, pid: string) {
   const p = await oneProspect(ctx, pid);
   const [stages, names, events, tasks] = await Promise.all([
@@ -904,11 +1029,29 @@ const prospects: Resource = {
   create: writer(prospectCreate, async (ctx, d) => {
     const stage = d.etape ? await stageRef(ctx, d.etape) : null;
     const [setter, closer] = [await requireTeamMember(ctx, d.setter_id, "setter_id"), await requireTeamMember(ctx, d.closer_id, "closer_id")];
+    // Affaire déjà ouverte pour ce contact : seule l'identité est complétée ici (keepDeal) ; étape, montant, titre et
+    // attributions sont appliqués juste après comme un PATCH, avec leur trace dans la chronologie et les automatisations.
     const r = await crm.upsertLead(ctx.db, {
       name: d.nom, email: d.email ?? null, phone: d.telephone, company: d.entreprise, marque: d.entreprise, source: d.source || "manuel", stage_key: stage?.key ?? null,
-      title: d.titre, value: d.valeur ?? null, setter_id: setter, closer_id: closer, notes: d.notes,
+      title: d.titre, value: d.valeur ?? null, setter_id: setter, closer_id: closer, notes: d.notes, keepDeal: true,
     }, { kind: "cree", label: "Cockpit (API)" });
-    return { ...(await prospectFull(ctx, r.prospect.id)), cree: r.createdProspect, contact_cree: r.createdContact };
+    if (r.createdProspect) return { ...(await prospectFull(ctx, r.prospect.id)), cree: true, contact_cree: r.createdContact };
+
+    const pid = r.prospect.id, patch: crm.ProspectPatch = {};
+    if (stage) patch.stage_id = stage.id;
+    if (d.titre) patch.title = d.titre;
+    if (d.valeur !== undefined && d.valeur !== null) patch.value = d.valeur;
+    if (setter) patch.setter_id = setter;
+    if (closer) patch.closer_id = closer;
+    // Les notes déjà saisies ne sont jamais écrasées : la nouvelle s'ajoute à la chronologie.
+    const note = d.notes?.trim() ? d.notes : null;
+    if (note && !r.prospect.notes) patch.notes = note;
+    if (Object.keys(patch).length) {
+      const { before, after } = await crm.updateProspect(ctx.db, pid, patch, await memberNames(ctx));
+      await automations(ctx, before, after);
+    }
+    if (note && r.prospect.notes) await crm.addNote(ctx.db, pid, note);
+    return found({ ...(await prospectFull(ctx, pid)), cree: false, contact_cree: r.createdContact });
   }),
   update: patcher(prospectUpdate, async (ctx, pid, d) => {
     await oneProspect(ctx, pid);
@@ -921,11 +1064,7 @@ const prospects: Resource = {
     for (const [from, to] of map) if (d[from] !== undefined) (patch as Record<string, unknown>)[to] = d[from];
     const names = await memberNames(ctx);
     const { before, after } = await crm.updateProspect(ctx.db, pid, patch, names);
-    // Les automatisations internes (tâche de relance, passage en « Gagné ») tournent au nom du système, comme dans l'app. Aucun e-mail ici.
-    try {
-      const members = await ctx.members();
-      await afterProspectChange(ctx.systemDb, before, after, { settings: await automationSettings(ctx.systemDb), members, effects: { now: ctx.now, notifyMember: async () => ({ status: "desactivee" }) } });
-    } catch { /* best-effort, comme dans l'app */ }
+    await automations(ctx, before, after);
     return prospectFull(ctx, pid);
   }),
   actions: {
@@ -939,7 +1078,7 @@ const prospects: Resource = {
 const contactFields = { nom: line(160).nullable().optional(), email: email.nullable().optional(), telephone: line(40).nullable().optional(), entreprise: line(120).nullable().optional(), etiquettes: tags.optional(), source: line(120).nullable().optional() };
 const contactCreate = z.strictObject(contactFields);
 const contactUpdate = z.strictObject(contactFields);
-async function oneContact(ctx: ApiContext, cid: string) { const c = await ctx.db.get<MkContact>("marketing_contacts", cid); if (!c) throw notFound("Contact introuvable."); return c; }
+async function oneContact(ctx: ApiContext, cid: string) { const c = idOk(ctx, cid) ? await ctx.db.get<MkContact>("marketing_contacts", cid) : null; if (!c) throw notFound("Contact introuvable."); return c; }
 async function contactFull(ctx: ApiContext, cid: string) {
   const c = await oneContact(ctx, cid);
   const [deals, stages] = await Promise.all([ctx.db.list<Prospect>("marketing_prospects", { where: [["eq", "contact_id", cid]], order: ["created_at", "desc"], limit: 50 }), mkStages(ctx)]);
@@ -960,7 +1099,8 @@ const contacts: Resource = {
   get: (ctx, cid) => contactFull(ctx, cid),
   create: writer(contactCreate, async (ctx, d) => {
     const r = await crm.upsertContact(ctx.db, { name: d.nom, email: d.email, phone: d.telephone, company: d.entreprise, tags: d.etiquettes, source: d.source || "manuel" });
-    return { ...(await contactFull(ctx, r.contact.id)), cree: r.created };
+    const out = { ...(await contactFull(ctx, r.contact.id)), cree: r.created };
+    return r.created ? out : found(out);
   }),
   update: patcher(contactUpdate, async (ctx, cid, d) => {
     await oneContact(ctx, cid);
@@ -981,7 +1121,7 @@ const contacts: Resource = {
 const MK_KIND_E = enumOf(MK_TASK_KIND), MK_STATUS_E = enumOf(MK_TASK_STATUS);
 const mkTaskCreate = z.strictObject({ prospect_id: id, type: MK_KIND_E.optional(), titre: line(160).optional(), note: multi(2000).nullable().optional(), assigne_id: id.nullable().optional(), echeance: datetime.nullable().optional() });
 const mkTaskUpdate = z.strictObject({ titre: req(160).optional(), note: multi(2000).nullable().optional(), assigne_id: id.nullable().optional(), echeance: datetime.nullable().optional(), statut: MK_STATUS_E.optional() });
-async function oneMkTask(ctx: ApiContext, tid: string) { const t = await ctx.db.get<MarketingTask>("marketing_tasks", tid); if (!t) throw notFound("Tâche introuvable."); return t; }
+async function oneMkTask(ctx: ApiContext, tid: string) { const t = idOk(ctx, tid) ? await ctx.db.get<MarketingTask>("marketing_tasks", tid) : null; if (!t) throw notFound("Tâche introuvable."); return t; }
 const tachesMarketing: Resource = {
   space: "marketing",
   description: "Tâches de l'espace Marketing (à appeler, relances…), rattachées à un prospect.",
@@ -1021,12 +1161,14 @@ type Who = { who: string; name: string; role: string; viaLink: boolean };
 interface DeclaredRow { who: string; day: string; metrics: Record<string, unknown> }
 interface LinkPerson { id: string; name: string; role: string; active: boolean; last_entry_at: string | null }
 const SETTER_KEYS = KPI_FIELDS.setter.map((f) => f.key);
+/** Saisies lues au plus par table et par rapport (les plus récentes d'abord). Au-delà, le rapport se dit partiel : jamais un total faux en silence. */
+export const KPI_ROWS_MAX = 20_000;
 /** Saisies déclarées (membres et liens de saisie) de `from` à `to`, avec les personnes, lues avec la clé service. Jamais un jeton de lien. */
 async function declared(ctx: ApiContext, from: string, to: string) {
   const inRange: Filter[] = [["gte", "day", from], ["lte", "day", to]];
   const [memberRows, linkRows, linkPeopleRaw, team] = await Promise.all([
-    ctx.db.list<{ profile_id: string; day: string; metrics: Record<string, unknown> }>("marketing_kpi_entries", { where: inRange, order: ["day", "desc"], limit: 6000 }).catch((e) => { if (isMissingTable(e)) return []; throw e; }),
-    ctx.db.list<{ person_id: string; day: string; metrics: Record<string, unknown> }>(ENTRIES_TABLE, { where: inRange, order: ["day", "desc"], limit: 6000 }).catch((e) => { if (isMissingTable(e)) return []; throw e; }),
+    ctx.db.list<{ profile_id: string; day: string; metrics: Record<string, unknown> }>("marketing_kpi_entries", { where: inRange, order: ["day", "desc"], limit: KPI_ROWS_MAX }).catch((e) => { if (isMissingTable(e)) return []; throw e; }),
+    ctx.db.list<{ person_id: string; day: string; metrics: Record<string, unknown> }>(ENTRIES_TABLE, { where: inRange, order: ["day", "desc"], limit: KPI_ROWS_MAX }).catch((e) => { if (isMissingTable(e)) return []; throw e; }),
     ctx.db.list<Record<string, unknown>>(PEOPLE_TABLE, { columns: "id,name,role,active,last_entry_at", limit: 500 }).catch((e) => { if (isMissingTable(e)) return []; throw e; }),
     ctx.members(),
   ]);
@@ -1043,7 +1185,7 @@ async function declared(ctx: ApiContext, from: string, to: string) {
   for (const l of links) if (l.active || withRows.has(`l:${l.id}`)) people.push({ who: `l:${l.id}`, name: l.name, role: l.role, viaLink: true });
   const named = new Set(people.map((p) => p.who));
   for (const w of withRows) if (w.startsWith("l:") && !named.has(w)) people.push({ who: w, name: "Personne supprimée", role: "equipe", viaLink: true });
-  return { rows, people, links, team };
+  return { rows, people, links, team, partial: memberRows.length >= KPI_ROWS_MAX || linkRows.length >= KPI_ROWS_MAX };
 }
 const reportOut = (r: CloserReport) => ({
   jours_saisis: r.days, appels_prevus: r.totals.rdv_prevus, show_up: r.totals.show_up, no_show: r.totals.no_show, annules: r.totals.annules, non_qualifies: r.totals.non_qualifies,
@@ -1058,7 +1200,7 @@ const setterTotals = (rows: DeclaredRow[]) => {
 /** Rapport déclaré sur `jours` jours (aujourd'hui compris, dans le fuseau de l'espace Marketing) : closers et setters. */
 export async function kpiReport(ctx: ApiContext, jours: number) {
   const tz = await ctx.timezone(), to = todayIn(tz, ctx.now()), from = shiftDay(to, -(jours - 1)), prevFrom = shiftDay(from, -jours);
-  const { rows, people, links, team } = await declared(ctx, prevFrom, to);
+  const { rows, people, links, team, partial } = await declared(ctx, prevFrom, to);
   const cur = rows.filter((r) => r.day >= from && r.day <= to);
   // Closers : les mêmes que KPI › Closers (rôle closer, ou chiffres de closer saisis).
   const { listed } = closerPeople(people, rows, { from, to, prevFrom });
@@ -1070,6 +1212,7 @@ export async function kpiReport(ctx: ApiContext, jours: number) {
   return {
     periode: { du: from, au: to, jours, fuseau: tz },
     source: "Chiffres déclarés chaque jour par l'équipe (comptes et liens de saisie), comme dans KPI › Closers. L'app ne les vérifie pas.",
+    ...(partial ? { partiel: true, avertissement: `Plus de ${KPI_ROWS_MAX} saisies sur la période : seules les plus récentes sont comptées, les totaux sont partiels. Réduis « jours ».` } : {}),
     closers: { total: reportOut(closerReport(cur.filter((r) => shown.has(r.who)))), par_closer: closers },
     setters: { total: setterTotals(cur.filter((r) => setterShown.has(r.who))), par_setter: settersListed.map((p) => ({ nom: p.name, via_lien: p.viaLink, ...setterTotals(cur.filter((r) => r.who === p.who)) })) },
     membres: team.map((m) => ({ id: m.id, nom: m.name, role_appel: m.marketing_role, administrateur: m.admin, commercial: m.sales })),
@@ -1116,10 +1259,10 @@ export async function apiResume(ctx: ApiContext) {
   const ttc = (list: Invoice[]) => r2(list.reduce((a, i) => a + invoiceTotals(i).ttc, 0));
   const paidThisMonth = factures.filter((i) => i.status === "payee" && i.paid_at && todayIn(tz, new Date(i.paid_at)).startsWith(monthKey));
   const pending = factures.filter((i) => i.status === "envoyee"), late = factures.filter((i) => i.status === "en_retard");
-  const rec = recurringRevenue(all, now.getTime());
+  // Fins de contrat : « aujourd'hui » est le jour de l'espace (pas le jour UTC).
+  const rec = recurringRevenue(all, now.getTime(), day0);
   const byStatus = Object.fromEntries(Object.keys(INVOICE_STATUS).map((s) => [s, invoices.filter((i) => i.status === s).length]));
   const openTasks = tasks.filter((t) => t.status !== "termine");
-  const todayUtc = now.toISOString().slice(0, 10);
 
   // Marketing
   const mkStagesAll = await mkStages(ctx);
@@ -1141,12 +1284,13 @@ export async function apiResume(ctx: ApiContext) {
       },
       facturation: {
         encaisse_ce_mois: { periode: { mois: monthKey, fuseau: tz }, montant_ttc: ttc(paidThisMonth), factures: paidThisMonth.length, regle: "Factures payées ce mois-ci (date de paiement), TTC." },
-        a_encaisser: { periode: "à ce jour", montant_ttc: ttc(pending), factures: pending.length, dont_echeance_passee: pending.filter((i) => i.due_date < todayUtc).length, regle: "Factures envoyées, pas encore payées, TTC." },
+        a_encaisser: { periode: { jour: day0, fuseau: tz }, montant_ttc: ttc(pending), factures: pending.length, dont_echeance_passee: pending.filter((i) => i.due_date < day0).length, regle: "Factures envoyées, pas encore payées, TTC." },
         en_retard: { periode: "à ce jour", montant_ttc: ttc(late), factures: late.length, regle: "Factures marquées « En retard », TTC." },
         pieces: { periode: "toutes", total: invoices.length, par_statut: byStatus },
       },
       revenus_recurrents: {
-        periode: "mensuel, à ce jour", source: "Facturation › Revenus récurrents (honoraires saisis sur les fiches clients)",
+        periode: { jour: day0, fuseau: tz }, regle: "Honoraires mensuels des clients actifs, à ce jour ; fins de contrat comptées à partir de ce jour.",
+        source: "Facturation › Revenus récurrents (honoraires saisis sur les fiches clients)",
         mensuel: r2(rec.mrr), sur_12_mois: r2(rec.mrr * 12), clients_actifs_payants: rec.active.length, honoraire_moyen: rec.active.length ? r2(rec.mrr / rec.active.length) : null,
         a_risque: r2(rec.risky.reduce((a, c) => a + c.retainer, 0)), en_onboarding_non_comptes: r2(rec.coming.reduce((a, c) => a + c.retainer, 0)),
         fins_de_contrat_90_jours: rec.ending.length, contrats_echus: rec.expired.length,
@@ -1156,12 +1300,12 @@ export async function apiResume(ctx: ApiContext) {
         briefs_a_controler: briefsAll.filter((b) => b.status === "attente_ibra").length, briefs_attente_client: briefsAll.filter((b) => b.status === "attente_client").length,
         livrables_a_controler: livrablesAll.filter((l) => l.status === "en_controle" || l.status === "correction").length, livrables_attente_client: livrablesAll.filter((l) => l.status === "attente_client").length,
       },
-      taches: { periode: "à ce jour", ouvertes: openTasks.length, en_retard: openTasks.filter((t) => !!t.due_date && t.due_date < todayUtc).length, pour_aujourdhui: openTasks.filter((t) => t.due_date === todayUtc).length },
+      taches: { periode: { jour: day0, fuseau: tz }, ouvertes: openTasks.length, en_retard: openTasks.filter((t) => !!t.due_date && t.due_date < day0).length, pour_aujourdhui: openTasks.filter((t) => t.due_date === day0).length },
     },
     marketing: {
       prospects: { periode: "à ce jour", ouverts: openCounts.reduce((a, n) => a + n, 0), par_etape: open.map((s, i) => ({ id: s.id, cle: s.key, nom: s.name, prospects: openCounts[i] })) },
       kpi_declares: {
-        periode: report.periode, source: report.source,
+        periode: report.periode, source: report.source, ...(report.partiel ? { partiel: true, avertissement: report.avertissement } : {}),
         closes: report.closers.total.closes, cash_collecte: report.closers.total.cash_collecte, ca_signe: report.closers.total.ca_signe,
         taux_closing: report.closers.total.taux_closing, jours_saisis: report.closers.total.jours_saisis,
       },
@@ -1173,14 +1317,21 @@ export async function apiResume(ctx: ApiContext) {
 /* ═══════════════════════════ Points d'entrée (REST et MCP) ═══════════════════════════ */
 
 export interface ApiResult { data: unknown; pagination?: Pagination; [k: string]: unknown }
+/** Statut HTTP particulier d'un résultat (hors JSON : une clé symbole n'est jamais sérialisée). */
+const STATUS = Symbol("statut");
+/** Une création qui a retrouvé une fiche existante (prospect ou contact déjà connu) : 200 au lieu de 201. */
+class Found { constructor(readonly data: unknown) {} }
+const found = (data: unknown) => new Found(data);
+export const resultStatus = (r: ApiResult): number | undefined => (r as unknown as Record<symbol, number | undefined>)[STATUS];
 const resourceOf = (name: string): Resource => {
   const r = has(RESOURCES, name) ? RESOURCES[name] : undefined;
   if (!r) throw notFound(`Ressource inconnue : « ${name} ». Liste des ressources : GET /api/v1.`);
   return r;
 };
-const checkId = (v: unknown): string => { if (typeof v !== "string" || !ID_RE.test(v)) throw notFound("Élément introuvable."); return v; };
+/** Identifiant d'une fiche : un identifiant qui ne peut pas exister (pas un UUID en production) donne 404, sans aller en base. */
+const checkId = (ctx: ApiContext, v: unknown): string => { if (typeof v !== "string" || !idOk(ctx, v)) throw notFound("Élément introuvable."); return v; };
 /** Paramètres de liste : seulement les filtres déclarés, `limit` et `offset`. Un filtre inconnu est refusé. */
-function queryOf(r: Resource, raw: Record<string, unknown>): Q {
+function queryOf(ctx: ApiContext, r: Resource, raw: Record<string, unknown>): Q {
   const allowed = new Set([...Object.keys(r.filters ?? {}), ...Object.keys(r.read?.params ?? {}), ...(r.list ? ["limit", "offset"] : [])]);
   const out: Q = {};
   for (const [k, v] of Object.entries(raw)) {
@@ -1191,7 +1342,7 @@ function queryOf(r: Resource, raw: Record<string, unknown>): Q {
     out[k] = p.data.trim();
   }
   for (const k of ["archives", "corbeille", "ouvertes", "en_retard", "epingle", "inactives"]) if (allowed.has(k) && !isBool(out[k])) throw badRequest(`« ${k} » : true ou false attendu.`);
-  for (const k of ["client_id", "assigne_id", "setter_id", "closer_id", "prospect_id"]) if (out[k] && !ID_RE.test(out[k]!) && !(k === "client_id" && out[k] === "interne")) throw badRequest(`« ${k} » doit être un identifiant valide.`);
+  for (const k of ["client_id", "assigne_id", "setter_id", "closer_id", "prospect_id"]) if (out[k] && !idOk(ctx, out[k]!) && !(k === "client_id" && out[k] === "interne")) throw badRequest(`« ${k} » doit être un identifiant valide.`);
   return out;
 }
 const withDemo = (ctx: ApiContext, r: ApiResult): ApiResult => (ctx.demo ? { ...r, demo: true } : r);
@@ -1207,7 +1358,7 @@ async function guard<T>(ctx: ApiContext, what: string, fn: () => Promise<T>): Pr
 
 export async function apiList(ctx: ApiContext, name: string, raw: Record<string, unknown> = {}): Promise<ApiResult> {
   return guard(ctx, `liste ${name}`, async () => {
-    const r = resourceOf(name), q = queryOf(r, raw);
+    const r = resourceOf(name), q = queryOf(ctx, r, raw);
     if (r.read) return withDemo(ctx, { data: await r.read.run(ctx, q) });
     if (!r.list) throw new ApiError(405, "methode_non_permise", "Cette ressource ne se liste pas.");
     const page = pageOf(q);
@@ -1221,21 +1372,25 @@ export async function apiGet(ctx: ApiContext, name: string, rawId: unknown): Pro
   return guard(ctx, `fiche ${name}`, async () => {
     const r = resourceOf(name);
     if (!r.get) throw new ApiError(405, "methode_non_permise", r.read ? "Cette ressource se lit sans identifiant : GET /api/v1/" + name + "." : "Cette ressource n'a pas de fiche : utilise la liste.");
-    return withDemo(ctx, { data: await r.get(ctx, checkId(rawId)) });
+    return withDemo(ctx, { data: await r.get(ctx, checkId(ctx, rawId)) });
   });
 }
 export async function apiCreate(ctx: ApiContext, name: string, body: unknown): Promise<ApiResult> {
   return guard(ctx, `création ${name}`, async () => {
     const r = resourceOf(name);
     if (!r.create) throw new ApiError(405, "methode_non_permise", "Cette ressource ne se crée pas avec l'API.");
-    return withDemo(ctx, { data: await r.create.run(ctx, parse(r.create.schema, body ?? {})) });
+    const out = await r.create.run(ctx, parse(r.create.schema, body ?? {}));
+    if (!(out instanceof Found)) return withDemo(ctx, { data: out });
+    const res: ApiResult = { data: out.data };
+    (res as unknown as Record<symbol, number>)[STATUS] = 200;
+    return withDemo(ctx, res);
   });
 }
 export async function apiUpdate(ctx: ApiContext, name: string, rawId: unknown, body: unknown): Promise<ApiResult> {
   return guard(ctx, `modification ${name}`, async () => {
     const r = resourceOf(name);
     if (!r.update) throw new ApiError(405, "methode_non_permise", "Cette ressource ne se modifie pas avec l'API.");
-    const itemId = checkId(rawId);
+    const itemId = checkId(ctx, rawId);
     const data = parse(r.update.schema, body ?? {}) as Record<string, unknown>;
     if (!Object.values(data).some((v) => v !== undefined)) throw badRequest("Aucun champ à modifier.");
     return withDemo(ctx, { data: await r.update.run(ctx, itemId, data) });
@@ -1246,7 +1401,7 @@ export async function apiAction(ctx: ApiContext, name: string, rawId: unknown, a
     const r = resourceOf(name);
     const a = r.actions && has(r.actions, actionName) ? r.actions[actionName] : undefined;
     if (!a) throw notFound(`Action inconnue : « ${actionName} ».${r.actions ? ` Actions possibles : ${Object.keys(r.actions).join(", ")}.` : " Cette ressource n'a pas d'action."}`);
-    const itemId = checkId(rawId);
+    const itemId = checkId(ctx, rawId);
     return withDemo(ctx, { data: await a.run(ctx, itemId, parse(a.schema, body ?? {})) });
   });
 }
@@ -1266,7 +1421,11 @@ export function apiIndex(ctx: ApiContext): ApiResult {
       compte: { id: ctx.account.id, nom: ctx.account.name },
       documentation: "docs/API.md",
       authentification: "En-tête « Authorization: Bearer <jeton> », jamais dans l'adresse.",
-      limites: { requetes_par_minute: 120, pagination: { limit_par_defaut: PAGE_DEFAULT, limit_max: PAGE_MAX } },
+      limites: {
+        requetes_par_minute: 120, par: "jeton, par instance du serveur", mcp_messages_par_lot: 20, corps_max_ko: 256,
+        pagination: { limit_par_defaut: PAGE_DEFAULT, limit_max: PAGE_MAX }, journal_activite: `${ACTIVITY_MAX} dernières entrées`,
+      },
+      fuseau: "« aujourd'hui », « en retard » et les jours du planning se calculent dans le fuseau de l'espace (champ « fuseau » du résumé).",
       resume: `GET ${base}/resume`,
       ressources: RESOURCE_NAMES.map((n) => {
         const r = RESOURCES[n];

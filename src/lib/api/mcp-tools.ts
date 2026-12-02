@@ -3,7 +3,8 @@
  * exactement la même couche que l'API REST (resources.ts) et renvoient la même réponse JSON ({ data, pagination… }).
  * Sans dépendance serveur : vérifiable hors ligne.
  */
-import { RESOURCES, RESOURCE_NAMES, apiAction, apiCreate, apiGet, apiIndex, apiList, apiResumeResult, apiUpdate, badRequest, type ApiContext, type ApiResult } from "./resources";
+import { BriefInputError } from "./brief-create";
+import { ApiError, RESOURCES, RESOURCE_NAMES, apiAction, apiCreate, apiGet, apiIndex, apiList, apiResumeResult, apiUpdate, badRequest, toApiError, type ApiContext, type ApiResult } from "./resources";
 
 const listable = RESOURCE_NAMES.filter((n) => RESOURCES[n].list || RESOURCES[n].read);
 const readable = RESOURCE_NAMES.filter((n) => RESOURCES[n].get);
@@ -97,4 +98,17 @@ export async function callCockpitTool(ctx: ApiContext, name: string, args: Recor
     case "studio_action": strict(args, ["ressource", "id", "action", "donnees"]); return apiAction(ctx, str(args.ressource, "ressource"), str(args.id, "id"), str(args.action, "action"), obj(args.donnees, "donnees"));
     default: throw badRequest(`Outil inconnu : ${name}`);
   }
+}
+
+/**
+ * Message d'erreur d'un outil appelé avec le jeton du cockpit (outils studio_* comme outils de briefs) : toujours en
+ * français, jamais un détail technique. Une erreur inattendue est écrite au journal du serveur.
+ */
+export function cockpitToolError(ctx: ApiContext, tool: string, e: unknown): string {
+  // Erreur de saisie d'un brief (titre, type, mois, client) : déjà une phrase en français.
+  if (e instanceof BriefInputError) return e.message;
+  const err = toApiError(e);
+  // Les erreurs des outils studio_* (ApiError) sont déjà journalisées par la couche ressources.
+  if (err.status >= 500 && !(e instanceof ApiError)) ctx.logError?.(`[api cockpit] outil ${tool} : ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`.slice(0, 500));
+  return err.message;
 }

@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Check, Copy, Eye, EyeOff, KeySquare, Plug, RefreshCw, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Check, Copy, Eye, EyeOff, KeySquare, Lock, Plug, RefreshCw, ShieldAlert } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -51,6 +51,8 @@ function CopyRow({ label, value, hint }: { label: string; value: string; hint: s
 /**
  * Carte « Accès API · cockpit fondateur » (Studio › Paramètres), pour un administrateur à accès complet : les adresses de
  * l'API et de MCP, le jeton (créé, masqué, affiché ou copié à la demande, remplacé) et l'interrupteur d'accès.
+ * Seul l'administrateur qui a créé le jeton peut l'afficher, le copier, ou rallumer un accès coupé ; les autres peuvent
+ * seulement couper l'accès ou remplacer le jeton (qui passe alors à leur nom).
  */
 export function CockpitApiCard({ card, appUrl, demo }: { card: CockpitCard; appUrl: string | null; demo: boolean }) {
   const { exec, pending } = useAction();
@@ -79,6 +81,7 @@ export function CockpitApiCard({ card, appUrl, demo }: { card: CockpitCard; appU
     onSuccess: (r) => { setToken(r.token); setShown(true); setConfirm(false); },
   });
 
+  const mine = card.state === "ok" && card.mine;
   const status = card.state !== "ok" ? null : !card.enabled ? <Badge tone="neutral" dot>Accès coupé</Badge> : !card.ownerOk ? <Badge tone="warning" dot>À remplacer</Badge> : <Badge tone="success" dot>Actif</Badge>;
   const value = shown && token ? token : masked ?? "";
 
@@ -96,7 +99,7 @@ export function CockpitApiCard({ card, appUrl, demo }: { card: CockpitCard; appU
         </div>
 
         {card.state === "unavailable" ? (
-          <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3" role="status"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" /><p>L&apos;accès API n&apos;est pas disponible : la clé service de Supabase (SUPABASE_SERVICE_ROLE_KEY) manque chez l&apos;hébergeur, ou la base ne répond pas.</p></div>
+          <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3" role="status"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" /><p className="min-w-0 break-words">{card.message}</p></div>
         ) : card.state === "none" ? (
           <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
             <p>Aucun jeton pour l&apos;instant. Crée-le, puis colle-le dans la configuration de ton cockpit.</p>
@@ -111,20 +114,25 @@ export function CockpitApiCard({ card, appUrl, demo }: { card: CockpitCard; appU
                   <input readOnly value={value} onFocus={(e) => { if (shown) e.currentTarget.select(); }} aria-label="Jeton du cockpit"
                     className={`min-w-0 flex-1 bg-transparent font-mono text-[12.5px] outline-none ${card.enabled ? "text-fg" : "text-muted line-through"}`} />
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:flex">
-                  <Button type="button" variant="secondary" size="sm" onClick={() => { void reveal(); }} disabled={pending && !token}>{shown ? <><EyeOff />Masquer</> : <><Eye />Afficher</>}</Button>
-                  <Button type="button" variant={copied ? "secondary" : "primary"} size="sm" onClick={() => { void copyToken(); }}>{copied ? <><Check />Copié</> : <><Copy />Copier</>}</Button>
-                </div>
+                {mine ? (
+                  <div className="grid grid-cols-2 gap-2 sm:flex">
+                    <Button type="button" variant="secondary" size="sm" onClick={() => { void reveal(); }} disabled={pending && !token}>{shown ? <><EyeOff />Masquer</> : <><Eye />Afficher</>}</Button>
+                    <Button type="button" variant={copied ? "secondary" : "primary"} size="sm" onClick={() => { void copyToken(); }}>{copied ? <><Check />Copié</> : <><Copy />Copier</>}</Button>
+                  </div>
+                ) : null}
               </div>
-              <p className="text-[12.5px] text-muted">{card.createdAt ? `Créé le ${fmt.date(card.createdAt, { day: "numeric", month: "long", year: "numeric" })}` : "Créé"}{card.createdBy ? ` par ${card.createdBy}` : ""}. Les actions faites avec ce jeton sont à son nom, marquées «&nbsp;via le cockpit (API)&nbsp;».</p>
+              <p className="text-[12.5px] text-muted">{card.createdAt ? `Créé le ${fmt.date(card.createdAt, { day: "numeric", month: "long", year: "numeric" })}` : "Créé"}{card.createdBy ? ` par ${card.createdBy}` : ""}. Les actions faites avec ce jeton sont à son nom, marquées «&nbsp;via le cockpit (API)&nbsp;» dans le journal d&apos;activité et la chronologie des prospects.</p>
             </div>
+            {!mine && card.ownerOk ? (
+              <div className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 p-3" role="note"><Lock className="mt-0.5 size-4 shrink-0 text-muted" /><p>Jeton créé par {card.createdBy ?? "un autre administrateur"} : seul son créateur peut {card.enabled ? "l'afficher ou le copier" : "l'afficher, le copier ou rallumer l'accès"}. {card.enabled ? "Tu peux couper l'accès, ou remplacer le jeton" : "Tu peux remplacer le jeton"} : le nouveau sera à ton nom.</p></div>
+            ) : null}
             {!card.ownerOk ? (
               <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3" role="status"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" /><p>Le compte qui a créé ce jeton n&apos;a plus l&apos;accès complet : le jeton ne marche plus. Remplace-le pour qu&apos;il passe à ton nom.</p></div>
             ) : null}
             <div className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
               <label className="flex min-h-9 items-center justify-between gap-3 sm:justify-start">
                 <span className="text-[13.5px] font-medium text-fg">Accès actif</span>
-                <Switch checked={card.enabled} disabled={pending} aria-label="Accès actif"
+                <Switch checked={card.enabled} disabled={pending || (!mine && !card.enabled)} aria-label="Accès actif"
                   onCheckedChange={(on) => exec(() => setCockpitAccessAction(on), { success: on ? "Accès rallumé : le même jeton remarche." : "Accès coupé : aucune requête ne passe." })} />
               </label>
               <Button type="button" variant="secondary" size="sm" onClick={() => setConfirm(true)} className="w-full sm:w-auto"><RefreshCw />Remplacer le jeton</Button>
@@ -140,7 +148,7 @@ export function CockpitApiCard({ card, appUrl, demo }: { card: CockpitCard; appU
       </CardBody>
 
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} loading={pending} confirmLabel="Remplacer le jeton"
-        title="Remplacer le jeton ?" description="L'ancien jeton cessera aussitôt de marcher : ton cockpit sera coupé jusqu'à ce que tu y colles le nouveau."
+        title="Remplacer le jeton ?" description={mine ? "L'ancien jeton cessera aussitôt de marcher : ton cockpit sera coupé jusqu'à ce que tu y colles le nouveau." : "L'ancien jeton cessera aussitôt de marcher : le cockpit qui l'utilise sera coupé. Le nouveau jeton sera à ton nom."}
         onConfirm={() => { void issue(false); }} />
     </Card>
   );
