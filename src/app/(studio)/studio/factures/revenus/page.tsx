@@ -5,29 +5,25 @@ import { EmptyState, PageHeader, Stat, Table, Td, Th, Tr } from "@/components/ui
 import { ClientChip } from "@/components/shared/client-chip";
 import { SectionTabs } from "@/components/layout/section-tabs";
 import { HEALTH, type Client } from "@/lib/data/types";
+import { recurringRevenue, sumRetainers } from "@/lib/data/recurring";
 import { fmt } from "@/lib/utils";
 import { ContractEnd } from "./contract-end";
 
 export const metadata = { title: "Revenus récurrents" };
 
 // Isolé pour que la date courante soit calculée hors du rendu (règle react-hooks/purity).
-function clock() { const now = Date.now(); return { today: new Date(now).toISOString().slice(0, 10), in90: new Date(now + 90 * 86400000).toISOString().slice(0, 10), now }; }
+function clock() { return Date.now(); }
 const STATUS: Record<string, string> = { onboarding: "Onboarding", active: "Actif", paused: "En pause", archived: "Archivé" };
 
 export default async function RecurringRevenuePage() {
   const store = await requireAgency("factures");
   const clients = (await store.clients({ includeArchived: false })).filter((c) => c.status !== "archived");
-  const { today, in90, now } = clock();
-  const paying = clients.filter((c) => c.retainer > 0);
-  const active = paying.filter((c) => c.status === "active"), coming = paying.filter((c) => c.status === "onboarding"), paused = paying.filter((c) => c.status === "paused");
-  const sum = (list: Client[]) => list.reduce((a, c) => a + c.retainer, 0);
-  const mrr = sum(active);
-  const risky = active.filter((c) => c.health === "risque" || c.health === "attention");
-  const ending = paying.filter((c) => c.contract_end && c.contract_end >= today && c.contract_end <= in90);
-  const expired = paying.filter((c) => c.contract_end && c.contract_end < today);
+  const now = clock();
+  // Même calcul que le résumé de l'API du cockpit (src/lib/data/recurring.ts).
+  const { paying, active, coming, paused, mrr, risky, ending, expired, hasDates, today, in90 } = recurringRevenue(clients, now);
+  const sum = sumRetainers;
   const months = (c: Client) => Math.max(0, Math.floor((now - Date.parse(c.created_at)) / (30.44 * 86400000)));
   const rows = [...paying].sort((a, b) => (a.contract_end ?? "9999").localeCompare(b.contract_end ?? "9999") || b.retainer - a.retainer);
-  const hasDates = paying.some((c) => c.contract_end);
 
   return (
     <>

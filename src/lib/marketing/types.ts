@@ -120,6 +120,14 @@ export type ProspectEventKind =
   | "rdv_pris" | "rdv_annule" | "relance_programmee"
   | "etape" | "attribution" | "appel" | "valeur" | "tache_creee" | "tache_faite" | "tache_annulee" | "contact_modifie"
   | "import" | "source" | "automatisation" | "migration_etape" | "email";
+/**
+ * Mention d'un événement écrit par l'API du cockpit fondateur (data.via = « cockpit (API) ») : « via le cockpit (API) »,
+ * affichée dans la chronologie à côté de l'auteur pour ne pas la confondre avec une action faite à la main. null sinon.
+ */
+export function eventVia(data: unknown): string | null {
+  const v = data && typeof data === "object" ? (data as Record<string, unknown>).via : null;
+  return typeof v === "string" && v.trim() ? `via le ${v.trim().slice(0, 40)}` : null;
+}
 export const PROSPECT_EVENT: Record<ProspectEventKind, string> = {
   cree: "Prospect créé", opt_in: "Opt-in", statut: "Changement de statut", note: "Note",
   qualification: "Qualification", prochaine_action: "Prochaine action",

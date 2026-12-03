@@ -7,7 +7,7 @@ import { DEMO_COOKIE, USER_HEADER, isSupabaseConfigured } from "@/lib/supabase/e
 import { DemoStore, demoSession } from "@/lib/data/demo-store";
 import { SupabaseStore } from "@/lib/data/supabase-store";
 import type { DataStore, Session } from "@/lib/data/store";
-import { isClientVisibleActivity, type Profile } from "@/lib/data/types";
+import { clientActivity, type Profile } from "@/lib/data/types";
 import { canAccess, sanitizePermissions, sanitizeSalesPermissions, type ModuleKey } from "@/lib/permissions";
 import { StoreError } from "@/lib/data/store";
 
@@ -148,8 +148,8 @@ function clientView(store: DataStore, clientId: string): DataStore {
   view.invoices = async (opts) => mine(await store.invoices(opts)).filter((i) => i.status !== "brouillon");
   view.invoice = async (id) => { const i = own(await store.invoice(id)); return i && i.status !== "brouillon" ? i : null; };
   view.events = async (opts) => mine(await store.events(opts)).filter((e) => e.kind !== "interne");
-  // Journal : limité au client regardé et sans les événements internes à l'agence.
-  view.activity = async (opts) => mine(await store.activity(opts)).filter(isClientVisibleActivity);
+  // Journal : limité au client regardé, sans les événements internes à l'agence ni la mention du cockpit (API).
+  view.activity = async (opts) => clientActivity(mine(await store.activity(opts)));
   return view;
 }
 

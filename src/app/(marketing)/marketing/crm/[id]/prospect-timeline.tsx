@@ -1,5 +1,5 @@
 import { CalendarPlus, CalendarX, CheckCircle2, Clock, Download, Euro, ListChecks, Mail, MessageSquare, Phone, Plug, Sparkles, Target, UserCheck, UserPlus, Workflow, Zap, type LucideIcon } from "lucide-react";
-import { CALL_RESULT, OUTCOME, PROSPECT_EVENT, PROSPECT_STATUS, type CallResult, type Outcome, type ProspectEvent, type ProspectEventKind, type ProspectStatus } from "@/lib/marketing/types";
+import { CALL_RESULT, OUTCOME, PROSPECT_EVENT, PROSPECT_STATUS, eventVia, type CallResult, type Outcome, type ProspectEvent, type ProspectEventKind, type ProspectStatus } from "@/lib/marketing/types";
 import { formatDateTimeInZone } from "@/lib/marketing/slots";
 
 const ICON: Record<string, LucideIcon> = {
@@ -46,6 +46,8 @@ export function ProspectTimeline({ events, timezone, names = {} }: { events: Pro
         const detail = describe(e);
         const author = e.created_by ? names[e.created_by] ?? "un membre" : "le système";
         const data = (e.data ?? {}) as Record<string, unknown>;
+        // Écrit par l'API du cockpit fondateur : dit, pour ne pas le confondre avec une action faite à la main.
+        const via = eventVia(data);
         return (
           <li key={e.id} className="relative flex gap-3 pb-5 last:pb-0">
             {i < events.length - 1 ? <span className="absolute bottom-0 left-[15px] top-9 w-px bg-mk-line" aria-hidden /> : null}
@@ -55,7 +57,7 @@ export function ProspectTimeline({ events, timezone, names = {} }: { events: Pro
               {detail ? <p className="mt-0.5 break-words text-[13px] text-mk-text">{detail}</p> : null}
               {e.kind === "note" && str(data.texte) ? <p className="mt-1.5 whitespace-pre-wrap break-words rounded-lg bg-mk-chip px-3 py-2 text-[14px] text-mk-text">{String(data.texte)}</p> : null}
               {e.kind === "email" && str(data.corps) ? <details className="mt-1"><summary className="cursor-pointer text-[13px] font-medium text-mk-link">Lire le message</summary><p className="mt-1.5 whitespace-pre-wrap break-words rounded-lg bg-mk-chip px-3 py-2 text-[14px] text-mk-text">{String(data.corps)}</p></details> : null}
-              <p className="mt-0.5 text-[12px] text-mk-sub">{formatDateTimeInZone(e.created_at, timezone)} · par {author}</p>
+              <p className="mt-0.5 text-[12px] text-mk-sub">{formatDateTimeInZone(e.created_at, timezone)} · par {author}{via ? ` · ${via}` : ""}</p>
             </div>
           </li>
         );
