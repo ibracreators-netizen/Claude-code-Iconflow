@@ -2,6 +2,7 @@
  * DemoStore — implémentation en mémoire du DataStore.
  * Persisté dans globalThis le temps du processus (dev/preview). Reset au redémarrage.
  */
+import { isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
 import { uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
@@ -12,7 +13,7 @@ import type {
   IaPlan, IaPlanData, ShareLink, Task, TaskStatus, Validation,
 } from "./types";
 import {
-  briefTransition, allowedLivrableTransition, AVATAR_ARCHIVE_DAYS, BRIEF_STATUS, LIVRABLE_STATUS, DEFAULT_STAGES, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel, stageLabel, isClientVisibleActivity,
+  briefTransition, allowedLivrableTransition, AVATAR_ARCHIVE_DAYS, BRIEF_STATUS, LIVRABLE_STATUS, DEFAULT_STAGES, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel, stageLabel, clientActivity,
 } from "./types";
 
 type StoredIntegration = Integration & { access_token: string };
@@ -67,12 +68,31 @@ function db(): DB {
 
 export function resetDemoDb() { g.__iconflowDemoDb = undefined; }
 
+/** Profil de la base démo vivante (lecture seule), pour les vérifications de l'espace Marketing sans base. */
+export function demoProfileById(id: string): Readonly<Profile> | null { return db().profiles.find((p) => p.id === id) ?? null; }
+/**
+ * Rôle d'appel d'un compte agence, en démo : posé sur le profil vivant, que la session et les écrans relisent.
+ * Ne touche ni au rôle, ni aux droits. Les règles (qui peut, pour qui) sont vérifiées par l'appelant.
+ */
+export function setDemoCallerRole(id: string, role: "setter" | "closer" | null): void {
+  const p = db().profiles.find((x) => x.id === id);
+  if (!p || p.role !== "agency") throw new StoreError("target_not_found");
+  p.marketing_role = role;
+}
+
 const now = () => new Date().toISOString();
 const byDateDesc = <T extends { created_at: string }>(a: T, b: T) => b.created_at.localeCompare(a.created_at);
 
 export function demoSession(persona: string): Session | null {
   // Lit le profil dans la base démo vivante (et non la graine) pour refléter nom, fonction, photo et droits.
   // persona : "agency" | "client" | "member:<id>" (aperçu du studio avec les droits d'un membre).
+  const sales = /^marketing:(setter|closer|media_buyer)$/.exec(persona);
+  if (sales) {
+    const role = sales[1] as "setter" | "closer" | "media_buyer";
+    const label = role === "setter" ? "Setter" : role === "closer" ? "Closer" : "Media buyer";
+    return { user: { id: `demo-${role}`, email: `${role}@demo.invalid` }, demo: true,
+      profile: { id: `demo-${role}`, role: "marketing", client_id: null, display_name: `${label} (essai)`, email: `${role}@demo.invalid`, avatar_url: null, title: label, permissions: [...SALES_ROLE_MODULES[role]], disabled_at: null, invited_by: null, marketing_role: role, created_at: new Date(0).toISOString() } };
+  }
   const id = persona === "agency" ? seed.DEMO_IDS.ibra : persona === "client" ? seed.DEMO_IDS.clientUser : persona.startsWith("member:") ? persona.slice(7) : null;
   if (!id) return null;
   const profile = db().profiles.find((p) => p.id === id);
@@ -81,7 +101,8 @@ export function demoSession(persona: string): Session | null {
 }
 
 export class DemoStore implements DataStore {
-  constructor(public readonly session: Session) {}
+  /** `options.via` est ajouté au journal d'activité (ex. « via le cockpit (API) »). */
+  constructor(public readonly session: Session, private readonly options: { via?: string } = {}) {}
   private get isAgency() { return this.session.profile.role === "agency"; }
   private get myClient() { return this.session.profile.client_id; }
   private agencyOnly() { if (!this.isAgency) throw new StoreError("not_an_agency"); }
@@ -93,7 +114,7 @@ export class DemoStore implements DataStore {
     return clientId === undefined ? base : base.filter((r) => r.client_id === clientId);
   }
   private async log(kind: Activity["kind"], summary: string, client_id: string | null = null, entity_id: string | null = null) {
-    db().activity.unshift({ id: uid("ac"), kind, actor_id: this.session.user.id, client_id, entity_id, summary, created_at: now() });
+    db().activity.unshift({ id: uid("ac"), kind, actor_id: this.session.user.id, client_id, entity_id, summary: this.options.via ? `${summary} · ${this.options.via}` : summary, created_at: now() });
   }
 
   // People
@@ -104,7 +125,7 @@ export class DemoStore implements DataStore {
     const email = input.email.trim().toLowerCase();
     if (db().profiles.some((p) => p.email?.toLowerCase() === email)) throw new StoreError("email_taken");
     if (input.role === "client" && !input.client_id) throw new StoreError("Choisis l'espace client à rattacher.");
-    const p: Profile = { id: uid("usr"), role: input.role, client_id: input.role === "client" ? input.client_id ?? null : null, display_name: input.full_name.trim() || email, email, avatar_url: null, title: input.title ?? null, permissions: input.role === "agency" ? input.permissions ?? null : null, disabled_at: null, invited_by: this.session.user.id, created_at: now() };
+    const p: Profile = { id: uid("usr"), role: input.role, client_id: input.role === "client" ? input.client_id ?? null : null, display_name: input.full_name.trim() || email, email, avatar_url: null, title: input.title ?? null, permissions: input.role === "agency" ? (input.permissions ? input.permissions.filter((k) => !isMarketingModule(k as ModuleKey)) : null) : null, disabled_at: null, invited_by: this.session.user.id, created_at: now() };
     db().profiles.push(p);
     await this.log("note", `${p.display_name} invité${input.role === "client" ? " (compte client)" : " dans l'équipe"}`, p.client_id, p.id);
     return p;
@@ -730,7 +751,7 @@ export class DemoStore implements DataStore {
   }
   async activity(opts?: { clientId?: string; actorId?: string; limit?: number }) {
     let rows = this.visible(db().activity, opts?.clientId);
-    if (!this.isAgency) rows = rows.filter(isClientVisibleActivity); // événements internes à l'agence
+    if (!this.isAgency) rows = clientActivity(rows); // sans les événements internes à l'agence ni la mention du cockpit (API)
     if (opts?.actorId) rows = rows.filter((a) => a.actor_id === opts.actorId);
     return rows.sort(byDateDesc).slice(0, opts?.limit ?? 50);
   }
@@ -742,6 +763,7 @@ export class DemoStore implements DataStore {
     if (opts?.to) rows = rows.filter((e) => e.starts_at <= opts.to!);
     return rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   }
+  async event(id: string) { return (await this.events()).find((e) => e.id === id) ?? null; }
   async createEvent(input: Parameters<DataStore["createEvent"]>[0]) { this.agencyOnly(); const e: CalendarEvent = { id: uid("e"), created_by: this.session.user.id, link: null, ...input }; db().events.push(e); return e; }
   async deleteEvent(id: string) { this.agencyOnly(); db().events = db().events.filter((e) => e.id !== id); }
   async metrics(opts?: { clientId?: string; from?: string; to?: string }) {

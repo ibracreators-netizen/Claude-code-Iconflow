@@ -1,6 +1,6 @@
 import "server-only";
 import type { DataStore } from "@/lib/data/store";
-import type { BriefKind } from "@/lib/data/types";
+import { checkMonth, createBriefWithConcepts } from "@/lib/api/brief-create";
 import { APP_URL } from "@/lib/supabase/env";
 
 /** Déclaration des outils exposés à Claude (tools/list). */
@@ -63,31 +63,6 @@ export const MCP_TOOLS = [
   },
 ] as const;
 
-const str = (v: unknown): string => (typeof v === "string" ? v : "");
-const strArr = (v: unknown): string[] => (Array.isArray(v) && v.some((s) => typeof s === "string" && s.trim()) ? v.filter((s): s is string => typeof s === "string") : [""]);
-
-interface ConceptInput {
-  titre?: string; texte?: string; concept?: string; hooks?: string[]; corps?: string; ctas?: string[];
-  acting?: string; reference?: string; angle?: string; overlay?: string;
-}
-
-/** Construit le contenu d'un concept selon le type de brief (même forme que l'éditeur du studio). */
-function conceptContent(kind: BriefKind, c: ConceptInput): Record<string, unknown> {
-  if (kind === "video") {
-    return {
-      concept: str(c.concept || c.texte),
-      transcription: { hooks: strArr(c.hooks), corps: str(c.corps), ctas: strArr(c.ctas) },
-      acting: str(c.acting),
-    };
-  }
-  return { reference: str(c.reference), angle: str(c.angle || c.texte), overlay: str(c.overlay) };
-}
-
-function checkMonth(v: unknown): string {
-  if (typeof v !== "string" || !/^\d{4}-(0[1-9]|1[0-2])(-\d{2})?$/.test(v)) throw new Error("mois invalide : attendu YYYY-MM.");
-  return v.slice(0, 7);
-}
-
 /** Exécute un outil et renvoie une valeur sérialisable (objet ou texte). */
 export async function callTool(store: DataStore, name: string, args: Record<string, unknown>): Promise<unknown> {
   switch (name) {
@@ -102,49 +77,19 @@ export async function callTool(store: DataStore, name: string, args: Record<stri
       return briefs.map((b) => ({ id: b.id, titre: b.title, type: b.kind, statut: b.status, mois: b.month.slice(0, 7), client_id: b.client_id }));
     }
     case "creer_brief": {
-      const title = str(args.titre).trim();
-      if (!title) throw new Error("titre requis.");
-      const kind = args.type === "video" || args.type === "statique" ? (args.type as BriefKind) : null;
-      if (!kind) throw new Error('type requis : "video" ou "statique".');
-      const month = checkMonth(args.mois);
-
-      // Résolution du client : id direct, ou correspondance exacte par nom.
-      let clientId = typeof args.client_id === "string" ? args.client_id.trim() : "";
-      const clients = await store.clients();
-      if (!clientId && typeof args.client === "string" && args.client.trim()) {
-        const wanted = args.client.trim().toLowerCase();
-        const matches = clients.filter((c) => c.name.toLowerCase() === wanted);
-        if (matches.length === 0) throw new Error(`Aucun client nommé « ${args.client} ». Utilise lister_clients pour le bon nom ou l'id.`);
-        if (matches.length > 1) throw new Error(`Plusieurs clients nommés « ${args.client} » : précise client_id.`);
-        clientId = matches[0].id;
-      }
-      if (!clientId) throw new Error("Fournis client_id ou client (nom).");
-      if (!clients.some((c) => c.id === clientId)) throw new Error("client_id inconnu.");
-
-      const brief = await store.createBrief({ client_id: clientId, month, kind, title });
-      const concepts = Array.isArray(args.concepts) ? (args.concepts as ConceptInput[]) : [];
-      if (concepts.length) {
-        const existing = await store.concepts(brief.id); // createBrief crée déjà « Concept 1 »
-        for (let i = 0; i < concepts.length; i++) {
-          const c = concepts[i] ?? {};
-          const ctitle = str(c.titre).trim() || `Concept ${i + 1}`;
-          const content = conceptContent(kind, c);
-          if (i === 0 && existing[0]) await store.updateConcept(existing[0].id, { title: ctitle, content });
-          else await store.createConcept(brief.id, { title: ctitle, content });
-        }
-      }
-      const clientName = clients.find((c) => c.id === clientId)?.name ?? clientId;
+      // Même logique que l'API du cockpit (POST /api/v1/briefs) : src/lib/api/brief-create.ts.
+      const r = await createBriefWithConcepts(store, args);
       return {
         ok: true,
-        id: brief.id,
-        titre: brief.title,
-        client: clientName,
-        type: kind,
-        mois: month,
+        id: r.brief.id,
+        titre: r.brief.title,
+        client: r.clientName,
+        type: r.kind,
+        mois: r.month,
         statut: "redaction (brouillon agence)",
-        concepts: concepts.length || 1,
-        url: `${APP_URL}/studio/briefs/${brief.id}`,
-        message: `Brief « ${brief.title} » créé dans l'espace ${clientName}, en rédaction. Ouvre-le dans le studio pour le relire puis le proposer au client.`,
+        concepts: r.concepts,
+        url: `${APP_URL}/studio/briefs/${r.brief.id}`,
+        message: `Brief « ${r.brief.title} » créé dans l'espace ${r.clientName}, en rédaction. Ouvre-le dans le studio pour le relire puis le proposer au client.`,
       };
     }
     default:

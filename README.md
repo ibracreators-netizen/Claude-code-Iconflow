@@ -21,7 +21,7 @@ Sans variables Supabase, l'app démarre en **mode démo** (données fictives en 
 
 ## Déploiement et base de données
 
-Voir [docs/SETUP.md](docs/SETUP.md) (migrations, comptes, Vercel, domaine) et [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Voir [docs/SETUP.md](docs/SETUP.md) (migrations, comptes, Vercel, domaine) et [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). Pour relier un cockpit fondateur (API REST et MCP, jeton créé dans Studio › Paramètres) : [docs/API.md](docs/API.md).
 
 ## Scripts
 

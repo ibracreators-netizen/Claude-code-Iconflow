@@ -8,17 +8,19 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient as createBareClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { monthRange } from "./month-range";
+import { allPages } from "./pages";
 import { APP_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/env";
+import { confirmLink } from "@/lib/auth/confirm-link";
 import { isMailerConfigured, sendEmail } from "@/lib/email/mailer";
 import { clientInviteEmail, magicLinkEmail, teamInviteEmail } from "@/lib/email/templates";
-import { hasFullAccess, sanitizePermissions } from "@/lib/permissions";
+import { hasFullAccess, isMarketingModule, sanitizePermissions, type ModuleKey } from "@/lib/permissions";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
 import type {
   Activity, Avatar, BrainEntry, BrainImport, BrandDossier, BrandDossierData, Brief, BriefConcept, BriefStatus, CalendarEvent, Client, ClientManagement, Contact,
   Document, DocumentFolder, FileAsset, IaPlan, IaPlanData, Integration, Invoice, Knowledge, Livrable, LivrableComment, LivrableStatus, ManagementStage, Message, Metric, PipelineStage, Profile, Role,
   ShareLink, Task, TaskStatus, Validation,
 } from "./types";
-import { AGENCY_ONLY_ACTIVITY, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel } from "./types";
+import { AGENCY_ONLY_ACTIVITY, clientActivity, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel } from "./types";
 import { AVATAR_SIGN_SECONDS, isClientImagePath, isStoredImagePath } from "@/lib/avatar-image";
 import { signSharedClientImages } from "./avatar-images";
 
@@ -53,14 +55,18 @@ const clientDefaults = (c: Row): Client => {
 };
 
 
+/** Options d'un magasin : `via` est ajouté au journal d'activité (ex. « via le cockpit (API) »). */
+export interface StoreOptions { via?: string }
+
 export class SupabaseStore implements DataStore {
-  constructor(private sb: SupabaseClient, public readonly session: Session) {}
+  constructor(protected sb: SupabaseClient, public readonly session: Session, protected readonly options: StoreOptions = {}) {}
   private get isAgency() { return this.session.profile.role === "agency"; }
   private get myClient() { return this.session.profile.client_id; }
-  private agencyOnly() { if (!this.isAgency) throw new StoreError("not_an_agency"); }
-  private t(name: string) { return this.sb.from(name) as any; }
-  private async log(kind: Activity["kind"], summary: string, client_id: string | null = null, entity_id: string | null = null) {
-    await this.t("activity_log").insert({ kind, summary, client_id, entity_id, actor_id: this.session.user.id });
+  protected agencyOnly() { if (!this.isAgency) throw new StoreError("not_an_agency"); }
+  protected t(name: string) { return this.sb.from(name) as any; }
+  protected async log(kind: Activity["kind"], summary: string, client_id: string | null = null, entity_id: string | null = null) {
+    const text = this.options.via ? `${summary} · ${this.options.via}` : summary;
+    await this.t("activity_log").insert({ kind, summary: text, client_id, entity_id, actor_id: this.session.user.id });
   }
 
   // People
@@ -68,7 +74,7 @@ export class SupabaseStore implements DataStore {
     const row: Row = { disabled_at: null, invited_by: null, email: null, avatar_url: null, title: null, ...p };
     return { ...row, permissions: row.role === "agency" ? sanitizePermissions(row.permissions) : null } as Profile;
   }
-  async profiles(): Promise<Profile[]> { return list<Row>(await this.t("profiles").select("*").order("created_at")).map((p) => this.withDefaults(p)); }
+  async profiles(): Promise<Profile[]> { return (await allPages<Row>((from, to) => this.t("profiles").select("*").order("created_at").order("id").range(from, to))).map((p) => this.withDefaults(p)); }
   async profile(id: string): Promise<Profile | null> { const { data, error } = await this.t("profiles").select("*").eq("id", id).maybeSingle(); if (error) throw new StoreError(error.message, error.code); return data ? this.withDefaults(data) : null; }
   async inviteMember(input: Parameters<DataStore["inviteMember"]>[0]): Promise<Profile> {
     this.agencyOnly();
@@ -84,7 +90,7 @@ export class SupabaseStore implements DataStore {
     if (isMailerConfigured()) {
       const { data, error } = await admin.auth.admin.generateLink({ type: "invite", email, options: { data: metadata, redirectTo } });
       if (error) throw inviteError(error);
-      id = data.user.id; link = data.properties.action_link;
+      id = data.user.id; link = confirmLink(APP_URL, data.properties, "invite");
     } else {
       const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: metadata, redirectTo });
       if (error) throw inviteError(error);
@@ -92,7 +98,8 @@ export class SupabaseStore implements DataStore {
     }
     // Le trigger handle_new_user a créé le profil ; on complète droits, fonction et invitant.
     const patch: Row = { title: input.title ?? null, invited_by: this.session.user.id, display_name: metadata.full_name || email, email };
-    if (input.role === "agency") { patch.role = "agency"; patch.permissions = input.permissions ?? null; }
+    // Une invitation de Studio ne donne que des pages de Studio : Marketing invite ses membres à part.
+    if (input.role === "agency") { patch.role = "agency"; patch.permissions = input.permissions ? input.permissions.filter((k) => !isMarketingModule(k as ModuleKey)) : null; }
     const row = must<Row>(await (admin.from("profiles") as any).upsert({ id, role: input.role, client_id: input.role === "client" ? input.client_id : null, ...patch }).select("*").single());
     await this.log("note", `${row.display_name} invité${input.role === "client" ? " (compte client)" : " dans l'équipe"}`, row.client_id, row.id);
     if (link) await this.sendAccountEmail(admin, { email, role: input.role, display_name: row.display_name ?? null, client_id: row.client_id ?? null }, link, "invite", true);
@@ -149,7 +156,7 @@ export class SupabaseStore implements DataStore {
       const kind = neverConfirmed ? "invite" : "magiclink";
       const { data, error } = await admin.auth.admin.generateLink({ type: kind, email: target.email, options: { redirectTo } });
       if (error) throw new StoreError(error.message);
-      await this.sendAccountEmail(admin, { email: target.email, role: target.role, display_name: target.display_name, client_id: target.client_id }, data.properties.action_link, kind);
+      await this.sendAccountEmail(admin, { email: target.email, role: target.role, display_name: target.display_name, client_id: target.client_id }, confirmLink(APP_URL, data.properties, kind), kind);
       await this.log("note", `${target.display_name ?? target.email} : ${neverConfirmed ? "invitation renvoyée" : "lien de connexion renvoyé"}`, target.client_id, target.id);
       return;
     }
@@ -195,9 +202,11 @@ export class SupabaseStore implements DataStore {
 
   // Clients
   async clients(opts?: { includeArchived?: boolean }): Promise<Client[]> {
-    let q = this.t("clients").select("*").order("name");
-    if (!opts?.includeArchived) q = q.neq("status", "archived");
-    return list<Row>(await q).map(clientDefaults);
+    const query = () => {
+      const q = this.t("clients").select("*").order("name").order("id");
+      return opts?.includeArchived ? q : q.neq("status", "archived");
+    };
+    return (await allPages<Row>((from, to) => query().range(from, to))).map(clientDefaults);
   }
   async client(id: string): Promise<Client | null> {
     const { data, error } = await this.t("clients").select("*").eq("id", id).maybeSingle();
@@ -226,7 +235,7 @@ export class SupabaseStore implements DataStore {
     await this.log("client.stage", `${row.name} ${archived ? "archivé" : "restauré"}`, row.id);
     return clientDefaults(row);
   }
-  async management(): Promise<ClientManagement[]> { this.agencyOnly(); return list(await this.t("agency_client_management").select("*")); }
+  async management(): Promise<ClientManagement[]> { this.agencyOnly(); return allPages<ClientManagement>((from, to) => this.t("agency_client_management").select("*").order("client_id").range(from, to)); }
   async saveManagement(clientId: string, stage: ManagementStage, notes: string, revision: number): Promise<ClientManagement> {
     this.agencyOnly();
     const { data, error } = await this.sb.rpc("agency_save_client_management", { p_client_id: clientId, p_stage: stage, p_notes: notes, p_expected_revision: revision });
@@ -266,11 +275,14 @@ export class SupabaseStore implements DataStore {
 
   // Briefs
   async briefs(opts?: { clientId?: string; month?: string; includeArchived?: boolean }): Promise<Brief[]> {
-    let q = this.t("briefs").select("*").order("position", { ascending: true, nullsFirst: false }).order("created_at");
-    if (opts?.clientId) q = q.eq("client_id", opts.clientId);
-    if (opts?.month) { const { start, nextStart } = monthRange(opts.month); q = q.gte("month", start).lt("month", nextStart); }
-    if (!opts?.includeArchived) q = q.neq("status", "archived");
-    return list(await q);
+    const query = () => {
+      let q = this.t("briefs").select("*").order("position", { ascending: true, nullsFirst: false }).order("created_at").order("id");
+      if (opts?.clientId) q = q.eq("client_id", opts.clientId);
+      if (opts?.month) { const { start, nextStart } = monthRange(opts.month); q = q.gte("month", start).lt("month", nextStart); }
+      if (!opts?.includeArchived) q = q.neq("status", "archived");
+      return q;
+    };
+    return allPages<Brief>((from, to) => query().range(from, to));
   }
   async brief(id: string): Promise<Brief | null> { const { data, error } = await this.t("briefs").select("*").eq("id", id).maybeSingle(); if (error) throw new StoreError(error.message, error.code); return data; }
   async createBrief(input: Parameters<DataStore["createBrief"]>[0]): Promise<Brief> {
@@ -409,7 +421,7 @@ export class SupabaseStore implements DataStore {
   async concepts(briefId: string): Promise<BriefConcept[]> { return list<Row>(await this.t("brief_concepts").select("*").eq("brief_id", briefId).order("position")).map((r) => this.conceptRow(r)); }
   async conceptCounts(briefIds: string[]): Promise<Record<string, number>> {
     if (!briefIds.length) return {};
-    const rows = list<{ brief_id: string }>(await this.t("brief_concepts").select("brief_id").in("brief_id", briefIds));
+    const rows = await allPages<{ brief_id: string }>((from, to) => this.t("brief_concepts").select("brief_id").in("brief_id", briefIds).order("id").range(from, to));
     const counts: Record<string, number> = {};
     for (const r of rows) counts[r.brief_id] = (counts[r.brief_id] ?? 0) + 1;
     return counts;
@@ -460,10 +472,13 @@ export class SupabaseStore implements DataStore {
 
   // Livrables
   async livrables(opts?: { clientId?: string; month?: string }): Promise<Livrable[]> {
-    let q = this.t("livrables").select("*").order("created_at", { ascending: false });
-    if (opts?.clientId) q = q.eq("client_id", opts.clientId);
-    if (opts?.month) { const { start, nextStart } = monthRange(opts.month); q = q.gte("month", start).lt("month", nextStart); }
-    return list<Row>(await q).map(withItems);
+    const query = () => {
+      let q = this.t("livrables").select("*").order("created_at", { ascending: false }).order("id");
+      if (opts?.clientId) q = q.eq("client_id", opts.clientId);
+      if (opts?.month) { const { start, nextStart } = monthRange(opts.month); q = q.gte("month", start).lt("month", nextStart); }
+      return q;
+    };
+    return (await allPages<Row>((from, to) => query().range(from, to))).map(withItems);
   }
   async livrable(id: string): Promise<Livrable | null> { const { data, error } = await this.t("livrables").select("*").eq("id", id).maybeSingle(); if (error) throw new StoreError(error.message, error.code); return data ? withItems(data) : null; }
   async createLivrable(input: Parameters<DataStore["createLivrable"]>[0]): Promise<Livrable> {
@@ -580,7 +595,7 @@ export class SupabaseStore implements DataStore {
   async deleteBrainEntry(id: string) { this.agencyOnly(); must(await this.t("brain_entries").delete().eq("id", id).select("id")); }
 
   // Brain agence
-  async knowledge(): Promise<Knowledge[]> { this.agencyOnly(); return list(await this.t("knowledge").select("*").order("pinned", { ascending: false }).order("updated_at", { ascending: false })); }
+  async knowledge(): Promise<Knowledge[]> { this.agencyOnly(); return allPages<Knowledge>((from, to) => this.t("knowledge").select("*").order("pinned", { ascending: false }).order("updated_at", { ascending: false }).order("id").range(from, to)); }
   async createKnowledge(input: Parameters<DataStore["createKnowledge"]>[0]): Promise<Knowledge> { this.agencyOnly(); return must(await this.t("knowledge").insert({ ...input, author_id: this.session.user.id }).select("*").single()); }
   async updateKnowledge(id: string, patch: Patch<Knowledge>): Promise<Knowledge> { this.agencyOnly(); return must(await this.t("knowledge").update(patch).eq("id", id).select("*").single()); }
   async deleteKnowledge(id: string) { this.agencyOnly(); must(await this.t("knowledge").delete().eq("id", id).select("id")); }
@@ -588,10 +603,13 @@ export class SupabaseStore implements DataStore {
   // Tâches
   async tasks(opts?: { clientId?: string; assigneeId?: string }): Promise<Task[]> {
     this.agencyOnly();
-    let q = this.t("tasks").select("*").order("position");
-    if (opts?.clientId) q = q.eq("client_id", opts.clientId);
-    if (opts?.assigneeId) q = q.eq("assignee_id", opts.assigneeId);
-    return list(await q);
+    const query = () => {
+      let q = this.t("tasks").select("*").order("position").order("id");
+      if (opts?.clientId) q = q.eq("client_id", opts.clientId);
+      if (opts?.assigneeId) q = q.eq("assignee_id", opts.assigneeId);
+      return q;
+    };
+    return allPages<Task>((from, to) => query().range(from, to));
   }
   async createTask(input: Parameters<DataStore["createTask"]>[0]): Promise<Task> {
     this.agencyOnly();
@@ -617,10 +635,14 @@ export class SupabaseStore implements DataStore {
 
   // Documents
   async documents(opts?: { clientId?: string | null; includeArchived?: boolean }): Promise<Document[]> {
-    let q = this.t("documents").select("*").order("updated_at", { ascending: false });
-    if (opts?.clientId === null) q = q.is("client_id", null); else if (opts?.clientId) q = q.eq("client_id", opts.clientId);
-    if (!opts?.includeArchived) q = q.is("archived_at", null);
-    return list(await q);
+    const query = () => {
+      let q = this.t("documents").select("*").order("updated_at", { ascending: false }).order("id");
+      if (opts?.clientId === null) q = q.is("client_id", null); else if (opts?.clientId) q = q.eq("client_id", opts.clientId);
+      if (!opts?.includeArchived) q = q.is("archived_at", null);
+      return q;
+    };
+    // Les documents de l'espace Marketing (SOPs, ressources des commerciaux) ne font pas partie de Studio.
+    return (await allPages<Document & { space?: string }>((from, to) => query().range(from, to))).filter((d) => (d.space ?? "studio") === "studio");
   }
   async document(id: string): Promise<Document | null> { const { data, error } = await this.t("documents").select("*").eq("id", id).maybeSingle(); if (error) throw new StoreError(error.message, error.code); return data; }
   async createDocument(input: Parameters<DataStore["createDocument"]>[0]): Promise<Document> { this.agencyOnly(); return must(await this.t("documents").insert({ ...input, author_id: this.session.user.id }).select("*").single()); }
@@ -633,7 +655,7 @@ export class SupabaseStore implements DataStore {
   async archiveDocument(id: string, archived: boolean): Promise<Document> { this.agencyOnly(); return must(await this.t("documents").update({ archived_at: archived ? new Date().toISOString() : null }).eq("id", id).select("*").single()); }
 
   // Bibliothèque : dossiers
-  async folders(): Promise<DocumentFolder[]> { this.agencyOnly(); return list(await this.t("document_folders").select("*").order("position").order("name")); }
+  async folders(): Promise<DocumentFolder[]> { this.agencyOnly(); return list<DocumentFolder & { space?: string }>(await this.t("document_folders").select("*").order("position").order("name")).filter((f) => (f.space ?? "studio") === "studio"); }
   async createFolder(input: Parameters<DataStore["createFolder"]>[0]): Promise<DocumentFolder> {
     this.agencyOnly();
     const name = input.name.trim(); if (!name) throw new StoreError("Indique un nom de dossier.");
@@ -688,9 +710,12 @@ export class SupabaseStore implements DataStore {
 
   // Facturation
   async invoices(opts?: { clientId?: string }): Promise<Invoice[]> {
-    let q = this.t("invoices").select("*").order("issue_date", { ascending: false });
-    if (opts?.clientId) q = q.eq("client_id", opts.clientId);
-    return list<Row>(await q).map((i) => ({ ...i, lines: i.lines ?? [] })) as Invoice[];
+    const query = () => {
+      let q = this.t("invoices").select("*").order("issue_date", { ascending: false }).order("id");
+      if (opts?.clientId) q = q.eq("client_id", opts.clientId);
+      return q;
+    };
+    return (await allPages<Row>((from, to) => query().range(from, to))).map((i) => ({ ...i, lines: i.lines ?? [] })) as Invoice[];
   }
   async invoice(id: string): Promise<Invoice | null> { const { data, error } = await this.t("invoices").select("*").eq("id", id).maybeSingle(); if (error) throw new StoreError(error.message, error.code); return data ? { ...data, lines: data.lines ?? [] } : null; }
   async createInvoice(input: Parameters<DataStore["createInvoice"]>[0]): Promise<Invoice> {
@@ -756,15 +781,25 @@ export class SupabaseStore implements DataStore {
     if (this.session.profile.role !== "agency") q = q.not("kind", "in", `(${AGENCY_ONLY_ACTIVITY.join(",")})`);
     if (opts?.clientId) q = q.eq("client_id", opts.clientId);
     if (opts?.actorId) q = q.eq("actor_id", opts.actorId);
-    return list(await q);
+    const rows = list<Activity>(await q);
+    // Un compte client ne voit pas la mention interne « via le cockpit (API) ».
+    return this.isAgency ? rows : clientActivity(rows);
   }
   async logActivity(input: Parameters<DataStore["logActivity"]>[0]) { await this.log(input.kind, input.summary, input.client_id ?? null, input.entity_id ?? null); }
   async events(opts?: { from?: string; to?: string; clientId?: string }): Promise<CalendarEvent[]> {
-    let q = this.t("calendar_events").select("*").order("starts_at");
-    if (opts?.clientId) q = q.eq("client_id", opts.clientId);
-    if (opts?.from) q = q.gte("starts_at", opts.from);
-    if (opts?.to) q = q.lte("starts_at", opts.to);
-    return list(await q);
+    const query = () => {
+      let q = this.t("calendar_events").select("*").order("starts_at").order("id");
+      if (opts?.clientId) q = q.eq("client_id", opts.clientId);
+      if (opts?.from) q = q.gte("starts_at", opts.from);
+      if (opts?.to) q = q.lte("starts_at", opts.to);
+      return q;
+    };
+    return allPages<CalendarEvent>((from, to) => query().range(from, to));
+  }
+  async event(id: string): Promise<CalendarEvent | null> {
+    const { data, error } = await this.t("calendar_events").select("*").eq("id", id).maybeSingle();
+    if (error) throw new StoreError(error.message, error.code);
+    return data ?? null;
   }
   async createEvent(input: Parameters<DataStore["createEvent"]>[0]): Promise<CalendarEvent> { this.agencyOnly(); return must(await this.t("calendar_events").insert({ ...input, created_by: this.session.user.id }).select("*").single()); }
   async deleteEvent(id: string) { this.agencyOnly(); must(await this.t("calendar_events").delete().eq("id", id).select("id")); }

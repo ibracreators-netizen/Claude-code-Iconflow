@@ -6,6 +6,10 @@ l'interface ; il appelle des outils, le serveur écrit dans Supabase, et le brie
 studio comme n'importe quel brief — en **rédaction** (brouillon agence, invisible du client tant
 qu'il n'est pas proposé).
 
+> 🔑 **Cockpit fondateur** : avec le jeton créé dans Studio › Paramètres (« Accès API · cockpit fondateur »), ce même
+> point d'entrée donne en plus les outils `studio_*` (lire, créer et mettre à jour Studio et Marketing), identiques à
+> l'API REST `/api/v1`. Mode d'emploi : [API.md](./API.md).
+
 > ⚠️ Écrit dans la vraie base en production. À brancher seulement quand tu es prêt. Le serveur crée
 > toujours les briefs en « rédaction » : rien n'est envoyé au client automatiquement.
 

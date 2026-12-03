@@ -175,6 +175,8 @@ export interface DataStore {
   activity(opts?: { clientId?: string; actorId?: string; limit?: number }): Promise<Activity[]>;
   logActivity(input: Pick<Activity, "kind" | "summary"> & Partial<Pick<Activity, "client_id" | "entity_id">>): Promise<void>;
   events(opts?: { from?: string; to?: string; clientId?: string }): Promise<CalendarEvent[]>;
+  /** Un événement par son id (null s'il n'existe pas ou n'est pas visible). */
+  event(id: string): Promise<CalendarEvent | null>;
   createEvent(input: Omit<CalendarEvent, "id" | "created_by" | "link"> & { link?: string | null }): Promise<CalendarEvent>;
   deleteEvent(id: string): Promise<void>;
   metrics(opts?: { clientId?: string; from?: string; to?: string }): Promise<Metric[]>;
