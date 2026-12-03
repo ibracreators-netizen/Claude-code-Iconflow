@@ -1,4 +1,5 @@
 "use server";
+import { cutCockpitIfCreator } from "@/lib/api/auth-server";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getStoreFor } from "@/lib/auth/session";
@@ -48,6 +49,7 @@ export async function setMemberPermissions(id: string, permissions: string[] | n
     const next = normalizePermissions(permissions);
     if (!canGrant(store.session.profile, target.permissions, next)) throw new StoreError("cannot_grant");
     const p = await store.updateMemberAccess(id, { permissions: next });
+    if (next !== null) await cutCockpitIfCreator(id);
     revalidateTeam(id);
     return p;
   });
@@ -58,6 +60,7 @@ export async function setMemberDisabled(id: string, disabled: boolean) {
     const store = await getStoreFor("equipe");
     await manageable(store, id);
     const p = await store.updateMemberAccess(id, { disabled });
+    if (disabled) await cutCockpitIfCreator(id);
     revalidateTeam(id);
     return p;
   });
@@ -89,6 +92,7 @@ export async function deleteMember(id: string) {
     if (!hasFullAccess(store.session.profile)) throw new StoreError("admin_only");
     await manageable(store, id); // existe, pas soi-même, compte gérable
     await store.deleteMember(id);
+    await cutCockpitIfCreator(id);
     revalidateTeam();
     return { id };
   });

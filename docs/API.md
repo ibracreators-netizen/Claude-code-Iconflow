@@ -35,6 +35,8 @@ Sur la même carte :
 - **Accès actif** : coupe tout accès d'un clic ; n'importe quel administrateur à accès complet peut **couper**.
   **Rallumer** (le même jeton remarche) est réservé à l'administrateur qui a créé le jeton ; un autre administrateur
   ne peut que le remplacer.
+- Si le créateur du jeton perd l'accès complet, est désactivé ou supprimé, **l'accès est coupé** : le jeton ne remarche
+  pas tout seul si ce compte retrouve ses droits. Il faut le rallumer (créateur) ou le remplacer.
 - Si deux changements arrivent en même temps (deux onglets, deux administrateurs), le second est refusé avec « Le jeton
   vient de changer : recharge la page. » : rien n'est écrasé.
 
@@ -222,7 +224,9 @@ dans la chronologie, automatisations comprises), les champs envoyés parmi `etap
 
 Les étapes se désignent par leur identifiant ou leur clé (`nouveau_lead`, `audit_reserve`, `proposition`, `gagne`…,
 voir `GET /api/v1/etapes-marketing`). Les automatisations internes de l'espace Marketing tournent comme dans l'app
-(tâche de relance après un absent, passage en « Gagné » après une signature) ; aucune n'envoie d'e-mail depuis l'API.
+(tâche de relance après un absent, passage en « Gagné » après une signature). L'API n'envoie elle-même aucun e-mail.
+Exception à connaître : si tu as activé la règle « Lead sans rendez-vous » avec e-mail (éteinte par défaut), un prospect
+créé par l'API avec un e-mail et sans étape peut recevoir cette relance, comme n'importe quel nouveau lead.
 
 ## 5. Codes d'erreur
 

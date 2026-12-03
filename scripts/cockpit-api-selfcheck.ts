@@ -785,3 +785,17 @@ async function main() {
   if (fail) process.exit(1);
 }
 main().catch((e) => { console.error(e); process.exit(1); });
+
+// Créateur rétrogradé, désactivé ou supprimé : l'accès est coupé (même écriture que cutCockpitIfCreator), et le jeton
+// ne remarche pas tout seul quand le compte retrouve ses droits.
+void (async () => {
+  const tk = await import("../src/lib/api/token");
+  const bag: Record<string, unknown> = {}, src = tk.memorySettingSource(bag), key = tk.deriveKey(tk.DEMO_SECRET);
+  await src.write(null, tk.nextSetting(null, "admin-1"));
+  const token = tk.tokenFor(key, (await tk.readSettingFrom(src))!);
+  await tk.toggleSetting(src, false, "admin-1", async () => null);
+  const after = await tk.readSettingFrom(src);
+  const okCut = after?.enabled === false && tk.tokenSubject(key, after, token) === null;
+  console.log(okCut ? "ok  créateur rétrogradé : accès coupé, le jeton ne revient pas tout seul" : "ÉCHEC créateur rétrogradé : accès non coupé");
+  if (!okCut) process.exitCode = 1;
+})();

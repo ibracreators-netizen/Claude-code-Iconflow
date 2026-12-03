@@ -203,3 +203,16 @@ export async function setCockpitEnabled(enabled: boolean, viewerId: string): Pro
     return cardOf(await tk.toggleSetting(p.src, enabled === true, viewerId, ownerName), p.key, viewerId);
   });
 }
+
+/**
+ * Le créateur du jeton perd l'accès complet, est désactivé ou supprimé : l'accès est coupé pour de bon. Sans cela, le
+ * jeton (refusé tant que le compte n'est plus administrateur) remarcherait tout seul si le compte retrouvait ses droits.
+ * Sans effet si ce compte n'est pas le créateur. Ne lève jamais : la gestion de l'équipe ne doit pas échouer pour ça.
+ */
+export async function cutCockpitIfCreator(memberId: string): Promise<void> {
+  try {
+    const p = parts();
+    const cur = await tk.readSettingFrom(p.src);
+    if (cur && cur.enabled && cur.created_by === memberId) await tk.toggleSetting(p.src, false, memberId, ownerName);
+  } catch { /* réglage illisible ou changé entre-temps : le jeton reste refusé tant que le compte n'est pas administrateur */ }
+}
