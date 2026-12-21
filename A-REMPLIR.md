@@ -77,7 +77,7 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
     (le site dit qu'IconFlow ne gère pas les campagnes) et le long avis du 27 mai 2025. À ajouter si
     vous le souhaitez.
   - Le titre de la section est devenu « Ce qu'en disent nos clients. »
-  À confirmer : que ce sont bien les témoignages voulus, et l'accord des personnes filmées.
+  Choix validé par vous le 21 décembre 2026. Reste à confirmer : l'accord des personnes filmées.
 - **Blocs sombres partout** : à votre demande, toutes les cartes et tous les panneaux du site sont
   sombres avec une lueur verte (méthode, cas, paliers, calculateur, comparatif, formulaire, témoignages,
   appel final, aperçu Studio). Le fond des pages reste clair. Le brief demandait un fond clair et une
