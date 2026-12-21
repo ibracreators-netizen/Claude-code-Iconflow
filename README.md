@@ -114,6 +114,10 @@ La 3D est faite en CSS, sans bibliothèque. Le script des reliefs tient en quelq
 - Les reliefs au pointeur ne s'activent qu'avec une souris. Sur mobile, la scène reste fixe.
 - La fenêtre Studio qui se redresse en entrant à l'écran et les volets utilisent les animations liées au défilement. Un navigateur qui ne les connaît pas affiche la version fixe.
 - Le fondu entre les pages est géré par le navigateur, sans script.
+- Les particules du premier écran sont dessinées par un petit script en bas de `src/pages/index.astro`
+  (nombre, vitesse, couleurs). Elles s'arrêtent dès que le hero sort de l'écran.
+- La deuxième ligne du titre du hero est en vert métallique, avec un reflet qui passe toutes les 7 secondes
+  (styles `.hero-texte h1 em`).
 - Tout s'arrête si la personne a demandé moins d'animations dans son système.
 
 ### Premier écran
