@@ -10,7 +10,7 @@ const lignes = [
 ---
 
 <div class="comparatif" role="region" aria-label="Comparatif des solutions" tabindex="0">
-  <table>
+  <table class="bloc-nuit">
     <thead>
       <tr>
         <td></td>
@@ -44,6 +44,8 @@ const lignes = [
     border-collapse: separate;
     border-spacing: 0;
     font-size: 1rem;
+    border-radius: var(--r-panneau);
+    padding: clamp(10px, 1.6vw, 22px) clamp(14px, 2.2vw, 30px);
   }
   th,
   td {
@@ -63,7 +65,7 @@ const lignes = [
     font-weight: 500;
     color: var(--gris);
     width: 22%;
-    padding-left: 0;
+    padding-left: 8px;
   }
   tbody td {
     color: var(--gris);
@@ -80,7 +82,7 @@ const lignes = [
     color: var(--encre);
   }
   thead .nous {
-    color: var(--encre);
+    color: #0e0f0c;
     font-size: 1.375rem;
     border-top: 1.5px solid var(--encre);
     border-radius: var(--r-carte) var(--r-carte) 0 0;
@@ -117,9 +119,19 @@ const lignes = [
       overflow: hidden;
       clip-path: inset(50%);
     }
+    /* Le tableau n'est plus un bloc : chaque critère devient sa propre carte nuit */
+    table {
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
+    }
     tbody tr {
-      background: var(--blanc);
-      border: 1px solid var(--trait);
+      background:
+        radial-gradient(120% 62% at 62% 112%, rgba(25, 195, 90, 0.26), rgba(10, 117, 52, 0) 74%),
+        var(--bloc);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       border-radius: var(--r-carte);
       padding: 20px;
     }
@@ -161,9 +173,10 @@ const lignes = [
       border: 0;
       border-radius: 8px;
       background: var(--vert);
+      color: #0e0f0c;
     }
     tbody td.nous::before {
-      color: var(--encre);
+      color: #0e0f0c;
       font-weight: 600;
     }
     tbody td.nous + td {

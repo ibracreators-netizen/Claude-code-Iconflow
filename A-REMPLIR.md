@@ -3,14 +3,13 @@
 Tout ce qui manque encore pour mettre le site en ligne. Chaque point apparaît sur le site
 sous la forme d'un emplacement jaune `[À REMPLIR : …]`, pour qu'aucun ne passe inaperçu.
 
-Rien n'a été inventé : pas de chiffre, de logo, de témoignage ni de marque cliente.
+Rien n'a été inventé : pas de chiffre, de logo, de témoignage ni de marque cliente. Les témoignages
+affichés sont repris mot pour mot de icon-flow.fr (voir « À confirmer »).
 
 ## 1. Dans `src/config/site.ts` (le fichier unique de configuration)
 
 | Champ | À fournir | Où cela apparaît |
 |---|---|---|
-| `email` | Adresse e-mail de contact | Pied de page, mentions légales, confidentialité, destinataire du formulaire |
-| `reseaux` | Liens des réseaux sociaux | Pied de page |
 | `liens.agenda` | Lien de réservation de l'appel de 15 minutes | Page Éligibilité, après l'envoi du formulaire |
 | `liens.lab` | URL IconFlow Lab | Calculateur (sous 300 €), page Offre, page Éligibilité |
 | `equipe` | Photos, noms, rôles (fichiers dans `public/equipe/`) | Page À propos |
@@ -29,7 +28,7 @@ Rien n'a été inventé : pas de chiffre, de logo, de témoignage ni de marque c
 | Fichier | À fournir |
 |---|---|
 | `src/content/cas/cas-1.md` à `cas-4.md` | 4 cas clients : nom de la marque (avec accord), résumé, contexte, angles testés, 3 indicateurs réels, résultats, 6 à 9 créas (fichiers dans `public/creas/<marque>/`) |
-| `src/content/temoignages/temoignage-1.md` à `-3.md` | 3 témoignages réels, vidéo de préférence : nom, fonction, marque, photo, citation ou vidéo |
+| `src/content/temoignages/avis-1.md` à `-4.md` | Facultatif : le nom de chaque auteur (champ `nom`), absent des captures Trustpilot |
 | `src/config/faq.ts` | Réponse à « Vous travaillez seulement en français ? » |
 | `src/pages/confidentialite.astro` | Outils qui reçoivent les demandes (CRM, agenda en ligne) et leur pays d'hébergement ; date de mise en ligne |
 
@@ -66,6 +65,26 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   - le bloc « Performance » ne montre aucun chiffre, et le lien vers l'outil de visionnage n'apparaît pas ;
   - les lignes (« Batch du vendredi », « Scripts de la semaine prochaine », l'échange sur le Concept 03,
     l'historique des décisions) sont des exemples. À relire.
+- **Témoignages** : iconflow.fr n'a pas pu être lu d'ici (le site répond par une page de vérification).
+  Les témoignages viennent donc de votre autre site, icon-flow.fr :
+  - 4 vidéos de la chaîne YouTube IconFlow (Baal R · Aimables, Arthur, Hugo · Curmelis, Hafid · Woxie),
+    avec les étiquettes affichées là-bas (UGC, Scale, Performance, Skincare DTC). Leur contenu n'a pas
+    été visionné : à vérifier qu'aucune ne promet un résultat chiffré. La vidéo n'est chargée depuis
+    YouTube qu'après un clic ; la page Confidentialité le précise.
+  - 4 avis écrits, recopiés mot pour mot des captures Trustpilot (27, 26, 26 et 24 mai 2025). Les
+    captures ne montrent pas de nom : ils sont signés « Avis publié sur Trustpilot » et leur date.
+  - Deux avis de ces captures ne sont pas repris : celui du 24 mai 2025 qui parle de « gérer mes pubs »
+    (le site dit qu'IconFlow ne gère pas les campagnes) et le long avis du 27 mai 2025. À ajouter si
+    vous le souhaitez.
+  - Le titre de la section est devenu « Ce qu'en disent nos clients. »
+  À confirmer : que ce sont bien les témoignages voulus, et l'accord des personnes filmées.
+- **Blocs sombres partout** : à votre demande, toutes les cartes et tous les panneaux du site sont
+  sombres avec une lueur verte (méthode, cas, paliers, calculateur, comparatif, formulaire, témoignages,
+  appel final, aperçu Studio). Le fond des pages reste clair. Le brief demandait un fond clair et une
+  seule section sombre. Les emplacements jaunes `[À REMPLIR]` restent clairs pour rester visibles.
+- **Menu du premier écran** : en haut de l'accueil, le menu est séparé en trois (logo, liens, bouton en
+  verre). Il se rassemble en une pilule dès qu'on défile. Le bouton du menu n'est donc vert qu'après
+  défilement.
 - **Premier écran de l'accueil** : il est sombre (fond nuit, lumière verte), sans téléphone ni vidéo, avec
   les marques clientes en bas du même écran. Le brief demandait un fond clair et une seule section
   sombre : ce choix suit vos retours. Sous les boutons, trois points : « Livré chaque vendredi »,
@@ -102,8 +121,7 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
 Relevées sur icon-flow.fr. Si elles sont toujours exactes, il suffit de les recopier dans
 `src/config/site.ts`.
 
-- E-mail : contact@iconflow.fr
-- Instagram : https://www.instagram.com/icon_flow.fr/
+- E-mail et Instagram : repris à votre demande (`contact@iconflow.fr`, `icon_flow.fr`).
 - Entité : Icon Flow LLC, Wyoming, n° 2026-002051366, 1309 Coffeen Avenue STE 1200, Sheridan, WY 82801
 - Directeur de la publication : Ibrahima Gassama
 

@@ -122,11 +122,28 @@ La 3D est faite en CSS, sans bibliothèque. Le script des reliefs tient en quelq
 
 ### Premier écran
 
-Le premier écran est sombre, et le menu y est en verre fumé tant qu'on n'a pas défilé (option
-`enteteSombre` du gabarit). Le hero et la bande « Marques clientes » tiennent ensemble dans la hauteur de la fenêtre : on voit tout
+Le premier écran est sombre : de grandes nappes vertes en biais, un pli sombre et un grain fin
+(`.hero-fond` dans `src/pages/index.astro`). Tant qu'on n'a pas défilé, le menu y est séparé en trois
+morceaux de verre (logo, liens, bouton) ; il redevient une seule pilule au défilement (option
+`enteteSombre` du gabarit, styles dans `src/layouts/Base.astro`). Le hero et la bande « Marques clientes » tiennent ensemble dans la hauteur de la fenêtre : on voit tout
 sans défiler, sur ordinateur, tablette et grand téléphone. Sur un petit téléphone, le hero reste entier
 et la bande commence juste dessous. La taille du titre suit la largeur et la hauteur de la fenêtre.
 Si vous allongez le titre ou le texte, vérifiez que le premier écran tient toujours.
+
+### Blocs nuit
+
+Toutes les cartes et tous les panneaux sont sombres. La recette est dans `src/styles/base.css`
+(« Bloc nuit ») : les classes `.carte`, `.panneau` et `.bloc-nuit` posent le fond sombre et la lueur
+verte, et inversent les jetons de couleur à l'intérieur (`--encre` devient blanc, `--trait` un filet
+clair, etc.). Un nouveau bloc : ajoutez la classe `bloc-nuit` (et `fort` pour une lueur plus marquée).
+Pour un contenu qui doit rester clair à l'intérieur (un écran de téléphone), ajoutez la classe `jour`.
+
+### Témoignages
+
+Un fichier par témoignage dans `src/content/temoignages/`. Une vidéo YouTube : champs `youtube`
+(identifiant), `poster` (image dans `public/temoignages/`), `nom`, `marque`, `etiquette`. Un avis
+écrit : `citation`, `titre`, `source`, `date`, `note`, et `nom` si vous l'avez. La vidéo n'est chargée
+depuis YouTube qu'au clic.
 
 ### Logos des marques
 

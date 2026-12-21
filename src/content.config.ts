@@ -50,8 +50,16 @@ const temoignages = defineCollection({
     marque: z.string().default(''),
     photo: z.string().default(''),
     video: z.string().default(''),
+    // Identifiant d'une vidéo YouTube (lue seulement après un clic)
+    youtube: z.string().default(''),
     poster: z.string().default(''),
+    etiquette: z.string().default(''),
     citation: z.string().default(''),
+    // Avis écrit repris d'une plateforme d'avis : titre, plateforme, date, note sur 5
+    titre: z.string().default(''),
+    source: z.string().default(''),
+    date: z.string().default(''),
+    note: z.number().default(0),
   }),
 });
 

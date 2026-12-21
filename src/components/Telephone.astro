@@ -51,7 +51,7 @@ const initiale = marque.trim().charAt(0).toUpperCase() || '•';
 const description = alt || `Pub ${marque} — ${noms[ui]}`;
 ---
 
-<figure class:list={['tel', `tel-${ui}`, pleinEcran ? 'tel-plein' : 'tel-fil', classe]}>
+<figure class:list={['tel', 'jour', `tel-${ui}`, pleinEcran ? 'tel-plein' : 'tel-fil', classe]}>
   <div class="tel-ecran">
     <span class="tel-encoche" aria-hidden="true"></span>
 

@@ -25,7 +25,7 @@ const donnees = JSON.stringify({
 });
 ---
 
-<div class="calc" data-calculateur data-config={donnees}>
+<div class="calc bloc-nuit fort" data-calculateur data-config={donnees}>
   <div class="calc-saisie">
     <label class="calc-question titre" for="calc-budget">Vous dépensez combien par jour en pub ?</label>
     <p class="calc-valeur" aria-hidden="true">
@@ -123,8 +123,6 @@ const donnees = JSON.stringify({
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     gap: clamp(24px, 4vw, 64px);
     align-items: center;
-    background: var(--blanc);
-    border: 1px solid var(--trait);
     border-radius: var(--r-panneau);
     padding: clamp(24px, 4.5vw, 64px);
   }
@@ -186,8 +184,8 @@ const donnees = JSON.stringify({
     height: 32px;
     margin-top: -12px;
     border-radius: 50%;
-    border: 3px solid var(--blanc);
-    background: var(--encre);
+    border: 3px solid #0b0f0c;
+    background: #fff;
     box-shadow:
       0 2px 8px rgba(14, 15, 12, 0.3),
       0 0 0 5px rgba(17, 174, 75, 0.2),
@@ -197,8 +195,8 @@ const donnees = JSON.stringify({
     width: 26px;
     height: 26px;
     border-radius: 50%;
-    border: 3px solid var(--blanc);
-    background: var(--encre);
+    border: 3px solid #0b0f0c;
+    background: #fff;
     box-shadow:
       0 2px 8px rgba(14, 15, 12, 0.3),
       0 0 0 5px rgba(17, 174, 75, 0.2),
@@ -220,7 +218,8 @@ const donnees = JSON.stringify({
   }
 
   .calc-resultat {
-    background: var(--ivoire);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05));
+    border: 1px solid rgba(255, 255, 255, 0.14);
     border-radius: var(--r-carte);
     padding: clamp(20px, 2.6vw, 32px);
     min-height: 100%;

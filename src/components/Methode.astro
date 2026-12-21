@@ -33,7 +33,7 @@ const c = '/creas/iconflow';
 
     <ol class="etapes">
       <!-- 1. Lecture du compte -->
-      <li class="etape lueur" data-apparait>
+      <li class="etape lueur bloc-nuit" data-apparait>
         <div class="visuel visuel-lecture" aria-hidden="true">
           <span class="visuel-pastille">Votre compte Meta</span>
           <ul class="pubs">
@@ -68,7 +68,7 @@ const c = '/creas/iconflow';
       </li>
 
       <!-- 2. Le batch arrive -->
-      <li class="etape lueur" data-apparait style="transition-delay:90ms">
+      <li class="etape lueur bloc-nuit" data-apparait style="transition-delay:90ms">
         <div class="visuel visuel-batch" aria-hidden="true">
           <span class="visuel-pastille">Batch du {jour}</span>
           <div class="eventail">
@@ -93,7 +93,7 @@ const c = '/creas/iconflow';
       </li>
 
       <!-- 3. Les gagnantes sont déclinées -->
-      <li class="etape lueur" data-apparait style="transition-delay:180ms">
+      <li class="etape lueur bloc-nuit" data-apparait style="transition-delay:180ms">
         <div class="visuel visuel-decline" aria-hidden="true">
           <span class="visuel-pastille">Une recette, réutilisée</span>
           <div class="arbre">
@@ -148,9 +148,6 @@ const c = '/creas/iconflow';
     grid-template-rows: auto 1fr;
     padding: clamp(10px, 1vw, 14px);
     border-radius: clamp(24px, 2.4vw, 32px);
-    border: 1px solid var(--trait);
-    background: var(--blanc);
-    box-shadow: var(--ombre);
     transition:
       translate 320ms cubic-bezier(0.2, 0.7, 0.2, 1),
       box-shadow 320ms cubic-bezier(0.2, 0.7, 0.2, 1),
@@ -161,9 +158,9 @@ const c = '/creas/iconflow';
     .etape:hover {
       translate: 0 -6px;
       box-shadow:
-        0 1px 2px rgba(14, 15, 12, 0.04),
-        0 30px 50px -28px rgba(14, 15, 12, 0.28),
-        0 0 60px rgba(17, 174, 75, 0.14);
+        inset 0 1px 0 rgba(255, 255, 255, 0.09),
+        0 34px 54px -28px rgba(14, 15, 12, 0.62),
+        0 0 60px rgba(17, 174, 75, 0.18);
     }
   }
   .etape-texte {
@@ -202,9 +199,9 @@ const c = '/creas/iconflow';
     overflow: hidden;
     isolation: isolate;
     background:
-      radial-gradient(70% 60% at 50% 108%, rgba(25, 195, 90, 0.3), rgba(25, 195, 90, 0) 72%),
-      linear-gradient(180deg, #f3f8f1, #ecf5ee);
-    box-shadow: inset 0 0 0 1px rgba(17, 174, 75, 0.14);
+      radial-gradient(70% 60% at 50% 108%, rgba(25, 195, 90, 0.36), rgba(25, 195, 90, 0) 72%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.03));
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   }
   /* Quadrillage discret, qui s'efface vers le bas */
   .visuel::before {
@@ -213,8 +210,8 @@ const c = '/creas/iconflow';
     inset: 0;
     z-index: -1;
     background-image:
-      linear-gradient(rgba(10, 117, 52, 0.09) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(10, 117, 52, 0.09) 1px, transparent 1px);
+      linear-gradient(rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
     background-size: 28px 28px;
     -webkit-mask-image: linear-gradient(180deg, #000, transparent 78%);
     mask-image: linear-gradient(180deg, #000, transparent 78%);
@@ -228,9 +225,8 @@ const c = '/creas/iconflow';
     gap: 8px;
     padding: 6px 12px 6px 10px;
     border-radius: var(--r-pilule);
-    border: 1px solid var(--trait);
-    background: rgba(255, 255, 255, 0.9);
-    box-shadow: var(--ombre-pastille);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(10, 14, 11, 0.55);
     font-size: var(--t-mini);
     font-weight: 600;
   }
@@ -260,7 +256,7 @@ const c = '/creas/iconflow';
     padding: 7px 12px 7px 7px;
     border-radius: 14px;
     border: 1px solid var(--trait);
-    background: rgba(255, 255, 255, 0.82);
+    background: rgba(255, 255, 255, 0.06);
     font-size: var(--t-mini);
     color: var(--gris);
   }
@@ -277,7 +273,7 @@ const c = '/creas/iconflow';
   .pub-barre {
     height: 6px;
     border-radius: 6px;
-    background: rgba(14, 15, 12, 0.08);
+    background: rgba(255, 255, 255, 0.12);
     overflow: hidden;
   }
   .pub-barre i {
@@ -285,15 +281,15 @@ const c = '/creas/iconflow';
     width: var(--part);
     height: 100%;
     border-radius: inherit;
-    background: #b9b6a8;
+    background: rgba(255, 255, 255, 0.42);
     transform-origin: left center;
   }
   .pub.gagnante {
-    border-color: rgba(17, 174, 75, 0.5);
-    background: #fff;
+    border-color: rgba(42, 213, 107, 0.6);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.07));
     box-shadow:
-      0 0 0 3px rgba(17, 174, 75, 0.12),
-      0 12px 24px -14px rgba(17, 174, 75, 0.6);
+      0 0 0 3px rgba(17, 174, 75, 0.14),
+      0 12px 24px -14px rgba(17, 174, 75, 0.7);
   }
   .pub.gagnante .pub-barre i {
     background: var(--degrade-vert);
@@ -303,7 +299,7 @@ const c = '/creas/iconflow';
     padding: 3px 9px;
     border-radius: var(--r-pilule);
     background: var(--degrade-vert);
-    color: var(--encre);
+    color: #0e0f0c;
     font-weight: 600;
   }
 
@@ -361,7 +357,8 @@ const c = '/creas/iconflow';
   .formats span {
     padding: 4px 8px;
     border-radius: var(--r-pilule);
-    background: var(--encre);
+    background: rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
     color: #fff;
     font-size: 0.6875rem;
     font-weight: 600;
@@ -400,7 +397,8 @@ const c = '/creas/iconflow';
     translate: -50% 0;
     padding: 3px 9px;
     border-radius: var(--r-pilule);
-    background: var(--encre);
+    background: #171d19;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
     color: #fff;
     font-size: 0.6875rem;
     font-weight: 600;
@@ -408,7 +406,8 @@ const c = '/creas/iconflow';
   }
   .souche figcaption {
     background: var(--degrade-vert);
-    color: var(--encre);
+    box-shadow: none;
+    color: #0e0f0c;
   }
   /* Deux traits qui partent de la gagnante */
   .branches {
@@ -446,16 +445,16 @@ const c = '/creas/iconflow';
     width: clamp(62px, 5.8vw, 76px);
     aspect-ratio: 4 / 5;
     border-radius: 12px;
-    border: 1.5px dashed rgba(10, 117, 52, 0.55);
-    background: rgba(255, 255, 255, 0.5);
+    border: 1.5px dashed rgba(123, 233, 162, 0.6);
+    background: rgba(255, 255, 255, 0.05);
     color: var(--vert-fonce);
     font-size: 1.5rem;
     font-weight: 300;
   }
   .suivante figcaption {
     background: #fff;
-    color: var(--encre);
-    box-shadow: 0 0 0 1px var(--trait);
+    color: #0e0f0c;
+    box-shadow: none;
   }
 
   .methode-suite {

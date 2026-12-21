@@ -24,8 +24,8 @@ export const site = {
   logo: '',
 
   // Coordonnées
-  email: '', // À REMPLIR : adresse e-mail de contact
-  reseaux: [] as { nom: string; url: string }[], // À REMPLIR : ex. { nom: 'Instagram', url: 'https://…' }
+  email: 'contact@iconflow.fr',
+  reseaux: [{ nom: 'Instagram', url: 'https://www.instagram.com/icon_flow.fr/' }] as { nom: string; url: string }[],
 
   // Logos des marques clientes (fichiers dans public/logos-clientes/), avec leur accord.
   // Pour en ajouter un : { nom: 'Nom de la marque', fichier: '/logos-clientes/marque.svg' }

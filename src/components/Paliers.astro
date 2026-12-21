@@ -8,7 +8,7 @@ const { paliers, jourLivraison } = site.offre;
 <ul class="paliers">
   {
     paliers.map((p) => (
-      <li class:list={['palier', 'lueur', { avant: p.misEnAvant }]} id={p.id}>
+      <li class:list={['palier', 'lueur', 'bloc-nuit', { avant: p.misEnAvant }]} id={p.id}>
         <div class="palier-haut">
           <h3 class="palier-nom">{p.nom}</h3>
           <p class="palier-cible">Budget pub : {p.cible}</p>
@@ -52,8 +52,6 @@ const { paliers, jourLivraison } = site.offre;
     display: grid;
     grid-template-rows: auto auto 1fr auto;
     gap: var(--e-5);
-    background: var(--blanc);
-    border: 1px solid var(--trait);
     border-radius: var(--r-panneau);
     padding: clamp(24px, 2.8vw, 40px);
     scroll-margin-top: 120px;
@@ -68,8 +66,9 @@ const { paliers, jourLivraison } = site.offre;
     }
     .palier:not(.avant):hover {
       box-shadow:
-        0 24px 40px -24px rgba(14, 15, 12, 0.22),
-        0 0 48px rgba(17, 174, 75, 0.14);
+        inset 0 1px 0 rgba(255, 255, 255, 0.09),
+        0 28px 44px -24px rgba(14, 15, 12, 0.6),
+        0 0 48px rgba(17, 174, 75, 0.18);
     }
   }
   @media (min-width: 901px) {
@@ -83,7 +82,7 @@ const { paliers, jourLivraison } = site.offre;
       radial-gradient(165% 120% at 36% -6%, rgba(42, 213, 107, 0.34) 0%, rgba(42, 213, 107, 0) 62%),
       var(--nuit);
     border-color: rgba(42, 213, 107, 0.45);
-    color: var(--blanc);
+    color: #fff;
     box-shadow:
       inset 0 0 10px rgba(255, 255, 255, 0.06),
       0 0 70px rgba(17, 174, 75, 0.3),
@@ -152,7 +151,7 @@ const { paliers, jourLivraison } = site.offre;
     font-size: 1.15em;
   }
   .avant :global(.bouton-principal:focus-visible) {
-    outline-color: var(--blanc);
+    outline-color: #fff;
   }
   @media (max-width: 900px) {
     .paliers {

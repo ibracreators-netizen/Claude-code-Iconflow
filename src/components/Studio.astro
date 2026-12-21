@@ -427,7 +427,7 @@ const points = Array.from({ length: N }, (_, i) => {
         ))
       }
     </ul>
-    <p class="studio-acces" data-apparait>
+    <p class="studio-acces bloc-nuit" data-apparait>
       {studio.acces}
       {
         studio.lien && (
@@ -536,19 +536,20 @@ const points = Array.from({ length: N }, (_, i) => {
 
   /* ——— L'app (couleurs de l'espace client) ——— */
   .app {
-    --a-fond: #f2f3ef;
-    --a-surface: #fff;
-    --a-surface-2: #f5f6f2;
-    --a-surface-3: #e9ebe4;
-    --a-trait: rgba(22, 32, 20, 0.09);
-    --a-trait-fort: rgba(22, 32, 20, 0.18);
-    --a-encre: #10160f;
-    --a-encre-2: #2f3a2e;
-    --a-gris: #5b665a;
-    --a-accent: #2f6b3f;
-    --a-accent-doux: rgba(47, 107, 63, 0.1);
+    /* Thème sombre de l'espace client */
+    --a-fond: #0b100c;
+    --a-surface: #121812;
+    --a-surface-2: #171e17;
+    --a-surface-3: #1f281e;
+    --a-trait: rgba(255, 255, 255, 0.08);
+    --a-trait-fort: rgba(255, 255, 255, 0.16);
+    --a-encre: #f3f6f1;
+    --a-encre-2: #c7d0c4;
+    --a-gris: #8f9a8c;
+    --a-accent: #5be683;
+    --a-accent-doux: rgba(91, 230, 131, 0.12);
     --a-marque: #5be683;
-    --a-rail: #2a302c;
+    --a-rail: #060a07;
     position: relative;
     display: grid;
     grid-template-columns: 216px minmax(0, 1fr);
@@ -558,7 +559,7 @@ const points = Array.from({ length: N }, (_, i) => {
     background: var(--a-fond);
     border: 1px solid var(--trait);
     box-shadow:
-      0 0 0 6px rgba(255, 255, 255, 0.55),
+      0 0 0 6px rgba(14, 15, 12, 0.08),
       0 2px 4px rgba(14, 15, 12, 0.05),
       0 44px 80px -36px rgba(14, 15, 12, 0.45),
       0 0 90px rgba(17, 174, 75, 0.2);
@@ -928,9 +929,9 @@ const points = Array.from({ length: N }, (_, i) => {
     border: 0;
     border-radius: 13px;
     background: var(--a-accent);
-    color: #fff !important;
+    color: #06220f !important;
     font-size: 0.8125rem !important;
-    font-weight: 500;
+    font-weight: 600;
     white-space: nowrap;
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.18),
@@ -942,8 +943,8 @@ const points = Array.from({ length: N }, (_, i) => {
   button.app-bouton:hover {
     filter: brightness(1.1);
     box-shadow:
-      0 0 0 1px rgba(47, 107, 63, 0.25),
-      0 8px 28px -10px rgba(47, 107, 63, 0.6);
+      0 0 0 1px rgba(91, 230, 131, 0.3),
+      0 8px 28px -10px rgba(91, 230, 131, 0.5);
   }
   .app-bouton.second {
     background: var(--a-surface-2);
@@ -991,7 +992,7 @@ const points = Array.from({ length: N }, (_, i) => {
     width: 170px;
     height: 170px;
     border-radius: 50%;
-    background: rgba(47, 107, 63, 0.16);
+    background: rgba(91, 230, 131, 0.2);
     filter: blur(34px);
     pointer-events: none;
   }
@@ -1063,9 +1064,9 @@ const points = Array.from({ length: N }, (_, i) => {
     position: absolute;
     padding: 3px 9px;
     border-radius: 999px;
-    background: rgba(255, 255, 255, 0.92);
+    background: rgba(23, 30, 23, 0.92);
     border: 1px solid var(--a-trait-fort);
-    color: var(--a-encre-2);
+    color: var(--a-encre);
     font-size: 0.6875rem;
     font-weight: 500;
     box-shadow: 0 4px 10px -6px rgba(0, 0, 0, 0.3);
@@ -1123,10 +1124,10 @@ const points = Array.from({ length: N }, (_, i) => {
     background: var(--a-surface-2);
   }
   .app-icone.violet {
-    color: #5b49c9;
+    color: #b3a7ff;
   }
   .app-icone.bleu {
-    color: #1d5fae;
+    color: #8fc0f7;
   }
   .app-ligne {
     display: grid;
@@ -1189,16 +1190,16 @@ const points = Array.from({ length: N }, (_, i) => {
     white-space: nowrap;
   }
   .badge.violet {
-    background: #eeebff;
-    color: #4b3bb5;
+    background: rgba(140, 124, 255, 0.18);
+    color: #c2b8ff;
   }
   .badge.bleu {
-    background: #e4effd;
-    color: #1a559c;
+    background: rgba(74, 148, 232, 0.2);
+    color: #a3cdfa;
   }
   .badge.vert {
-    background: #e0f5e8;
-    color: #1a6b3c;
+    background: rgba(91, 230, 131, 0.14);
+    color: #7cf0a0;
   }
   .badge.contour {
     border: 1px solid var(--a-trait-fort);
@@ -1229,9 +1230,9 @@ const points = Array.from({ length: N }, (_, i) => {
     gap: 10px;
     padding: 12px 14px;
     border-radius: 14px;
-    background: #eef9f1;
-    border: 1px solid rgba(26, 107, 60, 0.3);
-    color: #1a6b3c;
+    background: rgba(91, 230, 131, 0.1);
+    border: 1px solid rgba(91, 230, 131, 0.3);
+    color: #7cf0a0;
     font-weight: 500;
   }
 
@@ -1324,7 +1325,7 @@ const points = Array.from({ length: N }, (_, i) => {
     letter-spacing: 0.12em;
   }
   .valide-note {
-    color: #1a6b3c;
+    color: #7cf0a0;
   }
   .valide-note svg {
     width: 26px;
@@ -1427,8 +1428,6 @@ const points = Array.from({ length: N }, (_, i) => {
     margin: var(--e-5) auto 0;
     padding: 12px 20px;
     border-radius: var(--r-carte);
-    background: var(--vert-pale);
-    border: 1px solid #c9e8d0;
     font-size: var(--t-petit);
     font-weight: 600;
     text-align: center;
@@ -1472,9 +1471,9 @@ const points = Array.from({ length: N }, (_, i) => {
       white-space: nowrap;
     }
     .app-onglet.actif {
-      background: var(--a-rail);
-      border-color: var(--a-rail);
-      color: #fff !important;
+      background: var(--a-accent);
+      border-color: var(--a-accent);
+      color: #06220f !important;
     }
     .app-barre {
       padding-inline: 14px;

@@ -1,101 +1,309 @@
 ---
-// Témoignages, depuis src/content/temoignages/. Vides = emplacements à remplir.
+// Témoignages, depuis src/content/temoignages/ : vidéos d'abord, avis écrits ensuite.
+// Aucun fichier = emplacements à remplir.
 import { getCollection } from 'astro:content';
 import ARemplir from './ARemplir.astro';
-const temoignages = (await getCollection('temoignages')).sort((a, b) => a.data.ordre - b.data.ordre);
+const tous = (await getCollection('temoignages')).map((t) => t.data).sort((a, b) => a.ordre - b.ordre);
+const videos = tous.filter((t) => t.youtube || t.video);
+const ecrits = tous.filter((t) => !t.youtube && !t.video && t.citation);
+const vide = videos.length + ecrits.length === 0;
+const qui = (t: (typeof tous)[number]) => [t.nom, t.marque].filter(Boolean).join(', ');
 ---
 
-<ul class="temoignages">
-  {
-    temoignages.map(({ data: t }) => {
-      const vide = !t.citation && !t.video;
-      return (
-        <li class="temoignage">
-          {vide ? (
-            <ARemplir bloc texte="témoignage réel, vidéo de préférence, nom, marque, photo" class="temoignage-vide" />
-          ) : (
-            <figure>
-              {t.video && (
-                <video controls preload="none" poster={t.poster || undefined} playsinline>
-                  <source src={t.video} type="video/mp4" />
-                </video>
-              )}
-              {t.citation && <blockquote>« {t.citation} »</blockquote>}
-              <figcaption>
-                {t.photo && <img src={t.photo} alt="" width="48" height="48" loading="lazy" />}
-                <span>
-                  <strong>{t.nom || <ARemplir texte="nom" />}</strong>
-                  <small>
-                    {t.role}
-                    {t.role && t.marque ? ', ' : ''}
-                    {t.marque || <ARemplir texte="marque" />}
-                  </small>
-                </span>
-              </figcaption>
-            </figure>
-          )}
+{
+  vide && (
+    <ul class="temoignages-vides">
+      {[1, 2, 3].map(() => (
+        <li>
+          <ARemplir bloc texte="témoignage réel, vidéo de préférence, nom, marque, photo" class="temoignage-vide" />
         </li>
-      );
-    })
-  }
-</ul>
+      ))}
+    </ul>
+  )
+}
+
+{
+  videos.length > 0 && (
+    <ul class="temoignages-videos">
+      {videos.map((t, i) => (
+        <li data-apparait style={`transition-delay:${i * 70}ms`}>
+          <figure class="temoignage-video bloc-nuit lueur">
+            {t.youtube ? (
+              <a
+                class="lecteur"
+                href={`https://www.youtube.com/watch?v=${t.youtube}`}
+                data-youtube={t.youtube}
+                target="_blank"
+                rel="noopener"
+                aria-label={`Lire le témoignage vidéo de ${qui(t)} (YouTube)`}
+              >
+                <img src={t.poster} alt="" width="800" height="450" loading="lazy" decoding="async" />
+                {t.etiquette && <span class="lecteur-etiquette">{t.etiquette}</span>}
+                <span class="lecteur-bouton" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22">
+                    <path d="M8 5v14l11-7z" fill="currentColor" />
+                  </svg>
+                </span>
+              </a>
+            ) : (
+              <video controls preload="none" poster={t.poster || undefined} playsinline>
+                <source src={t.video} type="video/mp4" />
+              </video>
+            )}
+            <figcaption>
+              <strong>{t.nom || <ARemplir texte="nom" />}</strong>
+              {t.marque && <small>{t.marque}</small>}
+            </figcaption>
+          </figure>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+{
+  ecrits.length > 0 && (
+    <ul class="temoignages-ecrits">
+      {ecrits.map((t, i) => (
+        <li data-apparait style={`transition-delay:${i * 70}ms`}>
+          <figure class="temoignage-ecrit bloc-nuit">
+            {t.note > 0 && (
+              <p class="etoiles">
+                <span aria-hidden="true">{'★'.repeat(t.note)}</span>
+                <span class="sr">{t.note} étoiles sur 5</span>
+              </p>
+            )}
+            <blockquote>
+              {t.titre && <p class="avis-titre">{t.titre}</p>}
+              {t.citation.split(/\n\s*\n/).map((p) => (
+                <p>{p}</p>
+              ))}
+            </blockquote>
+            <figcaption>
+              {t.nom ? (
+                <span>
+                  <strong>{t.nom}</strong>
+                  {(t.role || t.marque) && <small>{[t.role, t.marque].filter(Boolean).join(', ')}</small>}
+                </span>
+              ) : (
+                <span>
+                  <small>{t.source ? `Avis publié sur ${t.source}` : 'Avis client'}</small>
+                  {t.date && <small>{t.date}</small>}
+                </span>
+              )}
+            </figcaption>
+          </figure>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+<script>
+  // La vidéo YouTube n'est chargée qu'au clic (rien n'est envoyé à YouTube avant).
+  // Sans JavaScript, le lien ouvre simplement la vidéo sur YouTube.
+  document.querySelectorAll<HTMLAnchorElement>('a[data-youtube]').forEach((lien) => {
+    lien.addEventListener('click', (e) => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      const cadre = document.createElement('iframe');
+      cadre.src = `https://www.youtube-nocookie.com/embed/${lien.dataset.youtube}?autoplay=1&rel=0`;
+      cadre.title = (lien.getAttribute('aria-label') ?? 'Témoignage vidéo').replace(/^Lire le /, '');
+      cadre.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
+      cadre.allowFullscreen = true;
+      cadre.className = 'lecteur';
+      lien.replaceWith(cadre);
+      cadre.focus();
+    });
+  });
+</script>
 
 <style>
-  .temoignages {
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: grid;
+  }
+  .temoignages-vides {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--e-5);
   }
-  .temoignage {
-    display: grid;
-  }
-  .temoignage :global(.temoignage-vide) {
+  .temoignages-vides :global(.temoignage-vide) {
     min-height: 280px;
     border-radius: var(--r-panneau);
     background-color: var(--blanc);
   }
-  figure {
+
+  /* ——— Vidéos ——— */
+  .temoignages-videos {
     display: grid;
-    gap: var(--e-5);
-    align-content: space-between;
-    background: var(--blanc);
-    border: 1px solid var(--trait);
-    border-radius: var(--r-panneau);
-    padding: clamp(20px, 2.6vw, 32px);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(14px, 1.6vw, 24px);
+  }
+  .temoignage-video {
+    position: relative;
+    display: grid;
+    align-content: start;
+    margin: 0;
+    padding: 8px;
+    border-radius: clamp(18px, 1.8vw, 24px);
+  }
+  .lecteur {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    border: 0;
+    border-radius: clamp(12px, 1.2vw, 16px);
+    overflow: hidden;
+    background: #000;
+  }
+  .lecteur img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: scale 500ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .lecteur::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(4, 8, 5, 0.1), rgba(4, 8, 5, 0.45));
+    pointer-events: none;
+  }
+  .lecteur-etiquette {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 1;
+    padding: 4px 10px;
+    border-radius: var(--r-pilule);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: rgba(10, 14, 11, 0.6);
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .lecteur-bouton {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 52px;
+    translate: -50% -50%;
+    border-radius: 50%;
+    background: var(--degrade-vert);
+    color: #0e0f0c;
+    box-shadow: var(--halo-vert-petit);
+    transition: scale 260ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .lecteur-bouton svg {
+    margin-left: 2px;
+  }
+  @media (hover: hover) {
+    .lecteur:hover img {
+      scale: 1.04;
+    }
+    .lecteur:hover .lecteur-bouton {
+      scale: 1.08;
+    }
+  }
+  .temoignage-video figcaption {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    padding: 14px 10px 10px;
+  }
+  .temoignage-video figcaption strong {
+    font-family: var(--titres);
+    font-size: 1.125rem;
+    letter-spacing: -0.015em;
   }
   video {
     width: 100%;
     border-radius: var(--r-carte);
-    background: var(--encre);
+    background: #000;
+  }
+
+  /* ——— Avis écrits ——— */
+  .temoignages-ecrits {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(14px, 1.6vw, 24px);
+    margin-top: clamp(14px, 1.6vw, 24px);
+  }
+  .temoignage-ecrit {
+    display: grid;
+    gap: var(--e-4);
+    align-content: start;
+    grid-template-rows: auto 1fr auto;
+    margin: 0;
+    padding: clamp(20px, 2.2vw, 28px);
+    border-radius: clamp(18px, 1.8vw, 24px);
+  }
+  .etoiles {
+    margin: 0;
+    color: var(--vert-vif);
+    font-size: 1.125rem;
+    letter-spacing: 0.14em;
+    line-height: 1;
+    text-shadow: 0 0 12px rgba(25, 195, 90, 0.5);
   }
   blockquote {
+    display: grid;
+    gap: 0.6em;
+    align-content: start;
+    margin: 0;
+    font-size: var(--t-petit);
+    line-height: 1.55;
+    color: var(--encre-douce);
+  }
+  blockquote p {
+    margin: 0;
+  }
+  .avis-titre {
     font-family: var(--titres);
-    font-size: 1.25rem;
-    line-height: 1.35;
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.25;
     letter-spacing: -0.015em;
-  }
-  figcaption {
-    display: flex;
-    align-items: center;
-    gap: var(--e-3);
-  }
-  figcaption img {
-    border-radius: 50%;
-    object-fit: cover;
+    color: var(--encre);
   }
   figcaption span {
     display: grid;
   }
   figcaption small {
     color: var(--gris);
-    font-size: var(--t-petit);
+    font-size: var(--t-mini);
+  }
+  @media (max-width: 1020px) {
+    .temoignages-videos,
+    .temoignages-ecrits {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   @media (max-width: 900px) {
-    .temoignages {
+    .temoignages-vides {
       grid-template-columns: 1fr;
     }
-    .temoignage :global(.temoignage-vide) {
+    .temoignages-vides :global(.temoignage-vide) {
       min-height: 180px;
+    }
+  }
+  @media (max-width: 560px) {
+    .temoignages-videos,
+    .temoignages-ecrits {
+      grid-template-columns: 1fr;
     }
   }
 </style>

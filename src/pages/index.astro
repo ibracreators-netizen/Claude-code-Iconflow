@@ -220,9 +220,8 @@ const probleme: Volet[] = [
     </div>
   </section>
 
-  <!-- 9. Garantie — seule section sombre du site -->
+  <!-- 9. Garantie — grand panneau nuit -->
   <section class="section sombre garantie" aria-labelledby="garantie-titre" data-lueur>
-    <div class="faisceaux" aria-hidden="true"></div>
     <div class="conteneur garantie-grille">
       <div class="garantie-principal" data-apparait>
         <Etiquette>La garantie</Etiquette>
@@ -245,7 +244,7 @@ const probleme: Volet[] = [
     <div class="conteneur">
       <div class="entete" data-apparait>
         <Etiquette>Témoignages</Etiquette>
-        <h2 id="temoignages-titre">Ce qu’en disent <em>les marques</em>.</h2>
+        <h2 id="temoignages-titre">Ce qu’en disent <em>nos clients</em>.</h2>
       </div>
       <Temoignages />
     </div>
@@ -795,9 +794,6 @@ const probleme: Volet[] = [
     width: min(84vw, 520px);
     display: grid;
   }
-  .realisations :global(.cas) {
-    background: var(--ivoire);
-  }
 
   /* ——— Contenu d'un batch ——— */
   .recette {
@@ -810,14 +806,14 @@ const probleme: Volet[] = [
     text-wrap: balance;
   }
 
-  /* ——— Garantie : panneau sombre arrondi, faisceaux verts ——— */
+  /* ——— Garantie : panneau sombre arrondi, lueur verte qui monte du bas ——— */
   .garantie {
     position: relative;
     margin-inline: clamp(8px, 1.2vw, 16px);
     border-radius: clamp(24px, 3vw, 40px);
     overflow: hidden;
     background:
-      radial-gradient(70% 60% at 50% 110%, rgba(25, 195, 90, 0.22), rgba(25, 195, 90, 0) 70%),
+      radial-gradient(80% 70% at 62% 112%, rgba(25, 195, 90, 0.4), rgba(10, 117, 52, 0.16) 48%, rgba(10, 117, 52, 0) 76%),
       var(--nuit);
     box-shadow: 0 40px 80px -48px rgba(17, 174, 75, 0.55);
   }

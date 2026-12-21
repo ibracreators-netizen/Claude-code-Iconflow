@@ -22,7 +22,7 @@ const indicateurs = d.indicateurs.length
   : [{ libelle: 'Indicateur', valeur: '' }, { libelle: 'Indicateur', valeur: '' }, { libelle: 'Indicateur', valeur: '' }];
 ---
 
-<article class="cas" data-categorie={d.categorie}>
+<article class="cas bloc-nuit" data-categorie={d.categorie}>
   <div class="cas-visuel">
     {
       telephones.map((t) => (
@@ -62,8 +62,6 @@ const indicateurs = d.indicateurs.length
   .cas {
     display: grid;
     grid-template-rows: auto 1fr;
-    background: var(--blanc);
-    border: 1px solid var(--trait);
     border-radius: var(--r-panneau);
     overflow: hidden;
   }
@@ -73,7 +71,10 @@ const indicateurs = d.indicateurs.length
     align-items: flex-end;
     gap: clamp(8px, 1.4vw, 16px);
     padding: clamp(24px, 3vw, 40px) clamp(16px, 2vw, 32px) 0;
-    background: var(--ivoire-fonce);
+    background:
+      radial-gradient(70% 60% at 50% 108%, rgba(25, 195, 90, 0.34), rgba(25, 195, 90, 0) 72%),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     height: clamp(260px, 30vw, 340px);
     overflow: hidden;
   }
