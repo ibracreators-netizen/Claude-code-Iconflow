@@ -7,7 +7,7 @@ Ce qui reste à fournir avant la mise en ligne est listé dans [A-REMPLIR.md](A-
 
 ## Lancer le site en local
 
-Il faut Node.js 22 ou plus récent.
+Il faut Node.js 22.23.4 ou plus récent.
 
 ```bash
 npm install
