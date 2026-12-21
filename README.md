@@ -58,6 +58,8 @@ cache des fichiers.
 |---|---|
 | Paliers, prix, contenu de l'offre, garantie, bonus | `src/config/site.ts` |
 | Textes des boutons, liens d'agenda et IconFlow Lab, e-mail, réseaux | `src/config/site.ts` |
+| Section IconFlow Studio (textes, lien de connexion) | `src/config/site.ts` → `studio` |
+| Dégradés et halos verts (boutons, titres, section sombre) | `src/styles/tokens.css` → « Accent lumineux » |
 | Envoi du formulaire (webhook, script PHP, destinataire) | `src/config/site.ts` → `formulaire` |
 | Identité légale | `src/config/site.ts` → `legal` |
 | Logos des marques clientes, équipe | `src/config/site.ts` + `public/logos-clientes/`, `public/equipe/` |

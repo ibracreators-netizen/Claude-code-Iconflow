@@ -75,7 +75,7 @@ textarea {
 }
 
 ::selection {
-  background: var(--vert);
+  background: var(--vert-vif);
   color: var(--encre);
 }
 
@@ -145,6 +145,31 @@ h2 em,
   font-weight: 400;
   letter-spacing: -0.015em;
   font-size: 1.06em;
+  /* Accent : dégradé vert. La couleur pleine sert de repli. */
+  color: var(--vert-fonce);
+  background: var(--degrade-titre);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  /* L'italique déborde de sa boîte : sans marge, le dégradé est rogné */
+  padding-inline: 0.04em 0.1em;
+  margin-inline: -0.04em -0.1em;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.sombre h1 em,
+.sombre h2 em,
+.sombre .titre em {
+  color: var(--vert-vif);
+  background-image: var(--degrade-titre-nuit);
+}
+@media (forced-colors: active) {
+  h1 em,
+  h2 em,
+  .titre em {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+  }
 }
 
 p {
@@ -237,18 +262,25 @@ p {
   margin-top: var(--e-4);
 }
 
-/* ————— Étiquette (petit label au-dessus des titres) ————— */
+/* ————— Étiquette (pastille au-dessus des titres) ————— */
 
 .etiquette {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  width: fit-content;
+  padding: 7px 14px 7px 12px;
+  border-radius: var(--r-pilule);
+  border: 1px solid var(--trait);
+  background: var(--blanc);
+  box-shadow: var(--ombre-pastille);
   font-family: var(--texte);
   font-size: var(--t-mini);
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
   text-transform: uppercase;
-  color: var(--gris);
+  color: var(--encre-douce);
 }
 .etiquette::before {
   content: '';
@@ -256,10 +288,22 @@ p {
   height: 8px;
   border-radius: 50%;
   background: var(--vert);
+  box-shadow:
+    0 0 0 3px rgba(17, 174, 75, 0.16),
+    0 0 10px 1px rgba(17, 174, 75, 0.75);
   flex: none;
 }
 .sombre .etiquette {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.86);
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.06);
+}
+.sombre .etiquette::before {
+  background: var(--vert-vif);
+  box-shadow:
+    0 0 0 3px rgba(25, 195, 90, 0.2),
+    0 0 12px 2px rgba(25, 195, 90, 0.9);
 }
 
 /* ————— Boutons ————— */
@@ -290,39 +334,79 @@ p {
   transform: translateY(1px);
 }
 .bouton-principal {
-  background: var(--vert);
+  position: relative;
+  border: 0;
+  background: var(--degrade-vert);
   color: var(--encre);
+  box-shadow: var(--halo-vert);
+  transition:
+    box-shadow 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform var(--transition),
+    background-color var(--transition);
 }
 .bouton-principal:hover {
-  background: var(--vert-vif);
+  background: var(--degrade-vert-vif);
+  box-shadow: var(--halo-vert-fort);
+  transform: translateY(-1px);
 }
+.bouton-principal:active {
+  transform: translateY(1px);
+}
+/* Flèche dans sa pastille, à droite du bouton */
 .bouton-principal .fleche {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-right: -10px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+  font-size: 0.9375rem;
+  line-height: 1;
   transition: transform var(--transition);
 }
 .bouton-principal:hover .fleche {
   transform: translateX(3px);
 }
 .bouton-contour {
-  border-color: var(--encre);
-  background: transparent;
-  color: var(--encre);
-}
-.bouton-contour:hover {
-  background: var(--encre);
-  color: var(--ivoire);
-}
-.sombre .bouton-contour {
-  border-color: rgba(255, 255, 255, 0.6);
-  color: var(--blanc);
-}
-.sombre .bouton-contour:hover {
+  border: 1px solid var(--trait);
   background: var(--blanc);
   color: var(--encre);
+  box-shadow: var(--ombre-pastille);
+}
+.bouton-contour:hover {
+  border-color: var(--vert);
+  box-shadow:
+    var(--ombre-pastille),
+    0 0 0 3px rgba(17, 174, 75, 0.14),
+    0 0 32px rgba(17, 174, 75, 0.22);
+}
+.sombre .bouton-contour {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--blanc);
+  box-shadow: inset 0 0 10px rgba(255, 255, 255, 0.06);
+}
+.sombre .bouton-contour:hover {
+  border-color: rgba(42, 213, 107, 0.7);
+  background: rgba(255, 255, 255, 0.1);
+}
+.sombre .bouton-principal {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 8px rgba(255, 255, 255, 0.28),
+    0 0 60px rgba(25, 195, 90, 0.45),
+    0 10px 28px -8px rgba(25, 195, 90, 0.6);
 }
 .bouton-petit {
   min-height: 44px;
   padding: 10px 18px;
   font-size: 0.9375rem;
+}
+.bouton-principal.bouton-petit {
+  box-shadow: var(--halo-vert-petit);
 }
 .bouton-large {
   width: 100%;
@@ -349,8 +433,58 @@ p {
 }
 
 .sombre {
-  background: var(--encre);
+  background: var(--nuit);
   color: var(--blanc);
+}
+
+/* Faisceaux de lumière verte, à poser dans un bloc en position relative */
+.faisceaux {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.faisceaux::before,
+.faisceaux::after {
+  content: '';
+  position: absolute;
+  width: 46%;
+  height: 170%;
+  top: -60%;
+  filter: blur(28px);
+  background: linear-gradient(
+    90deg,
+    rgba(25, 195, 90, 0) 0%,
+    rgba(25, 195, 90, 0.42) 38%,
+    rgba(214, 255, 228, 0.7) 50%,
+    rgba(25, 195, 90, 0.42) 62%,
+    rgba(25, 195, 90, 0) 100%
+  );
+  -webkit-mask-image: linear-gradient(to bottom, #000 20%, transparent 88%);
+  mask-image: linear-gradient(to bottom, #000 20%, transparent 88%);
+}
+.faisceaux::before {
+  left: -14%;
+  rotate: -38deg;
+}
+.faisceaux::after {
+  right: -18%;
+  rotate: 38deg;
+  opacity: 0.75;
+}
+/* Sur fond clair : même lumière, sans cœur blanc */
+.faisceaux.clairs::before,
+.faisceaux.clairs::after {
+  background: linear-gradient(
+    90deg,
+    rgba(25, 195, 90, 0) 0%,
+    rgba(25, 195, 90, 0.24) 36%,
+    rgba(25, 195, 90, 0.52) 50%,
+    rgba(25, 195, 90, 0.24) 64%,
+    rgba(25, 195, 90, 0) 100%
+  );
+  filter: blur(30px);
 }
 .sombre .discret,
 .sombre .chapo {

@@ -14,6 +14,23 @@
   --vert-pale: #e2f4e6;
   --alerte: #b3261e;
 
+  /* Accent lumineux : dégradés et halos verts */
+  --nuit: #060d08; /* fond de la section sombre, noir teinté de vert */
+  --degrade-vert: linear-gradient(93deg, #12b24d 0.21%, #2ad56b 100.21%);
+  --degrade-vert-vif: linear-gradient(93deg, #17bd55 0.21%, #3ee27d 100.21%);
+  --degrade-titre: linear-gradient(93deg, #0a7534 0%, #0f9c43 100%);
+  --degrade-titre-nuit: linear-gradient(93deg, #2ad56b 0%, #a9f5c4 100%);
+  --halo-vert:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 0 8px rgba(255, 255, 255, 0.28),
+    0 0 60px rgba(17, 174, 75, 0.32), 0 10px 28px -8px rgba(17, 174, 75, 0.55);
+  --halo-vert-fort:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 0 10px rgba(255, 255, 255, 0.34),
+    0 0 72px rgba(17, 174, 75, 0.48), 0 14px 34px -8px rgba(17, 174, 75, 0.7);
+  --halo-vert-petit:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 0 6px rgba(255, 255, 255, 0.25),
+    0 0 28px rgba(17, 174, 75, 0.3), 0 6px 16px -6px rgba(17, 174, 75, 0.5);
+  --ombre-pastille: 0 1px 1px rgba(14, 15, 12, 0.05), 0 6px 16px -8px rgba(14, 15, 12, 0.18);
+
   /* Typographie */
   --titres: 'Inter Tight Variable', 'Inter Tight', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --texte: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;

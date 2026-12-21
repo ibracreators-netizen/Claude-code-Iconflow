@@ -59,9 +59,19 @@ const { paliers, jourLivraison } = site.offre;
     scroll-margin-top: 120px;
   }
   .palier.avant {
-    background: var(--encre);
-    border-color: var(--encre);
+    background:
+      radial-gradient(165% 120% at 36% -6%, rgba(42, 213, 107, 0.34) 0%, rgba(42, 213, 107, 0) 62%),
+      var(--nuit);
+    border-color: rgba(42, 213, 107, 0.45);
     color: var(--blanc);
+    box-shadow:
+      inset 0 0 10px rgba(255, 255, 255, 0.06),
+      0 0 70px rgba(17, 174, 75, 0.3),
+      0 30px 60px -36px rgba(17, 174, 75, 0.6);
+  }
+  .avant .palier-contenu li::before {
+    border-color: var(--vert-vif);
+    filter: drop-shadow(0 0 5px rgba(42, 213, 107, 0.9));
   }
   .palier-nom {
     font-size: clamp(1.75rem, 1.5rem + 1vw, 2.25rem);

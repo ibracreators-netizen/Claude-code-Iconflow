@@ -40,6 +40,36 @@ export const site = {
     lab: '', // À REMPLIR : URL IconFlow Lab
   },
 
+  // IconFlow Studio : l'espace en ligne des marques clientes
+  studio: {
+    nom: 'IconFlow Studio',
+    texte:
+      'Chaque marque cliente a accès à IconFlow Studio, son espace en ligne. Vous y retrouvez vos batchs, vous commentez et vous validez.',
+    acces: "L'accès est compris dans les trois paliers, pendant toute la durée de votre abonnement.",
+    // À CONFIRMER : ce que vos clients font réellement dans le Studio
+    points: [
+      {
+        titre: 'Votre dossier de marque',
+        texte: 'Vos produits, votre ton et vos règles d’allégations, réunis une fois pour toutes.',
+      },
+      {
+        titre: 'Les angles et les briefs de la semaine',
+        texte: 'Vous voyez ce que nous préparons avant le jeudi.',
+      },
+      {
+        titre: 'Vos batchs, semaine après semaine',
+        texte: 'Vidéos, statics et textes de pub, classés et prêts à récupérer.',
+      },
+      {
+        titre: 'Vos retours, créa par créa',
+        texte: 'Vous commentez, nous retouchons sous 48 h, vous validez.',
+      },
+    ],
+    // Adresse de connexion pour les clients (facultatif). Vide = aucun lien affiché.
+    lien: '',
+    libelleLien: 'Ouvrir IconFlow Studio',
+  },
+
   // Envoi du formulaire d'éligibilité
   formulaire: {
     // Adresse d'un webhook (GoHighLevel, Formspree, autre). Vide = non utilisé.

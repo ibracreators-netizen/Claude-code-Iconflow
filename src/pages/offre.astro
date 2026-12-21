@@ -6,6 +6,7 @@ import Calculateur from '../components/Calculateur.astro';
 import Etiquette from '../components/Etiquette.astro';
 import LienLab from '../components/LienLab.astro';
 import Paliers from '../components/Paliers.astro';
+import Studio from '../components/Studio.astro';
 
 const { offre } = site;
 ---
@@ -58,6 +59,8 @@ const { offre } = site;
       </ul>
     </div>
   </section>
+
+  <Studio class="sans-haut" />
 
   <section class="section sans-haut" aria-labelledby="garanties-titre">
     <div class="conteneur">
@@ -169,8 +172,10 @@ const { offre } = site;
     line-height: 1.05;
   }
   .garantie-carte.accent {
-    background: var(--vert);
-    border-color: var(--vert);
+    background:
+      radial-gradient(120% 90% at 20% -10%, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0) 60%), var(--degrade-vert);
+    border-color: transparent;
+    box-shadow: var(--halo-vert);
   }
   .mention {
     margin-top: var(--e-5);

@@ -21,6 +21,7 @@ Rien n'a été inventé : pas de chiffre, de logo, de témoignage ni de marque c
 | `legal.adresse` | Adresse du siège | Mentions légales, confidentialité |
 | `legal.immatriculation` | SIREN ou numéro d'enregistrement | Mentions légales |
 | `legal.directeurPublication` | Directeur de la publication | Mentions légales |
+| `studio.lien` | Facultatif : adresse de connexion à IconFlow Studio pour vos clients (vide = aucun lien affiché) | Section IconFlow Studio, accueil et page Offre |
 | `formulaire.url` | Facultatif : adresse d'un webhook (GoHighLevel, Formspree…) | Envoi du formulaire |
 | `formulaire.destinataire` | Facultatif : adresse qui reçoit les demandes (sinon `email`) | Script `envoi.php` |
 
@@ -53,6 +54,15 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   adresse doit exister sur votre domaine chez Hostinger, sinon les messages risquent d'arriver en spam.
 - **Adresse du site** : `https://iconflow.fr`, écrite à trois endroits : `src/config/site.ts`,
   `astro.config.mjs` et `public/robots.txt`.
+- **Section IconFlow Studio** (accueil et page Offre, textes dans `studio`) : les quatre points
+  (dossier de marque, angles et briefs, batchs, retours et validation) et la phrase « L'accès est compris
+  dans les trois paliers » sont à confirmer. Corrigez-les s'ils ne décrivent pas ce que vos clients font
+  réellement dans le Studio.
+- **Aperçu d'IconFlow Studio** : l'interface est dessinée, ce n'est pas une capture du vrai Studio. Les
+  vignettes reprennent vos créas du hero. Pour montrer le vrai écran, remplacez le bloc `.fenetre` de
+  `src/components/Studio.astro` par une capture.
+- **Accent lumineux** : les dégradés et halos verts (boutons, mots en italique des titres, section
+  Garantie) sont réglés dans `src/styles/tokens.css`, sous « Accent lumineux ».
 - **Seuils du calculateur** : 500 € par jour tombe dans Batch 600, 800 € dans Batch 1000.
 
 ## 4. Informations vues sur votre ancien site (non reprises sans votre accord)

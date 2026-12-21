@@ -13,6 +13,7 @@ import Carrousel from '../components/Carrousel.astro';
 import CarteCas from '../components/CarteCas.astro';
 import Comparatif from '../components/Comparatif.astro';
 import Etiquette from '../components/Etiquette.astro';
+import Studio from '../components/Studio.astro';
 import Telephone from '../components/Telephone.astro';
 import Temoignages from '../components/Temoignages.astro';
 
@@ -61,6 +62,7 @@ const temps = [
 >
   <!-- 1. Hero -->
   <section class="hero">
+    <div class="faisceaux clairs" aria-hidden="true"></div>
     <div class="conteneur hero-texte">
       <Etiquette>Studio créatif · skincare et haircare</Etiquette>
       <h1 class="t-hero">
@@ -232,6 +234,9 @@ const temps = [
     </div>
   </section>
 
+  <!-- 6 bis. IconFlow Studio : l'espace des marques clientes -->
+  <Studio class="sans-haut" />
+
   <!-- 7. Calculateur de palier -->
   <section class="section sans-haut" id="calculateur" aria-labelledby="calculateur-titre">
     <div class="conteneur">
@@ -257,6 +262,7 @@ const temps = [
 
   <!-- 9. Garantie — seule section sombre du site -->
   <section class="section sombre garantie" aria-labelledby="garantie-titre">
+    <div class="faisceaux" aria-hidden="true"></div>
     <div class="conteneur garantie-grille">
       <div class="garantie-principal" data-apparait>
         <Etiquette>La garantie</Etiquette>
@@ -304,10 +310,17 @@ const temps = [
 <style>
   /* ——— Hero ——— */
   .hero {
-    padding-top: clamp(48px, 7vw, 104px);
+    position: relative;
+    /* Le menu flottant passe par-dessus la lumière du haut de page */
+    margin-top: -76px;
+    padding-top: calc(76px + clamp(48px, 7vw, 104px));
     overflow: hidden;
+    background:
+      radial-gradient(60% 46% at 50% 0%, rgba(25, 195, 90, 0.16), rgba(25, 195, 90, 0) 70%),
+      var(--ivoire);
   }
   .hero-texte {
+    position: relative;
     display: grid;
     gap: var(--e-5);
     justify-items: center;
@@ -324,6 +337,7 @@ const temps = [
     margin-top: var(--e-2);
   }
   .hero-telephones {
+    position: relative;
     display: flex;
     justify-content: center;
     align-items: flex-start;
@@ -333,7 +347,22 @@ const temps = [
     height: clamp(300px, 34vw, 440px);
     padding-inline: var(--marge);
   }
+  /* Halo vert derrière la rangée de téléphones */
+  .hero-telephones::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 4%;
+    width: min(1100px, 92%);
+    height: 120%;
+    translate: -50% 0;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(25, 195, 90, 0.55), rgba(25, 195, 90, 0.18) 55%, rgba(25, 195, 90, 0));
+    filter: blur(40px);
+    pointer-events: none;
+  }
   .hero-telephones :global(.tel) {
+    position: relative;
     width: clamp(150px, 17vw, 224px);
   }
   .hero-telephones :global(.tel:nth-child(1)),
@@ -478,7 +507,9 @@ const temps = [
   }
   .formats .f916 {
     aspect-ratio: 9 / 16;
-    background: var(--vert);
+    background: var(--degrade-vert);
+    border-color: transparent;
+    box-shadow: var(--halo-vert-petit);
   }
   .formats .f45 {
     aspect-ratio: 4 / 5;
@@ -504,7 +535,9 @@ const temps = [
     white-space: nowrap;
   }
   .hooks span:first-child {
-    background: var(--vert);
+    background: var(--degrade-vert);
+    border-color: transparent;
+    box-shadow: var(--halo-vert-petit);
   }
   .recette {
     margin-top: clamp(40px, 6vw, 72px);
@@ -516,8 +549,19 @@ const temps = [
     text-wrap: balance;
   }
 
-  /* ——— Garantie ——— */
+  /* ——— Garantie : panneau sombre arrondi, faisceaux verts ——— */
+  .garantie {
+    position: relative;
+    margin-inline: clamp(8px, 1.2vw, 16px);
+    border-radius: clamp(24px, 3vw, 40px);
+    overflow: hidden;
+    background:
+      radial-gradient(70% 60% at 50% 110%, rgba(25, 195, 90, 0.22), rgba(25, 195, 90, 0) 70%),
+      var(--nuit);
+    box-shadow: 0 40px 80px -48px rgba(17, 174, 75, 0.55);
+  }
   .garantie-grille {
+    position: relative;
     display: grid;
     grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
     gap: clamp(40px, 6vw, 96px);
@@ -529,14 +573,19 @@ const temps = [
     gap: var(--e-5);
     justify-items: start;
   }
-  .garantie h2 em {
-    color: var(--vert-vif);
-  }
   .garantie-second {
     padding: clamp(24px, 3vw, 40px);
     border-radius: var(--r-panneau);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background:
+      radial-gradient(165% 120% at 36% -6%, rgba(42, 213, 107, 0.26) 0%, rgba(42, 213, 107, 0) 100%),
+      rgba(10, 20, 13, 0.72);
+    box-shadow:
+      inset 0 0 50px rgba(255, 255, 255, 0.02),
+      inset 0 0 10px rgba(255, 255, 255, 0.06),
+      0 0 60px rgba(25, 195, 90, 0.16);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
     gap: var(--e-4);
   }
   .garantie-second h3 {

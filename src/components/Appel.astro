@@ -30,9 +30,13 @@ const {
     justify-items: center;
     text-align: center;
     padding: clamp(40px, 8vw, 112px) clamp(20px, 5vw, 64px);
-    border-radius: var(--r-panneau);
-    background: var(--vert-pale);
+    border-radius: clamp(24px, 3vw, 40px);
+    background:
+      radial-gradient(70% 90% at 50% 115%, rgba(25, 195, 90, 0.5), rgba(25, 195, 90, 0) 70%),
+      radial-gradient(60% 60% at 50% -20%, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 0) 70%),
+      var(--vert-pale);
     border: 1px solid #c9e8d0;
+    box-shadow: 0 40px 80px -52px rgba(17, 174, 75, 0.7);
   }
   .appel-cadre h2 {
     max-width: 14em;

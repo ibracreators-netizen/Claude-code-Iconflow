@@ -1,0 +1,418 @@
+---
+// Section « IconFlow Studio » : l'espace en ligne des marques clientes.
+// Les textes viennent de src/config/site.ts. L'interface est dessinée en HTML/CSS.
+import { site } from '../config/site';
+import Etiquette from './Etiquette.astro';
+interface Props {
+  class?: string;
+}
+const { class: classe = '' } = Astro.props;
+const { studio, offre } = site;
+const palier = offre.paliers[0];
+const creas = '/creas/iconflow';
+
+const tuiles = [
+  { image: `${creas}/video-eclat.webp`, nom: 'Concept 01', format: 'Vidéo', statut: 'Validée', etat: 'ok' },
+  { image: `${creas}/static-avant-apres.webp`, nom: 'Concept 02', format: 'Static', statut: 'Validée', etat: 'ok' },
+  { image: `${creas}/video-masque.webp`, nom: 'Concept 03', format: 'Vidéo', statut: 'Retouche', etat: 'retouche' },
+  { image: `${creas}/static-rituel.webp`, nom: 'Concept 04', format: 'Static', statut: 'À valider', etat: 'attente' },
+  { image: `${creas}/video-serum.webp`, nom: 'Concept 05', format: 'Vidéo', statut: 'À valider', etat: 'attente' },
+  { image: `${creas}/static-brillance.webp`, nom: 'Déclinaison 01', format: 'Static', statut: 'À valider', etat: 'attente' },
+];
+---
+
+<section class:list={['section', 'studio', classe]} aria-labelledby="studio-titre">
+  <div class="conteneur studio-grille">
+    <div class="studio-texte" data-apparait>
+      <Etiquette>{studio.nom}</Etiquette>
+      <h2 id="studio-titre">Vos batchs, vos retours, <em>un seul espace</em>.</h2>
+      <p class="chapo">{studio.texte}</p>
+      <ul class="studio-points">
+        {
+          studio.points.map((p) => (
+            <li>
+              <span class="coche" aria-hidden="true" />
+              <div>
+                <h3>{p.titre}</h3>
+                <p class="discret">{p.texte}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="studio-acces">{studio.acces}</p>
+      {
+        studio.lien && (
+          <p>
+            <a class="lien-fleche" href={studio.lien} rel="noopener">
+              {studio.libelleLien}
+            </a>
+          </p>
+        )
+      }
+    </div>
+
+    <div
+      class="studio-vue"
+      data-apparait
+      role="img"
+      aria-label={`Aperçu d’${studio.nom} : le batch de la semaine, le statut de chaque créa et un commentaire de retouche.`}
+    >
+      <div class="fenetre">
+        <div class="fenetre-barre">
+          <span class="points"><i></i><i></i><i></i></span>
+          <span class="fenetre-nom">{studio.nom}</span>
+          <span class="fenetre-marque">Votre marque</span>
+        </div>
+        <div class="fenetre-corps">
+          <div class="fenetre-tete">
+            <div>
+              <p class="fenetre-titre">Batch du {offre.jourLivraison}</p>
+              <p class="fenetre-sous">
+                {palier.concepts} concepts · {palier.declinaisons} déclinaisons
+              </p>
+            </div>
+            <span class="pastille livree">Livré</span>
+          </div>
+          <ul class="tuiles">
+            {
+              tuiles.map((t) => (
+                <li>
+                  <span class="vignette">
+                    <img src={t.image} alt="" width="120" height="150" loading="lazy" decoding="async" />
+                    <span class="format">{t.format}</span>
+                  </span>
+                  <span class="tuile-nom">{t.nom}</span>
+                  <span class:list={['statut', t.etat]}>{t.statut}</span>
+                </li>
+              ))
+            }
+          </ul>
+        </div>
+      </div>
+      <div class="bulle">
+        <p class="bulle-auteur">Vous · Concept 03</p>
+        <p>Le produit un peu plus longtemps à la fin.</p>
+      </div>
+      <span class="repere">Retouche sous 48 h</span>
+    </div>
+  </div>
+</section>
+
+<style>
+  .studio {
+    position: relative;
+    overflow: hidden;
+  }
+  .studio-grille {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: clamp(40px, 6vw, 88px);
+    align-items: center;
+  }
+  .studio-texte {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: start;
+  }
+  .studio-points {
+    display: grid;
+    gap: var(--e-4);
+    margin-top: var(--e-2);
+  }
+  .studio-points li {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--e-4);
+    align-items: start;
+  }
+  .studio-points h3 {
+    font-size: 1.125rem;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+  .studio-points p {
+    margin-top: 2px;
+    font-size: var(--t-petit);
+  }
+  /* Coche dans un anneau vert lumineux */
+  .coche {
+    position: relative;
+    width: 26px;
+    height: 26px;
+    margin-top: 1px;
+    border-radius: 50%;
+    background: var(--vert-pale);
+    border: 1px solid rgba(17, 174, 75, 0.45);
+    box-shadow: 0 0 14px rgba(17, 174, 75, 0.35);
+  }
+  .coche::after {
+    content: '';
+    position: absolute;
+    left: 8px;
+    top: 8px;
+    width: 9px;
+    height: 5px;
+    border-left: 2px solid var(--vert-fonce);
+    border-bottom: 2px solid var(--vert-fonce);
+    rotate: -45deg;
+  }
+  .studio-acces {
+    padding: 12px 18px;
+    border-radius: var(--r-carte);
+    background: var(--vert-pale);
+    border: 1px solid #c9e8d0;
+    font-size: var(--t-petit);
+    font-weight: 600;
+  }
+
+  /* ——— Interface dessinée ——— */
+  .studio-vue {
+    position: relative;
+    padding: clamp(12px, 2vw, 28px) clamp(8px, 2vw, 28px) clamp(40px, 5vw, 56px);
+  }
+  /* Halo vert derrière la fenêtre */
+  .studio-vue::before {
+    content: '';
+    position: absolute;
+    inset: 6% 2% 10%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(25, 195, 90, 0.5), rgba(25, 195, 90, 0));
+    filter: blur(36px);
+  }
+  .fenetre {
+    position: relative;
+    border-radius: 18px;
+    background: var(--blanc);
+    border: 1px solid var(--trait);
+    box-shadow:
+      0 0 0 6px rgba(255, 255, 255, 0.55),
+      0 2px 4px rgba(14, 15, 12, 0.05),
+      0 30px 60px -28px rgba(14, 15, 12, 0.4),
+      0 0 80px rgba(17, 174, 75, 0.2);
+    overflow: hidden;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+  }
+  .fenetre-barre {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--trait);
+    background: var(--ivoire);
+  }
+  .points {
+    display: flex;
+    gap: 5px;
+  }
+  .points i {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--trait);
+  }
+  .fenetre-nom {
+    font-family: var(--titres);
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    font-size: 0.875rem;
+  }
+  .fenetre-marque {
+    margin-left: auto;
+    padding: 4px 10px;
+    border-radius: var(--r-pilule);
+    background: var(--blanc);
+    border: 1px solid var(--trait);
+    color: var(--gris);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .fenetre-corps {
+    padding: clamp(14px, 2vw, 22px);
+    background-image: radial-gradient(120% 70% at 20% -10%, rgba(17, 174, 75, 0.1), rgba(17, 174, 75, 0));
+  }
+  .fenetre-tete {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+  .fenetre-titre {
+    font-family: var(--titres);
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .fenetre-sous {
+    margin-top: 3px;
+    color: var(--gris);
+  }
+  .pastille {
+    padding: 5px 12px;
+    border-radius: var(--r-pilule);
+    font-size: 0.75rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .livree {
+    background: var(--degrade-vert);
+    color: var(--encre);
+    box-shadow: var(--halo-vert-petit);
+  }
+  .tuiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .tuiles li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 5px;
+    padding: 6px 6px 8px;
+    border-radius: 10px;
+    border: 1px solid var(--trait);
+    background: var(--blanc);
+  }
+  .vignette {
+    position: relative;
+    display: block;
+    aspect-ratio: 4 / 4.4;
+    border-radius: 6px;
+    overflow: hidden;
+    background: var(--ivoire-fonce);
+  }
+  .vignette img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .format {
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    padding: 2px 7px;
+    border-radius: var(--r-pilule);
+    background: rgba(14, 15, 12, 0.72);
+    color: var(--blanc);
+    font-size: 0.625rem;
+    font-weight: 600;
+  }
+  .tuile-nom {
+    padding-inline: 2px;
+    font-weight: 600;
+    font-size: 0.75rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .statut {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px 2px 6px;
+    border-radius: var(--r-pilule);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    background: var(--ivoire);
+    color: var(--gris);
+    white-space: nowrap;
+    max-width: 100%;
+    overflow: hidden;
+  }
+  .statut::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .statut.ok {
+    background: var(--vert-pale);
+    color: var(--vert-fonce);
+  }
+  .statut.ok::before {
+    background: var(--vert);
+    box-shadow: 0 0 6px rgba(17, 174, 75, 0.9);
+  }
+  .statut.retouche {
+    background: #fff1d6;
+    color: #7a5200;
+  }
+
+  /* Commentaire et repère, posés par-dessus la fenêtre */
+  .bulle {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    max-width: min(260px, 72%);
+    padding: 12px 16px;
+    border-radius: 14px 14px 14px 4px;
+    background: var(--blanc);
+    border: 1px solid var(--trait);
+    box-shadow: var(--ombre);
+    font-size: 0.875rem;
+    line-height: 1.35;
+  }
+  .bulle-auteur {
+    margin-bottom: 2px;
+    color: var(--gris);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .repere {
+    position: absolute;
+    right: 0;
+    bottom: clamp(18px, 3vw, 30px);
+    padding: 8px 16px;
+    border-radius: var(--r-pilule);
+    background: var(--degrade-vert);
+    color: var(--encre);
+    font-size: 0.8125rem;
+    font-weight: 700;
+    box-shadow: var(--halo-vert);
+  }
+
+  @media (max-width: 900px) {
+    .studio-grille {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 560px) {
+    /* Sur mobile, le commentaire passe sous la fenêtre */
+    .studio-vue {
+      padding-bottom: 30px;
+    }
+    .bulle {
+      position: relative;
+      margin-top: -10px;
+      max-width: 80%;
+    }
+    .repere {
+      bottom: 0;
+    }
+  }
+  @media (max-width: 420px) {
+    .tuiles {
+      gap: 6px;
+    }
+    .tuile-nom {
+      font-size: 0.6875rem;
+    }
+    .tuiles li {
+      padding: 4px 4px 6px;
+    }
+    .statut {
+      font-size: 0.625rem;
+      padding-inline: 5px 6px;
+    }
+    .fenetre-marque {
+      display: none;
+    }
+  }
+</style>

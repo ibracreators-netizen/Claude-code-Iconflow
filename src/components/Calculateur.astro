@@ -168,7 +168,7 @@ const donnees = JSON.stringify({
   input[type='range']::-webkit-slider-runnable-track {
     height: 8px;
     border-radius: 8px;
-    background: linear-gradient(to right, var(--vert) var(--remplissage), var(--ivoire-fonce) var(--remplissage));
+    background: linear-gradient(to right, #12b24d 0, #2ad56b var(--remplissage), var(--ivoire-fonce) var(--remplissage));
   }
   input[type='range']::-moz-range-track {
     height: 8px;
@@ -188,7 +188,10 @@ const donnees = JSON.stringify({
     border-radius: 50%;
     border: 3px solid var(--blanc);
     background: var(--encre);
-    box-shadow: 0 2px 8px rgba(14, 15, 12, 0.3);
+    box-shadow:
+      0 2px 8px rgba(14, 15, 12, 0.3),
+      0 0 0 5px rgba(17, 174, 75, 0.2),
+      0 0 22px rgba(17, 174, 75, 0.6);
   }
   input[type='range']::-moz-range-thumb {
     width: 26px;
@@ -196,7 +199,10 @@ const donnees = JSON.stringify({
     border-radius: 50%;
     border: 3px solid var(--blanc);
     background: var(--encre);
-    box-shadow: 0 2px 8px rgba(14, 15, 12, 0.3);
+    box-shadow:
+      0 2px 8px rgba(14, 15, 12, 0.3),
+      0 0 0 5px rgba(17, 174, 75, 0.2),
+      0 0 22px rgba(17, 174, 75, 0.6);
   }
   .calc-reperes {
     position: relative;
