@@ -79,7 +79,8 @@ export const site = {
   // ————— MUR DE CRÉAS (accueil et page Réalisations) —————
   // Pour ajouter une créa : déposer le fichier dans public/creas/, puis ajouter une ligne ici.
   //   image     = le visuel (pour une vidéo : sa première image)
-  //   video     = le fichier mp4, seulement pour une vidéo
+  //   video     = le fichier mp4, pour une vidéo hébergée sur le site
+  //   youtube   = l'identifiant YouTube, pour une vidéo hébergée sur YouTube (video reste vide)
   //   categorie = 'skincare' ou 'haircare'
   //   alt       = ce que montre la créa, en une phrase
   // Les proportions (9:16, 4:5, 1:1) sont lues dans le fichier, rien à indiquer.
@@ -88,44 +89,100 @@ export const site = {
     {
       image: '/creas/iconflow/video-masque.webp',
       video: '/creas/iconflow/video-masque.mp4',
+      youtube: '',
       categorie: 'skincare',
       alt: 'Pub vidéo skincare : une femme applique un masque sur son visage',
     },
     {
+      image: '/creas/iconflow/video-creme.webp',
+      video: '',
+      youtube: '_gw0kt2AINg',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : un pot de crème dans un décor doré',
+    },
+    {
       image: '/creas/iconflow/static-chute.webp',
       video: '',
+      youtube: '',
       categorie: 'haircare',
       alt: 'Pub static haircare : une huile contre la chute de cheveux',
     },
     {
-      image: '/creas/iconflow/video-eclat.webp',
-      video: '/creas/iconflow/video-eclat.mp4',
+      image: '/creas/iconflow/video-hydrate.webp',
+      video: '',
+      youtube: 'k2UkcgYXSKg',
       categorie: 'skincare',
-      alt: 'Pub vidéo skincare : une femme applique un soin sur sa joue',
+      alt: 'Pub vidéo skincare : une femme masse ses joues avec un sérum',
+    },
+    {
+      image: '/creas/iconflow/video-boucles.webp',
+      video: '',
+      youtube: 'ldBFOxMWyOI',
+      categorie: 'haircare',
+      alt: 'Pub vidéo haircare : une femme présente un soin pour boucles dans un rayon de magasin',
     },
     {
       image: '/creas/iconflow/static-avant-apres.webp',
       video: '',
+      youtube: '',
       categorie: 'haircare',
       alt: 'Pub static haircare : boucles avant et après',
     },
     {
+      image: '/creas/iconflow/video-eclat.webp',
+      video: '/creas/iconflow/video-eclat.mp4',
+      youtube: '',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : une femme applique un soin sur sa joue',
+    },
+    {
+      image: '/creas/iconflow/video-collagene.webp',
+      video: '',
+      youtube: 'MihIxNwjX6c',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : présentation animée d’un sérum anti-âge',
+    },
+    {
       image: '/creas/iconflow/static-brillance.webp',
       video: '',
+      youtube: '',
       categorie: 'haircare',
       alt: 'Pub static haircare : une gamme de soins pour la brillance',
     },
     {
       image: '/creas/iconflow/video-serum.webp',
       video: '/creas/iconflow/video-serum.mp4',
+      youtube: '',
       categorie: 'skincare',
       alt: 'Pub vidéo skincare : une femme présente un sérum',
     },
     {
+      image: '/creas/iconflow/video-duo.webp',
+      video: '',
+      youtube: '75OgdpOggnI',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : deux femmes testent un soin du teint',
+    },
+    {
       image: '/creas/iconflow/static-rituel.webp',
       video: '',
+      youtube: '',
       categorie: 'haircare',
       alt: 'Pub static haircare : un rituel de soins pour cheveux',
+    },
+    {
+      image: '/creas/iconflow/video-rougeurs.webp',
+      video: '',
+      youtube: 'p9Cc9e_JLJs',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : une femme applique un sérum sur son front',
+    },
+    {
+      image: '/creas/iconflow/video-fini.webp',
+      video: '',
+      youtube: 'PDkXfzLEP5M',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : une femme présente un flacon de sérum face caméra',
     },
   ],
 

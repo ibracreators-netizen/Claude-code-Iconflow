@@ -3,7 +3,8 @@
  * Mur de créas : colonnes qui défilent lentement, sur un plan incliné.
  * - Les créas viennent de site.mur (src/config/site.ts).
  * - Filtres par type (vidéo, static) et par catégorie (skincare, haircare).
- * - Un clic ouvre la créa en grand ; les vidéos ne se chargent qu'à ce moment-là.
+ * - Un clic ouvre la créa en grand ; les vidéos ne se chargent qu'à ce moment-là
+ *   (fichier mp4 du site, ou lecteur YouTube sans cookie quand la créa a un champ youtube).
  * - Le défilement s'arrête au survol, au clavier, hors écran, et sur demande (bouton Pause).
  * - Moins d'animations demandé : une grille fixe, sans défilement.
  */
@@ -32,7 +33,7 @@ const creas = await Promise.all(
     } catch {
       // Fichier introuvable ou illisible : on garde un cadre 9:16
     }
-    return { ...c, i, type: c.video ? 'video' : 'static', largeur, hauteur };
+    return { ...c, i, type: c.video || c.youtube ? 'video' : 'static', largeur, hauteur };
   }),
 );
 const noms: Record<string, string> = { video: 'Vidéo', static: 'Static', skincare: 'Skincare', haircare: 'Haircare' };
@@ -115,6 +116,7 @@ const filtres = [
                       aria-label={`Agrandir. ${c.alt}`}
                       data-image={c.image}
                       data-video={c.video || undefined}
+                      data-youtube={c.youtube || undefined}
                       data-alt={c.alt}
                       data-ratio={`${c.largeur} / ${c.hauteur}`}
                     >
@@ -170,6 +172,8 @@ const filtres = [
 }
 
 <script>
+  import { lecteurYoutube, lienYoutube as adresseYoutube } from '../scripts/lecteur-video';
+
   const MIN = 6;
   const SECONDES = 9;
   const vitesses = [1, 1.3, 0.92, 1.22, 1.06, 1.36];
@@ -240,6 +244,12 @@ const filtres = [
     const media = mur.querySelector<HTMLElement>('[data-vis-media]');
     const type = mur.querySelector<HTMLElement>('[data-vis-type]');
     const legende = mur.querySelector<HTMLElement>('[data-vis-texte]');
+    // Lien « Ouvrir sur YouTube », ajouté sous la créa seulement pour une vidéo YouTube
+    const lienYoutube = document.createElement('a');
+    lienYoutube.className = 'vis-lien';
+    lienYoutube.target = '_blank';
+    lienYoutube.rel = 'noopener';
+    lienYoutube.textContent = 'Ouvrir sur YouTube';
     if (!boite || !media || typeof boite.showModal !== 'function') return;
     let liste: HTMLElement[] = [];
     let rang = 0;
@@ -249,7 +259,36 @@ const filtres = [
       const li = liste[rang];
       const d = li.querySelector<HTMLElement>('.tuile')!.dataset;
       media.style.setProperty('--ratio', d.ratio ?? '9 / 16');
-      if (d.video) {
+      // L'image de la créa reste derrière le lecteur : rien de vide pendant le chargement
+      media.style.backgroundImage = d.image ? `url("${d.image}")` : '';
+      if (d.youtube) {
+        lienYoutube.href = adresseYoutube(d.youtube);
+        legende?.after(lienYoutube);
+      } else lienYoutube.remove();
+      if (d.youtube) {
+        // Lecteur YouTube sans cookie, créé à l'ouverture seulement. Son coupé : la lecture démarre partout.
+        const cadre = lecteurYoutube(d.youtube, {
+          titre: d.alt ?? 'Créa vidéo',
+          lecture: !calme,
+          muet: true,
+          boucle: true,
+          // YouTube refuse la lecture : on montre l'image de la créa et un bouton vers YouTube
+          siErreur: () => {
+            const img = document.createElement('img');
+            img.src = d.image ?? '';
+            img.alt = d.alt ?? '';
+            const a = document.createElement('a');
+            a.className = 'vis-secours';
+            a.href = adresseYoutube(d.youtube!);
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'Voir la vidéo sur YouTube';
+            media.replaceChildren(img, a);
+            lienYoutube.remove();
+          },
+        });
+        media.replaceChildren(cadre);
+      } else if (d.video) {
         const v = document.createElement('video');
         v.src = d.video;
         v.poster = d.image ?? '';
@@ -283,6 +322,8 @@ const filtres = [
       origine = tuile;
       montrer();
       boite.showModal();
+      // Le focus va sur « Fermer », pas dans le lecteur : Échap et les flèches répondent tout de suite
+      mur.querySelector<HTMLElement>('[data-vis-fermer]')?.focus();
     });
     mur.querySelector('[data-vis-fermer]')?.addEventListener('click', () => boite.close());
     mur.querySelector('[data-vis-prec]')?.addEventListener('click', () => aller(-1));
@@ -296,6 +337,7 @@ const filtres = [
     });
     boite.addEventListener('close', () => {
       media.replaceChildren();
+      media.style.backgroundImage = '';
       if (origine?.isConnected) origine.focus({ preventScroll: true });
     });
   });
@@ -625,11 +667,12 @@ const filtres = [
   }
   .vis-media {
     --ratio: 9 / 16;
+    position: relative;
     height: min(76dvh, 760px);
     max-width: calc(100vw - 32px);
     aspect-ratio: var(--ratio);
     border-radius: 22px;
-    background: #0b0f0c;
+    background: #0b0f0c center / cover no-repeat;
     overflow: hidden;
     box-shadow:
       0 0 0 1px rgba(255, 255, 255, 0.14),
@@ -642,6 +685,36 @@ const filtres = [
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  .vis-media :global(iframe) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+  .vis-media :global(.vis-secours) {
+    position: absolute;
+    left: 50%;
+    bottom: 22px;
+    translate: -50% 0;
+    min-height: 48px;
+    display: inline-flex;
+    align-items: center;
+    padding: 10px 22px;
+    border-radius: var(--r-pilule);
+    background: var(--degrade-vert);
+    color: #0e0f0c;
+    font-weight: 600;
+    font-size: var(--t-petit);
+    white-space: nowrap;
+    text-decoration: none;
+    box-shadow:
+      var(--halo-vert-petit),
+      0 12px 28px -10px rgba(0, 0, 0, 0.7);
+  }
+  .vis-media :global(.vis-secours:focus-visible) {
+    outline: 3px solid #fff;
+    outline-offset: 3px;
   }
   .vis-legende {
     display: flex;
@@ -659,6 +732,19 @@ const filtres = [
     color: var(--encre);
     font-size: var(--t-mini);
     font-weight: 600;
+  }
+  .vis-legende :global(.vis-lien) {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    color: #fff;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .vis-legende :global(.vis-lien:focus-visible) {
+    outline: 2px solid #3ee27d;
+    outline-offset: 3px;
+    border-radius: 6px;
   }
   .vis-bouton {
     position: fixed;

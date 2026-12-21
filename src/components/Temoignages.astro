@@ -100,17 +100,24 @@ const qui = (t: (typeof tous)[number]) => [t.nom, t.marque].filter(Boolean).join
 }
 
 <script>
+  import { lecteurYoutube } from '../scripts/lecteur-video';
+
   // La vidéo YouTube n'est chargée qu'au clic (rien n'est envoyé à YouTube avant).
   // Sans JavaScript, le lien ouvre simplement la vidéo sur YouTube.
   document.querySelectorAll<HTMLAnchorElement>('a[data-youtube]').forEach((lien) => {
+    let direct = false;
     lien.addEventListener('click', (e) => {
-      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (direct || e.metaKey || e.ctrlKey || e.shiftKey) return;
       e.preventDefault();
-      const cadre = document.createElement('iframe');
-      cadre.src = `https://www.youtube-nocookie.com/embed/${lien.dataset.youtube}?autoplay=1&rel=0`;
-      cadre.title = (lien.getAttribute('aria-label') ?? 'Témoignage vidéo').replace(/^Lire le /, '');
-      cadre.allow = 'autoplay; encrypted-media; picture-in-picture; fullscreen';
-      cadre.allowFullscreen = true;
+      const cadre = lecteurYoutube(lien.dataset.youtube!, {
+        titre: (lien.getAttribute('aria-label') ?? 'Témoignage vidéo').replace(/^Lire le /, ''),
+        lecture: true,
+        // YouTube refuse la lecture ici : on remet l'image, et le lien ouvre la vidéo sur YouTube
+        siErreur: () => {
+          direct = true;
+          cadre.replaceWith(lien);
+        },
+      });
       cadre.className = 'lecteur';
       lien.replaceWith(cadre);
       cadre.focus();

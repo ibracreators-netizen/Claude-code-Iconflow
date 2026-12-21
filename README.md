@@ -165,6 +165,11 @@ Le mur (`src/components/MurCreas.astro`) se trouve sur l'accueil et sur la page 
 - Pour ajouter une créa : déposez le fichier dans `public/creas/`, puis ajoutez une ligne dans `mur`
   (`src/config/site.ts`). Les proportions sont lues dans le fichier, les filtres se mettent à jour seuls.
 - Une vidéo demande deux fichiers : le mp4 et sa première image en webp. Le mp4 ne se charge qu'à l'ouverture.
+- Une vidéo peut aussi rester sur YouTube : laissez `video` vide et mettez son identifiant dans `youtube`
+  (les 11 caractères après `watch?v=`), avec sa première image en webp. Le lecteur YouTube sans cookie
+  n'est créé qu'à l'ouverture de la créa. Si YouTube refuse la lecture, la créa s'affiche en image avec
+  un bouton « Voir la vidéo sur YouTube ». Le lecteur montre le titre YouTube de la vidéo : vérifiez-le.
+  Un mp4 sur le site reste le plus sûr (pas d'interface YouTube, pas de dépendance).
 - Sous 18 créas, chaque colonne reprend toutes les créas dans un ordre décalé. À partir de 18, chaque
   colonne montre des créas différentes.
 - Le défilement s'arrête au survol, au clavier, hors écran et avec le bouton « Mettre en pause ».

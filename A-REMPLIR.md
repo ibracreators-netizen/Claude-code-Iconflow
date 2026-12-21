@@ -78,6 +78,24 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
     vous le souhaitez.
   - Le titre de la section est devenu « Ce qu'en disent nos clients. »
   Choix validé par vous le 21 décembre 2026. Reste à confirmer : l'accord des personnes filmées.
+- **Créas du mur** : iconflow.fr n'a toujours pas pu être lu d'ici (page de vérification). Les créas
+  viennent donc du portfolio d'icon-flow.fr (21 créas). Le mur en montre 14 :
+  - les 3 vidéos et les 4 statics déjà en place ;
+  - 7 vidéos ajoutées, lues depuis votre chaîne YouTube à l'ouverture de la créa (crème et sérum à
+    l'oliban, 3 vidéos sérum face caméra, soin pour boucles en magasin, duo autour d'un soin du teint).
+    Le lecteur YouTube affiche le titre de la vidéo et le nom de la chaîne : titres actuels « Crème
+    Oliban », « Serum Oliban », « 002 », « 003 », « 004 », « 01 UGC », « 02 Ophélie Melissa Bertin ».
+    À renommer sur YouTube si vous voulez autre chose à l'écran.
+  - La vidéo du duo (soin du teint) est classée en skincare : à confirmer.
+  - Non reprises, à ajouter si vous le souhaitez : la routine au toner (YouTube répond « vidéo
+    indisponible » dans le lecteur), la vidéo dont le titre YouTube contient un terme que le site
+    n'emploie pas, et les créas hors skincare et haircare (blanchiment des dents ×3, histoires
+    personnalisées pour enfants ×2, complément alimentaire, vêtement gainant, costume rouge, la vidéo
+    sur IconFlow, la vidéo avec la tasse).
+  - **Statics** : vous en comptez 8, je n'en ai trouvé que 4 en skincare et haircare sur icon-flow.fr.
+    Les 4 autres sont à m'envoyer (fichiers ou dossier partagé).
+  - Plus sûr que YouTube : m'envoyer les mp4 d'origine. Ils seraient hébergés sur le site, comme les
+    3 premières vidéos, sans interface YouTube.
 - **Blocs sombres partout** : à votre demande, toutes les cartes et tous les panneaux du site sont
   sombres avec une lueur verte (méthode, cas, paliers, calculateur, comparatif, formulaire, témoignages,
   appel final, aperçu Studio). Le fond des pages reste clair. Le brief demandait un fond clair et une
