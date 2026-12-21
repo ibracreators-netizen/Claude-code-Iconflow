@@ -1,0 +1,173 @@
+---
+// Tableau comparatif. La colonne IconFlow est mise en avant.
+const colonnes = ['IconFlow', 'Créateurs UGC', 'Agence générale', 'En interne'];
+const lignes = [
+  { critere: 'Nouvelles créas', valeurs: ['Chaque semaine', 'En 3 semaines', 'Chaque mois', 'Selon le temps'] },
+  { critere: 'Spécialiste beauté', valeurs: ['Oui', 'Rarement', 'Rarement', 'Oui'] },
+  { critere: 'Gagnantes déclinées', valeurs: ['Oui, chaque semaine', 'Non', 'Parfois', 'Si quelqu’un y pense'] },
+  { critere: 'Engagement', valeurs: ['Aucun', 'Par pack', 'Souvent 3 à 12 mois', 'Un salaire'] },
+];
+---
+
+<div class="comparatif" role="region" aria-label="Comparatif des solutions" tabindex="0">
+  <table>
+    <thead>
+      <tr>
+        <td></td>
+        {colonnes.map((c, i) => <th scope="col" class:list={{ nous: i === 0 }}>{c}</th>)}
+      </tr>
+    </thead>
+    <tbody>
+      {
+        lignes.map((l) => (
+          <tr>
+            <th scope="row">{l.critere}</th>
+            {l.valeurs.map((v, i) => <td class:list={{ nous: i === 0 }} data-colonne={colonnes[i]}>{v}</td>)}
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .comparatif {
+    overflow-x: auto;
+    margin-inline: calc(-1 * var(--marge));
+    padding-inline: var(--marge);
+    padding-block: 12px;
+    scrollbar-width: thin;
+  }
+  table {
+    width: 100%;
+    min-width: 760px;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: 1rem;
+  }
+  th,
+  td {
+    padding: 22px 20px;
+    text-align: left;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--trait);
+  }
+  thead th {
+    font-family: var(--titres);
+    font-size: 1.125rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--gris);
+  }
+  tbody th {
+    font-weight: 500;
+    color: var(--gris);
+    width: 22%;
+    padding-left: 0;
+  }
+  tbody td {
+    color: var(--gris);
+  }
+  .nous {
+    background: var(--blanc);
+    color: var(--encre);
+    font-weight: 600;
+    border-inline: 1.5px solid var(--encre);
+    border-bottom-color: var(--trait);
+    width: 24%;
+  }
+  tbody td.nous {
+    color: var(--encre);
+  }
+  thead .nous {
+    color: var(--encre);
+    font-size: 1.375rem;
+    border-top: 1.5px solid var(--encre);
+    border-radius: var(--r-carte) var(--r-carte) 0 0;
+    background: var(--vert);
+  }
+  tbody tr:last-child th,
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  tbody tr:last-child .nous {
+    border-bottom: 1.5px solid var(--encre);
+    border-radius: 0 0 var(--r-carte) var(--r-carte);
+  }
+  /* Sur mobile : une carte par critère, les quatre solutions en lignes */
+  @media (max-width: 760px) {
+    .comparatif {
+      overflow: visible;
+      margin-inline: 0;
+      padding: 0;
+    }
+    table,
+    tbody,
+    tr,
+    th,
+    td {
+      display: block;
+      width: auto;
+      min-width: 0;
+    }
+    thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    tbody tr {
+      background: var(--blanc);
+      border: 1px solid var(--trait);
+      border-radius: var(--r-carte);
+      padding: 20px;
+    }
+    tbody tr + tr {
+      margin-top: var(--e-4);
+    }
+    tbody th {
+      width: auto;
+      padding: 0 0 12px;
+      border: 0;
+      font-family: var(--titres);
+      font-size: 1.25rem;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--encre);
+    }
+    tbody td,
+    tbody tr:last-child td {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--e-4);
+      width: auto;
+      padding: 12px 0;
+      border: 0;
+      border-top: 1px solid var(--trait);
+      text-align: right;
+    }
+    tbody td::before {
+      content: attr(data-colonne);
+      text-align: left;
+      font-weight: 500;
+      color: var(--gris);
+      flex: none;
+    }
+    tbody td.nous,
+    tbody tr:last-child td.nous {
+      margin-inline: -12px;
+      padding: 12px;
+      border: 0;
+      border-radius: 8px;
+      background: var(--vert);
+    }
+    tbody td.nous::before {
+      color: var(--encre);
+      font-weight: 600;
+    }
+    tbody td.nous + td {
+      border-top: 0;
+    }
+  }
+</style>

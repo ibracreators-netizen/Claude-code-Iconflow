@@ -1,0 +1,53 @@
+/* Jetons de design IconFlow */
+:root {
+  /* Couleurs */
+  --ivoire: #f6f4ec;
+  --ivoire-fonce: #ece9dd;
+  --blanc: #ffffff;
+  --encre: #0e0f0c;
+  --encre-douce: #1b1d18;
+  --gris: #5c5b52;
+  --trait: #dedbcd;
+  --vert: #11ae4b; /* vert du logo IconFlow */
+  --vert-vif: #19c35a;
+  --vert-fonce: #0a7534;
+  --vert-pale: #e2f4e6;
+  --alerte: #b3261e;
+
+  /* Typographie */
+  --titres: 'Inter Tight Variable', 'Inter Tight', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --texte: 'Inter Variable', 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --serif: 'Instrument Serif', 'Times New Roman', serif;
+
+  --t-hero: clamp(2.5rem, 1.35rem + 4.9vw, 5.25rem);
+  --t-h1: clamp(2.375rem, 1.5rem + 3.7vw, 4.5rem);
+  --t-h2: clamp(2rem, 1.4rem + 2.5vw, 3.5rem);
+  --t-h3: clamp(1.25rem, 1.15rem + 0.45vw, 1.5rem);
+  --t-chapo: clamp(1.0625rem, 1rem + 0.35vw, 1.3125rem);
+  --t-texte: clamp(1.0625rem, 1.04rem + 0.1vw, 1.125rem);
+  --t-petit: 0.9375rem;
+  --t-mini: 0.8125rem;
+
+  /* Espacements (échelle 4 / 8) */
+  --e-1: 4px;
+  --e-2: 8px;
+  --e-3: 12px;
+  --e-4: 16px;
+  --e-5: 24px;
+  --e-6: 32px;
+  --e-7: 48px;
+  --e-8: 64px;
+  --e-9: 96px;
+  --e-10: 128px;
+  --section: clamp(72px, 4.5rem + 6.2vw, 160px);
+  --marge: clamp(20px, 5vw, 48px);
+  --largeur: 1200px;
+
+  /* Formes */
+  --r-carte: 12px;
+  --r-panneau: 24px;
+  --r-pilule: 999px;
+  --ombre: 0 1px 2px rgba(14, 15, 12, 0.04), 0 12px 32px -12px rgba(14, 15, 12, 0.12);
+  --ombre-tel: 0 2px 4px rgba(14, 15, 12, 0.08), 0 28px 48px -20px rgba(14, 15, 12, 0.35);
+  --transition: 180ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}

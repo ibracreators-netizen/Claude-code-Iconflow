@@ -1,0 +1,498 @@
+---
+/*
+ * Gabarit commun : menu flottant, pied de page, balises SEO, JSON-LD.
+ */
+import '@fontsource-variable/inter-tight/wght.css';
+import '@fontsource-variable/inter/wght.css';
+import '@fontsource/instrument-serif/latin-400-italic.css';
+import '../styles/tokens.css';
+import '../styles/base.css';
+
+import { site } from '../config/site';
+import ARemplir from '../components/ARemplir.astro';
+import Bouton from '../components/Bouton.astro';
+
+interface Props {
+  titre: string;
+  description: string;
+  image?: string;
+  nonIndexe?: boolean;
+  donnees?: Record<string, unknown>[]; // blocs JSON-LD propres à la page
+  prechargement?: string; // image à précharger (visuel principal)
+}
+
+const {
+  titre,
+  description,
+  image = '/brand/og.jpg',
+  nonIndexe = false,
+  donnees = [],
+  prechargement,
+} = Astro.props;
+
+const canonique = new URL(Astro.url.pathname, site.url).href;
+const imageAbsolue = new URL(image, site.url).href;
+const chemin = Astro.url.pathname;
+
+const organisation: Record<string, unknown> = {
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: site.nom,
+  url: site.url,
+  logo: new URL('/brand/favicon.png', site.url).href,
+  description: site.positionnement,
+  ...(site.email ? { email: site.email } : {}),
+  ...(site.reseaux.length ? { sameAs: site.reseaux.map((r) => r.url) } : {}),
+};
+const blocs = [organisation, ...donnees];
+---
+
+<!doctype html>
+<html lang={site.langue}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{titre}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonique} />
+    {nonIndexe && <meta name="robots" content="noindex" />}
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content={site.nom} />
+    <meta property="og:locale" content="fr_FR" />
+    <meta property="og:title" content={titre} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonique} />
+    <meta property="og:image" content={imageAbsolue} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="icon" type="image/png" sizes="64x64" href="/brand/favicon-64.png" />
+    <link rel="icon" type="image/png" sizes="256x256" href="/brand/favicon.png" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <meta name="theme-color" content="#f6f4ec" />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    {prechargement && <link rel="preload" as="image" href={prechargement} fetchpriority="high" />}
+
+    <script is:inline>
+      document.documentElement.classList.add('js');
+    </script>
+    {blocs.map((bloc) => <script is:inline type="application/ld+json" set:html={JSON.stringify(bloc)} />)}
+  </head>
+
+  <body>
+    <a class="evitement" href="#contenu">Aller au contenu</a>
+
+    <header class="entete-site" data-entete>
+      <nav class="menu" aria-label="Navigation principale">
+        <a class="logo" href="/" aria-label={`${site.nom} — accueil`}>
+          {
+            site.logo ? (
+              <img src={site.logo} alt={site.nom} height="28" />
+            ) : (
+              <>
+                <img src="/brand/favicon-64.png" alt="" width="30" height="30" />
+                <span>{site.nom}</span>
+              </>
+            )
+          }
+        </a>
+
+        <ul class="menu-liens" id="menu-liens">
+          {
+            site.menu.map((lien) => (
+              <li>
+                <a href={lien.url} aria-current={chemin.startsWith(lien.url) ? 'page' : undefined}>
+                  {lien.nom}
+                </a>
+              </li>
+            ))
+          }
+          <li class="menu-cta-mobile">
+            <Bouton href="/eligibilite/" large>{site.boutons.menu}</Bouton>
+          </li>
+        </ul>
+
+        <Bouton href="/eligibilite/" taille="petit" fleche={false} class="menu-cta">{site.boutons.menu}</Bouton>
+
+        <button class="menu-bascule" type="button" aria-expanded="false" aria-controls="menu-liens">
+          <span class="sr">Menu</span>
+          <span class="traits" aria-hidden="true"><i></i><i></i></span>
+        </button>
+      </nav>
+    </header>
+
+    <main id="contenu">
+      <slot />
+    </main>
+
+    <footer class="pied">
+      <div class="conteneur">
+        <div class="pied-haut">
+          <div class="pied-marque">
+            <a class="logo" href="/" aria-label={`${site.nom} — accueil`}>
+              {
+                site.logo ? (
+                  <img src={site.logo} alt={site.nom} height="28" loading="lazy" />
+                ) : (
+                  <>
+                    <img src="/brand/favicon-64.png" alt="" width="30" height="30" loading="lazy" />
+                    <span>{site.nom}</span>
+                  </>
+                )
+              }
+            </a>
+            <p class="pied-phrase">{site.positionnement}</p>
+            <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
+          </div>
+
+          <nav class="pied-col" aria-label="Pages">
+            <h2 class="pied-titre">Pages</h2>
+            <ul class="pied-liste">
+              {
+                site.menu.map((lien) => (
+                  <li>
+                    <a href={lien.url}>{lien.nom}</a>
+                  </li>
+                ))
+              }
+              <li><a href="/eligibilite/">Éligibilité</a></li>
+            </ul>
+          </nav>
+
+          <div class="pied-col">
+            <h2 class="pied-titre">Contact</h2>
+            <ul class="pied-liste">
+              <li>
+                {site.email ? <a href={`mailto:${site.email}`}>{site.email}</a> : <ARemplir texte="e-mail" />}
+              </li>
+              {
+                site.reseaux.length ? (
+                  site.reseaux.map((r) => (
+                    <li>
+                      <a href={r.url} rel="noopener">
+                        {r.nom}
+                      </a>
+                    </li>
+                  ))
+                ) : (
+                  <li>
+                    <ARemplir texte="réseaux" />
+                  </li>
+                )
+              }
+            </ul>
+          </div>
+        </div>
+
+        <div class="pied-bas">
+          <p>{site.nonGarantie}</p>
+          <ul class="pied-legal">
+            <li>© {new Date().getFullYear()} {site.nom}</li>
+            <li><a href="/mentions-legales/">Mentions légales</a></li>
+            <li><a href="/confidentialite/">Confidentialité</a></li>
+          </ul>
+        </div>
+      </div>
+    </footer>
+
+    <script>
+      // Menu mobile
+      const bascule = document.querySelector<HTMLButtonElement>('.menu-bascule');
+      const entete = document.querySelector<HTMLElement>('[data-entete]');
+      if (bascule && entete) {
+        const fermer = () => {
+          entete.classList.remove('ouvert');
+          bascule.setAttribute('aria-expanded', 'false');
+        };
+        bascule.addEventListener('click', () => {
+          const ouvert = entete.classList.toggle('ouvert');
+          bascule.setAttribute('aria-expanded', String(ouvert));
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && entete.classList.contains('ouvert')) {
+            fermer();
+            bascule.focus();
+          }
+        });
+        entete.querySelectorAll('.menu-liens a').forEach((a) => a.addEventListener('click', fermer));
+      }
+
+      // Vidéos : lecture seulement quand elles sont à l'écran, jamais si l'on a
+      // demandé moins d'animations.
+      const calme = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const videos = document.querySelectorAll<HTMLVideoElement>('video[data-lecture-auto]');
+      if (!calme && 'IntersectionObserver' in window) {
+        const veille = new IntersectionObserver(
+          (entrees) => {
+            for (const e of entrees) {
+              const v = e.target as HTMLVideoElement;
+              if (e.isIntersecting) v.play().catch(() => {});
+              else v.pause();
+            }
+          },
+          { threshold: 0.35 },
+        );
+        videos.forEach((v) => veille.observe(v));
+      } else {
+        videos.forEach((v) => (v.controls = true));
+      }
+
+      // Apparition douce des blocs
+      const blocs = document.querySelectorAll<HTMLElement>('[data-apparait]');
+      if (!calme && 'IntersectionObserver' in window) {
+        const vue = new IntersectionObserver(
+          (entrees) => {
+            for (const e of entrees) {
+              if (e.isIntersecting) {
+                e.target.classList.add('visible');
+                vue.unobserve(e.target);
+              }
+            }
+          },
+          { rootMargin: '0px 0px -8% 0px' },
+        );
+        blocs.forEach((b) => vue.observe(b));
+      } else {
+        blocs.forEach((b) => b.classList.add('visible'));
+      }
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  /* ————— Menu flottant en pilule ————— */
+  .entete-site {
+    position: sticky;
+    top: 12px;
+    z-index: 50;
+    padding-inline: var(--marge);
+    margin-top: 12px;
+  }
+  .menu {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--e-4);
+    max-width: var(--largeur);
+    margin-inline: auto;
+    padding: 8px 8px 8px 18px;
+    border-radius: var(--r-pilule);
+    border: 1px solid var(--trait);
+    background: rgba(255, 255, 255, 0.86);
+    backdrop-filter: saturate(1.4) blur(14px);
+    -webkit-backdrop-filter: saturate(1.4) blur(14px);
+    box-shadow: 0 8px 24px -16px rgba(14, 15, 12, 0.25);
+  }
+  .logo {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    font-family: var(--titres);
+    font-size: 1.25rem;
+    font-weight: 650;
+    letter-spacing: -0.03em;
+    text-decoration: none;
+    color: var(--encre);
+  }
+  .logo img {
+    border-radius: 8px;
+  }
+  .menu-liens {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    margin: 0 auto;
+  }
+  .menu-liens a:not(.bouton) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 0 14px;
+    border-radius: var(--r-pilule);
+    font-size: 0.9375rem;
+    font-weight: 500;
+    text-decoration: none;
+    color: var(--encre);
+    transition: background-color var(--transition);
+  }
+  .menu-liens a:not(.bouton):hover {
+    background: var(--ivoire);
+  }
+  .menu-liens a[aria-current='page'] {
+    background: var(--ivoire-fonce);
+  }
+  .menu-cta-mobile,
+  .menu-bascule {
+    display: none;
+  }
+
+  @media (max-width: 1020px) {
+    .menu {
+      padding-left: 16px;
+    }
+    .menu-cta {
+      margin-left: auto;
+    }
+    .menu-bascule {
+      display: grid;
+      place-items: center;
+      width: 44px;
+      height: 44px;
+      border: 0;
+      border-radius: 50%;
+      background: var(--encre);
+      cursor: pointer;
+      flex: none;
+    }
+    .traits {
+      display: grid;
+      gap: 6px;
+    }
+    .traits i {
+      display: block;
+      width: 18px;
+      height: 2px;
+      border-radius: 2px;
+      background: var(--ivoire);
+      transition: transform var(--transition);
+    }
+    .ouvert .traits i:first-child {
+      transform: translateY(4px) rotate(45deg);
+    }
+    .ouvert .traits i:last-child {
+      transform: translateY(-4px) rotate(-45deg);
+    }
+    .menu-liens {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      right: 0;
+      display: none;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+      margin: 0;
+      padding: 12px;
+      border-radius: var(--r-panneau);
+      border: 1px solid var(--trait);
+      background: var(--blanc);
+      box-shadow: var(--ombre);
+    }
+    .ouvert .menu-liens {
+      display: flex;
+    }
+    .menu-liens a:not(.bouton) {
+      min-height: 52px;
+      padding: 0 16px;
+      font-size: 1.0625rem;
+      border-radius: var(--r-carte);
+    }
+    .menu-cta-mobile {
+      display: block;
+      margin-top: 8px;
+    }
+  }
+  @media (max-width: 560px) {
+    .menu > .menu-cta {
+      display: none;
+    }
+    .menu-bascule {
+      margin-left: auto;
+    }
+  }
+
+  /* ————— Pied de page ————— */
+  .pied {
+    border-top: 1px solid var(--trait);
+    padding-block: clamp(56px, 7vw, 96px) var(--e-6);
+    background: var(--ivoire);
+  }
+  .pied-haut {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--e-7) var(--e-6);
+  }
+  .pied-marque {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: start;
+    max-width: 520px;
+  }
+  .pied-phrase {
+    font-family: var(--titres);
+    font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+  .pied-titre {
+    font-family: var(--texte);
+    font-size: var(--t-mini);
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--gris);
+    margin-bottom: var(--e-3);
+  }
+  .pied-liste {
+    display: grid;
+    gap: 2px;
+  }
+  .pied-liste a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .pied-liste a:hover,
+  .pied-legal a:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .pied-liste li:has(.a-remplir) {
+    padding-block: 6px;
+  }
+  .pied-bas {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: var(--e-4) var(--e-6);
+    margin-top: clamp(48px, 6vw, 80px);
+    padding-top: var(--e-5);
+    border-top: 1px solid var(--trait);
+    font-size: var(--t-petit);
+    color: var(--gris);
+  }
+  .pied-bas p {
+    max-width: 46em;
+  }
+  .pied-legal {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2) var(--e-5);
+    align-items: center;
+  }
+  .pied-legal a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    text-decoration: none;
+  }
+  @media (max-width: 860px) {
+    .pied-haut {
+      grid-template-columns: 1fr 1fr;
+    }
+    .pied-marque {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (max-width: 480px) {
+    .pied-haut {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

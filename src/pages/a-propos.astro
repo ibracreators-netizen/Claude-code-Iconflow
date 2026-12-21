@@ -1,0 +1,207 @@
+---
+import Base from '../layouts/Base.astro';
+import Appel from '../components/Appel.astro';
+import ARemplir from '../components/ARemplir.astro';
+import Etiquette from '../components/Etiquette.astro';
+
+// Équipe : remplissez ce tableau (photos dans public/equipe/).
+// Exemple : { nom: 'Prénom Nom', role: 'Stratège créatif', photo: '/equipe/prenom.webp' }
+const equipe: { nom: string; role: string; photo: string }[] = [];
+---
+
+<Base
+  titre="À propos — Un studio créatif pour la beauté uniquement | IconFlow"
+  description="IconFlow ne travaille que pour des marques skincare et haircare. Notre conviction : le rythme et la mémoire de ce qui gagne comptent plus qu’une pub géniale de temps en temps."
+>
+  <section class="page-tete">
+    <div class="conteneur">
+      <div class="entete">
+        <Etiquette>À propos</Etiquette>
+        <h1>Un studio, un seul métier : <em>la beauté</em>.</h1>
+        <p class="chapo">
+          IconFlow produit des pubs Meta pour les marques de soin de la peau et des cheveux. Rien d’autre.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-serree" aria-labelledby="pourquoi-titre">
+    <div class="conteneur deux-colonnes">
+      <div class="entete" data-apparait>
+        <Etiquette>Pourquoi la beauté uniquement</Etiquette>
+        <h2 id="pourquoi-titre">La peau et les cheveux, <em>rien d’autre</em>.</h2>
+      </div>
+      <div class="texte" data-apparait>
+        <p>
+          Nous travaillons uniquement pour des marques skincare et haircare. Les cheveux texturés et les locks en
+          font partie.
+        </p>
+        <p>
+          Ce choix nous évite de réapprendre un marché à chaque nouvelle marque. Nous connaissons les routines, les
+          questions que se posent vos clientes avant d’acheter, et ce qui les fait s’arrêter sur une pub.
+        </p>
+        <p>
+          Nous connaissons aussi le cadre : les règles publicitaires de Meta et celles des allégations cosmétiques.
+          Chaque texte est écrit dans ce cadre, et vous le validez.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="conviction-titre">
+    <div class="conteneur">
+      <div class="panneau conviction" data-apparait>
+        <Etiquette>Notre conviction</Etiquette>
+        <h2 id="conviction-titre" class="t-h1">
+          Le rythme et la mémoire de ce qui gagne comptent plus qu’<em>une pub géniale</em> de temps en temps.
+        </h2>
+        <div class="conviction-points">
+          <div>
+            <h3>Le rythme</h3>
+            <p class="discret">
+              Une pub se fatigue en quelques semaines. Un compte qui reçoit des créas neuves chaque semaine a
+              toujours quelque chose à tester.
+            </p>
+          </div>
+          <div>
+            <h3>La mémoire</h3>
+            <p class="discret">
+              Chaque pub qui marche devient une recette. Nous la gardons, nous la réutilisons, nous la déclinons.
+            </p>
+          </div>
+          <div>
+            <h3>La mesure</h3>
+            <p class="discret">
+              Nous ne promettons ni ROAS ni chiffre d’affaires. Nous nous engageons sur ce que nous maîtrisons : le
+              rythme de livraison.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section sans-haut" aria-labelledby="equipe-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>L’équipe</Etiquette>
+        <h2 id="equipe-titre">Les personnes derrière <em>vos batchs</em>.</h2>
+      </div>
+      {
+        equipe.length ? (
+          <ul class="equipe">
+            {equipe.map((p) => (
+              <li>
+                <img src={p.photo} alt={`Portrait de ${p.nom}`} width="400" height="500" loading="lazy" />
+                <h3>{p.nom}</h3>
+                <p class="discret">{p.role}</p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ul class="equipe">
+            {[1, 2, 3].map(() => (
+              <li>
+                <ARemplir bloc texte="photo" class="equipe-photo" />
+                <p><ARemplir texte="nom" /></p>
+                <p><ARemplir texte="rôle" /></p>
+              </li>
+            ))}
+          </ul>
+        )
+      }
+    </div>
+  </section>
+
+  <Appel />
+</Base>
+
+<style>
+  .page-tete {
+    padding-block: clamp(56px, 8vw, 120px) 0;
+  }
+  .page-tete .entete {
+    margin-bottom: 0;
+  }
+  .page-tete h1 {
+    max-width: 12em;
+  }
+  .deux-colonnes {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(32px, 6vw, 96px);
+    align-items: start;
+    padding-top: var(--e-7);
+    border-top: 1.5px solid var(--encre);
+  }
+  .deux-colonnes .entete {
+    margin-bottom: 0;
+  }
+  .texte {
+    display: grid;
+    gap: var(--e-5);
+    font-size: var(--t-chapo);
+    line-height: 1.5;
+    max-width: 38em;
+  }
+  .conviction {
+    display: grid;
+    gap: var(--e-6);
+  }
+  .conviction h2 {
+    max-width: 17em;
+    font-size: var(--t-h2);
+    line-height: 1.05;
+  }
+  .conviction-points {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-6);
+    padding-top: var(--e-6);
+    border-top: 1px solid var(--trait);
+  }
+  .conviction-points div {
+    display: grid;
+    gap: var(--e-3);
+    align-content: start;
+  }
+  .equipe {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+  }
+  .equipe li {
+    display: grid;
+    gap: var(--e-2);
+    align-content: start;
+    justify-items: start;
+  }
+  .equipe img,
+  .equipe :global(.equipe-photo) {
+    width: 100%;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    border-radius: var(--r-carte);
+    margin-bottom: var(--e-3);
+  }
+  .equipe :global(.equipe-photo) {
+    background-color: var(--blanc);
+  }
+  @media (max-width: 820px) {
+    .deux-colonnes,
+    .conviction-points {
+      grid-template-columns: 1fr;
+    }
+    .equipe {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 460px) {
+    .equipe {
+      grid-template-columns: 1fr;
+    }
+    .equipe :global(.equipe-photo) {
+      aspect-ratio: 16 / 10;
+    }
+  }
+</style>

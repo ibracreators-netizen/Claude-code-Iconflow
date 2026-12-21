@@ -1,0 +1,269 @@
+---
+/*
+ * Calculateur de palier : un curseur de budget pub par jour, et le palier
+ * recommandé. Toutes les valeurs viennent de src/config/site.ts.
+ */
+import { site, prix, palierPour } from '../config/site';
+import Bouton from './Bouton.astro';
+import LienLab from './LienLab.astro';
+
+const { calculateur: c, paliers, lab, seuilJour } = site.offre;
+const depart = palierPour(c.defaut);
+const part = (p: number, budget: number) => Math.round((p / (budget * c.joursParMois)) * 100);
+const reperes = [c.min, ...paliers.map((p) => p.budgetMin), c.max];
+const donnees = JSON.stringify({
+  jours: c.joursParMois,
+  paliers: paliers.map(({ id, nom, budgetMin, budgetMax, concepts, declinaisons, prix }) => ({
+    id,
+    nom,
+    budgetMin,
+    budgetMax,
+    concepts,
+    declinaisons,
+    prix,
+  })),
+});
+---
+
+<div class="calc" data-calculateur data-config={donnees}>
+  <div class="calc-saisie">
+    <label class="calc-question titre" for="calc-budget">Vous dépensez combien par jour en pub ?</label>
+    <p class="calc-valeur" aria-hidden="true">
+      <span data-calc="budget">{c.defaut.toLocaleString('fr-FR')}</span>&nbsp;€
+      <small>par jour</small>
+    </p>
+    <input
+      id="calc-budget"
+      type="range"
+      min={c.min}
+      max={c.max}
+      step={c.pas}
+      value={c.defaut}
+      aria-valuetext={`${c.defaut} euros par jour`}
+      style={`--remplissage:${((c.defaut - c.min) / (c.max - c.min)) * 100}%`}
+    />
+    <div class="calc-reperes" aria-hidden="true">
+      {reperes.map((r) => <span style={`left:${((r - c.min) / (c.max - c.min)) * 100}%`}>{r.toLocaleString('fr-FR')}&nbsp;€</span>)}
+    </div>
+  </div>
+
+  <div class="calc-resultat" aria-live="polite">
+    <div data-calc="eligible" hidden={!depart}>
+      <p class="etiquette">Palier recommandé</p>
+      <p class="calc-palier titre" data-calc="nom">{depart?.nom}</p>
+      <dl class="calc-chiffres">
+        <div>
+          <dt>Concepts neufs par semaine</dt>
+          <dd data-calc="concepts">{depart?.concepts}</dd>
+        </div>
+        <div>
+          <dt>Déclinaisons de gagnantes par semaine</dt>
+          <dd data-calc="declinaisons">{depart?.declinaisons}</dd>
+        </div>
+        <div>
+          <dt>Prix par mois, hors taxes</dt>
+          <dd data-calc="prix">{depart ? prix(depart.prix) : ''}</dd>
+        </div>
+        <div>
+          <dt>Part de votre budget pub mensuel</dt>
+          <dd>≈&nbsp;<span data-calc="part">{depart ? part(depart.prix, c.defaut) : ''}</span>&nbsp;%</dd>
+        </div>
+      </dl>
+      <Bouton href={`/eligibilite/?palier=${depart?.id ?? ''}`} large data-calc="lien">{site.boutons.palier}</Bouton>
+      <p class="calc-note">Budget mensuel calculé sur {c.joursParMois} jours.</p>
+    </div>
+
+    <div data-calc="lab" hidden={!!depart}>
+      <p class="etiquette">Sous {seuilJour}&nbsp;€ par jour</p>
+      <p class="calc-palier titre">{lab.nom}</p>
+      <p class="calc-lab">
+        Fresh Batch est réservé aux marques qui dépensent au moins {seuilJour}&nbsp;€ par jour en pub. En dessous,
+        {lab.nom} est notre communauté pour les marques qui démarrent, à {prix(lab.prix)} par mois.
+      </p>
+      <LienLab />
+    </div>
+  </div>
+</div>
+
+<script>
+  const fr = (n: number) => n.toLocaleString('fr-FR');
+  document.querySelectorAll<HTMLElement>('[data-calculateur]').forEach((racine) => {
+    const config = JSON.parse(racine.dataset.config || '{}');
+    const curseur = racine.querySelector<HTMLInputElement>('input[type=range]')!;
+    const el = (nom: string) => racine.querySelector<HTMLElement>(`[data-calc="${nom}"]`)!;
+    const min = Number(curseur.min);
+    const max = Number(curseur.max);
+
+    const maj = () => {
+      const budget = Number(curseur.value);
+      curseur.style.setProperty('--remplissage', `${((budget - min) / (max - min)) * 100}%`);
+      curseur.setAttribute('aria-valuetext', `${budget} euros par jour`);
+      el('budget').textContent = fr(budget);
+      const palier = config.paliers.find(
+        (p: any) => budget >= p.budgetMin && (p.budgetMax === null || budget < p.budgetMax),
+      );
+      el('eligible').hidden = !palier;
+      el('lab').hidden = !!palier;
+      if (!palier) return;
+      el('nom').textContent = palier.nom;
+      el('concepts').textContent = String(palier.concepts);
+      el('declinaisons').textContent = String(palier.declinaisons);
+      el('prix').textContent = `${fr(palier.prix)}\u00a0€`;
+      el('part').textContent = String(Math.round((palier.prix / (budget * config.jours)) * 100));
+      (el('lien') as HTMLAnchorElement).href = `/eligibilite/?palier=${palier.id}`;
+    };
+    curseur.addEventListener('input', maj);
+    maj();
+  });
+</script>
+
+<style>
+  .calc {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: clamp(24px, 4vw, 64px);
+    align-items: center;
+    background: var(--blanc);
+    border: 1px solid var(--trait);
+    border-radius: var(--r-panneau);
+    padding: clamp(24px, 4.5vw, 64px);
+  }
+  .calc-question {
+    display: block;
+    font-size: var(--t-h3);
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    color: var(--gris);
+    font-weight: 500;
+  }
+  .calc-valeur {
+    font-family: var(--titres);
+    font-size: clamp(3.25rem, 2rem + 6vw, 6.5rem);
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 1;
+    margin: var(--e-4) 0 var(--e-6);
+    font-variant-numeric: tabular-nums;
+  }
+  .calc-valeur small {
+    display: inline-block;
+    margin-left: 0.6em;
+    font-family: var(--texte);
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    color: var(--gris);
+  }
+
+  input[type='range'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  input[type='range']::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 8px;
+    background: linear-gradient(to right, var(--vert) var(--remplissage), var(--ivoire-fonce) var(--remplissage));
+  }
+  input[type='range']::-moz-range-track {
+    height: 8px;
+    border-radius: 8px;
+    background: var(--ivoire-fonce);
+  }
+  input[type='range']::-moz-range-progress {
+    height: 8px;
+    border-radius: 8px;
+    background: var(--vert);
+  }
+  input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 32px;
+    height: 32px;
+    margin-top: -12px;
+    border-radius: 50%;
+    border: 3px solid var(--blanc);
+    background: var(--encre);
+    box-shadow: 0 2px 8px rgba(14, 15, 12, 0.3);
+  }
+  input[type='range']::-moz-range-thumb {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 3px solid var(--blanc);
+    background: var(--encre);
+    box-shadow: 0 2px 8px rgba(14, 15, 12, 0.3);
+  }
+  .calc-reperes {
+    position: relative;
+    height: 24px;
+    margin-inline: 16px;
+    font-size: var(--t-mini);
+    color: var(--gris);
+    font-variant-numeric: tabular-nums;
+  }
+  .calc-reperes span {
+    position: absolute;
+    top: 0;
+    translate: -50% 0;
+    white-space: nowrap;
+  }
+
+  .calc-resultat {
+    background: var(--ivoire);
+    border-radius: var(--r-carte);
+    padding: clamp(20px, 2.6vw, 32px);
+    min-height: 100%;
+  }
+  .calc-palier {
+    font-size: clamp(2rem, 1.6rem + 1.6vw, 2.75rem);
+    margin: var(--e-3) 0 var(--e-4);
+  }
+  .calc-chiffres {
+    margin-bottom: var(--e-5);
+  }
+  .calc-chiffres div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--e-4);
+    padding: 12px 0;
+    border-top: 1px solid var(--trait);
+  }
+  .calc-chiffres dt {
+    font-size: var(--t-petit);
+    color: var(--gris);
+  }
+  .calc-chiffres dd {
+    font-family: var(--titres);
+    font-size: 1.25rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .calc-note {
+    margin-top: var(--e-3);
+    font-size: var(--t-mini);
+    color: var(--gris);
+    text-align: center;
+  }
+  .calc-lab {
+    color: var(--gris);
+    margin-bottom: var(--e-5);
+  }
+  @media (max-width: 860px) {
+    .calc {
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 520px) {
+    .calc-reperes span:first-child {
+      display: none;
+    }
+  }
+</style>

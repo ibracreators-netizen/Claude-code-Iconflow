@@ -1,0 +1,92 @@
+---
+// Carrousel à défilement horizontal (scroll natif + deux boutons).
+interface Props {
+  libelle: string;
+}
+const { libelle } = Astro.props;
+---
+
+<div class="carrousel" data-carrousel>
+  <div class="carrousel-piste" role="region" aria-label={libelle} tabindex="0" data-piste>
+    <slot />
+  </div>
+  <div class="carrousel-commandes">
+    <button type="button" data-sens="-1" aria-label="Précédent">←</button>
+    <button type="button" data-sens="1" aria-label="Suivant">→</button>
+  </div>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-carrousel]').forEach((racine) => {
+    const piste = racine.querySelector<HTMLElement>('[data-piste]')!;
+    const boutons = racine.querySelectorAll<HTMLButtonElement>('button[data-sens]');
+    const pas = () => {
+      const carte = piste.firstElementChild as HTMLElement | null;
+      const ecart = parseFloat(getComputedStyle(piste).columnGap) || 0;
+      return carte ? carte.offsetWidth + ecart : piste.clientWidth;
+    };
+    const etat = () => {
+      const fin = piste.scrollWidth - piste.clientWidth - 2;
+      boutons[0].disabled = piste.scrollLeft <= 2;
+      boutons[1].disabled = piste.scrollLeft >= fin;
+    };
+    boutons.forEach((b) =>
+      b.addEventListener('click', () => {
+        const calme = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        piste.scrollBy({ left: Number(b.dataset.sens) * pas(), behavior: calme ? 'auto' : 'smooth' });
+      }),
+    );
+    piste.addEventListener('scroll', etat, { passive: true });
+    window.addEventListener('resize', etat);
+    etat();
+  });
+</script>
+
+<style>
+  .carrousel-piste {
+    display: flex;
+    gap: var(--e-5);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    /* La piste déborde jusqu'aux bords de l'écran */
+    margin-inline: calc(50% - 50vw);
+    padding-inline: max(var(--marge), calc(50vw - var(--largeur) / 2));
+    scroll-padding-inline: max(var(--marge), calc(50vw - var(--largeur) / 2));
+    padding-block: 8px 24px;
+  }
+  .carrousel-piste::-webkit-scrollbar {
+    display: none;
+  }
+  .carrousel-piste > :global(*) {
+    scroll-snap-align: start;
+    flex: none;
+  }
+  .carrousel-commandes {
+    display: flex;
+    gap: var(--e-2);
+    justify-content: flex-end;
+    margin-top: var(--e-3);
+  }
+  button {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    border: 1.5px solid var(--encre);
+    background: transparent;
+    font-size: 1.25rem;
+    cursor: pointer;
+    transition:
+      background-color var(--transition),
+      color var(--transition),
+      opacity var(--transition);
+  }
+  button:hover:not(:disabled) {
+    background: var(--encre);
+    color: var(--ivoire);
+  }
+  button:disabled {
+    opacity: 0.3;
+    cursor: default;
+  }
+</style>

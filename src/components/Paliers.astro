@@ -1,0 +1,132 @@
+---
+// Les trois paliers de l'offre, depuis src/config/site.ts.
+import { site, prix } from '../config/site';
+import Bouton from './Bouton.astro';
+const { paliers, jourLivraison } = site.offre;
+---
+
+<ul class="paliers">
+  {
+    paliers.map((p) => (
+      <li class:list={['palier', { avant: p.misEnAvant }]} id={p.id}>
+        <div class="palier-haut">
+          <h3 class="palier-nom">{p.nom}</h3>
+          <p class="palier-cible">Budget pub : {p.cible}</p>
+        </div>
+        <p class="palier-prix">
+          <strong>{prix(p.prix)}</strong>
+          <span>par mois, hors taxes</span>
+        </p>
+        <ul class="palier-contenu">
+          <li>
+            <strong>{p.concepts}</strong> concepts neufs par semaine
+          </li>
+          <li>
+            <strong>{p.declinaisons}</strong> déclinaisons de gagnantes par semaine
+          </li>
+          <li>Livraison chaque {jourLivraison}</li>
+          <li>Sans engagement</li>
+        </ul>
+        <Bouton
+          href={`/eligibilite/?palier=${p.id}`}
+          variante={p.misEnAvant ? 'principal' : 'contour'}
+          fleche
+          large
+          aria-label={`${site.boutons.palier} : ${p.nom}`}
+        >
+          {site.boutons.palier}
+        </Bouton>
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  .paliers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+    align-items: stretch;
+  }
+  .palier {
+    display: grid;
+    grid-template-rows: auto auto 1fr auto;
+    gap: var(--e-5);
+    background: var(--blanc);
+    border: 1px solid var(--trait);
+    border-radius: var(--r-panneau);
+    padding: clamp(24px, 2.8vw, 40px);
+    scroll-margin-top: 120px;
+  }
+  .palier.avant {
+    background: var(--encre);
+    border-color: var(--encre);
+    color: var(--blanc);
+  }
+  .palier-nom {
+    font-size: clamp(1.75rem, 1.5rem + 1vw, 2.25rem);
+    letter-spacing: -0.03em;
+    line-height: 1;
+  }
+  .palier-cible {
+    margin-top: var(--e-2);
+    color: var(--gris);
+    font-size: var(--t-petit);
+  }
+  .avant .palier-cible,
+  .avant .palier-prix span {
+    color: rgba(255, 255, 255, 0.72);
+  }
+  .palier-prix {
+    display: grid;
+    gap: 4px;
+    padding-block: var(--e-5);
+    border-block: 1px solid var(--trait);
+  }
+  .avant .palier-prix {
+    border-color: rgba(255, 255, 255, 0.18);
+  }
+  .palier-prix strong {
+    font-family: var(--titres);
+    font-size: clamp(2.5rem, 2rem + 2vw, 3.5rem);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .palier-prix span {
+    font-size: var(--t-petit);
+    color: var(--gris);
+  }
+  .palier-contenu {
+    display: grid;
+    gap: var(--e-3);
+    align-content: start;
+  }
+  .palier-contenu li {
+    position: relative;
+    padding-left: 28px;
+  }
+  .palier-contenu li::before {
+    content: '';
+    position: absolute;
+    left: 2px;
+    top: 0.42em;
+    width: 12px;
+    height: 7px;
+    border-left: 2px solid var(--vert);
+    border-bottom: 2px solid var(--vert);
+    rotate: -45deg;
+  }
+  .palier-contenu strong {
+    font-family: var(--titres);
+    font-size: 1.15em;
+  }
+  .avant :global(.bouton-principal:focus-visible) {
+    outline-color: var(--blanc);
+  }
+  @media (max-width: 900px) {
+    .paliers {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

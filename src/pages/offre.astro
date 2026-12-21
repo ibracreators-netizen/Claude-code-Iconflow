@@ -1,0 +1,223 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, prix } from '../config/site';
+import Appel from '../components/Appel.astro';
+import Calculateur from '../components/Calculateur.astro';
+import Etiquette from '../components/Etiquette.astro';
+import LienLab from '../components/LienLab.astro';
+import Paliers from '../components/Paliers.astro';
+
+const { offre } = site;
+---
+
+<Base
+  titre="Offre et tarifs — Fresh Batch | IconFlow"
+  description={`Fresh Batch : un abonnement mensuel sans engagement, un batch de pubs Meta livré chaque ${offre.jourLivraison}. Trois paliers selon votre budget pub, à partir de ${prix(offre.paliers[0].prix)} par mois HT.`}
+>
+  <section class="page-tete">
+    <div class="conteneur">
+      <div class="entete">
+        <Etiquette>Offre et tarifs · {offre.nom}</Etiquette>
+        <h1>Un prix calé sur votre <em>budget pub</em>.</h1>
+        <p class="chapo">
+          Un abonnement mensuel, sans engagement. Votre batch de créas arrive chaque {offre.jourLivraison}. Le
+          volume suit ce que vous dépensez en pub.
+        </p>
+      </div>
+      <Calculateur />
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="paliers-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Les paliers</Etiquette>
+        <h2 id="paliers-titre">Trois paliers, <em>un seul rythme</em>.</h2>
+      </div>
+      <Paliers />
+      <p class="note-campagnes" data-apparait>{offre.campagnes}</p>
+    </div>
+  </section>
+
+  <section class="section sans-haut" aria-labelledby="inclus-titre">
+    <div class="conteneur deux-colonnes">
+      <div class="entete collante" data-apparait>
+        <Etiquette>Inclus</Etiquette>
+        <h2 id="inclus-titre">Compris dans <em>tous les paliers</em>.</h2>
+        <p class="chapo">{offre.recette}</p>
+      </div>
+      <ul class="liste-inclus">
+        {
+          offre.inclus.map((bloc) => (
+            <li data-apparait>
+              <h3>{bloc.titre}</h3>
+              <p class="discret">{bloc.texte}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="section sans-haut" aria-labelledby="garanties-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Garanties</Etiquette>
+        <h2 id="garanties-titre">Le rythme est <em>garanti</em>.</h2>
+      </div>
+      <div class="garanties">
+        <article class="panneau garantie-carte accent" data-apparait>
+          <h3 class="t-h2">{offre.garantie.titre}</h3>
+          <p>{offre.garantie.texte}</p>
+        </article>
+        <article class="panneau garantie-carte" data-apparait>
+          <h3 class="t-h2">{offre.sansEngagement.titre}</h3>
+          <p>{offre.sansEngagement.texte}</p>
+          <p class="discret">{offre.sansEngagement.detail}</p>
+        </article>
+      </div>
+      <p class="petit discret mention">{site.nonGarantie}</p>
+    </div>
+  </section>
+
+  <section class="section sans-haut" aria-labelledby="bonus-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Bonus</Etiquette>
+        <h2 id="bonus-titre">Ce que vous recevez <em>en plus</em>.</h2>
+      </div>
+      <ul class="bonus">
+        {
+          offre.bonus.map((b, i) => (
+            <li class="carte" data-apparait style={`transition-delay:${i * 80}ms`}>
+              <span class="numero">0{i + 1}</span>
+              <h3>{b.titre}</h3>
+              <p class="discret">{b.texte}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="section sans-haut" aria-labelledby="lab-titre">
+    <div class="conteneur">
+      <div class="panneau lab" data-apparait>
+        <div>
+          <Etiquette>Sous {offre.seuilJour} € par jour</Etiquette>
+          <h2 id="lab-titre" class="t-h2">{offre.lab.nom}</h2>
+          <p class="chapo">{offre.lab.texte}</p>
+        </div>
+        <LienLab />
+      </div>
+    </div>
+  </section>
+
+  <Appel />
+</Base>
+
+<style>
+  .page-tete {
+    padding-block: clamp(56px, 8vw, 120px) 0;
+  }
+  .note-campagnes {
+    margin-top: var(--e-7);
+    padding: clamp(20px, 3vw, 32px);
+    border-left: 4px solid var(--vert);
+    background: var(--blanc);
+    border-radius: 0 var(--r-carte) var(--r-carte) 0;
+    font-family: var(--titres);
+    font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .deux-colonnes {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(32px, 6vw, 96px);
+    align-items: start;
+  }
+  .collante {
+    position: sticky;
+    top: 120px;
+    margin-bottom: 0;
+  }
+  .liste-inclus {
+    border-top: 1.5px solid var(--encre);
+  }
+  .liste-inclus li {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    gap: var(--e-3) var(--e-5);
+    padding-block: var(--e-5);
+    border-bottom: 1px solid var(--trait);
+  }
+  .garanties {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: var(--e-5);
+  }
+  .garantie-carte {
+    display: grid;
+    gap: var(--e-4);
+    align-content: start;
+  }
+  .garantie-carte h3 {
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+  .garantie-carte.accent {
+    background: var(--vert);
+    border-color: var(--vert);
+  }
+  .mention {
+    margin-top: var(--e-5);
+  }
+  .bonus {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+  }
+  .bonus li {
+    display: grid;
+    gap: var(--e-3);
+    align-content: start;
+  }
+  .numero {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 1.75rem;
+    line-height: 1;
+    color: var(--vert-fonce);
+    margin-bottom: var(--e-5);
+  }
+  .lab {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-6);
+  }
+  .lab > div {
+    display: grid;
+    gap: var(--e-4);
+    max-width: 720px;
+  }
+  @media (max-width: 900px) {
+    .deux-colonnes,
+    .garanties,
+    .bonus {
+      grid-template-columns: 1fr;
+    }
+    .collante {
+      position: static;
+    }
+  }
+  @media (max-width: 560px) {
+    .liste-inclus li {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

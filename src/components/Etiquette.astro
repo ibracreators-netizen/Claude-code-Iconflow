@@ -1,0 +1,9 @@
+---
+// Petit label placé au-dessus des titres.
+interface Props {
+  class?: string;
+}
+const { class: classe = '' } = Astro.props;
+---
+
+<p class:list={['etiquette', classe]}><slot /></p>

@@ -1,0 +1,20 @@
+---
+// Lien vers IconFlow Lab, ou emplacement à remplir si l'adresse manque.
+import { site } from '../config/site';
+import ARemplir from './ARemplir.astro';
+import Bouton from './Bouton.astro';
+interface Props {
+  variante?: 'principal' | 'contour';
+}
+const { variante = 'contour' } = Astro.props;
+---
+
+{
+  site.liens.lab ? (
+    <Bouton href={site.liens.lab} variante={variante} fleche rel="noopener">
+      {site.boutons.lab}
+    </Bouton>
+  ) : (
+    <ARemplir texte="URL IconFlow Lab" />
+  )
+}

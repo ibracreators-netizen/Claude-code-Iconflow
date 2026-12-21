@@ -1,0 +1,21 @@
+---
+// Emplacement visible pour une information manquante.
+// <ARemplir texte="lien de réservation" /> → [À REMPLIR : lien de réservation]
+interface Props {
+  texte?: string;
+  bloc?: boolean;
+  class?: string;
+}
+const { texte = '', bloc = false, class: classe = '' } = Astro.props;
+const libelle = texte ? `[À REMPLIR : ${texte}]` : '[À REMPLIR]';
+---
+
+{
+  bloc ? (
+    <div class:list={['a-remplir-bloc', classe]}>
+      <span class="a-remplir">{libelle}</span>
+    </div>
+  ) : (
+    <span class:list={['a-remplir', classe]}>{libelle}</span>
+  )
+}

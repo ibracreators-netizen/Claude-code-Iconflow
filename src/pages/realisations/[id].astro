@@ -1,0 +1,215 @@
+---
+import { getCollection } from 'astro:content';
+import type { CollectionEntry } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Appel from '../../components/Appel.astro';
+import ARemplir from '../../components/ARemplir.astro';
+import Etiquette from '../../components/Etiquette.astro';
+import Telephone from '../../components/Telephone.astro';
+import type { Interface } from '../../components/Telephone.astro';
+
+export async function getStaticPaths() {
+  const cas = await getCollection('cas');
+  return cas.map((c) => ({ params: { id: c.id }, props: { cas: c } }));
+}
+
+interface Props {
+  cas: CollectionEntry<'cas'>;
+}
+const { cas } = Astro.props;
+const d = cas.data;
+const categories = { skincare: 'Skincare', haircare: 'Haircare' };
+const vide = !d.marque;
+const nom = d.marque || `Cas n° ${d.ordre}`;
+
+// Sans créa renseignée : six emplacements, un par interface.
+const defaut: Interface[] = ['story-instagram', 'fil-instagram', 'reel', 'fil-facebook', 'story-facebook', 'reel'];
+const creas = d.creas.length ? d.creas : defaut.map((i) => ({ interface: i, alt: '' }));
+const indicateurs = d.indicateurs.slice(0, 3);
+---
+
+<Base
+  titre={`${nom} — Réalisation ${categories[d.categorie].toLowerCase()} | IconFlow`}
+  description={d.resume || `Les pubs Meta livrées par IconFlow pour ${nom} : créas, angles testés et résultats.`}
+  nonIndexe={vide}
+>
+  <article>
+    <header class="page-tete">
+      <div class="conteneur">
+        <p class="retour"><a class="lien" href="/realisations/">← Toutes les réalisations</a></p>
+        <div class="entete">
+          <Etiquette>{categories[d.categorie]}</Etiquette>
+          <h1>{d.marque || <ARemplir texte="nom de la marque" />}</h1>
+          <p class="chapo">{d.resume || <ARemplir texte="une phrase qui résume le cas" />}</p>
+        </div>
+        <dl class="chiffres">
+          {
+            indicateurs.map((i) => (
+              <div>
+                <dd>{i.valeur || <ARemplir texte="chiffre réel" />}</dd>
+                <dt>{i.libelle}</dt>
+              </div>
+            ))
+          }
+        </dl>
+      </div>
+    </header>
+
+    <section class="section-serree">
+      <div class="conteneur deux">
+        <div>
+          <h2 class="t-h3">Le contexte</h2>
+          {d.contexte ? <p>{d.contexte}</p> : <ARemplir texte="situation de départ de la marque" />}
+        </div>
+        <div>
+          <h2 class="t-h3">Les angles testés</h2>
+          {
+            d.angles.length ? (
+              <ul class="angles">
+                {d.angles.map((a) => (
+                  <li>{a}</li>
+                ))}
+              </ul>
+            ) : (
+              <ARemplir texte="angles testés" />
+            )
+          }
+        </div>
+      </div>
+    </section>
+
+    <section class="section-serree creas" aria-labelledby="creas-titre">
+      <div class="conteneur">
+        <h2 id="creas-titre" class="t-h2">Les créas <em>livrées</em>.</h2>
+        <ul class="grille-creas">
+          {
+            creas.map((c) => (
+              <li>
+                <Telephone
+                  interface={c.interface}
+                  marque={d.marque || 'Marque'}
+                  video={c.video}
+                  image={c.image}
+                  poster={c.poster}
+                  alt={c.alt}
+                  texte={c.texte}
+                  aRemplir="créa de la marque"
+                />
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </section>
+
+    <section class="section-serree">
+      <div class="conteneur-etroit">
+        <h2 class="t-h2">Les <em>résultats</em>.</h2>
+        <div class="resultats">
+          {d.resultats ? <p>{d.resultats}</p> : <ARemplir texte="résultats réels, avec la période concernée" />}
+        </div>
+        <p class="petit discret">
+          Résultats propres à cette marque et à cette période. IconFlow ne garantit aucun niveau de chiffre
+          d’affaires, de ROAS ou de coût d’acquisition.
+        </p>
+      </div>
+    </section>
+  </article>
+
+  <Appel />
+</Base>
+
+<style>
+  .page-tete {
+    padding-top: clamp(40px, 6vw, 88px);
+  }
+  .retour {
+    margin-bottom: var(--e-6);
+  }
+  .retour .lien {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  .entete {
+    margin-bottom: var(--e-6);
+  }
+  .chiffres {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+    padding-block: var(--e-6);
+    border-block: 1.5px solid var(--encre);
+  }
+  .chiffres div {
+    display: grid;
+    gap: var(--e-2);
+    align-content: start;
+  }
+  .chiffres dd {
+    font-family: var(--titres);
+    font-size: clamp(1.75rem, 1.2rem + 3vw, 4rem);
+    font-weight: 600;
+    letter-spacing: -0.04em;
+    line-height: 1;
+  }
+  .chiffres dt {
+    color: var(--gris);
+  }
+  .deux {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--e-7);
+  }
+  .deux > div {
+    display: grid;
+    gap: var(--e-4);
+    align-content: start;
+    justify-items: start;
+  }
+  .angles {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2);
+  }
+  .angles li {
+    padding: 8px 16px;
+    border-radius: var(--r-pilule);
+    border: 1px solid var(--trait);
+    background: var(--blanc);
+    font-weight: 500;
+  }
+  .creas {
+    background: var(--blanc);
+    border-block: 1px solid var(--trait);
+  }
+  .grille-creas {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(20px, 4vw, 56px);
+    max-width: 920px;
+    margin: var(--e-7) auto 0;
+    justify-items: center;
+  }
+  .grille-creas li {
+    width: 100%;
+    max-width: 260px;
+  }
+  .resultats {
+    margin-block: var(--e-5);
+    font-size: var(--t-chapo);
+  }
+  @media (max-width: 720px) {
+    .deux {
+      grid-template-columns: 1fr;
+      gap: var(--e-6);
+    }
+    .chiffres {
+      gap: var(--e-3);
+    }
+    .grille-creas {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

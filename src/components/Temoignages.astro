@@ -1,0 +1,101 @@
+---
+// Témoignages, depuis src/content/temoignages/. Vides = emplacements à remplir.
+import { getCollection } from 'astro:content';
+import ARemplir from './ARemplir.astro';
+const temoignages = (await getCollection('temoignages')).sort((a, b) => a.data.ordre - b.data.ordre);
+---
+
+<ul class="temoignages">
+  {
+    temoignages.map(({ data: t }) => {
+      const vide = !t.citation && !t.video;
+      return (
+        <li class="temoignage">
+          {vide ? (
+            <ARemplir bloc texte="témoignage réel, vidéo de préférence, nom, marque, photo" class="temoignage-vide" />
+          ) : (
+            <figure>
+              {t.video && (
+                <video controls preload="none" poster={t.poster || undefined} playsinline>
+                  <source src={t.video} type="video/mp4" />
+                </video>
+              )}
+              {t.citation && <blockquote>« {t.citation} »</blockquote>}
+              <figcaption>
+                {t.photo && <img src={t.photo} alt="" width="48" height="48" loading="lazy" />}
+                <span>
+                  <strong>{t.nom || <ARemplir texte="nom" />}</strong>
+                  <small>
+                    {t.role}
+                    {t.role && t.marque ? ', ' : ''}
+                    {t.marque || <ARemplir texte="marque" />}
+                  </small>
+                </span>
+              </figcaption>
+            </figure>
+          )}
+        </li>
+      );
+    })
+  }
+</ul>
+
+<style>
+  .temoignages {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+  }
+  .temoignage {
+    display: grid;
+  }
+  .temoignage :global(.temoignage-vide) {
+    min-height: 280px;
+    border-radius: var(--r-panneau);
+    background-color: var(--blanc);
+  }
+  figure {
+    display: grid;
+    gap: var(--e-5);
+    align-content: space-between;
+    background: var(--blanc);
+    border: 1px solid var(--trait);
+    border-radius: var(--r-panneau);
+    padding: clamp(20px, 2.6vw, 32px);
+  }
+  video {
+    width: 100%;
+    border-radius: var(--r-carte);
+    background: var(--encre);
+  }
+  blockquote {
+    font-family: var(--titres);
+    font-size: 1.25rem;
+    line-height: 1.35;
+    letter-spacing: -0.015em;
+  }
+  figcaption {
+    display: flex;
+    align-items: center;
+    gap: var(--e-3);
+  }
+  figcaption img {
+    border-radius: 50%;
+    object-fit: cover;
+  }
+  figcaption span {
+    display: grid;
+  }
+  figcaption small {
+    color: var(--gris);
+    font-size: var(--t-petit);
+  }
+  @media (max-width: 900px) {
+    .temoignages {
+      grid-template-columns: 1fr;
+    }
+    .temoignage :global(.temoignage-vide) {
+      min-height: 180px;
+    }
+  }
+</style>

@@ -1,0 +1,125 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Appel from '../../components/Appel.astro';
+import CarteCas from '../../components/CarteCas.astro';
+import Etiquette from '../../components/Etiquette.astro';
+
+const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre);
+const filtres = [
+  { valeur: 'tous', nom: 'Tous' },
+  { valeur: 'skincare', nom: 'Skincare' },
+  { valeur: 'haircare', nom: 'Haircare' },
+];
+---
+
+<Base
+  titre="Réalisations — Pubs Meta skincare et haircare | IconFlow"
+  description="Les pubs Meta livrées par IconFlow pour des marques skincare et haircare : les créas dans leur interface, les angles testés et les résultats."
+>
+  <section class="page-tete">
+    <div class="conteneur">
+      <div class="entete">
+        <Etiquette>Réalisations</Etiquette>
+        <h1>Des pubs qu’on regarde.<br /><em>Et qu’on achète.</em></h1>
+        <p class="chapo">Pour chaque marque : les créas livrées, les angles testés et les résultats.</p>
+      </div>
+
+      <div class="filtres" role="group" aria-label="Filtrer les réalisations" data-filtres>
+        {
+          filtres.map((f, i) => (
+            <button type="button" class="filtre" data-filtre={f.valeur} aria-pressed={i === 0 ? 'true' : 'false'}>
+              {f.nom}
+            </button>
+          ))
+        }
+      </div>
+
+      <ul class="grille-cas" data-grille>
+        {
+          cas.map((c) => (
+            <li data-categorie={c.data.categorie}>
+              <CarteCas cas={c} niveau="h2" />
+            </li>
+          ))
+        }
+      </ul>
+      <p class="aucun discret" data-aucun hidden>Aucune réalisation dans cette catégorie pour le moment.</p>
+    </div>
+  </section>
+
+  <Appel />
+</Base>
+
+<script>
+  const groupe = document.querySelector<HTMLElement>('[data-filtres]');
+  const grille = document.querySelector<HTMLElement>('[data-grille]');
+  const aucun = document.querySelector<HTMLElement>('[data-aucun]');
+  if (groupe && grille) {
+    const boutons = groupe.querySelectorAll<HTMLButtonElement>('button');
+    const elements = grille.querySelectorAll<HTMLElement>(':scope > li');
+    boutons.forEach((b) =>
+      b.addEventListener('click', () => {
+        const choix = b.dataset.filtre;
+        boutons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        let visibles = 0;
+        elements.forEach((e) => {
+          const montre = choix === 'tous' || e.dataset.categorie === choix;
+          e.hidden = !montre;
+          if (montre) visibles++;
+        });
+        if (aucun) aucun.hidden = visibles > 0;
+      }),
+    );
+  }
+</script>
+
+<style>
+  .page-tete {
+    padding-block: clamp(56px, 8vw, 120px) 0;
+  }
+  .filtres {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--e-2);
+    margin-bottom: var(--e-6);
+  }
+  .filtre {
+    min-height: 48px;
+    padding: 10px 22px;
+    border-radius: var(--r-pilule);
+    border: 1.5px solid var(--encre);
+    background: transparent;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--transition),
+      color var(--transition);
+  }
+  .filtre:hover {
+    background: var(--ivoire-fonce);
+  }
+  .filtre[aria-pressed='true'] {
+    background: var(--encre);
+    color: var(--ivoire);
+  }
+  .grille-cas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--e-5);
+  }
+  .grille-cas li {
+    display: grid;
+  }
+  .grille-cas li[hidden] {
+    display: none;
+  }
+  .aucun {
+    padding-block: var(--e-7);
+  }
+  @media (max-width: 820px) {
+    .grille-cas {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

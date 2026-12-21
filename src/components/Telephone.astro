@@ -1,0 +1,667 @@
+---
+/*
+ * Cadre de téléphone : montre une pub (vidéo mp4 ou image) dans son interface.
+ * Interfaces dessinées en HTML/CSS : story Instagram, fil Instagram, Reel,
+ * fil Facebook, story Facebook. Aucune capture ni logo de plateforme.
+ *
+ * Sans vidéo ni image, le cadre affiche un emplacement « [À REMPLIR] ».
+ */
+import ARemplir from './ARemplir.astro';
+
+export type Interface = 'story-instagram' | 'fil-instagram' | 'reel' | 'fil-facebook' | 'story-facebook';
+
+interface Props {
+  interface: Interface;
+  marque?: string;
+  video?: string;
+  image?: string;
+  poster?: string;
+  alt?: string;
+  texte?: string;
+  cta?: string;
+  prioritaire?: boolean;
+  aRemplir?: string;
+  class?: string;
+}
+
+const {
+  interface: ui,
+  marque = 'Votre marque',
+  video,
+  image,
+  poster,
+  alt = '',
+  texte = '',
+  cta = 'En savoir plus',
+  prioritaire = false,
+  aRemplir = 'créa',
+  class: classe = '',
+} = Astro.props;
+
+const noms: Record<Interface, string> = {
+  'story-instagram': 'Story Instagram',
+  'fil-instagram': 'Fil Instagram',
+  reel: 'Reel',
+  'fil-facebook': 'Fil Facebook',
+  'story-facebook': 'Story Facebook',
+};
+const pleinEcran = ui === 'story-instagram' || ui === 'story-facebook' || ui === 'reel';
+const vide = !video && !image;
+const initiale = marque.trim().charAt(0).toUpperCase() || '•';
+const description = alt || `Pub ${marque} — ${noms[ui]}`;
+---
+
+<figure class:list={['tel', `tel-${ui}`, pleinEcran ? 'tel-plein' : 'tel-fil', classe]}>
+  <div class="tel-ecran">
+    <span class="tel-encoche" aria-hidden="true"></span>
+
+    {/* ——— En-têtes des fils ——— */}
+    {
+      !pleinEcran && (
+        <div class="fil-haut" aria-hidden="true">
+          <span class="fil-haut-titre">{ui === 'fil-facebook' ? 'Fil d’actualité' : 'Pour vous'}</span>
+          <span class="fil-haut-icones">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+            <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10Z" /></svg>
+          </span>
+        </div>
+      )
+    }
+    {
+      !pleinEcran && (
+        <div class="fil-auteur" aria-hidden="true">
+          <span class="avatar">{initiale}</span>
+          <span class="auteur">
+            <strong>{marque}</strong>
+            <small>Sponsorisé</small>
+          </span>
+          <span class="points">•••</span>
+        </div>
+      )
+    }
+    {ui === 'fil-facebook' && texte && <p class="fb-texte" aria-hidden="true">{texte}</p>}
+
+    {/* ——— La pub ——— */}
+    <div class="tel-media">
+      {
+        video && (
+          <video
+            muted
+            loop
+            playsinline
+            preload="none"
+            poster={poster}
+            aria-label={description}
+            data-lecture-auto
+          >
+            <source src={video} type="video/mp4" />
+          </video>
+        )
+      }
+      {
+        !video && image && (
+          <img
+            src={image}
+            alt={description}
+            loading={prioritaire ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchpriority={prioritaire ? 'high' : undefined}
+          />
+        )
+      }
+      {
+        vide && (
+          <div class="tel-vide">
+            <ARemplir texte={aRemplir} />
+          </div>
+        )
+      }
+    </div>
+
+    {/* ——— Stories ——— */}
+    {
+      (ui === 'story-instagram' || ui === 'story-facebook') && (
+        <div class="story" aria-hidden="true">
+          <div class="story-barres">
+            {ui === 'story-instagram' ? (
+              <>
+                <i class="pleine" />
+                <i class="encours" />
+                <i />
+              </>
+            ) : (
+              <i class="encours" />
+            )}
+          </div>
+          <div class="story-auteur">
+            <span class="avatar">{initiale}</span>
+            <span class="auteur">
+              <strong>{marque}</strong>
+              <small>Sponsorisé</small>
+            </span>
+            <span class="points">•••</span>
+            <span class="croix">✕</span>
+          </div>
+          <div class="story-bas">
+            {ui === 'story-instagram' ? (
+              <span class="cta-pilule">
+                <svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6" /></svg>
+                {cta}
+              </span>
+            ) : (
+              <span class="cta-barre">{cta}</span>
+            )}
+          </div>
+        </div>
+      )
+    }
+
+    {/* ——— Reel ——— */}
+    {
+      ui === 'reel' && (
+        <div class="reel" aria-hidden="true">
+          <div class="reel-actions">
+            <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10Z" /></svg>
+            <svg viewBox="0 0 24 24"><path d="M20 11.500a8 8 0 0 1-11.800 7L4 20l1.500-4.200A8 8 0 1 1 20 11.500Z" /></svg>
+            <svg viewBox="0 0 24 24"><path d="m21 3-9.500 18-2-8-6.500-3L21 3Z" /><path d="m9.500 13 11.500-10" /></svg>
+            <span class="points">•••</span>
+          </div>
+          <div class="reel-bas">
+            <div class="reel-auteur">
+              <span class="avatar">{initiale}</span>
+              <span class="auteur">
+                <strong>{marque}</strong>
+                <small>Sponsorisé</small>
+              </span>
+            </div>
+            {texte && <p class="reel-texte">{texte}</p>}
+            <span class="cta-ligne">
+              {cta}
+              <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+            </span>
+          </div>
+        </div>
+      )
+    }
+
+    {/* ——— Bas des fils ——— */}
+    {
+      ui === 'fil-instagram' && (
+        <div class="fil-bas" aria-hidden="true">
+          <span class="cta-bande">
+            {cta}
+            <svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6" /></svg>
+          </span>
+          <div class="fil-actions">
+            <svg viewBox="0 0 24 24"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.600-7 10-7 10Z" /></svg>
+            <svg viewBox="0 0 24 24"><path d="M20 11.500a8 8 0 0 1-11.800 7L4 20l1.500-4.200A8 8 0 1 1 20 11.500Z" /></svg>
+            <svg viewBox="0 0 24 24"><path d="m21 3-9.500 18-2-8-6.500-3L21 3Z" /><path d="m9.500 13 11.500-10" /></svg>
+            <svg class="droite" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4.500L6 20V4Z" /></svg>
+          </div>
+          <p class="fil-legende">
+            <strong>{marque}</strong> {texte}
+          </p>
+        </div>
+      )
+    }
+    {
+      ui === 'fil-facebook' && (
+        <div class="fil-bas" aria-hidden="true">
+          <div class="fb-lien">
+            <span>
+              <small>votremarque.fr</small>
+              <strong>{marque}</strong>
+            </span>
+            <span class="fb-cta">{cta}</span>
+          </div>
+          <div class="fb-reactions">
+            <span>
+              <svg viewBox="0 0 24 24"><path d="M7 11v9H4v-9h3Zm0 0 4-7c1.500 0 2.500 1 2.500 2.500V10H19a1.500 1.500 0 0 1 1.500 1.800l-1.300 6.700A2 2 0 0 1 17.200 20H7" /></svg>
+              J’aime
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24"><path d="M20 11.500a8 8 0 0 1-11.800 7L4 20l1.500-4.200A8 8 0 1 1 20 11.500Z" /></svg>
+              Commenter
+            </span>
+            <span>
+              <svg viewBox="0 0 24 24"><path d="M13 5l7 6.500-7 6.500v-4c-4.500 0-7.500 1.500-9 4 .500-5 3.500-8.500 9-9V5Z" /></svg>
+              Partager
+            </span>
+          </div>
+        </div>
+      )
+    }
+
+    {/* ——— Barre du bas ——— */}
+    {
+      (ui === 'fil-instagram' || ui === 'fil-facebook' || ui === 'reel') && (
+        <div class="tel-barre" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5.500v-5.500h-5V20H4v-9Z" /></svg>
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.500" /><path d="m16 16 4.500 4.500" /></svg>
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M12 8.500v7M8.500 12h7" /></svg>
+          <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4" /><path d="m10.500 9 4.500 3-4.500 3V9Z" /></svg>
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="9" r="3.500" /><path d="M5 20c.800-3.500 3.500-5.500 7-5.500s6.200 2 7 5.500" /></svg>
+        </div>
+      )
+    }
+  </div>
+  <figcaption class="sr">{noms[ui]} — {marque}</figcaption>
+</figure>
+
+<style>
+  .tel {
+    position: relative;
+    container-type: inline-size;
+    width: 100%;
+    max-width: 280px;
+    flex: none;
+  }
+  .tel-ecran {
+    /* Toutes les mesures internes sont en em : l'interface suit la largeur du téléphone. */
+    font-size: clamp(6px, 4.1cqi, 12px);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    aspect-ratio: 9 / 18.6;
+    overflow: hidden;
+    border-radius: 3.4em;
+    border: 0.7em solid #0e0f0c;
+    background: #fff;
+    color: #0e0f0c;
+    box-shadow: var(--ombre-tel);
+    font-family: var(--texte);
+    line-height: 1.25;
+    isolation: isolate;
+  }
+  .tel-plein .tel-ecran {
+    background: #0e0f0c;
+    color: #fff;
+  }
+  .tel-encoche {
+    position: absolute;
+    z-index: 5;
+    top: 0.9em;
+    left: 50%;
+    width: 6.4em;
+    height: 1.7em;
+    translate: -50% 0;
+    border-radius: 1em;
+    background: #0e0f0c;
+  }
+
+  svg {
+    width: 1.9em;
+    height: 1.9em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    flex: none;
+  }
+
+  /* ——— Média ——— */
+  .tel-media {
+    position: relative;
+    background: #e9e6da;
+    overflow: hidden;
+  }
+  .tel-plein .tel-media {
+    position: absolute;
+    inset: 0;
+    background: #1b1d18;
+  }
+  .tel-story-instagram .tel-media,
+  .tel-story-facebook .tel-media {
+    inset: 0 0 auto;
+    aspect-ratio: 9 / 16;
+    border-radius: 0 0 1.4em 1.4em;
+  }
+  .tel-reel .tel-media {
+    inset: 0 0 4.2em;
+  }
+  .tel-fil .tel-media {
+    aspect-ratio: 4 / 5;
+    flex: none;
+  }
+  .tel-fil-facebook .tel-media {
+    aspect-ratio: 1 / 1;
+  }
+  .tel-media video,
+  .tel-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .tel-vide {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: 1.4em;
+    text-align: center;
+    background: repeating-linear-gradient(-45deg, rgba(201, 162, 39, 0.1) 0 10px, transparent 10px 20px), #f6f4ec;
+  }
+  .tel-vide :global(.a-remplir) {
+    font-size: max(9px, 1.05em);
+    padding: 0.25em 0.5em;
+  }
+
+  /* ——— Éléments communs ——— */
+  .avatar {
+    display: grid;
+    place-items: center;
+    width: 2.7em;
+    height: 2.7em;
+    border-radius: 50%;
+    background: var(--vert-pale);
+    color: var(--vert-fonce);
+    font-weight: 700;
+    font-size: 1em;
+    flex: none;
+  }
+  .auteur {
+    display: grid;
+    min-width: 0;
+    flex: 1;
+  }
+  .auteur strong {
+    font-size: 1.1em;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .auteur small {
+    font-size: 0.92em;
+    opacity: 0.75;
+  }
+  .points {
+    font-size: 0.8em;
+    letter-spacing: 0.1em;
+  }
+
+  /* ——— Stories ——— */
+  .story {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    padding: 3.4em 1.1em 1.3em;
+    background: linear-gradient(rgba(0, 0, 0, 0.42), transparent 22%);
+  }
+  .story-barres {
+    display: flex;
+    gap: 0.35em;
+  }
+  .story-barres i {
+    flex: 1;
+    height: 0.22em;
+    border-radius: 1em;
+    background: rgba(255, 255, 255, 0.4);
+    overflow: hidden;
+  }
+  .story-barres .pleine {
+    background: #fff;
+  }
+  .story-barres .encours::after {
+    content: '';
+    display: block;
+    width: 45%;
+    height: 100%;
+    background: #fff;
+  }
+  .story-auteur {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+    margin-top: 0.9em;
+  }
+  .tel-story-facebook .avatar {
+    outline: 0.22em solid #fff;
+    outline-offset: 0.12em;
+  }
+  .croix {
+    font-size: 1.3em;
+    margin-left: 0.5em;
+  }
+  .story-bas {
+    margin-top: auto;
+    display: grid;
+    justify-items: center;
+  }
+  .cta-pilule {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.6em 1.4em;
+    border-radius: 3em;
+    background: #fff;
+    color: #0e0f0c;
+    font-size: 1.1em;
+    font-weight: 600;
+  }
+  .cta-pilule svg {
+    width: 1.3em;
+    height: 1.3em;
+    stroke-width: 2.4;
+  }
+  .cta-barre {
+    width: 100%;
+    padding: 0.7em;
+    border-radius: 0.8em;
+    background: #fff;
+    color: #0e0f0c;
+    font-size: 1.1em;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  /* ——— Reel ——— */
+  .reel {
+    position: absolute;
+    inset: 0 0 4.2em;
+    z-index: 2;
+    display: flex;
+    align-items: flex-end;
+    gap: 1em;
+    padding: 1.1em;
+    background: linear-gradient(transparent 55%, rgba(0, 0, 0, 0.6));
+  }
+  .reel-bas {
+    order: -1;
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    gap: 0.8em;
+  }
+  .reel-auteur {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+  }
+  .reel-texte {
+    font-size: 1.05em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .cta-ligne {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.8em 1em;
+    border-radius: 0.7em;
+    background: rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(6px);
+    font-size: 1.05em;
+    font-weight: 600;
+  }
+  .cta-ligne svg {
+    width: 1.3em;
+    height: 1.3em;
+  }
+  .reel-actions {
+    display: grid;
+    gap: 1.6em;
+    justify-items: center;
+    padding-bottom: 0.6em;
+  }
+  .reel-actions svg {
+    width: 2.3em;
+    height: 2.3em;
+    filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.4));
+  }
+
+  /* ——— Fils ——— */
+  .fil-haut {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3.3em 1.2em 0.8em;
+    border-bottom: 1px solid #ecebe6;
+  }
+  .fil-haut-titre {
+    font-family: var(--titres);
+    font-size: 1.5em;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .fil-haut-icones {
+    display: flex;
+    gap: 1em;
+  }
+  .fil-auteur {
+    display: flex;
+    align-items: center;
+    gap: 0.7em;
+    padding: 0.9em 1.2em;
+  }
+  .fil-bas {
+    display: grid;
+  }
+  .cta-bande {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85em 1.2em;
+    background: var(--vert-pale);
+    color: var(--vert-fonce);
+    font-size: 1.05em;
+    font-weight: 600;
+  }
+  .cta-bande svg {
+    width: 1.3em;
+    height: 1.3em;
+  }
+  .fil-actions {
+    display: flex;
+    gap: 1.1em;
+    padding: 0.9em 1.2em 0.5em;
+  }
+  .fil-actions .droite {
+    margin-left: auto;
+  }
+  .fil-legende {
+    padding: 0 1.2em;
+    font-size: 1.02em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .tel-fil-facebook .tel-ecran {
+    background: #f1f0ec;
+  }
+  .tel-fil-facebook .fil-haut,
+  .tel-fil-facebook .fil-auteur,
+  .tel-fil-facebook .fb-texte,
+  .tel-fil-facebook .fil-bas {
+    background: #fff;
+  }
+  .tel-fil-facebook .fil-auteur {
+    margin-top: 0.6em;
+  }
+  .fb-texte {
+    padding: 0 1.2em 0.9em;
+    font-size: 1.02em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .fb-lien {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.8em;
+    padding: 0.8em 1.2em;
+    background: #f1f0ec;
+  }
+  .fb-lien > span:first-child {
+    display: grid;
+    min-width: 0;
+  }
+  .fb-lien small {
+    font-size: 0.85em;
+    opacity: 0.7;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  .fb-lien strong {
+    font-size: 1.05em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .fb-cta {
+    padding: 0.6em 0.9em;
+    border-radius: 0.5em;
+    background: #dedbd0;
+    font-size: 0.98em;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .fb-reactions {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.8em 1.2em;
+    font-size: 0.95em;
+    font-weight: 500;
+    color: #5c5b52;
+  }
+  .fb-reactions span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
+  }
+  .fb-reactions svg {
+    width: 1.5em;
+    height: 1.5em;
+  }
+
+  /* ——— Barre du bas ——— */
+  .tel-barre {
+    position: absolute;
+    z-index: 3;
+    inset: auto 0 0;
+    height: 4.2em;
+    display: flex;
+    align-items: center;
+    justify-content: space-around;
+    padding: 0 0.8em 0.4em;
+    background: #fff;
+    border-top: 1px solid #ecebe6;
+  }
+  .tel-reel .tel-barre {
+    background: #0e0f0c;
+    border-top-color: #26282280;
+    color: #fff;
+  }
+</style>

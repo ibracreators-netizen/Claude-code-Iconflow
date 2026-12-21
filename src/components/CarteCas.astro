@@ -1,0 +1,124 @@
+---
+/*
+ * Carte d'un cas client : téléphones, nom et catégorie, 3 indicateurs, lien.
+ * Les champs vides du fichier de contenu s'affichent en « [À REMPLIR] ».
+ */
+import type { CollectionEntry } from 'astro:content';
+import ARemplir from './ARemplir.astro';
+import Telephone from './Telephone.astro';
+import type { Interface } from './Telephone.astro';
+
+interface Props {
+  cas: CollectionEntry<'cas'>;
+  niveau?: 'h2' | 'h3';
+}
+const { cas, niveau: Titre = 'h3' } = Astro.props;
+const d = cas.data;
+const categories = { skincare: 'Skincare', haircare: 'Haircare' };
+const parDefaut: Interface[] = ['story-instagram', 'reel', 'fil-instagram'];
+const telephones = [0, 1, 2].map((i) => d.creas[i] ?? { interface: parDefaut[i], alt: '' });
+const indicateurs = d.indicateurs.length
+  ? d.indicateurs.slice(0, 3)
+  : [{ libelle: 'Indicateur', valeur: '' }, { libelle: 'Indicateur', valeur: '' }, { libelle: 'Indicateur', valeur: '' }];
+---
+
+<article class="cas" data-categorie={d.categorie}>
+  <div class="cas-visuel">
+    {
+      telephones.map((t) => (
+        <Telephone
+          interface={t.interface}
+          marque={d.marque || 'Marque'}
+          video={t.video}
+          image={t.image}
+          poster={t.poster}
+          alt={t.alt}
+          texte={t.texte}
+          aRemplir="créa de la marque"
+        />
+      ))
+    }
+  </div>
+  <div class="cas-texte">
+    <p class="etiquette">{categories[d.categorie]}</p>
+    <Titre class="cas-nom">{d.marque || <ARemplir texte="nom de la marque" />}</Titre>
+    <dl class="cas-chiffres">
+      {
+        indicateurs.map((i) => (
+          <div>
+            <dd>{i.valeur || <ARemplir texte="chiffre" />}</dd>
+            <dt>{i.libelle}</dt>
+          </div>
+        ))
+      }
+    </dl>
+    <a class="lien-fleche" href={`/realisations/${cas.id}/`}>
+      Voir le cas<span class="sr"> {d.marque || `n° ${d.ordre}`}</span>
+    </a>
+  </div>
+</article>
+
+<style>
+  .cas {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    background: var(--blanc);
+    border: 1px solid var(--trait);
+    border-radius: var(--r-panneau);
+    overflow: hidden;
+  }
+  .cas-visuel {
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    gap: clamp(8px, 1.4vw, 16px);
+    padding: clamp(24px, 3vw, 40px) clamp(16px, 2vw, 32px) 0;
+    background: var(--ivoire-fonce);
+    height: clamp(260px, 30vw, 340px);
+    overflow: hidden;
+  }
+  .cas-visuel :global(.tel) {
+    flex: 1 1 0;
+    max-width: 170px;
+    align-self: flex-start;
+  }
+  .cas-visuel :global(.tel:nth-child(2)) {
+    margin-top: 24px;
+  }
+  .cas-texte {
+    display: grid;
+    gap: var(--e-4);
+    align-content: start;
+    justify-items: start;
+    padding: clamp(20px, 2.6vw, 32px);
+  }
+  .cas-nom {
+    font-size: clamp(1.5rem, 1.3rem + 0.9vw, 2rem);
+    letter-spacing: -0.025em;
+    line-height: 1.1;
+  }
+  .cas-chiffres {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-4);
+    width: 100%;
+    padding-block: var(--e-4);
+    border-block: 1px solid var(--trait);
+  }
+  .cas-chiffres div {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+  }
+  .cas-chiffres dd {
+    font-family: var(--titres);
+    font-size: clamp(1.375rem, 1.2rem + 0.8vw, 1.875rem);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+  .cas-chiffres dt {
+    font-size: var(--t-mini);
+    color: var(--gris);
+  }
+</style>

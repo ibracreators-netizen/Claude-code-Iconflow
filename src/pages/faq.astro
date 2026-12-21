@@ -1,0 +1,64 @@
+---
+import Base from '../layouts/Base.astro';
+import { faq } from '../config/faq';
+import Accordeon from '../components/Accordeon.astro';
+import Appel from '../components/Appel.astro';
+import Etiquette from '../components/Etiquette.astro';
+
+// Données structurées : uniquement les questions qui ont une réponse.
+const donnees = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: faq
+    .filter((q) => q.reponse)
+    .map((q) => ({
+      '@type': 'Question',
+      name: q.question,
+      acceptedAnswer: { '@type': 'Answer', text: q.reponse },
+    })),
+};
+---
+
+<Base
+  titre="FAQ — Vos questions sur IconFlow"
+  description="Accès au compte Meta, gestion des campagnes, garantie de livraison, changement de palier, droits sur les créas : les réponses aux questions les plus fréquentes sur IconFlow."
+  donnees={[donnees]}
+>
+  <section class="page-tete">
+    <div class="conteneur grille-faq">
+      <div class="entete">
+        <Etiquette>FAQ</Etiquette>
+        <h1>Vos questions, <em>nos réponses</em>.</h1>
+        <p class="chapo">Des réponses courtes. Pour le reste, on en parle pendant l’appel de 15 minutes.</p>
+      </div>
+      <Accordeon elements={faq} nom="faq-page" />
+    </div>
+  </section>
+
+  <Appel />
+</Base>
+
+<style>
+  .page-tete {
+    padding-block: clamp(56px, 8vw, 120px) 0;
+  }
+  .grille-faq {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(32px, 6vw, 96px);
+    align-items: start;
+  }
+  .grille-faq .entete {
+    margin-bottom: 0;
+    position: sticky;
+    top: 120px;
+  }
+  @media (max-width: 900px) {
+    .grille-faq {
+      grid-template-columns: 1fr;
+    }
+    .grille-faq .entete {
+      position: static;
+    }
+  }
+</style>

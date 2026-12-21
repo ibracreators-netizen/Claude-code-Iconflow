@@ -1,0 +1,581 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import { site } from '../config/site';
+import { faq } from '../config/faq';
+
+import Accordeon from '../components/Accordeon.astro';
+import Appel from '../components/Appel.astro';
+import ARemplir from '../components/ARemplir.astro';
+import Bouton from '../components/Bouton.astro';
+import Calculateur from '../components/Calculateur.astro';
+import Carrousel from '../components/Carrousel.astro';
+import CarteCas from '../components/CarteCas.astro';
+import Comparatif from '../components/Comparatif.astro';
+import Etiquette from '../components/Etiquette.astro';
+import Telephone from '../components/Telephone.astro';
+import Temoignages from '../components/Temoignages.astro';
+
+const { offre } = site;
+const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre).slice(0, 4);
+const creas = '/creas/iconflow';
+
+const probleme = [
+  {
+    titre: 'Vos meilleures pubs se fatiguent.',
+    texte: 'En quelques semaines, elles s’usent. Et le coût par achat remonte.',
+  },
+  {
+    titre: 'Les créateurs UGC livrent en trois semaines.',
+    texte: 'Il vous faut de la nouveauté chaque semaine, pas chaque mois.',
+  },
+  {
+    titre: 'Une agence générale ne connaît pas votre métier.',
+    texte: 'Ni vos clientes, ni les règles des allégations cosmétiques.',
+  },
+];
+
+const temps = [
+  {
+    quand: 'Lundi',
+    titre: 'On lit vos résultats.',
+    texte: 'On regarde ce qui a marché sur votre compte et on choisit les angles de la semaine.',
+  },
+  {
+    quand: 'Jeudi',
+    titre: 'Vous recevez votre batch.',
+    texte: 'Les créas arrivent prêtes à publier, en 9:16, 4:5 et 1:1.',
+  },
+  {
+    quand: 'Chaque semaine',
+    titre: 'Vos gagnantes sont déclinées.',
+    texte: 'Chaque pub qui marche devient une recette, que l’on réutilise.',
+  },
+];
+---
+
+<Base
+  titre="IconFlow — Des pubs Meta fraîches chaque semaine pour le skincare et le haircare"
+  description={site.descriptionCourte}
+  prechargement={`${creas}/video-masque.webp`}
+>
+  <!-- 1. Hero -->
+  <section class="hero">
+    <div class="conteneur hero-texte">
+      <Etiquette>Studio créatif · skincare et haircare</Etiquette>
+      <h1 class="t-hero">
+        Des pubs Meta <em>fraîches</em> chaque semaine, pour les marques skincare et haircare.
+      </h1>
+      <p class="chapo">
+        Un batch de nouvelles créas livré chaque jeudi, et vos gagnantes déclinées. Pour ne plus jamais manquer de
+        pubs qui marchent.
+      </p>
+      <div class="boutons">
+        <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
+        <Bouton href="/offre/" variante="contour">{site.boutons.tarifs}</Bouton>
+      </div>
+    </div>
+
+    <div class="hero-telephones" aria-label="Exemples de pubs dans leur interface">
+      <Telephone
+        interface="story-instagram"
+        video={`${creas}/video-eclat.mp4`}
+        poster={`${creas}/video-eclat.webp`}
+        alt="Pub vidéo skincare en story : une femme applique un soin sur sa joue"
+      />
+      <Telephone
+        interface="fil-instagram"
+        image={`${creas}/static-avant-apres.webp`}
+        alt="Pub static haircare dans le fil : boucles avant et après"
+        texte="Le texte de la pub est livré avec chaque créa."
+        prioritaire
+      />
+      <Telephone
+        interface="reel"
+        video={`${creas}/video-masque.mp4`}
+        poster={`${creas}/video-masque.webp`}
+        alt="Pub vidéo skincare en Reel : une femme applique un masque sur son visage"
+        texte="Trois hooks par vidéo, pour tester sans attendre."
+      />
+      <Telephone
+        interface="fil-facebook"
+        video={`${creas}/video-serum.mp4`}
+        poster={`${creas}/video-serum.webp`}
+        alt="Pub vidéo skincare dans le fil : une femme présente un sérum"
+        texte="Chaque créa arrive en 9:16, 4:5 et 1:1."
+      />
+      <Telephone
+        interface="story-facebook"
+        image={`${creas}/static-rituel.webp`}
+        alt="Pub static haircare en story : un rituel de soins pour cheveux"
+        cta="Acheter"
+      />
+    </div>
+  </section>
+
+  <!-- 2. Logos des marques clientes -->
+  <section class="logos" aria-labelledby="logos-titre">
+    <div class="conteneur logos-bande">
+      <h2 id="logos-titre" class="etiquette">Marques clientes</h2>
+      <ARemplir bloc texte="logos avec accord des marques" class="logos-vide" />
+    </div>
+  </section>
+
+  <!-- 3. Le problème -->
+  <section class="section" aria-labelledby="probleme-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Le problème</Etiquette>
+        <h2 id="probleme-titre">Vos pubs s’essoufflent plus vite que vous ne les <em>remplacez</em>.</h2>
+      </div>
+      <ol class="trio">
+        {
+          probleme.map((p, i) => (
+            <li class="carte point" data-apparait style={`transition-delay:${i * 80}ms`}>
+              <span class="numero">0{i + 1}</span>
+              <h3>{p.titre}</h3>
+              <p class="discret">{p.texte}</p>
+            </li>
+          ))
+        }
+      </ol>
+    </div>
+  </section>
+
+  <!-- 4. La méthode en 3 temps -->
+  <section class="section sans-haut" aria-labelledby="methode-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>La méthode</Etiquette>
+        <h2 id="methode-titre">Trois temps, <em>chaque semaine</em>.</h2>
+      </div>
+      <ol class="temps">
+        {
+          temps.map((t, i) => (
+            <li data-apparait style={`transition-delay:${i * 80}ms`}>
+              <p class="temps-quand">{t.quand}</p>
+              <h3>{t.titre}</h3>
+              <p class="discret">{t.texte}</p>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="suite"><a class="lien-fleche" href="/methode/">Voir une semaine avec IconFlow</a></p>
+    </div>
+  </section>
+
+  <!-- 5. Réalisations (aperçu) -->
+  <section class="section realisations" aria-labelledby="realisations-titre">
+    <div class="conteneur">
+      <div class="entete-ligne" data-apparait>
+        <div class="entete">
+          <Etiquette>Réalisations</Etiquette>
+          <h2 id="realisations-titre">Des pubs qu’on regarde. <em>Et qu’on achète.</em></h2>
+        </div>
+        <a class="lien-fleche" href="/realisations/">Toutes les réalisations</a>
+      </div>
+      <Carrousel libelle="Cas clients">
+        {cas.map((c) => <div class="diapo"><CarteCas cas={c} /></div>)}
+      </Carrousel>
+    </div>
+  </section>
+
+  <!-- 6. Ce que contient un batch -->
+  <section class="section" aria-labelledby="batch-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>{offre.nom}</Etiquette>
+        <h2 id="batch-titre">Ce que contient <em>un batch</em>.</h2>
+        <p class="chapo">
+          Chaque {offre.jourLivraison}, des concepts neufs et des déclinaisons de vos gagnantes. Le volume dépend de
+          votre palier.
+        </p>
+      </div>
+      <ul class="contenu-batch">
+        {
+          offre.inclus.map((bloc, i) => (
+            <li class="carte" data-apparait>
+              {i === 2 ? (
+                <div class="formats" aria-hidden="true">
+                  <span class="f916">9:16</span>
+                  <span class="f45">4:5</span>
+                  <span class="f11">1:1</span>
+                </div>
+              ) : i === 1 ? (
+                <div class="hooks" aria-hidden="true">
+                  <span>Hook 1</span>
+                  <span>Hook 2</span>
+                  <span>Hook 3</span>
+                </div>
+              ) : (
+                <span class="numero">0{i + 1}</span>
+              )}
+              <h3>{bloc.titre}</h3>
+              <p class="discret">{bloc.texte}</p>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="recette" data-apparait>{offre.recette}</p>
+    </div>
+  </section>
+
+  <!-- 7. Calculateur de palier -->
+  <section class="section sans-haut" id="calculateur" aria-labelledby="calculateur-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Votre palier</Etiquette>
+        <h2 id="calculateur-titre">Un prix calé sur votre <em>budget pub</em>.</h2>
+      </div>
+      <Calculateur />
+      <p class="suite"><a class="lien-fleche" href="/offre/">Voir le détail des trois paliers</a></p>
+    </div>
+  </section>
+
+  <!-- 8. Comparatif -->
+  <section class="section sans-haut" aria-labelledby="comparatif-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Comparatif</Etiquette>
+        <h2 id="comparatif-titre">Quatre façons de produire <em>vos pubs</em>.</h2>
+      </div>
+      <Comparatif />
+    </div>
+  </section>
+
+  <!-- 9. Garantie — seule section sombre du site -->
+  <section class="section sombre garantie" aria-labelledby="garantie-titre">
+    <div class="conteneur garantie-grille">
+      <div class="garantie-principal" data-apparait>
+        <Etiquette>La garantie</Etiquette>
+        <h2 id="garantie-titre" class="t-h1">
+          Votre batch le {offre.jourLivraison}. <em>Sinon, la semaine est offerte.</em>
+        </h2>
+        <p class="chapo">{offre.garantie.texte}</p>
+      </div>
+      <div class="garantie-second" data-apparait>
+        <h3 class="t-h2">{offre.sansEngagement.titre}</h3>
+        <p class="chapo">{offre.sansEngagement.texte}</p>
+        <p class="discret petit">{offre.sansEngagement.detail}</p>
+        <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
+      </div>
+    </div>
+  </section>
+
+  <!-- 10. Témoignages -->
+  <section class="section" aria-labelledby="temoignages-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Témoignages</Etiquette>
+        <h2 id="temoignages-titre">Ce qu’en disent <em>les marques</em>.</h2>
+      </div>
+      <Temoignages />
+    </div>
+  </section>
+
+  <!-- 11. FAQ courte -->
+  <section class="section sans-haut" aria-labelledby="faq-titre">
+    <div class="conteneur faq-grille">
+      <div class="entete" data-apparait>
+        <Etiquette>FAQ</Etiquette>
+        <h2 id="faq-titre">Questions <em>fréquentes</em>.</h2>
+        <a class="lien-fleche" href="/faq/">Toutes les questions</a>
+      </div>
+      <Accordeon elements={faq.filter((q) => q.accueil).slice(0, 5)} nom="faq-accueil" />
+    </div>
+  </section>
+
+  <!-- 12. Dernier appel -->
+  <Appel />
+</Base>
+
+<style>
+  /* ——— Hero ——— */
+  .hero {
+    padding-top: clamp(48px, 7vw, 104px);
+    overflow: hidden;
+  }
+  .hero-texte {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: center;
+    text-align: center;
+  }
+  .hero-texte h1 {
+    max-width: 13.5em;
+  }
+  .hero-texte .chapo {
+    max-width: 36em;
+  }
+  .hero-texte .boutons {
+    justify-content: center;
+    margin-top: var(--e-2);
+  }
+  .hero-telephones {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: clamp(12px, 1.8vw, 24px);
+    margin-top: clamp(48px, 6vw, 88px);
+    /* Le bas des téléphones est coupé par la section suivante */
+    height: clamp(300px, 34vw, 440px);
+    padding-inline: var(--marge);
+  }
+  .hero-telephones :global(.tel) {
+    width: clamp(150px, 17vw, 224px);
+  }
+  .hero-telephones :global(.tel:nth-child(1)),
+  .hero-telephones :global(.tel:nth-child(5)) {
+    margin-top: clamp(40px, 5vw, 72px);
+  }
+  .hero-telephones :global(.tel:nth-child(2)),
+  .hero-telephones :global(.tel:nth-child(4)) {
+    margin-top: clamp(20px, 2.5vw, 36px);
+  }
+
+  /* ——— Logos ——— */
+  .logos {
+    position: relative;
+    z-index: 2;
+    background: var(--ivoire);
+    border-top: 1px solid var(--trait);
+    padding-block: var(--e-6);
+  }
+  .logos-bande {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--e-6);
+    align-items: center;
+  }
+  .logos-bande :global(.logos-vide) {
+    min-height: 72px;
+    padding: var(--e-3);
+  }
+
+  /* ——— Problème ——— */
+  .trio {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+  }
+  .point {
+    display: grid;
+    gap: var(--e-3);
+    align-content: start;
+  }
+  .numero {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 1.75rem;
+    line-height: 1;
+    color: var(--vert-fonce);
+    margin-bottom: var(--e-6);
+  }
+
+  /* ——— Méthode ——— */
+  .temps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+    border-top: 1.5px solid var(--encre);
+  }
+  .temps li {
+    display: grid;
+    gap: var(--e-3);
+    align-content: start;
+    padding-top: var(--e-5);
+  }
+  .temps-quand {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: clamp(2rem, 1.6rem + 1.8vw, 3rem);
+    line-height: 1;
+    margin-bottom: var(--e-5);
+  }
+  .suite {
+    margin-top: var(--e-7);
+  }
+
+  /* ——— Réalisations ——— */
+  .realisations {
+    background: var(--blanc);
+    border-block: 1px solid var(--trait);
+    overflow: hidden;
+  }
+  .entete-ligne {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: var(--e-5);
+    margin-bottom: clamp(40px, 6vw, 72px);
+  }
+  .entete-ligne .entete {
+    margin-bottom: 0;
+  }
+  .diapo {
+    width: min(84vw, 520px);
+    display: grid;
+  }
+  .realisations :global(.cas) {
+    background: var(--ivoire);
+  }
+
+  /* ——— Contenu d'un batch ——— */
+  .contenu-batch {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+  }
+  .contenu-batch li {
+    display: grid;
+    gap: var(--e-3);
+    align-content: start;
+  }
+  .contenu-batch .numero,
+  .formats,
+  .hooks {
+    height: 64px;
+    margin-bottom: var(--e-5);
+  }
+  .formats {
+    display: flex;
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .formats span {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    border: 1.5px solid var(--encre);
+    border-radius: 6px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+  }
+  .formats .f916 {
+    aspect-ratio: 9 / 16;
+    background: var(--vert);
+  }
+  .formats .f45 {
+    aspect-ratio: 4 / 5;
+    height: 78%;
+  }
+  .formats .f11 {
+    aspect-ratio: 1;
+    height: 62%;
+  }
+  .hooks {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    flex-wrap: wrap;
+    align-content: flex-end;
+  }
+  .hooks span {
+    padding: 6px 12px;
+    border: 1.5px solid var(--encre);
+    border-radius: var(--r-pilule);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .hooks span:first-child {
+    background: var(--vert);
+  }
+  .recette {
+    margin-top: clamp(40px, 6vw, 72px);
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: clamp(1.75rem, 1.3rem + 2.2vw, 3rem);
+    line-height: 1.1;
+    text-align: center;
+    text-wrap: balance;
+  }
+
+  /* ——— Garantie ——— */
+  .garantie-grille {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    gap: clamp(40px, 6vw, 96px);
+    align-items: center;
+  }
+  .garantie-principal,
+  .garantie-second {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: start;
+  }
+  .garantie h2 em {
+    color: var(--vert-vif);
+  }
+  .garantie-second {
+    padding: clamp(24px, 3vw, 40px);
+    border-radius: var(--r-panneau);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.04);
+    gap: var(--e-4);
+  }
+  .garantie-second h3 {
+    letter-spacing: -0.03em;
+    line-height: 1.05;
+  }
+  .garantie-second :global(.bouton) {
+    margin-top: var(--e-3);
+  }
+
+  /* ——— FAQ ——— */
+  .faq-grille {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(32px, 6vw, 96px);
+    align-items: start;
+  }
+  .faq-grille .entete {
+    margin-bottom: 0;
+    justify-items: start;
+  }
+
+  @media (max-width: 900px) {
+    .trio,
+    .temps,
+    .contenu-batch {
+      grid-template-columns: 1fr;
+    }
+    .temps {
+      border-top: 0;
+      gap: 0;
+    }
+    .temps li {
+      border-top: 1.5px solid var(--encre);
+      padding-block: var(--e-5) var(--e-6);
+    }
+    .temps-quand {
+      margin-bottom: var(--e-3);
+    }
+    .numero {
+      margin-bottom: var(--e-4);
+    }
+    .contenu-batch .numero {
+      height: auto;
+      margin-bottom: var(--e-3);
+    }
+    .formats,
+    .hooks {
+      height: 56px;
+      margin-bottom: var(--e-4);
+    }
+    .garantie-grille,
+    .faq-grille {
+      grid-template-columns: 1fr;
+    }
+    .logos-bande {
+      grid-template-columns: 1fr;
+      gap: var(--e-4);
+    }
+  }
+  @media (min-width: 600px) and (max-width: 900px) {
+    .contenu-batch {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+</style>

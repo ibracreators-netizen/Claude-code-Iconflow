@@ -1,0 +1,224 @@
+---
+import Base from '../layouts/Base.astro';
+import { site } from '../config/site';
+import Appel from '../components/Appel.astro';
+import Etiquette from '../components/Etiquette.astro';
+
+const { offre } = site;
+const etapes = [
+  {
+    quand: 'Au démarrage',
+    titre: 'Un appel de 30 minutes.',
+    points: [
+      'Vous nous donnez un accès en lecture à votre compte Meta.',
+      'Vous nous envoyez vos fiches produits, vos photos et votre charte.',
+      'Nous calculons votre ROAS de rentabilité.',
+    ],
+  },
+  {
+    quand: 'Lundi',
+    titre: 'Lecture des résultats.',
+    points: ['Nous lisons vos résultats de la semaine.', 'Nous choisissons les angles à produire.', 'Vous validez en un message.'],
+  },
+  {
+    quand: 'Mardi et mercredi',
+    titre: 'Production.',
+    points: ['Nous produisons les concepts neufs et les déclinaisons de vos gagnantes, avec leurs hooks et leurs textes de pub.'],
+  },
+  {
+    quand: capitaliser(offre.jourLivraison),
+    titre: 'Livraison du batch.',
+    points: ['Votre batch est livré, trié par concept et par format.', 'Chaque créa est prête en 9:16, 4:5 et 1:1.'],
+  },
+  {
+    quand: 'Vendredi',
+    titre: 'Mise en ligne.',
+    points: ['Vous mettez les pubs en ligne.', 'Vos retours sont traités sous 48 heures.'],
+  },
+  {
+    quand: 'Chaque mois',
+    titre: 'Le bilan.',
+    points: ['Ce qui gagne, ce qu’on arrête.', 'Le mix entre vidéos et statics du mois suivant.'],
+  },
+];
+const stratege = [
+  { titre: 'Au démarrage', texte: 'Il calcule votre ROAS de rentabilité, le seuil à partir duquel une pub vous rapporte.' },
+  { titre: 'Chaque lundi', texte: 'Il lit votre compte Meta, en lecture seule. Il voit les résultats, il ne touche à rien.' },
+  { titre: 'Chaque semaine', texte: 'Il choisit les angles à produire, à partir de ce qui marche chez vous.' },
+  { titre: 'En continu', texte: 'Il décline vos gagnantes : nouveau hook, nouveau format, nouvel angle.' },
+];
+function capitaliser(s: string) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+---
+
+<Base
+  titre="Comment ça marche — Une semaine avec IconFlow"
+  description={`Lundi, lecture de vos résultats et choix des angles. ${capitaliser(offre.jourLivraison)}, livraison du batch en 9:16, 4:5 et 1:1. Chaque mois, le bilan. Voici une semaine avec IconFlow.`}
+>
+  <section class="page-tete">
+    <div class="conteneur">
+      <div class="entete">
+        <Etiquette>Comment ça marche</Etiquette>
+        <h1>Une semaine avec <em>IconFlow</em>.</h1>
+        <p class="chapo">
+          Le même rythme chaque semaine : on lit vos résultats le lundi, vous recevez votre batch le {offre.jourLivraison}.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section-serree" aria-label="Le déroulé">
+    <div class="conteneur">
+      <ol class="frise">
+        {
+          etapes.map((e) => (
+            <li class="etape" data-apparait>
+              <p class="etape-quand">{e.quand}</p>
+              <div class="etape-corps">
+                <h2 class="t-h3">{e.titre}</h2>
+                <ul>
+                  {e.points.map((p) => (
+                    <li>{p}</li>
+                  ))}
+                </ul>
+              </div>
+            </li>
+          ))
+        }
+      </ol>
+      <p class="note-campagnes" data-apparait>{offre.campagnes}</p>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="stratege-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Votre interlocuteur</Etiquette>
+        <h2 id="stratege-titre">Le rôle du <em>stratège créatif</em>.</h2>
+        <p class="chapo">Une personne suit votre compte et décide, chaque semaine, de ce qu’il faut produire.</p>
+      </div>
+      <ul class="stratege">
+        {
+          stratege.map((s, i) => (
+            <li class="carte" data-apparait style={`transition-delay:${i * 60}ms`}>
+              <p class="etiquette">{s.titre}</p>
+              <p>{s.texte}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section class="section sans-haut" aria-labelledby="recette-titre">
+    <div class="conteneur">
+      <div class="panneau recette" data-apparait>
+        <Etiquette>La mémoire de vos gagnantes</Etiquette>
+        <h2 id="recette-titre" class="t-h1">Chaque pub qui marche devient <em>une recette</em>.</h2>
+        <p class="chapo">
+          Quand une pub gagne, nous notons pourquoi : l’angle, le hook, le format, le texte. Cette recette est
+          réutilisée et déclinée les semaines suivantes. Votre compte garde la mémoire de ce qui fonctionne.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <Appel />
+</Base>
+
+<style>
+  .page-tete {
+    padding-block: clamp(56px, 8vw, 120px) 0;
+  }
+  .page-tete .entete {
+    margin-bottom: 0;
+  }
+  .frise {
+    border-top: 1.5px solid var(--encre);
+  }
+  .etape {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: var(--e-4) var(--e-6);
+    padding-block: clamp(28px, 4vw, 48px);
+    border-bottom: 1px solid var(--trait);
+  }
+  .etape-quand {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: clamp(2rem, 1.5rem + 2.6vw, 3.75rem);
+    line-height: 1;
+  }
+  .etape-corps {
+    display: grid;
+    gap: var(--e-3);
+    align-content: start;
+  }
+  .etape-corps ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: var(--e-2);
+    color: var(--gris);
+  }
+  .etape-corps li {
+    position: relative;
+    padding-left: 22px;
+  }
+  .etape-corps li::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0.62em;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--vert);
+  }
+  .note-campagnes {
+    margin-top: var(--e-7);
+    padding: clamp(20px, 3vw, 32px);
+    border-left: 4px solid var(--vert);
+    background: var(--blanc);
+    border-radius: 0 var(--r-carte) var(--r-carte) 0;
+    font-family: var(--titres);
+    font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.625rem);
+    font-weight: 500;
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    text-wrap: balance;
+  }
+  .stratege {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--e-5);
+  }
+  .stratege li {
+    display: grid;
+    gap: var(--e-5);
+    align-content: start;
+  }
+  .recette {
+    display: grid;
+    gap: var(--e-5);
+  }
+  .recette h2 {
+    max-width: 13em;
+  }
+  @media (max-width: 1000px) {
+    .stratege {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    .etape,
+    .stratege {
+      grid-template-columns: 1fr;
+    }
+    .stratege li {
+      gap: var(--e-3);
+    }
+  }
+</style>

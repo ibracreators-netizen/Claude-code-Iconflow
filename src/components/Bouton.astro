@@ -1,0 +1,44 @@
+---
+// Bouton : vert plein (principal) ou contour (secondaire).
+interface Props {
+  href?: string;
+  variante?: 'principal' | 'contour';
+  taille?: 'normal' | 'petit';
+  large?: boolean;
+  fleche?: boolean;
+  type?: 'button' | 'submit';
+  class?: string;
+  [cle: string]: unknown;
+}
+const {
+  href,
+  variante = 'principal',
+  taille = 'normal',
+  large = false,
+  fleche = variante === 'principal',
+  type = 'button',
+  class: classe = '',
+  ...reste
+} = Astro.props;
+const classes = [
+  'bouton',
+  `bouton-${variante}`,
+  taille === 'petit' && 'bouton-petit',
+  large && 'bouton-large',
+  classe,
+];
+---
+
+{
+  href ? (
+    <a href={href} class:list={classes} {...reste}>
+      <slot />
+      {fleche && <span class="fleche" aria-hidden="true">→</span>}
+    </a>
+  ) : (
+    <button type={type} class:list={classes} {...reste}>
+      <slot />
+      {fleche && <span class="fleche" aria-hidden="true">→</span>}
+    </button>
+  )
+}

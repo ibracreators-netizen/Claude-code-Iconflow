@@ -1,0 +1,44 @@
+---
+// Dernier appel à l'action, repris en bas des pages.
+import { site } from '../config/site';
+import Bouton from './Bouton.astro';
+interface Props {
+  titre?: string;
+  texte?: string;
+}
+const {
+  titre = `Vous dépensez au moins ${site.offre.seuilJour} € par jour en pub ?`,
+  texte = 'En 15 minutes, on regarde vos pubs actuelles et on vous dit combien de créas il vous faut chaque semaine.',
+} = Astro.props;
+---
+
+<section class="section appel" aria-labelledby="appel-titre">
+  <div class="conteneur">
+    <div class="appel-cadre" data-apparait>
+      <p class="etiquette">Éligibilité</p>
+      <h2 id="appel-titre" class="t-h1" set:html={titre} />
+      <p class="chapo">{texte}</p>
+      <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
+    </div>
+  </div>
+</section>
+
+<style>
+  .appel-cadre {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: center;
+    text-align: center;
+    padding: clamp(40px, 8vw, 112px) clamp(20px, 5vw, 64px);
+    border-radius: var(--r-panneau);
+    background: var(--vert-pale);
+    border: 1px solid #c9e8d0;
+  }
+  .appel-cadre h2 {
+    max-width: 14em;
+  }
+  .appel-cadre .chapo {
+    color: var(--encre-douce);
+    max-width: 34em;
+  }
+</style>
