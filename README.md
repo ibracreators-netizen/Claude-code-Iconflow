@@ -1,43 +1,137 @@
-# Claude-code-Iconflow
+# IconFlow — site vitrine
 
-Espace de travail Iconflow piloté par Claude Code.
+Le site d'IconFlow, le studio créatif des marques skincare et haircare.
+Site statique construit avec [Astro](https://astro.build), CSS maison, très peu de JavaScript.
 
-## Site IconFlow V2 (cette branche)
+Ce qui reste à fournir avant la mise en ligne est listé dans [A-REMPLIR.md](A-REMPLIR.md).
 
-Site vitrine statique, sans étape de build : HTML, CSS et JavaScript simples.
+## Lancer le site en local
 
-| Fichier | Rôle |
-|---|---|
-| `index.html` | Page d'accueil (hero, créas, témoignages, méthode, offre, FAQ, réservation) |
-| `Portfolio.html` | Toutes les créas, avec filtres par format |
-| `mentions-legales.html`, `cgv.html`, `confidentialite.html` | Pages légales |
-| `css/site.css` | Tout le design (couleurs et polices en variables en haut du fichier) |
-| `js/creas.js` | Liste des créas : une ligne par vidéo YouTube ou image |
-| `js/site.js` | Comportements : menu, carrousel, lecteur, FAQ, calendrier |
-| `assets/` | Logo, visuels, avis Trustpilot, images d'attente des vidéos |
-
-### Modifier le contenu
-
-- **Ajouter une créa** : une ligne dans `js/creas.js` (elle apparaît sur l'accueil et dans le portfolio).
-- **Changer un texte** : directement dans le fichier `.html` concerné.
-- **Changer une couleur ou une police** : variables `:root` en haut de `css/site.css`.
-- **Lien de réservation** : chercher `app.iclosed.io` dans les fichiers `.html`.
-
-### Voir le site en local
+Il faut Node.js 22 ou plus récent.
 
 ```bash
-python3 -m http.server 8000
+npm install
 ```
 
-Puis ouvrir `http://localhost:8000`.
+```bash
+npm run dev
+```
 
-### Services externes utilisés
+Le site s'ouvre sur `http://localhost:4321`. Il se recharge à chaque modification.
 
-Google Fonts (polices), YouTube (vidéos du portfolio et témoignages), Wistia (vidéos du hero), iClosed (prise de rendez-vous).
+## Construire le site
+
+```bash
+npm run build
+```
+
+Le site prêt à mettre en ligne se trouve dans le dossier `dist/`.
+
+```bash
+npm run preview
+```
+
+Cette commande sert le dossier `dist/` en local, pour une dernière vérification.
+Le formulaire s'envoie par un script PHP : il ne fonctionne qu'une fois le site chez Hostinger
+(ou avec `php -S localhost:8000 -t dist`).
+
+## Mettre en ligne sur Hostinger
+
+1. Lancez `npm run build`.
+2. Dans hPanel, ouvrez le Gestionnaire de fichiers du site, dossier `public_html`.
+3. Envoyez-y **le contenu** de `dist/` (et non le dossier lui-même), fichier `.htaccess` compris.
+   Ce fichier est masqué par défaut sur certains ordinateurs.
+4. Ouvrez le site et envoyez une demande de test depuis la page Éligibilité.
+
+Avec la CLI Hostinger, depuis la racine du projet :
+
+```bash
+hostinger up dist --domain iconflow.fr
+```
+
+Le fichier `.htaccess` force le HTTPS, renvoie les adresses inconnues vers la page 404 et règle le
+cache des fichiers.
+
+## Où changer quoi
+
+| Pour changer… | Fichier |
+|---|---|
+| Paliers, prix, contenu de l'offre, garantie, bonus | `src/config/site.ts` |
+| Textes des boutons, liens d'agenda et IconFlow Lab, e-mail, réseaux | `src/config/site.ts` |
+| Envoi du formulaire (webhook, script PHP, destinataire) | `src/config/site.ts` → `formulaire` |
+| Identité légale | `src/config/site.ts` → `legal` |
+| Logos des marques clientes, équipe | `src/config/site.ts` + `public/logos-clientes/`, `public/equipe/` |
+| Questions fréquentes | `src/config/faq.ts` |
+| Un cas client | un fichier dans `src/content/cas/` |
+| Un témoignage | un fichier dans `src/content/temoignages/` |
+| Couleurs, polices, espacements | `src/styles/tokens.css` |
+| Textes d'une page | le fichier de la page dans `src/pages/` |
+
+### Ajouter un cas client
+
+1. Copiez `src/content/cas/cas-1.md` sous le nom de la marque, par exemple `ma-marque.md`.
+   Le nom du fichier donne l'adresse : `/realisations/ma-marque/`.
+2. Déposez les créas dans `public/creas/ma-marque/` (vidéos mp4 compressées, images webp).
+3. Remplissez les champs du fichier. Aucun code à toucher.
+
+Tant qu'un cas n'a pas de nom de marque, sa page n'est pas proposée aux moteurs de recherche.
+
+### Préparer une vidéo
+
+Les vidéos des téléphones sont muettes, en boucle et chargées seulement quand elles arrivent à l'écran.
+Visez 8 à 10 secondes et moins de 400 Ko. Exemple avec ffmpeg :
+
+```bash
+ffmpeg -i source.mp4 -t 8 -an -vf "scale=360:640,fps=25" -c:v libx264 -crf 30 -movflags +faststart pub.mp4
+```
+
+Ajoutez une image d'attente (`poster`) au format webp, tirée de la première image de la vidéo.
+
+### Le formulaire d'éligibilité
+
+Deux modes d'envoi, réglés dans `src/config/site.ts` → `formulaire`. Ils peuvent être actifs ensemble.
+
+- `url` : l'adresse d'un webhook (GoHighLevel, Formspree, autre). Vide = non utilisé.
+- `scriptPhp` : `true` pour envoyer la demande par e-mail avec `envoi.php`, généré à la construction.
+  `false` pour le désactiver.
+
+Le formulaire contrôle les champs, demande le consentement RGPD et contient un champ piège contre
+les robots. Sous 300 € par jour, il oriente vers IconFlow Lab au lieu de l'appel.
+
+## Arborescence
+
+```
+src/
+  config/site.ts        offre, prix, boutons, liens, coordonnées (fichier unique)
+  config/faq.ts         questions fréquentes
+  content/cas/          un fichier par cas client
+  content/temoignages/  un fichier par témoignage
+  components/           Telephone, Bouton, Etiquette, Carrousel, Accordeon,
+                        Calculateur, Comparatif, Paliers, CarteCas, ARemplir…
+  layouts/Base.astro    menu, pied de page, SEO, JSON-LD
+  pages/                une page par fichier
+  styles/               tokens.css (jetons), base.css
+public/
+  brand/                logo, favicon, image de partage
+  creas/<marque>/       créas montrées dans les téléphones
+  logos-clientes/       logos des marques clientes
+  equipe/               photos de l'équipe
+  robots.txt  .htaccess
+```
+
+## Ce que le site contient
+
+- Pages : Accueil, Offre, Réalisations (liste et page par cas), Comment ça marche, À propos, FAQ,
+  Éligibilité, Mentions légales, Confidentialité, 404.
+- SEO : titre et description par page, Open Graph, `sitemap-index.xml`, `robots.txt`,
+  données structurées Organization et FAQPage.
+- Aucun outil de suivi, aucun cookie, polices hébergées sur le site : pas de bandeau cookies nécessaire.
+- Les animations se coupent pour les visiteurs qui ont demandé moins de mouvement.
 
 ## Autres branches
 
-- Branche `legacy/studio` : export complet du code actuel de studio.iconflow.fr (version ChatGPT Sites, v39 — commit projet 02e8804e), déposé tel quel pour référence et reprise de la logique métier.
+- Branche `legacy/studio` : export complet du code de studio.iconflow.fr (version ChatGPT Sites, v39 —
+  commit projet 02e8804e), déposé tel quel pour référence et reprise de la logique métier.
 - Schéma Supabase : voir `supabase/schema.sql` sur `legacy/studio` (structure seule, sans données).
 
 Aucune clé privée ni donnée client dans ce dépôt.

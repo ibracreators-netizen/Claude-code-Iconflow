@@ -1,0 +1,34 @@
+---
+import Base from '../layouts/Base.astro';
+import Bouton from '../components/Bouton.astro';
+import Etiquette from '../components/Etiquette.astro';
+---
+
+<Base titre="Page introuvable | IconFlow" description="Cette page n’existe pas ou a été déplacée." nonIndexe>
+  <section class="introuvable">
+    <div class="conteneur">
+      <Etiquette>Erreur 404</Etiquette>
+      <h1>Cette page <em>n’existe pas</em>.</h1>
+      <p class="chapo">L’adresse a peut-être changé. Vous pouvez revenir à l’accueil.</p>
+      <div class="boutons">
+        <Bouton href="/">Retour à l’accueil</Bouton>
+        <Bouton href="/offre/" variante="contour">Voir les tarifs</Bouton>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .introuvable {
+    padding-block: clamp(96px, 16vw, 220px);
+  }
+  .introuvable .conteneur {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: center;
+    text-align: center;
+  }
+  .boutons {
+    justify-content: center;
+  }
+</style>

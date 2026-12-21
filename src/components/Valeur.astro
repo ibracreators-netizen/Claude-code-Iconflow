@@ -1,0 +1,11 @@
+---
+// Affiche une valeur de configuration, ou un emplacement à remplir si elle est vide.
+import ARemplir from './ARemplir.astro';
+interface Props {
+  valeur?: string;
+  texte: string;
+}
+const { valeur = '', texte } = Astro.props;
+---
+
+{valeur ? <Fragment>{valeur}</Fragment> : <ARemplir texte={texte} />}

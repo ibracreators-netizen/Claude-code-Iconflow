@@ -1,0 +1,111 @@
+---
+import Base from '../layouts/Base.astro';
+import { site } from '../config/site';
+import ARemplir from '../components/ARemplir.astro';
+import Etiquette from '../components/Etiquette.astro';
+import Valeur from '../components/Valeur.astro';
+
+const l = site.legal;
+---
+
+<Base
+  titre="Politique de confidentialité | IconFlow"
+  description="Quelles données IconFlow collecte via son formulaire d’éligibilité, pourquoi, pendant combien de temps, et comment exercer vos droits RGPD."
+>
+  <section class="page-legale">
+    <div class="conteneur">
+      <div class="entete">
+        <Etiquette>Données personnelles</Etiquette>
+        <h1>Politique de confidentialité</h1>
+      </div>
+
+      <div class="prose">
+        <h2>Responsable du traitement</h2>
+        <p>
+          <Valeur valeur={l.raisonSociale} texte="raison sociale" />, <Valeur valeur={l.adresse} texte="adresse" />.
+          Contact : {site.email ? <a href={`mailto:${site.email}`}>{site.email}</a> : <ARemplir texte="e-mail" />}.
+        </p>
+
+        <h2>Données collectées</h2>
+        <p>Nous collectons uniquement les données que vous saisissez dans le formulaire d’éligibilité :</p>
+        <ul>
+          <li>votre nom ;</li>
+          <li>le nom et le site de votre marque ;</li>
+          <li>votre adresse e-mail ;</li>
+          <li>votre budget publicitaire par jour et le palier envisagé ;</li>
+          <li>le produit à mettre en avant et, si vous le donnez, le lien vers une de vos publicités.</li>
+        </ul>
+
+        <h2>Pourquoi nous les utilisons</h2>
+        <ul>
+          <li>vérifier si notre offre convient à votre marque ;</li>
+          <li>préparer et organiser l’appel de 15 minutes ;</li>
+          <li>vous recontacter au sujet de votre demande.</li>
+        </ul>
+        <p>
+          Ce traitement repose sur votre consentement, donné en cochant la case du formulaire, et sur les démarches
+          que vous engagez avant un éventuel contrat. Vous pouvez retirer votre consentement à tout moment.
+        </p>
+
+        <h2>Qui y a accès</h2>
+        <p>
+          Vos données sont lues par l’équipe d’IconFlow. Elles sont traitées pour notre compte par notre hébergeur
+          ({l.hebergeur.nom}) et par les outils suivants : <ARemplir
+            texte="outils qui reçoivent les demandes, ex. CRM et agenda en ligne, avec leur pays d'hébergement"
+          />. Nous ne vendons ni ne louons vos données.
+        </p>
+
+        <h2>Durée de conservation</h2>
+        <p>
+          Vos données sont conservées {l.dureeConservation}, puis supprimées. Si vous devenez client, les données
+          nécessaires au contrat et à la facturation sont conservées pendant les durées légales.
+        </p>
+
+        <h2>Vos droits</h2>
+        <p>
+          Vous disposez d’un droit d’accès, de rectification, d’effacement, d’opposition, de limitation et de
+          portabilité de vos données. Pour les exercer, écrivez à{' '}
+          {site.email ? <a href={`mailto:${site.email}`}>{site.email}</a> : <ARemplir texte="e-mail" />}. Nous
+          répondons dans un délai d’un mois.
+        </p>
+        <p>
+          Si vous estimez que vos droits ne sont pas respectés, vous pouvez adresser une réclamation à la CNIL{' '}
+          (<a href="https://www.cnil.fr" rel="noopener">cnil.fr</a>).
+        </p>
+
+        <h2>Cookies</h2>
+        <p>
+          Ce site ne dépose aucun cookie de suivi ou de publicité. Il n’utilise pas d’outil de mesure d’audience.
+          Les polices de caractères sont hébergées sur notre serveur : aucune donnée n’est envoyée à un tiers pour
+          les afficher.
+        </p>
+        <p>
+          Si un outil de suivi était ajouté plus tard, aucun cookie ne serait déposé sans votre consentement
+          préalable, et cette page serait mise à jour.
+        </p>
+        <p>
+          Le lien de réservation de l’appel ouvre un service tiers, qui applique sa propre politique de
+          confidentialité.
+        </p>
+
+        <h2>Sécurité</h2>
+        <p>
+          Le site est servi en HTTPS. L’accès aux demandes reçues est limité aux personnes qui en ont besoin pour
+          vous répondre.
+        </p>
+
+        <h2>Mise à jour</h2>
+        <p>Dernière mise à jour : <ARemplir texte="date de mise en ligne" />.</p>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .page-legale {
+    padding-block: clamp(56px, 8vw, 120px) var(--section);
+  }
+  .entete {
+    margin-bottom: var(--e-5);
+  }
+</style>

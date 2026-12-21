@@ -6,5 +6,10 @@ export default defineConfig({
   site: 'https://iconflow.fr',
   trailingSlash: 'always',
   build: { format: 'directory', inlineStylesheets: 'auto' },
-  integrations: [sitemap()],
+  integrations: [
+    sitemap({
+      // Les cas encore vides (fichiers cas-1.md … cas-4.md) restent hors du sitemap.
+      filter: (page) => !/\/realisations\/cas-\d+\/$/.test(page),
+    }),
+  ],
 });

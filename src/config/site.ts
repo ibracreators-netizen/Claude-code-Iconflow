@@ -27,6 +27,14 @@ export const site = {
   email: '', // À REMPLIR : adresse e-mail de contact
   reseaux: [] as { nom: string; url: string }[], // À REMPLIR : ex. { nom: 'Instagram', url: 'https://…' }
 
+  // Logos des marques clientes (fichiers dans public/logos-clientes/), avec leur accord.
+  // Exemple : { nom: 'Nom de la marque', fichier: '/logos-clientes/marque.svg' }
+  logosClientes: [] as { nom: string; fichier: string }[], // À REMPLIR
+
+  // Équipe (photos dans public/equipe/).
+  // Exemple : { nom: 'Prénom Nom', role: 'Stratège créatif', photo: '/equipe/prenom.webp' }
+  equipe: [] as { nom: string; role: string; photo: string }[], // À REMPLIR
+
   liens: {
     agenda: '', // À REMPLIR : lien de réservation de l'appel de 15 minutes
     lab: '', // À REMPLIR : URL IconFlow Lab

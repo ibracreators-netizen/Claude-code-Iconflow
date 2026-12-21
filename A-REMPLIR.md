@@ -1,0 +1,75 @@
+# À REMPLIR
+
+Tout ce qui manque encore pour mettre le site en ligne. Chaque point apparaît sur le site
+sous la forme d'un emplacement jaune `[À REMPLIR : …]`, pour qu'aucun ne passe inaperçu.
+
+Rien n'a été inventé : pas de chiffre, de logo, de témoignage ni de marque cliente.
+
+## 1. Dans `src/config/site.ts` (le fichier unique de configuration)
+
+| Champ | À fournir | Où cela apparaît |
+|---|---|---|
+| `email` | Adresse e-mail de contact | Pied de page, mentions légales, confidentialité, destinataire du formulaire |
+| `reseaux` | Liens des réseaux sociaux | Pied de page |
+| `liens.agenda` | Lien de réservation de l'appel de 15 minutes | Page Éligibilité, après l'envoi du formulaire |
+| `liens.lab` | URL IconFlow Lab | Calculateur (sous 300 €), page Offre, page Éligibilité |
+| `logosClientes` | Logos des marques clientes, **avec leur accord** (fichiers dans `public/logos-clientes/`) | Accueil, bande sous le hero |
+| `equipe` | Photos, noms, rôles (fichiers dans `public/equipe/`) | Page À propos |
+| `logo` | Logo complet, à déposer dans `public/brand/` | Menu et pied de page (aujourd'hui : pictogramme + nom en texte) |
+| `legal.raisonSociale` | Raison sociale | Mentions légales, confidentialité |
+| `legal.formeJuridique` | Forme juridique | Mentions légales |
+| `legal.adresse` | Adresse du siège | Mentions légales, confidentialité |
+| `legal.immatriculation` | SIREN ou numéro d'enregistrement | Mentions légales |
+| `legal.directeurPublication` | Directeur de la publication | Mentions légales |
+| `formulaire.url` | Facultatif : adresse d'un webhook (GoHighLevel, Formspree…) | Envoi du formulaire |
+| `formulaire.destinataire` | Facultatif : adresse qui reçoit les demandes (sinon `email`) | Script `envoi.php` |
+
+## 2. Dans les fichiers de contenu
+
+| Fichier | À fournir |
+|---|---|
+| `src/content/cas/cas-1.md` à `cas-4.md` | 4 cas clients : nom de la marque (avec accord), résumé, contexte, angles testés, 3 indicateurs réels, résultats, 6 à 9 créas (fichiers dans `public/creas/<marque>/`) |
+| `src/content/temoignages/temoignage-1.md` à `-3.md` | 3 témoignages réels, vidéo de préférence : nom, fonction, marque, photo, citation ou vidéo |
+| `src/config/faq.ts` | Réponse à « Vous travaillez seulement en français ? » |
+| `src/pages/confidentialite.astro` | Outils qui reçoivent les demandes (CRM, agenda en ligne) et leur pays d'hébergement ; date de mise en ligne |
+
+## 3. À confirmer avant la mise en ligne
+
+Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
+
+- **Créas du hero** (`public/creas/iconflow/`) et image de partage (`public/brand/og.jpg`) : ce sont
+  vos créas existantes, récupérées sur votre ancien site. Elles montrent des produits et des noms de
+  marques réels. À confirmer : chaque marque est d'accord pour apparaître. Sinon, remplacez les fichiers.
+- **Mentions légales** : la page indique que les publicités présentées le sont « avec l'accord des marques
+  concernées ». À confirmer.
+- **Hébergeur** : prérempli avec « Hostinger International Ltd, 61 Lordou Vironos Street, 6023 Larnaca,
+  Chypre ». À vérifier sur votre facture Hostinger (`legal.hebergeur`).
+- **Vert d'accent** : `#11AE4B`, relevé sur le pictogramme IconFlow. À ajuster dans
+  `src/styles/tokens.css` si le logo définitif diffère.
+- **Catégories des 4 cas vides** : 2 en skincare, 2 en haircare, pour que les filtres fonctionnent.
+  À corriger quand vous remplissez les cas.
+- **Durée de conservation des données** : 3 ans après le dernier contact (`legal.dureeConservation`).
+- **Expéditeur des e-mails du formulaire** : `no-reply@iconflow.fr` (`formulaire.expediteur`). Cette
+  adresse doit exister sur votre domaine chez Hostinger, sinon les messages risquent d'arriver en spam.
+- **Adresse du site** : `https://iconflow.fr`, écrite à trois endroits : `src/config/site.ts`,
+  `astro.config.mjs` et `public/robots.txt`.
+- **Seuils du calculateur** : 500 € par jour tombe dans Batch 600, 800 € dans Batch 1000.
+
+## 4. Informations vues sur votre ancien site (non reprises sans votre accord)
+
+Relevées sur icon-flow.fr. Si elles sont toujours exactes, il suffit de les recopier dans
+`src/config/site.ts`.
+
+- E-mail : contact@iconflow.fr
+- Instagram : https://www.instagram.com/icon_flow.fr/
+- Entité : Icon Flow LLC, Wyoming, n° 2026-002051366, 1309 Coffeen Avenue STE 1200, Sheridan, WY 82801
+- Directeur de la publication : Ibrahima Gassama
+
+L'ancien lien de prise de rendez-vous ouvrait un appel de 30 minutes. Il n'a pas été repris : le
+nouveau parcours annonce un appel de 15 minutes.
+
+## 5. Retrouver tous les emplacements
+
+```bash
+grep -rn "À REMPLIR" src
+```

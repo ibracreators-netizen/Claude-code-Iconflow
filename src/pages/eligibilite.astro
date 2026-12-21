@@ -1,0 +1,540 @@
+---
+import Base from '../layouts/Base.astro';
+import { site, prix } from '../config/site';
+import ARemplir from '../components/ARemplir.astro';
+import Bouton from '../components/Bouton.astro';
+import Etiquette from '../components/Etiquette.astro';
+import LienLab from '../components/LienLab.astro';
+
+const { offre, formulaire, budgets } = site;
+const etapes = [
+  'Vous remplissez ce formulaire.',
+  'Vous réservez un appel de 15 minutes.',
+  'On regarde vos pubs et on vous dit quel palier vous convient.',
+];
+---
+
+<Base
+  titre="Éligibilité — Vérifiez si IconFlow convient à votre marque"
+  description={`Réservé aux marques skincare et haircare qui dépensent au moins ${offre.seuilJour} € par jour en pub. Remplissez le formulaire, puis réservez un appel de 15 minutes.`}
+>
+  <section class="page-tete">
+    <div class="conteneur grille-form">
+      <div class="intro">
+        <Etiquette>Éligibilité</Etiquette>
+        <h1>Voyons si IconFlow convient à <em>votre marque</em>.</h1>
+        <p class="chapo">
+          Réservé aux marques skincare et haircare qui dépensent au moins {offre.seuilJour}&nbsp;€ par jour en pub.
+        </p>
+        <ol class="etapes">
+          {
+            etapes.map((e, i) => (
+              <li>
+                <span aria-hidden="true">{i + 1}</span>
+                {e}
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+
+      <div class="panneau cadre-form">
+        <form
+          action="/envoi.php"
+          method="post"
+          novalidate
+          data-formulaire
+          data-url={formulaire.url}
+          data-php={formulaire.scriptPhp ? 'oui' : 'non'}
+        >
+          <p class="petit discret obligatoire-note">Les champs marqués d’un astérisque (*) sont obligatoires.</p>
+
+          <div class="champs">
+            <div class="champ">
+              <label for="f-nom">Nom *</label>
+              <input id="f-nom" name="nom" type="text" autocomplete="name" required maxlength="120" />
+              <p class="erreur" id="e-nom" hidden></p>
+            </div>
+            <div class="champ">
+              <label for="f-marque">Marque *</label>
+              <input id="f-marque" name="marque" type="text" autocomplete="organization" required maxlength="120" />
+              <p class="erreur" id="e-marque" hidden></p>
+            </div>
+            <div class="champ">
+              <label for="f-site">Site de la marque *</label>
+              <input
+                id="f-site"
+                name="site"
+                type="text"
+                inputmode="url"
+                autocomplete="url"
+                placeholder="votremarque.fr"
+                required
+                maxlength="200"
+              />
+              <p class="erreur" id="e-site" hidden></p>
+            </div>
+            <div class="champ">
+              <label for="f-email">E-mail *</label>
+              <input id="f-email" name="email" type="email" autocomplete="email" required maxlength="200" />
+              <p class="erreur" id="e-email" hidden></p>
+            </div>
+
+            <fieldset class="champ large" id="f-budget">
+              <legend>Budget pub par jour *</legend>
+              <div class="choix">
+                {
+                  budgets.map((b) => (
+                    <label class="choix-option">
+                      <input type="radio" name="budget" value={b.valeur} data-eligible={b.eligible ? 'oui' : 'non'} required />
+                      <span>{b.nom}</span>
+                    </label>
+                  ))
+                }
+              </div>
+              <p class="erreur" id="e-budget" hidden></p>
+              <div class="avis-lab" data-avis-lab hidden>
+                <p>
+                  <strong>{offre.nom} est réservé aux marques qui dépensent au moins {offre.seuilJour}&nbsp;€ par jour.</strong>
+                  En dessous, {offre.lab.nom} vous conviendra mieux : notre communauté pour les marques qui démarrent,
+                  à {prix(offre.lab.prix)} par mois.
+                </p>
+                <LienLab />
+              </div>
+            </fieldset>
+
+            <div class="champ large">
+              <label for="f-palier">Palier envisagé</label>
+              <select id="f-palier" name="palier">
+                <option value="">Je ne sais pas encore</option>
+                {offre.paliers.map((p) => <option value={p.id}>{p.nom} — {p.cible}</option>)}
+              </select>
+            </div>
+            <div class="champ large">
+              <label for="f-produit">Produit à mettre en avant</label>
+              <input id="f-produit" name="produit" type="text" maxlength="200" />
+            </div>
+            <div class="champ large">
+              <label for="f-pub">Lien vers une pub qui marche</label>
+              <input
+                id="f-pub"
+                name="pub"
+                type="text"
+                inputmode="url"
+                maxlength="400"
+                aria-describedby="a-pub"
+              />
+              <p class="aide" id="a-pub">Un lien de la bibliothèque publicitaire Meta, par exemple.</p>
+              <p class="erreur" id="e-pub" hidden></p>
+            </div>
+
+            {/* Anti-spam : champ invisible, à laisser vide */}
+            <div class="piege" aria-hidden="true">
+              <label for="f-societe">Ne pas remplir ce champ</label>
+              <input id="f-societe" name="societe_web" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+
+            <div class="champ large">
+              <label class="consentement">
+                <input id="f-accord" type="checkbox" name="accord" value="oui" required />
+                <span>
+                  J’accepte que mes informations soient utilisées par IconFlow pour répondre à ma demande. *{' '}
+                  <a class="lien" href="/confidentialite/">Politique de confidentialité</a>
+                </span>
+              </label>
+              <p class="erreur" id="e-accord" hidden></p>
+            </div>
+          </div>
+
+          <p class="erreur erreur-globale" data-erreur-globale role="alert" hidden></p>
+          <Bouton type="submit" large data-envoyer>Envoyer ma demande</Bouton>
+        </form>
+
+        <div class="merci" data-merci="appel" tabindex="-1" hidden>
+          <Etiquette>Demande envoyée</Etiquette>
+          <h2 class="t-h2">Merci.</h2>
+          <p class="chapo">
+            Réservez votre appel de 15 minutes : on regarde vos pubs et on vous dit quel palier vous convient.
+          </p>
+          {
+            site.liens.agenda ? (
+              <Bouton href={site.liens.agenda} rel="noopener">
+                {site.boutons.agenda}
+              </Bouton>
+            ) : (
+              <ARemplir texte="lien de réservation" />
+            )
+          }
+        </div>
+
+        <div class="merci" data-merci="lab" tabindex="-1" hidden>
+          <Etiquette>Demande envoyée</Etiquette>
+          <h2 class="t-h2">Merci.</h2>
+          <p class="chapo">
+            {offre.nom} est réservé aux marques qui dépensent au moins {offre.seuilJour}&nbsp;€ par jour en pub. Pour
+            votre budget actuel, {offre.lab.nom} est le bon point de départ : notre communauté pour les marques qui
+            démarrent, à {prix(offre.lab.prix)} par mois.
+          </p>
+          <LienLab variante="principal" />
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-formulaire]');
+  if (form) {
+    const champ = (nom: string) => form.elements.namedItem(nom) as HTMLInputElement;
+    const avisLab = form.querySelector<HTMLElement>('[data-avis-lab]')!;
+    const globale = form.querySelector<HTMLElement>('[data-erreur-globale]')!;
+    const bouton = form.querySelector<HTMLButtonElement>('[data-envoyer]')!;
+    const libelleBouton = bouton.innerHTML;
+
+    // Palier prérempli depuis la page Offre : /eligibilite/?palier=batch-600
+    const palier = new URLSearchParams(location.search).get('palier');
+    const liste = champ('palier') as unknown as HTMLSelectElement;
+    if (palier && [...liste.options].some((o) => o.value === palier)) liste.value = palier;
+
+    const budgetChoisi = () => form.querySelector<HTMLInputElement>('input[name="budget"]:checked');
+    const eligible = () => budgetChoisi()?.dataset.eligible !== 'non';
+    form.querySelectorAll('input[name="budget"]').forEach((r) =>
+      r.addEventListener('change', () => {
+        avisLab.hidden = eligible();
+        erreur('budget', '');
+      }),
+    );
+
+    const ressembleUrl = (v: string) => /^(https?:\/\/)?[^\s/.]+(\.[^\s/.]+)+(\/\S*)?$/i.test(v.trim());
+    const ressembleEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
+
+    function erreur(nom: string, message: string) {
+      const zone = form!.querySelector<HTMLElement>(`#e-${nom}`);
+      const cible = nom === 'budget' ? form!.querySelector<HTMLElement>('#f-budget') : champ(nom);
+      if (!zone || !cible) return;
+      zone.textContent = message;
+      zone.hidden = !message;
+      if (message) {
+        cible.setAttribute('aria-invalid', 'true');
+        cible.setAttribute('aria-describedby', zone.id);
+      } else {
+        cible.removeAttribute('aria-invalid');
+        if (nom !== 'pub') cible.removeAttribute('aria-describedby');
+        else cible.setAttribute('aria-describedby', 'a-pub');
+      }
+    }
+
+    function valider() {
+      const regles: [string, string][] = [
+        ['nom', champ('nom').value.trim() ? '' : 'Indiquez votre nom.'],
+        ['marque', champ('marque').value.trim() ? '' : 'Indiquez le nom de votre marque.'],
+        ['site', ressembleUrl(champ('site').value) ? '' : 'Indiquez l’adresse de votre site, par exemple votremarque.fr.'],
+        ['email', ressembleEmail(champ('email').value) ? '' : 'Indiquez une adresse e-mail valide.'],
+        ['budget', budgetChoisi() ? '' : 'Choisissez votre budget pub par jour.'],
+        ['pub', !champ('pub').value.trim() || ressembleUrl(champ('pub').value) ? '' : 'Ce lien ne semble pas valide.'],
+        ['accord', champ('accord').checked ? '' : 'Cochez cette case pour envoyer votre demande.'],
+      ];
+      let premier: string | null = null;
+      for (const [nom, message] of regles) {
+        erreur(nom, message);
+        if (message && !premier) premier = nom;
+      }
+      if (premier) {
+        const cible =
+          premier === 'budget' ? form!.querySelector<HTMLElement>('input[name="budget"]') : champ(premier);
+        cible?.focus();
+      }
+      return !premier;
+    }
+
+    // Efface l'erreur d'un champ dès qu'il est corrigé
+    form.addEventListener('input', (e) => {
+      const nom = (e.target as HTMLInputElement).name;
+      if (nom && form.querySelector(`#e-${nom}:not([hidden])`)) erreur(nom, '');
+    });
+
+    function montrerMerci() {
+      const bloc = document.querySelector<HTMLElement>(`[data-merci="${eligible() ? 'appel' : 'lab'}"]`)!;
+      form!.hidden = true;
+      bloc.hidden = false;
+      bloc.focus();
+      bloc.scrollIntoView({ block: 'center' });
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      globale.hidden = true;
+      if (!valider()) return;
+
+      // Champ piège rempli : on n'envoie rien.
+      if (champ('societe_web').value) return montrerMerci();
+
+      const donnees = new FormData(form);
+      const envois: Promise<Response>[] = [];
+      const url = form.dataset.url;
+      if (url) {
+        envois.push(
+          fetch(url, {
+            method: 'POST',
+            headers: { Accept: 'application/json' },
+            body: new URLSearchParams(donnees as unknown as Record<string, string>),
+          }),
+        );
+      }
+      if (form.dataset.php === 'oui') {
+        envois.push(fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: donnees }));
+      }
+
+      bouton.disabled = true;
+      bouton.textContent = 'Envoi en cours…';
+      const resultats = await Promise.allSettled(envois);
+      const reussi = resultats.some((r) => r.status === 'fulfilled' && r.value.ok);
+      bouton.disabled = false;
+      bouton.innerHTML = libelleBouton;
+
+      if (reussi) return montrerMerci();
+      globale.textContent = envois.length
+        ? 'L’envoi n’a pas abouti. Vérifiez votre connexion et réessayez dans un instant.'
+        : 'Le formulaire n’est pas encore relié à une adresse d’envoi.';
+      globale.hidden = false;
+    });
+  }
+</script>
+
+<style>
+  .page-tete {
+    padding-block: clamp(48px, 7vw, 104px) var(--section);
+  }
+  .grille-form {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(32px, 6vw, 88px);
+    align-items: start;
+  }
+  .intro {
+    display: grid;
+    gap: var(--e-5);
+    position: sticky;
+    top: 120px;
+  }
+  .intro h1 {
+    font-size: var(--t-h2);
+    line-height: 1.04;
+  }
+  .etapes {
+    display: grid;
+    gap: var(--e-4);
+    margin: var(--e-4) 0 0;
+    padding: var(--e-5) 0 0;
+    list-style: none;
+    border-top: 1.5px solid var(--encre);
+  }
+  .etapes li {
+    display: grid;
+    grid-template-columns: 36px 1fr;
+    gap: var(--e-3);
+    align-items: center;
+  }
+  .etapes span {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    background: var(--vert);
+    font-family: var(--titres);
+    font-weight: 600;
+  }
+
+  .cadre-form {
+    padding: clamp(20px, 3.5vw, 48px);
+  }
+  .obligatoire-note {
+    margin-bottom: var(--e-5);
+  }
+  .champs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--e-5);
+    margin-bottom: var(--e-6);
+  }
+  .champ {
+    display: grid;
+    gap: var(--e-2);
+    align-content: start;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .champ.large {
+    grid-column: 1 / -1;
+  }
+  label,
+  legend {
+    font-weight: 600;
+    font-size: 1rem;
+    padding: 0;
+  }
+  legend {
+    margin-bottom: var(--e-2);
+  }
+  input[type='text'],
+  input[type='email'],
+  select {
+    width: 100%;
+    min-height: 52px;
+    padding: 12px 16px;
+    border: 1.5px solid #8a887b;
+    border-radius: var(--r-carte);
+    background: var(--blanc);
+    font-size: 1rem;
+    transition: border-color var(--transition);
+  }
+  input::placeholder {
+    color: #8a887b;
+  }
+  input[type='text']:hover,
+  input[type='email']:hover,
+  select:hover {
+    border-color: var(--encre);
+  }
+  input[type='text']:focus-visible,
+  input[type='email']:focus-visible,
+  select:focus-visible {
+    outline: 3px solid var(--vert);
+    outline-offset: 1px;
+    border-color: var(--encre);
+  }
+  [aria-invalid='true'],
+  [aria-invalid='true'] .choix-option span {
+    border-color: var(--alerte) !important;
+  }
+  .aide {
+    font-size: var(--t-petit);
+    color: var(--gris);
+  }
+  .erreur {
+    font-size: var(--t-petit);
+    font-weight: 500;
+    color: var(--alerte);
+  }
+  .erreur-globale {
+    margin-bottom: var(--e-4);
+    padding: 12px 16px;
+    border-radius: var(--r-carte);
+    background: #fdecea;
+  }
+
+  .choix {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--e-2);
+  }
+  .choix-option {
+    position: relative;
+    display: grid;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .choix-option input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    cursor: pointer;
+  }
+  .choix-option span {
+    display: grid;
+    place-items: center;
+    min-height: 52px;
+    padding: 10px 6px;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+    text-align: center;
+    border: 1.5px solid #8a887b;
+    border-radius: var(--r-carte);
+    background: var(--blanc);
+    transition:
+      background-color var(--transition),
+      border-color var(--transition);
+  }
+  .choix-option:hover span {
+    border-color: var(--encre);
+  }
+  .choix-option input:checked + span {
+    background: var(--encre);
+    border-color: var(--encre);
+    color: var(--blanc);
+    font-weight: 600;
+  }
+  .choix-option input:focus-visible + span {
+    outline: 3px solid var(--vert);
+    outline-offset: 2px;
+  }
+  .avis-lab {
+    display: grid;
+    gap: var(--e-3);
+    justify-items: start;
+    margin-top: var(--e-2);
+    padding: var(--e-4);
+    border-radius: var(--r-carte);
+    background: var(--vert-pale);
+    font-size: var(--t-petit);
+  }
+  .avis-lab[hidden],
+  .merci[hidden],
+  form[hidden] {
+    display: none;
+  }
+
+  .consentement {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: var(--e-3);
+    align-items: start;
+    font-weight: 400;
+    font-size: var(--t-petit);
+    cursor: pointer;
+  }
+  .consentement input {
+    width: 24px;
+    height: 24px;
+    margin: 0;
+    accent-color: var(--vert-fonce);
+  }
+  .piege {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .merci {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: start;
+    padding-block: var(--e-5);
+  }
+  .merci:focus {
+    outline: none;
+  }
+  @media (max-width: 900px) {
+    .grille-form {
+      grid-template-columns: 1fr;
+    }
+    .intro {
+      position: static;
+    }
+  }
+  @media (max-width: 620px) {
+    .champs {
+      grid-template-columns: 1fr;
+    }
+    .choix {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

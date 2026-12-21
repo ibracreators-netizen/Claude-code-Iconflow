@@ -117,7 +117,19 @@ const temps = [
   <section class="logos" aria-labelledby="logos-titre">
     <div class="conteneur logos-bande">
       <h2 id="logos-titre" class="etiquette">Marques clientes</h2>
-      <ARemplir bloc texte="logos avec accord des marques" class="logos-vide" />
+      {
+        site.logosClientes.length ? (
+          <ul class="logos-liste">
+            {site.logosClientes.map((l) => (
+              <li>
+                <img src={l.fichier} alt={l.nom} height="36" loading="lazy" />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ARemplir bloc texte="logos avec accord des marques" class="logos-vide" />
+        )
+      }
     </div>
   </section>
 
@@ -346,6 +358,18 @@ const temps = [
     grid-template-columns: auto 1fr;
     gap: var(--e-6);
     align-items: center;
+  }
+  .logos-liste {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--e-5) var(--e-7);
+  }
+  .logos-liste img {
+    height: 36px;
+    width: auto;
+    filter: grayscale(1);
+    opacity: 0.8;
   }
   .logos-bande :global(.logos-vide) {
     min-height: 72px;

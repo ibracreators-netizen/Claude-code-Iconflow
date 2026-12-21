@@ -3,10 +3,10 @@ import Base from '../layouts/Base.astro';
 import Appel from '../components/Appel.astro';
 import ARemplir from '../components/ARemplir.astro';
 import Etiquette from '../components/Etiquette.astro';
+import { site } from '../config/site';
 
-// Équipe : remplissez ce tableau (photos dans public/equipe/).
-// Exemple : { nom: 'Prénom Nom', role: 'Stratège créatif', photo: '/equipe/prenom.webp' }
-const equipe: { nom: string; role: string; photo: string }[] = [];
+// L'équipe se remplit dans src/config/site.ts (photos dans public/equipe/).
+const { equipe } = site;
 ---
 
 <Base
