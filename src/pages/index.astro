@@ -13,26 +13,51 @@ import Carrousel from '../components/Carrousel.astro';
 import CarteCas from '../components/CarteCas.astro';
 import Comparatif from '../components/Comparatif.astro';
 import Etiquette from '../components/Etiquette.astro';
+import MurCreas from '../components/MurCreas.astro';
 import Studio from '../components/Studio.astro';
 import Telephone from '../components/Telephone.astro';
 import Temoignages from '../components/Temoignages.astro';
+import Volets from '../components/Volets.astro';
+import type { Volet } from '../components/Volets.astro';
 
 const { offre } = site;
 const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre).slice(0, 4);
 const creas = '/creas/iconflow';
 
-const probleme = [
+// Section « Le problème » : un volet par constat, avec son petit schéma
+const probleme: Volet[] = [
   {
+    court: 'Fatigue',
     titre: 'Vos meilleures pubs se fatiguent.',
     texte: 'En quelques semaines, elles s’usent. Et le coût par achat remonte.',
+    lignes: [
+      { titre: 'Votre pub gagnante', sous: 'Elle tourne depuis des semaines' },
+      { etat: 'vide', titre: 'Nouvelle créa', sous: 'Rien en attente' },
+      { etat: 'vide', titre: 'Déclinaison', sous: 'Aucune prévue' },
+    ],
+    statut: { ton: 'alerte', nom: 'Coût par achat', valeur: 'en hausse' },
   },
   {
+    court: 'Délais',
     titre: 'Les créateurs UGC livrent en trois semaines.',
     texte: 'Il vous faut de la nouveauté chaque semaine, pas chaque mois.',
+    lignes: [
+      { titre: 'Brief envoyé', sous: 'Semaine 1' },
+      { etat: 'vide', titre: 'Semaine 2', sous: 'En attente' },
+      { etat: 'vide', titre: 'Semaine 3', sous: 'Toujours en attente' },
+    ],
+    statut: { ton: 'alerte', nom: 'Nouvelles pubs', valeur: 'aucune cette semaine' },
   },
   {
+    court: 'Métier',
     titre: 'Une agence générale ne connaît pas votre métier.',
     texte: 'Ni vos clientes, ni les règles des allégations cosmétiques.',
+    lignes: [
+      { titre: 'Script reçu', sous: 'Le même pour tous les secteurs' },
+      { etat: 'vide', titre: 'Vos clientes', sous: 'Pas prises en compte' },
+      { etat: 'vide', titre: 'Allégations cosmétiques', sous: 'Non vérifiées' },
+    ],
+    statut: { ton: 'alerte', nom: 'Angles beauté', valeur: 'absents' },
   },
 ];
 
@@ -137,24 +162,22 @@ const temps = [
     </div>
   </section>
 
+  <!-- 2 bis. Mur de créas -->
+  <MurCreas />
+
   <!-- 3. Le problème -->
   <section class="section" aria-labelledby="probleme-titre">
     <div class="conteneur">
-      <div class="entete" data-apparait>
+      <div class="entete centre" data-apparait>
         <Etiquette>Le problème</Etiquette>
-        <h2 id="probleme-titre">Vos pubs s’essoufflent plus vite que vous ne les <em>remplacez</em>.</h2>
+        <h2 id="probleme-titre">Vos pubs s’essoufflent.<br /><em>Plus vite que vous ne les remplacez.</em></h2>
+        <p class="chapo">
+          Vous investissez chaque jour sur Meta. Avez-vous assez de nouvelles créas pour tenir le rythme ?
+        </p>
       </div>
-      <ol class="trio">
-        {
-          probleme.map((p, i) => (
-            <li class="carte point" data-apparait style={`transition-delay:${i * 80}ms`}>
-              <span class="numero">0{i + 1}</span>
-              <h3>{p.titre}</h3>
-              <p class="discret">{p.texte}</p>
-            </li>
-          ))
-        }
-      </ol>
+      <div data-apparait>
+        <Volets volets={probleme} nom="probleme" />
+      </div>
     </div>
   </section>
 
@@ -199,39 +222,17 @@ const temps = [
   <!-- 6. Ce que contient un batch -->
   <section class="section" aria-labelledby="batch-titre">
     <div class="conteneur">
-      <div class="entete" data-apparait>
+      <div class="entete centre" data-apparait>
         <Etiquette>{offre.nom}</Etiquette>
-        <h2 id="batch-titre">Ce que contient <em>un batch</em>.</h2>
+        <h2 id="batch-titre">Ce que contient un batch.<br /><em>Tout est prêt à publier.</em></h2>
         <p class="chapo">
           Chaque {offre.jourLivraison}, des concepts neufs et des déclinaisons de vos gagnantes. Le volume dépend de
           votre palier.
         </p>
       </div>
-      <ul class="contenu-batch">
-        {
-          offre.inclus.map((bloc, i) => (
-            <li class="carte" data-apparait>
-              {i === 2 ? (
-                <div class="formats" aria-hidden="true">
-                  <span class="f916">9:16</span>
-                  <span class="f45">4:5</span>
-                  <span class="f11">1:1</span>
-                </div>
-              ) : i === 1 ? (
-                <div class="hooks" aria-hidden="true">
-                  <span>Hook 1</span>
-                  <span>Hook 2</span>
-                  <span>Hook 3</span>
-                </div>
-              ) : (
-                <span class="numero">0{i + 1}</span>
-              )}
-              <h3>{bloc.titre}</h3>
-              <p class="discret">{bloc.texte}</p>
-            </li>
-          ))
-        }
-      </ul>
+      <div data-apparait>
+        <Volets volets={offre.inclus} nom="batch" />
+      </div>
       <p class="recette" data-apparait>{offre.recette}</p>
     </div>
   </section>
@@ -497,26 +498,6 @@ const temps = [
     padding: var(--e-3);
   }
 
-  /* ——— Problème ——— */
-  .trio {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--e-5);
-  }
-  .point {
-    display: grid;
-    gap: var(--e-3);
-    align-content: start;
-  }
-  .numero {
-    font-family: var(--serif);
-    font-style: italic;
-    font-size: 1.75rem;
-    line-height: 1;
-    color: var(--vert-fonce);
-    margin-bottom: var(--e-6);
-  }
-
   /* ——— Méthode ——— */
   .temps {
     display: grid;
@@ -603,70 +584,6 @@ const temps = [
   }
 
   /* ——— Contenu d'un batch ——— */
-  .contenu-batch {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--e-5);
-  }
-  .contenu-batch li {
-    display: grid;
-    gap: var(--e-3);
-    align-content: start;
-  }
-  .contenu-batch .numero,
-  .formats,
-  .hooks {
-    height: 64px;
-    margin-bottom: var(--e-5);
-  }
-  .formats {
-    display: flex;
-    align-items: flex-end;
-    gap: 10px;
-  }
-  .formats span {
-    display: grid;
-    place-items: center;
-    height: 100%;
-    border: 1.5px solid var(--encre);
-    border-radius: 6px;
-    font-size: 0.6875rem;
-    font-weight: 600;
-  }
-  .formats .f916 {
-    aspect-ratio: 9 / 16;
-    background: var(--degrade-vert);
-    border-color: transparent;
-    box-shadow: var(--halo-vert-petit);
-  }
-  .formats .f45 {
-    aspect-ratio: 4 / 5;
-    height: 78%;
-  }
-  .formats .f11 {
-    aspect-ratio: 1;
-    height: 62%;
-  }
-  .hooks {
-    display: flex;
-    align-items: flex-end;
-    gap: 6px;
-    flex-wrap: wrap;
-    align-content: flex-end;
-  }
-  .hooks span {
-    padding: 6px 12px;
-    border: 1.5px solid var(--encre);
-    border-radius: var(--r-pilule);
-    font-size: 0.8125rem;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-  .hooks span:first-child {
-    background: var(--degrade-vert);
-    border-color: transparent;
-    box-shadow: var(--halo-vert-petit);
-  }
   .recette {
     margin-top: clamp(40px, 6vw, 72px);
     font-family: var(--serif);
@@ -752,9 +669,7 @@ const temps = [
   }
 
   @media (max-width: 900px) {
-    .trio,
-    .temps,
-    .contenu-batch {
+    .temps {
       grid-template-columns: 1fr;
     }
     .temps {
@@ -771,18 +686,6 @@ const temps = [
     .temps-quand {
       margin-bottom: var(--e-3);
     }
-    .numero {
-      margin-bottom: var(--e-4);
-    }
-    .contenu-batch .numero {
-      height: auto;
-      margin-bottom: var(--e-3);
-    }
-    .formats,
-    .hooks {
-      height: 56px;
-      margin-bottom: var(--e-4);
-    }
     .garantie-grille,
     .faq-grille {
       grid-template-columns: 1fr;
@@ -790,11 +693,6 @@ const temps = [
     .logos-bande {
       grid-template-columns: 1fr;
       gap: var(--e-4);
-    }
-  }
-  @media (min-width: 600px) and (max-width: 900px) {
-    .contenu-batch {
-      grid-template-columns: 1fr 1fr;
     }
   }
 </style>

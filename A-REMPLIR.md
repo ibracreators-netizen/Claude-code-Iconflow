@@ -63,6 +63,19 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   `src/components/Studio.astro` par une capture.
 - **Accent lumineux** : les dégradés et halos verts (boutons, mots en italique des titres, section
   Garantie) sont réglés dans `src/styles/tokens.css`, sous « Accent lumineux ».
+- **Mur de créas** (accueil et page Réalisations, liste `mur`) : il montre les 7 créas déjà présentes
+  sur le site, répétées dans chaque colonne. L'effet est complet à partir de 18 créas environ. Même
+  réserve que pour le hero : chaque marque visible doit être d'accord.
+- **Schémas des volets « Le problème »** (`probleme` dans `src/pages/index.astro`) : les lignes
+  (« Votre pub gagnante », « Rien en attente », « Coût par achat : en hausse »…) illustrent le texte,
+  sans chiffre. À relire.
+- **Schémas des volets « Ce que contient un batch »** (`offre.inclus`) : les lignes reprennent vos
+  textes. À confirmer : « 9:16 : Stories et Reels », « 4:5 : Fil », « 1:1 : Carré », et « Supports : sans limite ».
+- **Volets sombres** : le brief demandait une seule section sombre. Les volets ajoutent des panneaux
+  sombres sur fond clair, à votre demande.
+- **Titres réécrits** : « Vos pubs s'essoufflent. Plus vite que vous ne les remplacez. » et
+  « Ce que contient un batch. Tout est prêt à publier. », avec la question « Avez-vous assez de
+  nouvelles créas pour tenir le rythme ? ».
 - **Seuils du calculateur** : 500 € par jour tombe dans Batch 600, 800 € dans Batch 1000.
 
 ## 4. Informations vues sur votre ancien site (non reprises sans votre accord)

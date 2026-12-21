@@ -59,6 +59,9 @@ cache des fichiers.
 | Paliers, prix, contenu de l'offre, garantie, bonus | `src/config/site.ts` |
 | Textes des boutons, liens d'agenda et IconFlow Lab, e-mail, réseaux | `src/config/site.ts` |
 | Section IconFlow Studio (textes, lien de connexion) | `src/config/site.ts` → `studio` |
+| Mur de créas (ajouter, retirer ou classer une créa) | `src/config/site.ts` → `mur` + fichiers dans `public/creas/` |
+| Volets « Le problème » (textes et schémas) | `src/pages/index.astro` → `probleme` |
+| Volets « Ce que contient un batch » (textes et schémas) | `src/config/site.ts` → `offre.inclus` |
 | Dégradés et halos verts (boutons, titres, section sombre) | `src/styles/tokens.css` → « Accent lumineux » |
 | Hero en 3D (angles des téléphones, entrée, bascule au défilement) | `src/pages/index.astro` → styles `.hero-scene` |
 | Reliefs au pointeur (hero, fenêtre Studio, liseré des cartes) | script en bas de `src/layouts/Base.astro` |
@@ -111,6 +114,25 @@ La 3D est faite en CSS, sans bibliothèque. Le script des reliefs tient en quelq
   utilisent les animations liées au défilement. Un navigateur qui ne les connaît pas affiche la version fixe.
 - Le fondu entre les pages est géré par le navigateur, sans script.
 - Tout s'arrête si la personne a demandé moins d'animations dans son système.
+
+### Mur de créas
+
+Le mur (`src/components/MurCreas.astro`) se trouve sur l'accueil et sur la page Réalisations.
+
+- Pour ajouter une créa : déposez le fichier dans `public/creas/`, puis ajoutez une ligne dans `mur`
+  (`src/config/site.ts`). Les proportions sont lues dans le fichier, les filtres se mettent à jour seuls.
+- Une vidéo demande deux fichiers : le mp4 et sa première image en webp. Le mp4 ne se charge qu'à l'ouverture.
+- Sous 18 créas, chaque colonne reprend toutes les créas dans un ordre décalé. À partir de 18, chaque
+  colonne montre des créas différentes.
+- Le défilement s'arrête au survol, au clavier, hors écran et avec le bouton « Mettre en pause ».
+  Si la personne a demandé moins d'animations, le mur devient une grille fixe.
+
+### Volets
+
+Les sections « Le problème » et « Ce que contient un batch » utilisent `src/components/Volets.astro` :
+un seul volet ouvert à la fois, côte à côte sur grand écran, empilés sur mobile. Chaque volet a un nom
+court (`court`), un titre, un texte, des lignes de schéma (`lignes`) et une pastille (`statut`).
+Sans JavaScript, tous les volets restent ouverts.
 
 ## Arborescence
 

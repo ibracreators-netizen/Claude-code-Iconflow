@@ -1,0 +1,732 @@
+---
+/*
+ * Mur de créas : colonnes qui défilent lentement, sur un plan incliné.
+ * - Les créas viennent de site.mur (src/config/site.ts).
+ * - Filtres par type (vidéo, static) et par catégorie (skincare, haircare).
+ * - Un clic ouvre la créa en grand ; les vidéos ne se chargent qu'à ce moment-là.
+ * - Le défilement s'arrête au survol, au clavier, hors écran, et sur demande (bouton Pause).
+ * - Moins d'animations demandé : une grille fixe, sans défilement.
+ */
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { imageMetadata } from 'astro/assets/utils';
+import Etiquette from './Etiquette.astro';
+import { site } from '../config/site';
+
+interface Props {
+  // Lien vers la page Réalisations sous le mur
+  lien?: boolean;
+  class?: string;
+}
+const { lien = true, class: classe = '' } = Astro.props;
+
+// Les proportions de chaque créa sont lues dans son fichier (public/…)
+const creas = await Promise.all(
+  site.mur.map(async (c, i) => {
+    let largeur = 360;
+    let hauteur = 640;
+    try {
+      const infos = await imageMetadata(await readFile(path.join(process.cwd(), 'public', c.image)));
+      largeur = 360;
+      hauteur = Math.round((360 * infos.height) / infos.width);
+    } catch {
+      // Fichier introuvable ou illisible : on garde un cadre 9:16
+    }
+    return { ...c, i, type: c.video ? 'video' : 'static', largeur, hauteur };
+  }),
+);
+const noms: Record<string, string> = { video: 'Vidéo', static: 'Static', skincare: 'Skincare', haircare: 'Haircare' };
+
+const COLONNES = 6;
+const MIN = 6; // créas par colonne avant répétition
+const vitesses = [1, 1.3, 0.92, 1.22, 1.06, 1.36];
+
+// Assez de créas : chaque colonne a les siennes. Sinon : toutes, dans un ordre décalé.
+const partage = creas.length >= COLONNES * 3;
+const colonnes = Array.from({ length: COLONNES }, (_, c) => {
+  let base;
+  if (partage) base = creas.filter((_, i) => i % COLONNES === c);
+  else {
+    const depart = (c * 3) % Math.max(creas.length, 1);
+    base = [...creas.slice(depart), ...creas.slice(0, depart)];
+  }
+  const suite = [...base];
+  while (base.length && suite.length < MIN) suite.push(...base);
+  return { base, suite, duree: Math.round(suite.length * 9 * vitesses[c]) };
+});
+
+const filtres = [
+  { valeur: 'tout', nom: 'Tout' },
+  { valeur: 'video', nom: 'Vidéos' },
+  { valeur: 'static', nom: 'Statics' },
+  { valeur: 'skincare', nom: 'Skincare' },
+  { valeur: 'haircare', nom: 'Haircare' },
+].filter((f) => f.valeur === 'tout' || creas.some((c) => c.type === f.valeur || c.categorie === f.valeur));
+---
+
+{
+  creas.length > 0 && (
+    <section class:list={['section', 'mur', classe]} aria-labelledby="mur-titre" data-mur data-mode={partage ? 'partage' : 'rotation'}>
+      <div class="conteneur">
+        <div class="entete centre" data-apparait>
+          <Etiquette>Les créas</Etiquette>
+          <h2 id="mur-titre">
+            Ce que vos clientes voient.
+            <br />
+            <em>Dans leur fil, chaque semaine.</em>
+          </h2>
+          <p class="chapo">Vidéos et statics, pensés pour le fil, les stories et les Reels. Ouvrez une créa pour la voir en grand.</p>
+        </div>
+
+        <div class="mur-barre">
+          <div class="mur-filtres" role="group" aria-label="Filtrer les créas">
+            {filtres.map((f, i) => (
+              <button type="button" data-filtre={f.valeur} aria-pressed={i === 0 ? 'true' : 'false'}>
+                {f.nom}
+              </button>
+            ))}
+          </div>
+          <button type="button" class="mur-pause" data-mur-pause aria-pressed="false">
+            <span class="mur-pause-icone" aria-hidden="true" />
+            <span data-mur-pause-texte>Mettre en pause</span>
+          </button>
+        </div>
+        <p class="sr" aria-live="polite" data-mur-compte />
+      </div>
+
+      <div class="mur-scene">
+        <div class="mur-plan">
+          {colonnes.map((col) => (
+            <ul class="mur-colonne" style={`--duree:${col.duree}s`}>
+              {[...col.suite, ...col.suite].map((c, rang) => {
+                const original = rang < col.base.length;
+                return (
+                  <li
+                    data-o={original ? '' : undefined}
+                    data-i={c.i}
+                    data-type={c.type}
+                    data-cat={c.categorie}
+                    aria-hidden={original ? undefined : 'true'}
+                  >
+                    <button
+                      type="button"
+                      class="tuile"
+                      tabindex={original ? undefined : -1}
+                      aria-label={`Agrandir. ${c.alt}`}
+                      data-image={c.image}
+                      data-video={c.video || undefined}
+                      data-alt={c.alt}
+                      data-ratio={`${c.largeur} / ${c.hauteur}`}
+                    >
+                      <img src={c.image} alt="" width={c.largeur} height={c.hauteur} loading="lazy" decoding="async" />
+                      <span class="tuile-badge" aria-hidden="true">
+                        {c.type === 'video' && <i class="lecture" />}
+                        {noms[c.type]}
+                        <span class="tuile-cat"> · {noms[c.categorie]}</span>
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ))}
+        </div>
+      </div>
+
+      {lien && (
+        <p class="mur-suite">
+          <a class="lien-fleche" href="/realisations/">
+            Toutes les réalisations
+          </a>
+        </p>
+      )}
+
+      <dialog class="visionneuse" aria-label="Créa en grand" data-visionneuse>
+        <div class="vis-cadre">
+          <div class="vis-media" data-vis-media />
+          <p class="vis-legende">
+            <span class="vis-type" data-vis-type />
+            <span data-vis-texte />
+          </p>
+        </div>
+        <button type="button" class="vis-bouton vis-fermer" data-vis-fermer aria-label="Fermer">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+        <button type="button" class="vis-bouton vis-prec" data-vis-prec aria-label="Créa précédente">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m14.500 5-7 7 7 7" />
+          </svg>
+        </button>
+        <button type="button" class="vis-bouton vis-suiv" data-vis-suiv aria-label="Créa suivante">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="m9.500 5 7 7-7 7" />
+          </svg>
+        </button>
+      </dialog>
+    </section>
+  )
+}
+
+<script>
+  const MIN = 6;
+  const SECONDES = 9;
+  const vitesses = [1, 1.3, 0.92, 1.22, 1.06, 1.36];
+  const noms: Record<string, string> = { video: 'Vidéo', static: 'Static', skincare: 'Skincare', haircare: 'Haircare' };
+  const calme = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  document.querySelectorAll<HTMLElement>('[data-mur]').forEach((mur) => {
+    const colonnes = Array.from(mur.querySelectorAll<HTMLElement>('.mur-colonne'));
+    const originaux = colonnes.map((col) => Array.from(col.querySelectorAll<HTMLElement>(':scope > li[data-o]')));
+    const compte = mur.querySelector<HTMLElement>('[data-mur-compte]');
+    let filtre = 'tout';
+
+    const garde = (li: HTMLElement) => filtre === 'tout' || li.dataset.type === filtre || li.dataset.cat === filtre;
+
+    // Créas visibles, sans doublon, dans l'ordre du fichier de réglages
+    const visibles = () => {
+      const vues = new Map<string, HTMLElement>();
+      originaux.flat().forEach((li) => {
+        if (garde(li) && !vues.has(li.dataset.i!)) vues.set(li.dataset.i!, li);
+      });
+      return [...vues.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([, li]) => li);
+    };
+
+    const copie = (li: HTMLElement) => {
+      const c = li.cloneNode(true) as HTMLElement;
+      c.removeAttribute('data-o');
+      c.setAttribute('aria-hidden', 'true');
+      c.querySelector('button')?.setAttribute('tabindex', '-1');
+      return c;
+    };
+
+    // ——— Filtres : chaque colonne est recomposée avec les créas gardées ———
+    const boutons = mur.querySelectorAll<HTMLButtonElement>('[data-filtre]');
+    boutons.forEach((b) =>
+      b.addEventListener('click', () => {
+        filtre = b.dataset.filtre ?? 'tout';
+        boutons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+        colonnes.forEach((col, n) => {
+          const base = originaux[n].filter(garde);
+          col.hidden = base.length === 0;
+          if (!base.length) return col.replaceChildren();
+          const suite = [...base];
+          while (suite.length < MIN) suite.push(...base.map(copie));
+          col.replaceChildren(...suite, ...suite.map(copie));
+          col.style.setProperty('--duree', `${Math.round(suite.length * SECONDES * vitesses[n])}s`);
+        });
+        const n = visibles().length;
+        if (compte) compte.textContent = `${n} créa${n > 1 ? 's' : ''} affichée${n > 1 ? 's' : ''}`;
+      }),
+    );
+
+    // ——— Pause : bouton, et automatiquement quand le mur sort de l'écran ———
+    const pause = mur.querySelector<HTMLButtonElement>('[data-mur-pause]');
+    const texte = mur.querySelector<HTMLElement>('[data-mur-pause-texte]');
+    pause?.addEventListener('click', () => {
+      const arret = mur.classList.toggle('en-pause');
+      pause.setAttribute('aria-pressed', String(arret));
+      if (texte) texte.textContent = arret ? 'Relancer' : 'Mettre en pause';
+    });
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(([e]) => mur.classList.toggle('hors-champ', !e.isIntersecting), {
+        rootMargin: '200px 0px',
+      }).observe(mur);
+    }
+
+    // ——— Créa en grand ———
+    const boite = mur.querySelector<HTMLDialogElement>('[data-visionneuse]');
+    const media = mur.querySelector<HTMLElement>('[data-vis-media]');
+    const type = mur.querySelector<HTMLElement>('[data-vis-type]');
+    const legende = mur.querySelector<HTMLElement>('[data-vis-texte]');
+    if (!boite || !media || typeof boite.showModal !== 'function') return;
+    let liste: HTMLElement[] = [];
+    let rang = 0;
+    let origine: HTMLElement | null = null;
+
+    const montrer = () => {
+      const li = liste[rang];
+      const d = li.querySelector<HTMLElement>('.tuile')!.dataset;
+      media.style.setProperty('--ratio', d.ratio ?? '9 / 16');
+      if (d.video) {
+        const v = document.createElement('video');
+        v.src = d.video;
+        v.poster = d.image ?? '';
+        v.muted = true;
+        v.loop = true;
+        v.playsInline = true;
+        v.controls = true;
+        v.autoplay = !calme;
+        v.setAttribute('aria-label', d.alt ?? '');
+        media.replaceChildren(v);
+      } else {
+        const img = document.createElement('img');
+        img.src = d.image ?? '';
+        img.alt = d.alt ?? '';
+        media.replaceChildren(img);
+      }
+      if (type) type.textContent = `${noms[li.dataset.type ?? '']} · ${noms[li.dataset.cat ?? '']}`;
+      if (legende) legende.textContent = `${rang + 1} / ${liste.length}`;
+    };
+    const aller = (pas: number) => {
+      rang = (rang + pas + liste.length) % liste.length;
+      montrer();
+    };
+
+    mur.querySelector('.mur-scene')?.addEventListener('click', (e) => {
+      const tuile = (e.target as HTMLElement).closest<HTMLElement>('.tuile');
+      const li = tuile?.closest<HTMLElement>('li');
+      if (!tuile || !li) return;
+      liste = visibles();
+      rang = Math.max(0, liste.findIndex((x) => x.dataset.i === li.dataset.i));
+      origine = tuile;
+      montrer();
+      boite.showModal();
+    });
+    mur.querySelector('[data-vis-fermer]')?.addEventListener('click', () => boite.close());
+    mur.querySelector('[data-vis-prec]')?.addEventListener('click', () => aller(-1));
+    mur.querySelector('[data-vis-suiv]')?.addEventListener('click', () => aller(1));
+    boite.addEventListener('click', (e) => {
+      if (e.target === boite) boite.close();
+    });
+    boite.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') aller(-1);
+      if (e.key === 'ArrowRight') aller(1);
+    });
+    boite.addEventListener('close', () => {
+      media.replaceChildren();
+      if (origine?.isConnected) origine.focus({ preventScroll: true });
+    });
+  });
+</script>
+
+<style>
+  .mur {
+    position: relative;
+    overflow: hidden;
+    background: radial-gradient(52% 38% at 50% 62%, rgba(25, 195, 90, 0.13), rgba(25, 195, 90, 0) 72%);
+  }
+  .mur .entete {
+    margin-bottom: clamp(24px, 3.4vw, 40px);
+  }
+
+  /* ——— Filtres et pause ——— */
+  .mur-barre {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: var(--e-3) var(--e-5);
+    margin-bottom: clamp(28px, 4vw, 48px);
+  }
+  .mur-filtres {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 6px;
+    border-radius: var(--r-pilule);
+    border: 1px solid var(--trait);
+    background: var(--blanc);
+    box-shadow: var(--ombre-pastille);
+  }
+  .mur-filtres button {
+    min-height: 44px;
+    padding: 8px 18px;
+    border: 0;
+    border-radius: var(--r-pilule);
+    background: transparent;
+    font-weight: 600;
+    font-size: var(--t-petit);
+    cursor: pointer;
+    transition:
+      background-color var(--transition),
+      color var(--transition),
+      box-shadow var(--transition);
+  }
+  .mur-filtres button:hover {
+    background: var(--ivoire);
+  }
+  .mur-filtres button[aria-pressed='true'] {
+    background: var(--degrade-vert);
+    box-shadow: var(--halo-vert-petit);
+  }
+  .mur-pause {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 4px;
+    border: 0;
+    background: none;
+    color: var(--gris);
+    font-size: var(--t-petit);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .mur-pause:hover {
+    color: var(--encre);
+  }
+  .mur-pause-icone {
+    width: 10px;
+    height: 12px;
+    border-inline: 3px solid currentColor;
+  }
+  .mur-pause[aria-pressed='true'] .mur-pause-icone {
+    width: 0;
+    height: 0;
+    border: 6px solid transparent;
+    border-left: 10px solid currentColor;
+    border-right: 0;
+  }
+
+  /* ——— Le mur ——— */
+  .mur-scene {
+    --l: clamp(112px, 26vw, 150px);
+    --ecart: clamp(10px, 1.2vw, 16px);
+    height: clamp(440px, 58vw, 700px);
+    overflow: hidden;
+    perspective: 1500px;
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+    mask-image: linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%);
+  }
+  .mur-plan {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: var(--ecart);
+    height: 100%;
+    transform: rotateX(20deg) rotateZ(-6deg) scale(1.18);
+    transform-origin: 50% 46%;
+  }
+  .mur-colonne {
+    flex: none;
+    width: var(--l);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .mur-colonne li {
+    margin-bottom: var(--ecart);
+  }
+  .mur-colonne:nth-child(n + 4) {
+    display: none;
+  }
+  .tuile {
+    position: relative;
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    border-radius: clamp(12px, 1.4vw, 18px);
+    background: var(--ivoire-fonce);
+    overflow: hidden;
+    cursor: zoom-in;
+    box-shadow:
+      0 0 0 1px rgba(14, 15, 12, 0.08),
+      0 18px 32px -18px rgba(14, 15, 12, 0.45);
+    transition:
+      scale 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      box-shadow 260ms ease;
+  }
+  .tuile img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .tuile:focus-visible {
+    outline: 3px solid var(--vert);
+    outline-offset: 3px;
+  }
+  .tuile-badge {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: var(--r-pilule);
+    background: rgba(10, 14, 11, 0.72);
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .tuile-cat {
+    display: none;
+  }
+  .lecture {
+    border: 4px solid transparent;
+    border-left: 7px solid #3ee27d;
+    border-right: 0;
+  }
+  @media (hover: hover) {
+    .tuile:hover {
+      scale: 1.04;
+      box-shadow:
+        0 0 0 2px var(--vert-vif),
+        0 0 42px rgba(25, 195, 90, 0.45),
+        0 22px 36px -18px rgba(14, 15, 12, 0.5);
+    }
+  }
+  .mur-suite {
+    margin-top: clamp(20px, 3vw, 36px);
+    text-align: center;
+  }
+
+  /* Défilement : chaque colonne contient deux fois la même suite */
+  @media (prefers-reduced-motion: no-preference) {
+    .mur-pause {
+      display: inline-flex;
+    }
+    .mur-colonne {
+      animation: mur-defile var(--duree, 60s) linear infinite;
+      will-change: transform;
+    }
+    .mur-colonne:nth-child(even) {
+      animation-direction: reverse;
+    }
+    .mur.en-pause .mur-colonne,
+    .mur.hors-champ .mur-colonne,
+    .mur-scene:focus-within .mur-colonne {
+      animation-play-state: paused;
+    }
+    @media (hover: hover) {
+      .mur-scene:hover .mur-colonne {
+        animation-play-state: paused;
+      }
+    }
+  }
+  @keyframes mur-defile {
+    to {
+      transform: translate3d(0, -50%, 0);
+    }
+  }
+
+  /* Petit écran : les filtres deviennent des pastilles séparées */
+  @media (max-width: 639px) {
+    .mur-filtres {
+      gap: 8px;
+      padding: 0;
+      border: 0;
+      background: none;
+      box-shadow: none;
+    }
+    .mur-filtres button {
+      padding-inline: 16px;
+      border: 1px solid var(--trait);
+      background: var(--blanc);
+      box-shadow: var(--ombre-pastille);
+    }
+    .mur-filtres button[aria-pressed='true'] {
+      border-color: transparent;
+      box-shadow: var(--halo-vert-petit);
+    }
+  }
+  @media (min-width: 640px) {
+    .mur-scene {
+      --l: clamp(130px, 19vw, 190px);
+    }
+    .tuile-cat {
+      display: inline;
+    }
+    .mur-colonne:nth-child(4) {
+      display: block;
+    }
+  }
+  @media (min-width: 960px) {
+    .mur-scene {
+      --l: clamp(150px, 15.5vw, 210px);
+    }
+    .mur-colonne:nth-child(5) {
+      display: block;
+    }
+    .tuile-badge {
+      left: 10px;
+      bottom: 10px;
+      font-size: 0.75rem;
+    }
+  }
+  @media (min-width: 1240px) {
+    .mur-scene {
+      --l: clamp(170px, 13.6vw, 220px);
+    }
+    .mur-colonne:nth-child(6) {
+      display: block;
+    }
+  }
+
+  /* Moins d'animations : une grille fixe, à plat, sans répétition */
+  @media (prefers-reduced-motion: reduce) {
+    .mur-scene {
+      height: auto;
+      perspective: none;
+      -webkit-mask-image: none;
+      mask-image: none;
+      padding-inline: var(--marge);
+    }
+    .mur-plan {
+      flex-wrap: wrap;
+      height: auto;
+      transform: none;
+    }
+    .mur-colonne li:not([data-o]) {
+      display: none;
+    }
+    .mur[data-mode='rotation'] .mur-colonne:not(:first-child) {
+      display: none;
+    }
+    .mur[data-mode='rotation'] .mur-colonne:first-child {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+      align-items: start;
+      gap: var(--ecart);
+      width: min(100%, var(--largeur));
+    }
+    .mur[data-mode='rotation'] .mur-colonne li {
+      margin: 0;
+    }
+  }
+
+  /* ——— Créa en grand ——— */
+  .visionneuse {
+    width: 100%;
+    max-width: none;
+    height: 100%;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #fff;
+    overflow: hidden;
+  }
+  .visionneuse[open] {
+    display: grid;
+    place-items: center;
+  }
+  .visionneuse::backdrop {
+    background: rgba(6, 13, 8, 0.86);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+  :global(html:has(.visionneuse[open])) {
+    overflow: hidden;
+  }
+  .vis-cadre {
+    display: grid;
+    gap: 14px;
+    justify-items: center;
+  }
+  .vis-media {
+    --ratio: 9 / 16;
+    height: min(76dvh, 760px);
+    max-width: calc(100vw - 32px);
+    aspect-ratio: var(--ratio);
+    border-radius: 22px;
+    background: #0b0f0c;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.14),
+      0 0 90px rgba(25, 195, 90, 0.28),
+      0 40px 80px -30px rgba(0, 0, 0, 0.8);
+  }
+  .vis-media :global(img),
+  .vis-media :global(video) {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .vis-legende {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0;
+    color: rgba(255, 255, 255, 0.78);
+    font-size: var(--t-petit);
+    font-variant-numeric: tabular-nums;
+  }
+  .vis-type {
+    padding: 5px 12px;
+    border-radius: var(--r-pilule);
+    background: var(--degrade-vert);
+    color: var(--encre);
+    font-size: var(--t-mini);
+    font-weight: 600;
+  }
+  .vis-bouton {
+    position: fixed;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    cursor: pointer;
+    transition: background-color var(--transition);
+  }
+  .vis-bouton:hover {
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .vis-bouton:focus-visible {
+    outline: 2px solid #3ee27d;
+    outline-offset: 3px;
+  }
+  .vis-bouton svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .vis-fermer {
+    top: max(16px, env(safe-area-inset-top));
+    right: 16px;
+  }
+  .vis-prec,
+  .vis-suiv {
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+  .vis-prec {
+    left: 16px;
+  }
+  .vis-suiv {
+    right: 16px;
+  }
+  @media (min-width: 720px) {
+    .vis-prec,
+    .vis-suiv {
+      top: 50%;
+      bottom: auto;
+      translate: 0 -50%;
+    }
+    .vis-prec {
+      left: max(24px, calc(50vw - 380px));
+    }
+    .vis-suiv {
+      right: max(24px, calc(50vw - 380px));
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .visionneuse[open] .vis-cadre {
+      animation: vis-entre 320ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+  }
+  @keyframes vis-entre {
+    from {
+      opacity: 0;
+      scale: 0.96;
+    }
+  }
+</style>

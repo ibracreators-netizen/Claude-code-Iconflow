@@ -70,6 +70,59 @@ export const site = {
     libelleLien: 'Ouvrir IconFlow Studio',
   },
 
+  // ————— MUR DE CRÉAS (accueil et page Réalisations) —————
+  // Pour ajouter une créa : déposer le fichier dans public/creas/, puis ajouter une ligne ici.
+  //   image     = le visuel (pour une vidéo : sa première image)
+  //   video     = le fichier mp4, seulement pour une vidéo
+  //   categorie = 'skincare' ou 'haircare'
+  //   alt       = ce que montre la créa, en une phrase
+  // Les proportions (9:16, 4:5, 1:1) sont lues dans le fichier, rien à indiquer.
+  // À partir de 18 créas, chaque colonne du mur montre des créas différentes.
+  mur: [
+    {
+      image: '/creas/iconflow/video-masque.webp',
+      video: '/creas/iconflow/video-masque.mp4',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : une femme applique un masque sur son visage',
+    },
+    {
+      image: '/creas/iconflow/static-chute.webp',
+      video: '',
+      categorie: 'haircare',
+      alt: 'Pub static haircare : une huile contre la chute de cheveux',
+    },
+    {
+      image: '/creas/iconflow/video-eclat.webp',
+      video: '/creas/iconflow/video-eclat.mp4',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : une femme applique un soin sur sa joue',
+    },
+    {
+      image: '/creas/iconflow/static-avant-apres.webp',
+      video: '',
+      categorie: 'haircare',
+      alt: 'Pub static haircare : boucles avant et après',
+    },
+    {
+      image: '/creas/iconflow/static-brillance.webp',
+      video: '',
+      categorie: 'haircare',
+      alt: 'Pub static haircare : une gamme de soins pour la brillance',
+    },
+    {
+      image: '/creas/iconflow/video-serum.webp',
+      video: '/creas/iconflow/video-serum.mp4',
+      categorie: 'skincare',
+      alt: 'Pub vidéo skincare : une femme présente un sérum',
+    },
+    {
+      image: '/creas/iconflow/static-rituel.webp',
+      video: '',
+      categorie: 'haircare',
+      alt: 'Pub static haircare : un rituel de soins pour cheveux',
+    },
+  ],
+
   // Envoi du formulaire d'éligibilité
   formulaire: {
     // Adresse d'un webhook (GoHighLevel, Formspree, autre). Vide = non utilisé.
@@ -142,30 +195,75 @@ export const site = {
       },
     ],
 
+    // Chaque bloc : « court » = nom du volet fermé ; « lignes » et « statut » = le petit
+    // schéma affiché dans le volet ouvert, sur la page d'accueil.
     inclus: [
       {
+        court: 'Vidéos et statics',
         titre: 'Vidéos et statics',
         texte: 'Le mix entre vidéos et statics se choisit chaque mois, selon ce qui marche sur votre compte.',
+        lignes: [
+          { image: '/creas/iconflow/video-masque.webp', titre: 'Vidéo', sous: 'Concept neuf' },
+          { image: '/creas/iconflow/static-avant-apres.webp', titre: 'Static', sous: 'Concept neuf' },
+          { image: '/creas/iconflow/static-brillance.webp', titre: 'Déclinaison', sous: "D'une pub gagnante" },
+        ],
+        statut: { nom: 'Le mix', valeur: 'choisi chaque mois' },
       },
       {
+        court: '3 hooks',
         titre: '3 hooks par vidéo',
         texte: 'Chaque vidéo arrive avec trois débuts différents, pour tester sans attendre le batch suivant.',
+        lignes: [
+          { titre: 'Hook 1', sous: 'Même vidéo, premier début' },
+          { titre: 'Hook 2', sous: 'Même vidéo, deuxième début' },
+          { titre: 'Hook 3', sous: 'Même vidéo, troisième début' },
+        ],
+        statut: { nom: 'Par vidéo', valeur: '3 hooks' },
       },
       {
+        court: '3 formats',
         titre: '3 formats, prêts à publier',
         texte: 'Chaque créa est livrée en 9:16, 4:5 et 1:1, avec le texte de la pub Meta.',
+        lignes: [
+          { forme: '9:16', titre: '9:16', sous: 'Stories et Reels' },
+          { forme: '4:5', titre: '4:5', sous: 'Fil' },
+          { forme: '1:1', titre: '1:1', sous: 'Carré' },
+          { titre: 'Texte de la pub', sous: 'Livré avec chaque créa' },
+        ],
+        statut: { nom: 'Prêt à publier', valeur: 'sur Meta' },
       },
       {
+        court: 'Stratège créatif',
         titre: 'Un stratège créatif',
         texte: 'Il calcule votre ROAS de rentabilité au démarrage, lit votre compte Meta chaque lundi en lecture seule, choisit les angles de la semaine et décline vos gagnantes.',
+        lignes: [
+          { titre: 'Au démarrage', sous: 'Votre ROAS de rentabilité' },
+          { titre: 'Chaque lundi', sous: 'Lecture de votre compte Meta' },
+          { titre: 'Chaque semaine', sous: 'Angles choisis, gagnantes déclinées' },
+        ],
+        statut: { nom: 'Accès', valeur: 'lecture seule' },
       },
       {
+        court: 'Retouches',
         titre: 'Un tour de retouches',
         texte: 'Un tour de retouches par créa, traité sous 48 heures.',
+        lignes: [
+          { titre: 'Votre retour', sous: 'Créa par créa' },
+          { titre: 'Retouche', sous: 'Traitée sous 48 heures' },
+          { titre: 'Version finale', sous: 'Prête à publier' },
+        ],
+        statut: { nom: 'Délai', valeur: '48 heures' },
       },
       {
+        court: "Droits d'usage",
         titre: "Droits d'usage illimités",
         texte: 'Les créas sont à vous, sans limite de durée ni de support.',
+        lignes: [
+          { titre: 'Vos créas', sous: 'Elles sont à vous' },
+          { titre: 'Durée', sous: 'Sans limite' },
+          { titre: 'Supports', sous: 'Sans limite' },
+        ],
+        statut: { nom: "Droits d'usage", valeur: 'illimités' },
       },
     ],
 

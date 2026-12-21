@@ -4,6 +4,7 @@ import Base from '../../layouts/Base.astro';
 import Appel from '../../components/Appel.astro';
 import CarteCas from '../../components/CarteCas.astro';
 import Etiquette from '../../components/Etiquette.astro';
+import MurCreas from '../../components/MurCreas.astro';
 
 const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre);
 const filtres = [
@@ -47,6 +48,8 @@ const filtres = [
       <p class="aucun discret" data-aucun hidden>Aucune réalisation dans cette catégorie pour le moment.</p>
     </div>
   </section>
+
+  <MurCreas lien={false} />
 
   <Appel />
 </Base>
