@@ -118,10 +118,17 @@ La 3D est faite en CSS, sans bibliothèque. Le script des reliefs tient en quelq
 
 ### Premier écran
 
-Le hero et la bande « Marques clientes » tiennent ensemble dans la hauteur de la fenêtre : on voit tout
+Le premier écran est sombre, et le menu y est en verre fumé tant qu'on n'a pas défilé (option
+`enteteSombre` du gabarit). Le hero et la bande « Marques clientes » tiennent ensemble dans la hauteur de la fenêtre : on voit tout
 sans défiler, sur ordinateur, tablette et grand téléphone. Sur un petit téléphone, le hero reste entier
 et la bande commence juste dessous. La taille du titre suit la largeur et la hauteur de la fenêtre.
 Si vous allongez le titre ou le texte, vérifiez que le premier écran tient toujours.
+
+### Logos des marques
+
+Liste `logosClientes` dans `src/config/site.ts`, fichiers dans `public/logos-clientes/`. Le fond est
+sombre : il faut des logos blancs sur fond transparent (SVG ou PNG). Les proportions sont lues dans le
+fichier. `echelle` grossit ou réduit un logo (1 = normal). Sur téléphone, les logos défilent.
 
 ### Aperçu d'IconFlow Studio
 

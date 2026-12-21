@@ -1,4 +1,7 @@
 ---
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { imageMetadata } from 'astro/assets/utils';
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import { site } from '../config/site';
@@ -21,6 +24,22 @@ import Volets from '../components/Volets.astro';
 import type { Volet } from '../components/Volets.astro';
 
 const { offre } = site;
+
+// Logos des marques : proportions lues dans les fichiers, pour réserver leur place
+const logos = await Promise.all(
+  site.logosClientes.map(async (l) => {
+    let ratio = 4;
+    try {
+      const infos = await imageMetadata(await readFile(path.join(process.cwd(), 'public', l.fichier)));
+      ratio = infos.width / infos.height;
+    } catch {
+      // Fichier introuvable : on garde un cadre 4:1
+    }
+    // Même surface visuelle pour tous : un logo très allongé est moins haut
+    const hauteur = Math.round(Math.min(46, Math.max(14, (68 * (l.echelle ?? 1)) / Math.sqrt(ratio))));
+    return { ...l, hauteur, largeur: Math.round(hauteur * ratio) };
+  }),
+);
 const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre).slice(0, 4);
 
 // Section « Le problème » : un volet par constat, avec son petit schéma
@@ -65,16 +84,17 @@ const probleme: Volet[] = [
 <Base
   titre="IconFlow — Des pubs Meta fraîches chaque semaine pour le skincare et le haircare"
   description={site.descriptionCourte}
+  enteteSombre
 >
-  <!-- 1. Premier écran : le hero en entier, et juste dessous les marques clientes -->
-  <div class="premier-ecran">
-    <section class="hero" data-lueur>
-      <div class="faisceaux clairs" aria-hidden="true"></div>
-      <div class="hero-horizon" aria-hidden="true"></div>
+  <!-- 1. Premier écran, sombre : le hero en entier, et les marques clientes juste dessous -->
+  <div class="premier-ecran sombre" data-lueur>
+    <div class="faisceaux" aria-hidden="true"></div>
+    <section class="hero">
       <div class="conteneur hero-texte">
-        <Etiquette>Studio créatif · skincare et haircare</Etiquette>
-        <h1 class="t-hero">
-          Des pubs Meta <em>fraîches</em> chaque semaine, pour les marques skincare et haircare.
+        <p class="hero-etiquette">Studio créatif · skincare et haircare</p>
+        <h1>
+          <span>Des pubs Meta fraîches chaque semaine,</span>{' '}
+          <em>pour les marques skincare et haircare.</em>
         </h1>
         <p class="chapo">
           Un batch de nouvelles créas livré chaque {offre.jourLivraison}, et vos gagnantes déclinées. Pour ne plus jamais
@@ -95,16 +115,20 @@ const probleme: Volet[] = [
     <!-- 2. Logos des marques clientes -->
     <section class="logos" aria-labelledby="logos-titre">
       <div class="conteneur logos-bande">
-        <h2 id="logos-titre" class="etiquette">Marques clientes</h2>
+        <h2 id="logos-titre" class="logos-titre">Elles ont travaillé avec IconFlow</h2>
         {
-          site.logosClientes.length ? (
-            <ul class="logos-liste">
-              {site.logosClientes.map((l) => (
-                <li>
-                  <img src={l.fichier} alt={l.nom} height="36" loading="lazy" />
-                </li>
+          logos.length ? (
+            <div class="logos-piste">
+              {[0, 1].map((tour) => (
+                <ul class="logos-liste" aria-hidden={tour ? 'true' : undefined}>
+                  {logos.map((l) => (
+                    <li>
+                      <img src={l.fichier} alt={tour ? '' : l.nom} width={l.largeur} height={l.hauteur} decoding="async" />
+                    </li>
+                  ))}
+                </ul>
               ))}
-            </ul>
+            </div>
           ) : (
             <ARemplir bloc texte="logos avec accord des marques" class="logos-vide" />
           )
@@ -243,97 +267,132 @@ const probleme: Volet[] = [
 </Base>
 
 <style>
-  /* ——— Premier écran : hero + marques clientes tiennent dans la fenêtre ——— */
+  /* ——— Premier écran, sombre : hero + marques clientes dans la hauteur de la fenêtre ——— */
   .premier-ecran {
-    display: grid;
-    grid-template-rows: 1fr auto;
-    /* Le menu flottant passe par-dessus la lumière du haut de page */
-    margin-top: -76px;
-    min-height: 100vh;
-    min-height: 100svh;
-  }
-  .hero {
     position: relative;
     display: grid;
-    align-items: center;
-    padding-block: calc(76px + clamp(20px, 4vh, 56px)) clamp(28px, 6vh, 72px);
+    grid-template-rows: 1fr auto;
+    /* Le menu flottant passe par-dessus */
+    margin-top: -76px;
+    min-height: 100svh;
     overflow: hidden;
     isolation: isolate;
     background:
-      radial-gradient(70% 55% at 50% 0%, rgba(25, 195, 90, 0.2), rgba(25, 195, 90, 0) 70%),
-      radial-gradient(40% 34% at 12% 78%, rgba(25, 195, 90, 0.1), rgba(25, 195, 90, 0) 70%),
-      radial-gradient(40% 34% at 88% 78%, rgba(25, 195, 90, 0.1), rgba(25, 195, 90, 0) 70%),
-      var(--ivoire);
+      radial-gradient(60% 46% at 50% 108%, rgba(25, 195, 90, 0.26), rgba(25, 195, 90, 0) 70%),
+      radial-gradient(80% 60% at 50% -10%, rgba(25, 195, 90, 0.16), rgba(25, 195, 90, 0) 70%),
+      var(--nuit);
   }
-  /* Trame de points très légère, qui s'efface vers les bords */
-  .hero::before {
-    content: '';
-    position: absolute;
-    inset: 0;
+  .premier-ecran > :global(.faisceaux) {
     z-index: -1;
-    background-image: radial-gradient(rgba(14, 15, 12, 0.16) 1px, transparent 1.4px);
-    background-size: 26px 26px;
-    -webkit-mask-image: radial-gradient(60% 62% at 50% 44%, #000 0%, transparent 100%);
-    mask-image: radial-gradient(60% 62% at 50% 44%, #000 0%, transparent 100%);
-    opacity: 0.55;
-    pointer-events: none;
+  }
+  /* Faisceaux plus francs que dans le reste du site : un vert net, sans voile gris */
+  .premier-ecran > :global(.faisceaux)::before,
+  .premier-ecran > :global(.faisceaux)::after {
+    width: 34%;
+    filter: blur(34px);
+    mix-blend-mode: screen;
+    background: linear-gradient(
+      90deg,
+      rgba(25, 195, 90, 0) 0%,
+      rgba(25, 195, 90, 0.5) 34%,
+      rgba(150, 255, 190, 0.62) 50%,
+      rgba(25, 195, 90, 0.5) 66%,
+      rgba(25, 195, 90, 0) 100%
+    );
   }
   /* Lumière sous le pointeur (--mx / --my posés par le script du gabarit) */
-  .hero::after {
+  .premier-ecran::after {
     content: '';
     position: absolute;
     inset: 0;
     z-index: -1;
-    background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 40%), rgba(42, 213, 107, 0.2), rgba(42, 213, 107, 0) 70%);
+    background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 40%), rgba(42, 213, 107, 0.14), rgba(42, 213, 107, 0) 70%);
     opacity: 0;
     transition: opacity 500ms ease;
     pointer-events: none;
   }
   @media (hover: hover) {
-    .hero:hover::after {
+    .premier-ecran:hover::after {
       opacity: 1;
     }
   }
-  /* Horizon lumineux : un grand arc vert qui se lève derrière le bas du hero */
-  .hero-horizon {
-    position: absolute;
-    left: 50%;
-    bottom: 0;
-    z-index: -1;
-    width: max(1500px, 150vw);
-    aspect-ratio: 3 / 1;
-    /* Seul le sommet de l'arc dépasse, sous le texte */
-    translate: -50% calc(100% - clamp(30px, 7vh, 84px));
-    border-radius: 50%;
-    border-top: 1.5px solid rgba(25, 195, 90, 0.7);
-    background: radial-gradient(60% 100% at 50% 0%, rgba(255, 255, 255, 0.95), rgba(246, 244, 236, 0.9) 60%, var(--ivoire));
-    box-shadow:
-      0 -2px 18px rgba(25, 195, 90, 0.55),
-      0 -40px 120px rgba(25, 195, 90, 0.38),
-      inset 0 26px 60px rgba(25, 195, 90, 0.16);
-    pointer-events: none;
+  .hero {
+    display: grid;
+    align-items: center;
+    padding-block: calc(76px + clamp(20px, 4vh, 56px)) clamp(20px, 4vh, 48px);
   }
   .hero-texte {
-    position: relative;
     display: grid;
-    gap: clamp(16px, 2.8vh, 28px);
+    gap: clamp(16px, 2.8vh, 30px);
     justify-items: center;
     text-align: center;
   }
+  /* Étiquette en pilule blanche, comme un badge posé sur le fond nuit */
+  .hero-etiquette {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 18px 9px 14px;
+    border-radius: var(--r-pilule);
+    background: var(--blanc);
+    color: var(--encre);
+    font-size: var(--t-petit);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+    box-shadow:
+      0 0 0 4px rgba(255, 255, 255, 0.08),
+      0 0 40px rgba(25, 195, 90, 0.35);
+  }
+  .hero-etiquette::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--vert);
+    box-shadow:
+      0 0 0 3px rgba(17, 174, 75, 0.18),
+      0 0 10px 1px rgba(17, 174, 75, 0.8);
+    flex: none;
+  }
   .hero-texte h1 {
-    /* Taille calée sur la largeur ET la hauteur de la fenêtre : le hero reste entier */
-    font-size: clamp(2.25rem, min(5.7vw, 9.6vh), 5.5rem);
-    max-width: 15.5em;
-    line-height: 1;
-    letter-spacing: -0.035em;
+    display: grid;
+    justify-items: center;
+    gap: 0.04em;
+    /* Taille calée sur la largeur ET la hauteur de la fenêtre : le premier écran reste entier */
+    font-size: clamp(2rem, min(4.15vw, 8.2vh), 4.5rem);
+    line-height: 1.04;
+    letter-spacing: -0.04em;
+    font-weight: 600;
     text-wrap: balance;
   }
+  .hero-texte h1 span {
+    background: linear-gradient(180deg, #fff 45%, #c3cfc7 100%);
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
   .hero-texte h1 em {
+    font-size: 1.1em;
     letter-spacing: -0.02em;
-    padding-inline: 0.06em;
+    line-height: 1.08;
+  }
+  @media (min-width: 1100px) {
+    .hero-texte h1 > * {
+      white-space: nowrap;
+    }
+  }
+  @media (forced-colors: active) {
+    .hero-texte h1 span {
+      background: none;
+      color: CanvasText;
+    }
   }
   .hero-texte .chapo {
-    max-width: 38em;
+    max-width: 34em;
+    color: rgba(255, 255, 255, 0.74);
   }
   .hero-texte .boutons {
     justify-content: center;
@@ -343,7 +402,7 @@ const probleme: Volet[] = [
     flex-wrap: wrap;
     justify-content: center;
     gap: 8px 22px;
-    color: var(--gris);
+    color: rgba(255, 255, 255, 0.7);
     font-size: var(--t-petit);
     font-weight: 500;
   }
@@ -364,27 +423,22 @@ const probleme: Volet[] = [
     box-shadow: 0 0 10px rgba(25, 195, 90, 0.5);
   }
 
+  /* Entrée en scène, une seule fois */
   @media (prefers-reduced-motion: no-preference) {
-    /* Entrée : le texte se pose, ligne après ligne */
     .hero-texte > * {
       animation: pose 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
     }
     .hero-texte > :nth-child(2) {
-      /* Le titre reste opaque dès le départ : c'est le plus grand élément de la page */
-      animation-name: pose-titre;
-      animation-delay: 60ms;
+      animation-delay: 80ms;
     }
     .hero-texte > :nth-child(3) {
-      animation-delay: 140ms;
+      animation-delay: 160ms;
     }
     .hero-texte > :nth-child(4) {
-      animation-delay: 220ms;
+      animation-delay: 240ms;
     }
     .hero-texte > :nth-child(5) {
-      animation-delay: 300ms;
-    }
-    .hero-horizon {
-      animation: leve 1400ms cubic-bezier(0.16, 0.8, 0.2, 1) both;
+      animation-delay: 320ms;
     }
   }
   @keyframes pose {
@@ -393,46 +447,86 @@ const probleme: Volet[] = [
       translate: 0 14px;
     }
   }
-  @keyframes pose-titre {
-    from {
-      translate: 0 14px;
-    }
-  }
-  @keyframes leve {
-    from {
-      translate: -50% 100%;
-    }
-  }
 
-  /* ——— Logos : bande fine, au bas du premier écran ——— */
+  /* Marques clientes, en bas du premier écran */
   .logos {
-    position: relative;
-    z-index: 2;
-    background: var(--ivoire);
-    border-top: 1px solid var(--trait);
-    padding-block: clamp(14px, 2.4vh, 24px);
+    padding-block: clamp(14px, 2.6vh, 26px) clamp(18px, 3.4vh, 34px);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
   }
   .logos-bande {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: var(--e-6);
-    align-items: center;
+    justify-items: center;
+    gap: clamp(10px, 1.8vh, 18px);
+  }
+  .logos-titre {
+    font-family: var(--texte);
+    font-size: var(--t-mini);
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    line-height: 1.3;
+    color: rgba(255, 255, 255, 0.55);
+  }
+  .logos-piste {
+    display: flex;
+    max-width: 100%;
   }
   .logos-liste {
     display: flex;
-    flex-wrap: wrap;
+    flex: none;
     align-items: center;
-    gap: var(--e-4) var(--e-7);
+    gap: clamp(36px, 6vw, 88px);
+    min-height: 40px;
+  }
+  /* La seconde liste ne sert qu'au défilement sur petit écran */
+  .logos-liste + .logos-liste {
+    display: none;
   }
   .logos-liste img {
-    height: 36px;
-    width: auto;
-    filter: grayscale(1);
-    opacity: 0.8;
+    display: block;
+    max-width: none;
+    opacity: 0.72;
+    transition: opacity var(--transition);
+  }
+  .logos-liste li:hover img {
+    opacity: 1;
   }
   .logos-bande :global(.logos-vide) {
+    width: 100%;
     min-height: 52px;
-    padding: var(--e-2) var(--e-3);
+  }
+  @media (max-width: 760px) {
+    .logos-liste {
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px 34px;
+    }
+  }
+  /* Petit écran : les logos défilent en continu */
+  @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+    .logos-bande {
+      padding-inline: 0;
+    }
+    .logos-piste {
+      width: 100%;
+      overflow: hidden;
+      -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+      mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+    }
+    .logos-liste,
+    .logos-liste + .logos-liste {
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 0;
+      animation: defile-logos 22s linear infinite;
+    }
+    .logos-liste li {
+      padding-inline: 22px;
+    }
+  }
+  @keyframes defile-logos {
+    to {
+      translate: -100% 0;
+    }
   }
 
   .suite {
@@ -552,18 +646,17 @@ const probleme: Volet[] = [
   /* Téléphone : tout le hero doit tenir sur le premier écran */
   @media (max-width: 560px) {
     .hero {
-      padding-block: calc(76px + 14px) 44px;
+      padding-block: calc(76px + 14px) 18px;
     }
     .hero-texte {
       gap: 14px;
     }
-    .hero-texte :global(.etiquette) {
-      font-size: 0.6875rem;
-      letter-spacing: 0.04em;
-      padding-block: 6px;
+    .hero-etiquette {
+      padding: 7px 14px 7px 11px;
+      font-size: 0.75rem;
     }
     .hero-texte h1 {
-      font-size: clamp(2rem, 9.4vw, 2.5rem);
+      font-size: clamp(1.875rem, 8.8vw, 2.375rem);
     }
     .hero-texte .chapo {
       font-size: 1rem;
@@ -589,10 +682,6 @@ const probleme: Volet[] = [
     .garantie-grille,
     .faq-grille {
       grid-template-columns: 1fr;
-    }
-    .logos-bande {
-      grid-template-columns: 1fr;
-      gap: var(--e-4);
     }
   }
 </style>

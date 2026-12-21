@@ -13,7 +13,6 @@ Rien n'a été inventé : pas de chiffre, de logo, de témoignage ni de marque c
 | `reseaux` | Liens des réseaux sociaux | Pied de page |
 | `liens.agenda` | Lien de réservation de l'appel de 15 minutes | Page Éligibilité, après l'envoi du formulaire |
 | `liens.lab` | URL IconFlow Lab | Calculateur (sous 300 €), page Offre, page Éligibilité |
-| `logosClientes` | Logos des marques clientes, **avec leur accord** (fichiers dans `public/logos-clientes/`) | Accueil, bande sous le hero |
 | `equipe` | Photos, noms, rôles (fichiers dans `public/equipe/`) | Page À propos |
 | `logo` | Logo complet, à déposer dans `public/brand/` | Menu et pied de page (aujourd'hui : pictogramme + nom en texte) |
 | `legal.raisonSociale` | Raison sociale | Mentions légales, confidentialité |
@@ -67,8 +66,17 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   - le bloc « Performance » ne montre aucun chiffre, et le lien vers l'outil de visionnage n'apparaît pas ;
   - les lignes (« Batch du vendredi », « Scripts de la semaine prochaine », l'échange sur le Concept 03,
     l'historique des décisions) sont des exemples. À relire.
-- **Premier écran de l'accueil** : le hero n'a plus de téléphones ni de vidéos. Sous les boutons, trois
-  points : « Livré chaque vendredi », « Sans engagement », « Dès 300 € par jour de budget pub ». À relire.
+- **Premier écran de l'accueil** : il est sombre (fond nuit, lumière verte), sans téléphone ni vidéo, avec
+  les marques clientes en bas du même écran. Le brief demandait un fond clair et une seule section
+  sombre : ce choix suit vos retours. Sous les boutons, trois points : « Livré chaque vendredi »,
+  « Sans engagement », « Dès 300 € par jour de budget pub ». À relire.
+- **Logos des marques** (`logosClientes`, fichiers dans `public/logos-clientes/`) : Doux Cachemire,
+  Afrikaan Locks, Kōya Paris et Dry Monday, sous le titre « Elles ont travaillé avec IconFlow ».
+  - À confirmer : chaque marque est d'accord pour apparaître sur le site.
+  - Les logos sont passés en blanc pour le fond sombre (l'or d'Afrikaan Locks et la goutte turquoise de
+    Dry Monday ne sont donc plus en couleur). À confirmer avec les marques si besoin.
+  - Le fichier d'Afrikaan Locks est petit (170 px de large) : il peut paraître un peu flou sur un écran
+    très net. Un fichier SVG ou plus grand réglerait ça.
 - **Section « La méthode » de l'accueil** (`src/components/Methode.astro`) : les trois schémas (« Votre
   compte Meta » avec Gagnante / S'essouffle / À remplacer, « Batch du vendredi », « Une recette,
   réutilisée ») illustrent le texte, sans chiffre. Le titre est « Trois temps. Chaque semaine. ». À relire.

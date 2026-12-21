@@ -23,6 +23,7 @@ interface Props {
   nonIndexe?: boolean;
   donnees?: Record<string, unknown>[]; // blocs JSON-LD propres à la page
   prechargement?: string; // image à précharger (visuel principal)
+  enteteSombre?: boolean; // la page commence par un écran sombre : menu en verre fumé tant qu'on est en haut
 }
 
 const {
@@ -32,6 +33,7 @@ const {
   nonIndexe = false,
   donnees = [],
   prechargement,
+  enteteSombre = false,
 } = Astro.props;
 
 const canonique = new URL(Astro.url.pathname, site.url).href;
@@ -86,7 +88,7 @@ const blocs = [organisation, ...donnees];
     {blocs.map((bloc) => <script is:inline type="application/ld+json" set:html={JSON.stringify(bloc)} />)}
   </head>
 
-  <body>
+  <body class={enteteSombre ? 'tete-sombre' : undefined}>
     <a class="evitement" href="#contenu">Aller au contenu</a>
 
     <header class="entete-site" data-entete>
@@ -349,6 +351,22 @@ const blocs = [organisation, ...donnees];
     box-shadow:
       0 14px 32px -18px rgba(14, 15, 12, 0.4),
       0 0 40px rgba(17, 174, 75, 0.1);
+  }
+  /* Page qui commence par un écran sombre : menu en verre fumé tant qu'on n'a pas défilé.
+     Réservé aux navigateurs avec JavaScript, puisque c'est lui qui repère le défilement. */
+  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu {
+    background: rgba(255, 255, 255, 0.07);
+    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.05);
+  }
+  .js .tete-sombre .entete-site:not(.defile, .ouvert) :is(.logo, .menu-liens a:not(.bouton)) {
+    color: var(--blanc);
+  }
+  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-liens a:not(.bouton):hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-bascule {
+    background: rgba(255, 255, 255, 0.16);
   }
   .logo {
     display: inline-flex;

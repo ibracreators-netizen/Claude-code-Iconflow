@@ -28,8 +28,14 @@ export const site = {
   reseaux: [] as { nom: string; url: string }[], // À REMPLIR : ex. { nom: 'Instagram', url: 'https://…' }
 
   // Logos des marques clientes (fichiers dans public/logos-clientes/), avec leur accord.
-  // Exemple : { nom: 'Nom de la marque', fichier: '/logos-clientes/marque.svg' }
-  logosClientes: [] as { nom: string; fichier: string }[], // À REMPLIR
+  // Pour en ajouter un : { nom: 'Nom de la marque', fichier: '/logos-clientes/marque.svg' }
+  // Le premier écran est sombre : les logos sont des fichiers blancs sur fond transparent.
+  logosClientes: [
+    { nom: 'Doux Cachemire', fichier: '/logos-clientes/doux-cachemire.png', echelle: 1.3 },
+    { nom: 'Afrikaan Locks', fichier: '/logos-clientes/afrikaan-locks.png' },
+    { nom: 'Kōya Paris', fichier: '/logos-clientes/koya-paris.png' },
+    { nom: 'Dry Monday', fichier: '/logos-clientes/dry-monday.png' },
+  ] as { nom: string; fichier: string; echelle?: number }[], // echelle : pour grossir ou réduire un logo (1 = normal)
 
   // Équipe (photos dans public/equipe/).
   // Exemple : { nom: 'Prénom Nom', role: 'Stratège créatif', photo: '/equipe/prenom.webp' }
