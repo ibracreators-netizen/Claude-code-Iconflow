@@ -15,7 +15,7 @@
   --alerte: #b3261e;
 
   /* Accent lumineux : dégradés et halos verts */
-  --bloc: #0b0f0c; /* fond des blocs nuit (cartes, panneaux) */
+  --bloc: #161e19; /* fond des blocs nuit (cartes, panneaux) */
   --nuit: #060d08; /* fond de la section sombre, noir teinté de vert */
   --degrade-vert: linear-gradient(93deg, #12b24d 0.21%, #2ad56b 100.21%);
   --degrade-vert-vif: linear-gradient(93deg, #17bd55 0.21%, #3ee27d 100.21%);
