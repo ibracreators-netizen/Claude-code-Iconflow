@@ -5,6 +5,10 @@
 import '@fontsource-variable/inter-tight/wght.css';
 import '@fontsource-variable/inter/wght.css';
 import '@fontsource/instrument-serif/latin-400-italic.css';
+// Les trois polices du premier écran sont préchargées : le texte ne bouge pas quand elles arrivent
+import policeTitres from '@fontsource-variable/inter-tight/files/inter-tight-latin-wght-normal.woff2?url';
+import policeTexte from '@fontsource-variable/inter/files/inter-latin-wght-normal.woff2?url';
+import policeItalique from '@fontsource/instrument-serif/files/instrument-serif-latin-400-italic.woff2?url';
 import '../styles/tokens.css';
 import '../styles/base.css';
 
@@ -73,6 +77,7 @@ const blocs = [organisation, ...donnees];
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
     <meta name="theme-color" content="#f6f4ec" />
     <link rel="sitemap" href="/sitemap-index.xml" />
+    {[policeTitres, policeTexte, policeItalique].map((p) => <link rel="preload" as="font" type="font/woff2" href={p} crossorigin />)}
     {prechargement && <link rel="preload" as="image" href={prechargement} fetchpriority="high" />}
 
     <script is:inline>

@@ -13,16 +13,15 @@ import Carrousel from '../components/Carrousel.astro';
 import CarteCas from '../components/CarteCas.astro';
 import Comparatif from '../components/Comparatif.astro';
 import Etiquette from '../components/Etiquette.astro';
+import Methode from '../components/Methode.astro';
 import MurCreas from '../components/MurCreas.astro';
 import Studio from '../components/Studio.astro';
-import Telephone from '../components/Telephone.astro';
 import Temoignages from '../components/Temoignages.astro';
 import Volets from '../components/Volets.astro';
 import type { Volet } from '../components/Volets.astro';
 
 const { offre } = site;
 const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre).slice(0, 4);
-const creas = '/creas/iconflow';
 
 // Section « Le problème » : un volet par constat, avec son petit schéma
 const probleme: Volet[] = [
@@ -61,106 +60,58 @@ const probleme: Volet[] = [
   },
 ];
 
-const temps = [
-  {
-    quand: 'Lundi',
-    titre: 'On lit vos résultats.',
-    texte: 'On regarde ce qui a marché sur votre compte et on choisit les angles de la semaine.',
-  },
-  {
-    quand: 'Vendredi',
-    titre: 'Vous recevez votre batch.',
-    texte: 'Les créas arrivent prêtes à publier, en 9:16, 4:5 et 1:1.',
-  },
-  {
-    quand: 'Chaque semaine',
-    titre: 'Vos gagnantes sont déclinées.',
-    texte: 'Chaque pub qui marche devient une recette, que l’on réutilise.',
-  },
-];
 ---
 
 <Base
   titre="IconFlow — Des pubs Meta fraîches chaque semaine pour le skincare et le haircare"
   description={site.descriptionCourte}
-  prechargement={`${creas}/video-masque.webp`}
 >
-  <!-- 1. Hero -->
-  <section class="hero" data-relief="4">
-    <div class="faisceaux clairs" aria-hidden="true"></div>
-    <div class="conteneur hero-texte">
-      <Etiquette>Studio créatif · skincare et haircare</Etiquette>
-      <h1 class="t-hero">
-        Des pubs Meta <em>fraîches</em> chaque semaine, pour les marques skincare et haircare.
-      </h1>
-      <p class="chapo">
-        Un batch de nouvelles créas livré chaque vendredi, et vos gagnantes déclinées. Pour ne plus jamais manquer de
-        pubs qui marchent.
-      </p>
-      <div class="boutons">
-        <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
-        <Bouton href="/offre/" variante="contour">{site.boutons.tarifs}</Bouton>
+  <!-- 1. Premier écran : le hero en entier, et juste dessous les marques clientes -->
+  <div class="premier-ecran">
+    <section class="hero" data-lueur>
+      <div class="faisceaux clairs" aria-hidden="true"></div>
+      <div class="hero-horizon" aria-hidden="true"></div>
+      <div class="conteneur hero-texte">
+        <Etiquette>Studio créatif · skincare et haircare</Etiquette>
+        <h1 class="t-hero">
+          Des pubs Meta <em>fraîches</em> chaque semaine, pour les marques skincare et haircare.
+        </h1>
+        <p class="chapo">
+          Un batch de nouvelles créas livré chaque {offre.jourLivraison}, et vos gagnantes déclinées. Pour ne plus jamais
+          manquer de pubs qui marchent.
+        </p>
+        <div class="boutons">
+          <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
+          <Bouton href="/offre/" variante="contour">{site.boutons.tarifs}</Bouton>
+        </div>
+        <ul class="hero-points">
+          <li>Livré chaque {offre.jourLivraison}</li>
+          <li>Sans engagement</li>
+          <li>Dès {offre.seuilJour} € par jour de budget pub</li>
+        </ul>
       </div>
-    </div>
+    </section>
 
-    <div class="hero-telephones" aria-label="Exemples de pubs dans leur interface">
-      <div class="hero-scene" data-relief-plan>
-      <Telephone
-        interface="story-instagram"
-        video={`${creas}/video-eclat.mp4`}
-        poster={`${creas}/video-eclat.webp`}
-        alt="Pub vidéo skincare en story : une femme applique un soin sur sa joue"
-      />
-      <Telephone
-        interface="fil-instagram"
-        image={`${creas}/static-avant-apres.webp`}
-        alt="Pub static haircare dans le fil : boucles avant et après"
-        texte="Le texte de la pub est livré avec chaque créa."
-        prioritaire
-      />
-      <Telephone
-        interface="reel"
-        video={`${creas}/video-masque.mp4`}
-        poster={`${creas}/video-masque.webp`}
-        alt="Pub vidéo skincare en Reel : une femme applique un masque sur son visage"
-        texte="Trois hooks par vidéo, pour tester sans attendre."
-      />
-      <Telephone
-        interface="fil-facebook"
-        video={`${creas}/video-serum.mp4`}
-        poster={`${creas}/video-serum.webp`}
-        alt="Pub vidéo skincare dans le fil : une femme présente un sérum"
-        texte="Chaque créa arrive en 9:16, 4:5 et 1:1."
-      />
-      <Telephone
-        interface="story-facebook"
-        image={`${creas}/static-rituel.webp`}
-        alt="Pub static haircare en story : un rituel de soins pour cheveux"
-        cta="Acheter"
-      />
+    <!-- 2. Logos des marques clientes -->
+    <section class="logos" aria-labelledby="logos-titre">
+      <div class="conteneur logos-bande">
+        <h2 id="logos-titre" class="etiquette">Marques clientes</h2>
+        {
+          site.logosClientes.length ? (
+            <ul class="logos-liste">
+              {site.logosClientes.map((l) => (
+                <li>
+                  <img src={l.fichier} alt={l.nom} height="36" loading="lazy" />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <ARemplir bloc texte="logos avec accord des marques" class="logos-vide" />
+          )
+        }
       </div>
-    </div>
-  </section>
-
-  <!-- 2. Logos des marques clientes -->
-  <section class="logos" aria-labelledby="logos-titre">
-    <div class="conteneur logos-bande">
-      <h2 id="logos-titre" class="etiquette">Marques clientes</h2>
-      {
-        site.logosClientes.length ? (
-          <ul class="logos-liste">
-            {site.logosClientes.map((l) => (
-              <li>
-                <img src={l.fichier} alt={l.nom} height="36" loading="lazy" />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <ARemplir bloc texte="logos avec accord des marques" class="logos-vide" />
-        )
-      }
-    </div>
-  </section>
+    </section>
+  </div>
 
   <!-- 2 bis. Mur de créas -->
   <MurCreas />
@@ -182,26 +133,7 @@ const temps = [
   </section>
 
   <!-- 4. La méthode en 3 temps -->
-  <section class="section sans-haut" aria-labelledby="methode-titre">
-    <div class="conteneur">
-      <div class="entete" data-apparait>
-        <Etiquette>La méthode</Etiquette>
-        <h2 id="methode-titre">Trois temps, <em>chaque semaine</em>.</h2>
-      </div>
-      <ol class="temps">
-        {
-          temps.map((t, i) => (
-            <li data-apparait style={`transition-delay:${i * 80}ms`}>
-              <p class="temps-quand">{t.quand}</p>
-              <h3>{t.titre}</h3>
-              <p class="discret">{t.texte}</p>
-            </li>
-          ))
-        }
-      </ol>
-      <p class="suite"><a class="lien-fleche" href="/methode/">Voir une semaine avec IconFlow</a></p>
-    </div>
-  </section>
+  <Methode />
 
   <!-- 5. Réalisations (aperçu) -->
   <section class="section realisations" aria-labelledby="realisations-titre">
@@ -311,101 +243,129 @@ const temps = [
 </Base>
 
 <style>
-  /* ——— Hero ——— */
-  .hero {
-    position: relative;
+  /* ——— Premier écran : hero + marques clientes tiennent dans la fenêtre ——— */
+  .premier-ecran {
+    display: grid;
+    grid-template-rows: 1fr auto;
     /* Le menu flottant passe par-dessus la lumière du haut de page */
     margin-top: -76px;
-    padding-top: calc(76px + clamp(48px, 7vw, 104px));
+    min-height: 100vh;
+    min-height: 100svh;
+  }
+  .hero {
+    position: relative;
+    display: grid;
+    align-items: center;
+    padding-block: calc(76px + clamp(20px, 4vh, 56px)) clamp(28px, 6vh, 72px);
     overflow: hidden;
+    isolation: isolate;
     background:
-      radial-gradient(60% 46% at 50% 0%, rgba(25, 195, 90, 0.16), rgba(25, 195, 90, 0) 70%),
+      radial-gradient(70% 55% at 50% 0%, rgba(25, 195, 90, 0.2), rgba(25, 195, 90, 0) 70%),
+      radial-gradient(40% 34% at 12% 78%, rgba(25, 195, 90, 0.1), rgba(25, 195, 90, 0) 70%),
+      radial-gradient(40% 34% at 88% 78%, rgba(25, 195, 90, 0.1), rgba(25, 195, 90, 0) 70%),
       var(--ivoire);
+  }
+  /* Trame de points très légère, qui s'efface vers les bords */
+  .hero::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background-image: radial-gradient(rgba(14, 15, 12, 0.16) 1px, transparent 1.4px);
+    background-size: 26px 26px;
+    -webkit-mask-image: radial-gradient(60% 62% at 50% 44%, #000 0%, transparent 100%);
+    mask-image: radial-gradient(60% 62% at 50% 44%, #000 0%, transparent 100%);
+    opacity: 0.55;
+    pointer-events: none;
+  }
+  /* Lumière sous le pointeur (--mx / --my posés par le script du gabarit) */
+  .hero::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 40%), rgba(42, 213, 107, 0.2), rgba(42, 213, 107, 0) 70%);
+    opacity: 0;
+    transition: opacity 500ms ease;
+    pointer-events: none;
+  }
+  @media (hover: hover) {
+    .hero:hover::after {
+      opacity: 1;
+    }
+  }
+  /* Horizon lumineux : un grand arc vert qui se lève derrière le bas du hero */
+  .hero-horizon {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    z-index: -1;
+    width: max(1500px, 150vw);
+    aspect-ratio: 3 / 1;
+    /* Seul le sommet de l'arc dépasse, sous le texte */
+    translate: -50% calc(100% - clamp(30px, 7vh, 84px));
+    border-radius: 50%;
+    border-top: 1.5px solid rgba(25, 195, 90, 0.7);
+    background: radial-gradient(60% 100% at 50% 0%, rgba(255, 255, 255, 0.95), rgba(246, 244, 236, 0.9) 60%, var(--ivoire));
+    box-shadow:
+      0 -2px 18px rgba(25, 195, 90, 0.55),
+      0 -40px 120px rgba(25, 195, 90, 0.38),
+      inset 0 26px 60px rgba(25, 195, 90, 0.16);
+    pointer-events: none;
   }
   .hero-texte {
     position: relative;
     display: grid;
-    gap: var(--e-5);
+    gap: clamp(16px, 2.8vh, 28px);
     justify-items: center;
     text-align: center;
   }
   .hero-texte h1 {
-    max-width: 13.5em;
+    /* Taille calée sur la largeur ET la hauteur de la fenêtre : le hero reste entier */
+    font-size: clamp(2.25rem, min(5.7vw, 9.6vh), 5.5rem);
+    max-width: 15.5em;
+    line-height: 1;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .hero-texte h1 em {
+    letter-spacing: -0.02em;
+    padding-inline: 0.06em;
   }
   .hero-texte .chapo {
-    max-width: 36em;
+    max-width: 38em;
   }
   .hero-texte .boutons {
     justify-content: center;
-    margin-top: var(--e-2);
   }
-  .hero-telephones {
-    position: relative;
-    margin-top: clamp(48px, 6vw, 88px);
-    /* Le bas des téléphones est coupé par la section suivante */
-    height: clamp(300px, 34vw, 440px);
-    padding-inline: var(--marge);
-    /* Scène 3D : les téléphones sont disposés en arc */
-    perspective: 1500px;
-    perspective-origin: 50% 10%;
-  }
-  .hero-scene {
-    position: relative;
+  .hero-points {
     display: flex;
+    flex-wrap: wrap;
     justify-content: center;
-    align-items: flex-start;
-    gap: clamp(12px, 1.8vw, 24px);
-    transform-style: preserve-3d;
-    /* --rx / --ry suivent le pointeur (script du gabarit) */
-    transform: rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
-    transform-origin: 50% 40%;
-    transition: transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    gap: 8px 22px;
+    color: var(--gris);
+    font-size: var(--t-petit);
+    font-weight: 500;
   }
-  /* Halo vert derrière la rangée de téléphones */
-  .hero-telephones::before {
+  .hero-points li {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .hero-points li::before {
     content: '';
-    position: absolute;
-    left: 50%;
-    top: 4%;
-    width: min(1100px, 92%);
-    height: 120%;
-    translate: -50% 0;
+    width: 16px;
+    height: 16px;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(25, 195, 90, 0.55), rgba(25, 195, 90, 0.18) 55%, rgba(25, 195, 90, 0));
-    filter: blur(40px);
-    pointer-events: none;
-  }
-  .hero-telephones :global(.tel) {
-    position: relative;
-    width: clamp(150px, 17vw, 224px);
-  }
-  .hero-telephones :global(.tel:nth-child(1)),
-  .hero-telephones :global(.tel:nth-child(5)) {
-    margin-top: clamp(40px, 5vw, 72px);
-  }
-  .hero-telephones :global(.tel:nth-child(2)),
-  .hero-telephones :global(.tel:nth-child(4)) {
-    margin-top: clamp(20px, 2.5vw, 36px);
-  }
-  /* Arc : le téléphone central avance, les autres pivotent et reculent */
-  .hero-scene :global(.tel:nth-child(1)) {
-    transform: translateZ(-130px) rotateY(34deg);
-  }
-  .hero-scene :global(.tel:nth-child(2)) {
-    transform: translateZ(-40px) rotateY(17deg);
-  }
-  .hero-scene :global(.tel:nth-child(3)) {
-    transform: translateZ(40px);
-  }
-  .hero-scene :global(.tel:nth-child(4)) {
-    transform: translateZ(-40px) rotateY(-17deg);
-  }
-  .hero-scene :global(.tel:nth-child(5)) {
-    transform: translateZ(-130px) rotateY(-34deg);
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m4.500 8.300 2.300 2.300 4.700-5.200' fill='none' stroke='%230e0f0c' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+        center / 16px no-repeat,
+      var(--degrade-vert);
+    box-shadow: 0 0 10px rgba(25, 195, 90, 0.5);
   }
 
   @media (prefers-reduced-motion: no-preference) {
-    /* Entrée : le texte se pose, les téléphones montent l'un après l'autre */
+    /* Entrée : le texte se pose, ligne après ligne */
     .hero-texte > * {
       animation: pose 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
     }
@@ -420,28 +380,11 @@ const temps = [
     .hero-texte > :nth-child(4) {
       animation-delay: 220ms;
     }
-    .hero-scene :global(.tel) {
-      animation: monte 1000ms cubic-bezier(0.16, 0.8, 0.2, 1) both;
+    .hero-texte > :nth-child(5) {
+      animation-delay: 300ms;
     }
-    .hero-scene :global(.tel:nth-child(2)),
-    .hero-scene :global(.tel:nth-child(4)) {
-      animation-delay: 90ms;
-    }
-    .hero-scene :global(.tel:nth-child(1)),
-    .hero-scene :global(.tel:nth-child(5)) {
-      animation-delay: 180ms;
-    }
-    /* Au défilement, la scène bascule vers l'arrière (navigateurs récents) */
-    @supports (animation-timeline: scroll()) {
-      .hero-scene {
-        animation: bascule linear both;
-      }
-      /* La ligne de temps est dans une règle à part : fusionnée dans le raccourci
-         « animation » à la compression, elle serait ignorée par les navigateurs. */
-      .hero-telephones > .hero-scene {
-        animation-timeline: scroll(root);
-        animation-range: 0 720px;
-      }
+    .hero-horizon {
+      animation: leve 1400ms cubic-bezier(0.16, 0.8, 0.2, 1) both;
     }
   }
   @keyframes pose {
@@ -455,25 +398,19 @@ const temps = [
       translate: 0 14px;
     }
   }
-  @keyframes monte {
+  @keyframes leve {
     from {
-      translate: 0 90px;
-    }
-  }
-  @keyframes bascule {
-    to {
-      rotate: x 14deg;
-      translate: 0 -28px;
+      translate: -50% 100%;
     }
   }
 
-  /* ——— Logos ——— */
+  /* ——— Logos : bande fine, au bas du premier écran ——— */
   .logos {
     position: relative;
     z-index: 2;
     background: var(--ivoire);
     border-top: 1px solid var(--trait);
-    padding-block: var(--e-6);
+    padding-block: clamp(14px, 2.4vh, 24px);
   }
   .logos-bande {
     display: grid;
@@ -485,7 +422,7 @@ const temps = [
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--e-5) var(--e-7);
+    gap: var(--e-4) var(--e-7);
   }
   .logos-liste img {
     height: 36px;
@@ -494,66 +431,10 @@ const temps = [
     opacity: 0.8;
   }
   .logos-bande :global(.logos-vide) {
-    min-height: 72px;
-    padding: var(--e-3);
+    min-height: 52px;
+    padding: var(--e-2) var(--e-3);
   }
 
-  /* ——— Méthode ——— */
-  .temps {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--e-5);
-    border-top: 1.5px solid var(--encre);
-  }
-  .temps li {
-    display: grid;
-    gap: var(--e-3);
-    align-content: start;
-    padding-top: var(--e-5);
-  }
-  .temps {
-    position: relative;
-  }
-  /* Trait vert lumineux qui se remplit quand la frise entre à l'écran */
-  .temps::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: -3px;
-    width: 100%;
-    height: 4.5px;
-    border-radius: 4px;
-    background: var(--degrade-vert);
-    box-shadow: 0 0 16px rgba(17, 174, 75, 0.7);
-    transform-origin: left center;
-    scale: 0.34 1;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: view()) {
-      .temps::before {
-        animation: remplit linear both;
-      }
-      ol.temps::before {
-        animation-timeline: view();
-        animation-range: entry 20% cover 55%;
-      }
-    }
-  }
-  @keyframes remplit {
-    from {
-      scale: 0 1;
-    }
-    to {
-      scale: 1 1;
-    }
-  }
-  .temps-quand {
-    font-family: var(--serif);
-    font-style: italic;
-    font-size: clamp(2rem, 1.6rem + 1.8vw, 3rem);
-    line-height: 1;
-    margin-bottom: var(--e-5);
-  }
   .suite {
     margin-top: var(--e-7);
   }
@@ -668,24 +549,43 @@ const temps = [
     justify-items: start;
   }
 
+  /* Téléphone : tout le hero doit tenir sur le premier écran */
+  @media (max-width: 560px) {
+    .hero {
+      padding-block: calc(76px + 14px) 44px;
+    }
+    .hero-texte {
+      gap: 14px;
+    }
+    .hero-texte :global(.etiquette) {
+      font-size: 0.6875rem;
+      letter-spacing: 0.04em;
+      padding-block: 6px;
+    }
+    .hero-texte h1 {
+      font-size: clamp(2rem, 9.4vw, 2.5rem);
+    }
+    .hero-texte .chapo {
+      font-size: 1rem;
+      line-height: 1.45;
+    }
+    .hero-texte .boutons {
+      gap: 10px;
+    }
+    .hero-points {
+      gap: 6px 14px;
+      font-size: var(--t-mini);
+    }
+    .hero-points li {
+      gap: 6px;
+    }
+    .hero-points li::before {
+      width: 14px;
+      height: 14px;
+      background-size: 14px, auto;
+    }
+  }
   @media (max-width: 900px) {
-    .temps {
-      grid-template-columns: 1fr;
-    }
-    .temps {
-      border-top: 0;
-      gap: 0;
-    }
-    .temps::before {
-      display: none;
-    }
-    .temps li {
-      border-top: 1.5px solid var(--encre);
-      padding-block: var(--e-5) var(--e-6);
-    }
-    .temps-quand {
-      margin-bottom: var(--e-3);
-    }
     .garantie-grille,
     .faq-grille {
       grid-template-columns: 1fr;

@@ -58,9 +58,20 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   (dossier de marque, angles et briefs, batchs, retours et validation) et la phrase « L'accès est compris
   dans les trois paliers » sont à confirmer. Corrigez-les s'ils ne décrivent pas ce que vos clients font
   réellement dans le Studio.
-- **Aperçu d'IconFlow Studio** : l'interface est dessinée, ce n'est pas une capture du vrai Studio. Les
-  vignettes reprennent vos créas du hero. Pour montrer le vrai écran, remplacez le bloc `.fenetre` de
-  `src/components/Studio.astro` par une capture.
+- **Aperçu d'IconFlow Studio** : l'interface est redessinée d'après votre vrai espace client (menu,
+  vue d'ensemble, « À valider », détail d'un batch). Ce n'est pas une capture. Choix faits, à confirmer :
+  - le nom de marque affiché est « Votre marque », pas celui d'un vrai client ;
+  - les textes sont au vouvoiement (« Votre espace client », « Votre espace de création. »), alors que
+    l'app dit « Ton » ;
+  - l'entrée « Avatars » du menu n'est pas montrée, et le bandeau « Aperçu » réservé à l'agence non plus ;
+  - le bloc « Performance » ne montre aucun chiffre, et le lien vers l'outil de visionnage n'apparaît pas ;
+  - les lignes (« Batch du vendredi », « Scripts de la semaine prochaine », l'échange sur le Concept 03,
+    l'historique des décisions) sont des exemples. À relire.
+- **Premier écran de l'accueil** : le hero n'a plus de téléphones ni de vidéos. Sous les boutons, trois
+  points : « Livré chaque vendredi », « Sans engagement », « Dès 300 € par jour de budget pub ». À relire.
+- **Section « La méthode » de l'accueil** (`src/components/Methode.astro`) : les trois schémas (« Votre
+  compte Meta » avec Gagnante / S'essouffle / À remplacer, « Batch du vendredi », « Une recette,
+  réutilisée ») illustrent le texte, sans chiffre. Le titre est « Trois temps. Chaque semaine. ». À relire.
 - **Accent lumineux** : les dégradés et halos verts (boutons, mots en italique des titres, section
   Garantie) sont réglés dans `src/styles/tokens.css`, sous « Accent lumineux ».
 - **Mur de créas** (accueil et page Réalisations, liste `mur`) : il montre les 7 créas déjà présentes

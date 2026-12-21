@@ -63,8 +63,10 @@ cache des fichiers.
 | Volets « Le problème » (textes et schémas) | `src/pages/index.astro` → `probleme` |
 | Volets « Ce que contient un batch » (textes et schémas) | `src/config/site.ts` → `offre.inclus` |
 | Dégradés et halos verts (boutons, titres, section sombre) | `src/styles/tokens.css` → « Accent lumineux » |
-| Hero en 3D (angles des téléphones, entrée, bascule au défilement) | `src/pages/index.astro` → styles `.hero-scene` |
-| Reliefs au pointeur (hero, fenêtre Studio, liseré des cartes) | script en bas de `src/layouts/Base.astro` |
+| Premier écran (hero + bande « Marques clientes », arc lumineux) | `src/pages/index.astro` → styles `.premier-ecran`, `.hero` |
+| Section « La méthode » de l'accueil (trois cartes illustrées) | `src/components/Methode.astro` |
+| Aperçu cliquable d'IconFlow Studio (menu, vues, contenus) | `src/components/Studio.astro` |
+| Reliefs au pointeur (fenêtre Studio, liseré des cartes) | script en bas de `src/layouts/Base.astro` |
 | Envoi du formulaire (webhook, script PHP, destinataire) | `src/config/site.ts` → `formulaire` |
 | Identité légale | `src/config/site.ts` → `legal` |
 | Logos des marques clientes, équipe | `src/config/site.ts` + `public/logos-clientes/`, `public/equipe/` |
@@ -110,10 +112,23 @@ les robots. Sous 300 € par jour, il oriente vers IconFlow Lab au lieu de l'app
 La 3D est faite en CSS, sans bibliothèque. Le script des reliefs tient en quelques dizaines de lignes.
 
 - Les reliefs au pointeur ne s'activent qu'avec une souris. Sur mobile, la scène reste fixe.
-- La bascule du hero au défilement, la fenêtre Studio qui se redresse et le trait vert de la méthode
-  utilisent les animations liées au défilement. Un navigateur qui ne les connaît pas affiche la version fixe.
+- La fenêtre Studio qui se redresse en entrant à l'écran et les volets utilisent les animations liées au défilement. Un navigateur qui ne les connaît pas affiche la version fixe.
 - Le fondu entre les pages est géré par le navigateur, sans script.
 - Tout s'arrête si la personne a demandé moins d'animations dans son système.
+
+### Premier écran
+
+Le hero et la bande « Marques clientes » tiennent ensemble dans la hauteur de la fenêtre : on voit tout
+sans défiler, sur ordinateur, tablette et grand téléphone. Sur un petit téléphone, le hero reste entier
+et la bande commence juste dessous. La taille du titre suit la largeur et la hauteur de la fenêtre.
+Si vous allongez le titre ou le texte, vérifiez que le premier écran tient toujours.
+
+### Aperçu d'IconFlow Studio
+
+L'aperçu reprend l'espace client : menu, vue d'ensemble, « À valider » et le détail d'un batch. On peut
+cliquer dans le menu, et « Valider le batch » montre l'état validé. Rien n'est envoyé : c'est une
+démonstration. Les contenus (menu, libellés, lignes) se changent dans `src/components/Studio.astro`.
+Le batch montré suit le premier palier de l'offre et les créas de la liste `mur`.
 
 ### Mur de créas
 

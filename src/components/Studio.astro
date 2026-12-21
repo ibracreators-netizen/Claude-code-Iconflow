@@ -1,141 +1,1399 @@
 ---
 // Section « IconFlow Studio » : l'espace en ligne des marques clientes.
-// Les textes viennent de src/config/site.ts. L'interface est dessinée en HTML/CSS.
+// Les textes de la section viennent de src/config/site.ts.
+// L'interface est redessinée en HTML/CSS d'après le vrai espace client (menu, vue d'ensemble,
+// validations, détail d'un batch). On peut cliquer dans le menu pour passer d'une vue à l'autre.
 import { site } from '../config/site';
 import Etiquette from './Etiquette.astro';
 interface Props {
   class?: string;
 }
 const { class: classe = '' } = Astro.props;
-const { studio, offre } = site;
+const { studio, offre, mur } = site;
 const palier = offre.paliers[0];
-const creas = '/creas/iconflow';
+const jour = offre.jourLivraison;
+const contenu = `${palier.concepts} concepts · ${palier.declinaisons} déclinaisons`;
 
-const tuiles = [
-  { image: `${creas}/video-eclat.webp`, nom: 'Concept 01', format: 'Vidéo', statut: 'Validée', etat: 'ok' },
-  { image: `${creas}/static-avant-apres.webp`, nom: 'Concept 02', format: 'Static', statut: 'Validée', etat: 'ok' },
-  { image: `${creas}/video-masque.webp`, nom: 'Concept 03', format: 'Vidéo', statut: 'Retouche', etat: 'retouche' },
-  { image: `${creas}/static-rituel.webp`, nom: 'Concept 04', format: 'Static', statut: 'À valider', etat: 'attente' },
-  { image: `${creas}/video-serum.webp`, nom: 'Concept 05', format: 'Vidéo', statut: 'À valider', etat: 'attente' },
-  { image: `${creas}/static-brillance.webp`, nom: 'Déclinaison 01', format: 'Static', statut: 'À valider', etat: 'attente' },
+// Tracés des icônes du menu (traits simples, 24 × 24)
+const icones: Record<string, string> = {
+  accueil: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  valider: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  marque:
+    '<path d="M12 5a3 3 0 0 0-5.6-1.2A3 3 0 0 0 4 8.5a3.5 3.5 0 0 0 .5 6.2A3.5 3.5 0 0 0 12 17z"/><path d="M12 5a3 3 0 0 1 5.6-1.2A3 3 0 0 1 20 8.5a3.5 3.5 0 0 1-.5 6.2A3.5 3.5 0 0 1 12 17z"/><path d="M12 17v4"/>',
+  briefs: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>',
+  livrables:
+    '<path d="M4 11h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><path d="m4 11-.6-3.2a1.5 1.5 0 0 1 1.2-1.8l12.8-2.4a1.5 1.5 0 0 1 1.8 1.2L19.5 7zM8 5.6l2.5 4M13 4.7l2.5 4"/>',
+  performance: '<path d="M3 3v18h18"/><path d="m7 15 4-5 3 3 5-6"/>',
+  documents: '<path d="M12 6.5C10 5 7 4.5 3 5v14c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5zM12 6.5v14"/>',
+  fichiers: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  factures: '<path d="M4 6h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm0 0a2 2 0 0 1 2-2h10"/><path d="M16 13h.01"/>',
+  messagerie: '<path d="M21 14a2 2 0 0 1-2 2H8l-5 4V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  compte: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  recherche: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  cloche: '<path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9zM10 20a2 2 0 0 0 4 0"/>',
+  lune: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
+  fleche: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  sortie: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  coche: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
+  retouche: '<path d="M21 14a2 2 0 0 1-2 2H8l-5 4V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7.5v3.5M12 13.5h.01"/>',
+};
+
+// Le menu de l'espace client. « vue » = on peut cliquer dessus dans l'aperçu.
+const menu = [
+  {
+    titre: '',
+    liens: [
+      { nom: 'Vue d’ensemble', icone: 'accueil', vue: 'ensemble' },
+      { nom: 'À valider', icone: 'valider', vue: 'valider', compte: true },
+    ],
+  },
+  {
+    titre: 'Création',
+    liens: [
+      { nom: 'Brain', icone: 'marque' },
+      { nom: 'Briefs & scripts', icone: 'briefs' },
+      { nom: 'Livrables', icone: 'livrables', vue: 'livrables' },
+    ],
+  },
+  {
+    titre: 'Espace',
+    liens: [
+      { nom: 'Performance', icone: 'performance' },
+      { nom: 'Documents', icone: 'documents' },
+      { nom: 'Fichiers', icone: 'fichiers' },
+      { nom: 'Factures', icone: 'factures' },
+      { nom: 'Messagerie', icone: 'messagerie' },
+      { nom: 'Mon compte', icone: 'compte' },
+    ],
+  },
 ];
+const vues = menu.flatMap((g) => g.liens).filter((l) => l.vue);
+
+// Les créas du batch montré dans la vue « Livrables »
+const total = palier.concepts + palier.declinaisons;
+const batch = Array.from({ length: Math.min(total, mur.length) }, (_, i) => ({
+  image: mur[i].image,
+  video: Boolean(mur[i].video),
+  nom:
+    i < palier.concepts
+      ? `Concept ${String(i + 1).padStart(2, '0')}`
+      : `Déclinaison ${String(i - palier.concepts + 1).padStart(2, '0')}`,
+}));
+
+// Nuage de points du « Brain » : une sphère de points, pincée au centre (deux lobes)
+const N = 240;
+const points = Array.from({ length: N }, (_, i) => {
+  const k = i + 0.5;
+  const phi = Math.acos(1 - (2 * k) / N);
+  const theta = Math.PI * (1 + Math.sqrt(5)) * k;
+  const x = Math.cos(theta) * Math.sin(phi);
+  const y0 = Math.cos(phi);
+  const z0 = Math.sin(theta) * Math.sin(phi);
+  // Légère bascule vers l'avant, puis pincement au milieu
+  const y = (y0 * 0.88 - z0 * 0.47) * (1 - 0.2 * Math.exp(-((x * 3.4) ** 2)));
+  const z = y0 * 0.47 + z0 * 0.88;
+  return {
+    x: +(150 + x * 112).toFixed(1),
+    y: +(96 + y * 78).toFixed(1),
+    r: +(0.9 + (z + 1) * 1.05).toFixed(2),
+    o: +(0.18 + (z + 1) * 0.38).toFixed(2),
+    vif: z > 0.35 && i % 29 === 0,
+  };
+});
 ---
 
 <section class:list={['section', 'studio', classe]} aria-labelledby="studio-titre">
-  <div class="conteneur studio-grille">
-    <div class="studio-texte" data-apparait>
+  <div class="conteneur">
+    <header class="studio-tete" data-apparait>
       <Etiquette>{studio.nom}</Etiquette>
       <h2 id="studio-titre">Vos batchs, vos retours, <em>un seul espace</em>.</h2>
       <p class="chapo">{studio.texte}</p>
-      <ul class="studio-points">
-        {
-          studio.points.map((p) => (
-            <li>
-              <span class="coche" aria-hidden="true" />
-              <div>
-                <h3>{p.titre}</h3>
-                <p class="discret">{p.texte}</p>
+    </header>
+
+    <div class="studio-vue" data-apparait data-relief="2">
+      <div class="studio-plan" data-relief-plan>
+        <div class="app" data-studio role="group" aria-label={`Aperçu d’${studio.nom}, l’espace client (démonstration)`}>
+          <!-- Menu de gauche -->
+          <div class="app-menu">
+            <p class="app-logo">iconflow<span>.</span></p>
+            <p class="app-sous">Votre espace client</p>
+            <div class="app-nav">
+              {
+                menu.map((groupe) => (
+                  <div class="app-groupe">
+                    {groupe.titre && <p class="app-groupe-titre">{groupe.titre}</p>}
+                    <ul>
+                      {groupe.liens.map((l) => (
+                        <li>
+                          {l.vue ? (
+                            <button
+                              type="button"
+                              class:list={['app-lien', { actif: l.vue === 'ensemble' }]}
+                              data-vue={l.vue}
+                              aria-pressed={l.vue === 'ensemble' ? 'true' : 'false'}
+                            >
+                              <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones[l.icone]} />
+                              <span>{l.nom}</span>
+                              {l.compte && (
+                                <span class="app-compte">
+                                  <span class="si-attente">2</span>
+                                  <span class="si-valide">1</span>
+                                </span>
+                              )}
+                            </button>
+                          ) : (
+                            <span class="app-lien">
+                              <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones[l.icone]} />
+                              <span>{l.nom}</span>
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              }
+            </div>
+            <div class="app-profil">
+              <span class="app-avatar" aria-hidden="true">VM</span>
+              <span class="app-profil-nom">
+                <strong>Votre marque</strong>
+                <span>Espace client</span>
+              </span>
+              <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.sortie} />
+            </div>
+          </div>
+
+          <!-- Fenêtre principale -->
+          <div class="app-carte">
+            <div class="app-barre">
+              <p class="app-fil">
+                <span>Votre marque</span>
+                <span aria-hidden="true">/</span>
+                <strong data-fil>Vue d’ensemble</strong>
+              </p>
+              <span class="app-recherche" aria-hidden="true">
+                <svg viewBox="0 0 24 24" set:html={icones.recherche} />
+                <span>Rechercher</span>
+                <kbd>⌘ K</kbd>
+              </span>
+              <span class="app-rond cloche" aria-hidden="true">
+                <svg viewBox="0 0 24 24" set:html={icones.cloche} />
+              </span>
+              <span class="app-rond" aria-hidden="true">
+                <svg viewBox="0 0 24 24" set:html={icones.lune} />
+              </span>
+            </div>
+
+            <!-- Onglets, à la place du menu sur petit écran -->
+            <div class="app-onglets">
+              {
+                vues.map((l) => (
+                  <button
+                    type="button"
+                    class:list={['app-onglet', { actif: l.vue === 'ensemble' }]}
+                    data-vue={l.vue}
+                    aria-pressed={l.vue === 'ensemble' ? 'true' : 'false'}
+                  >
+                    {l.nom}
+                  </button>
+                ))
+              }
+            </div>
+
+            <div class="app-corps">
+              <!-- Vue d'ensemble -->
+              <div class="app-panneau" data-panneau="ensemble" data-nom="Vue d’ensemble">
+                <div class="tableau">
+                  <div class="tableau-texte">
+                    <p class="app-surtitre">Le studio · Votre marque</p>
+                    <p class="app-grand">Votre espace de création.</p>
+                    <p class="app-gris">
+                      Bonjour.{' '}
+                      <span class="si-attente">2 éléments attendent votre validation.</span>
+                      <span class="si-valide">1 élément attend votre validation.</span>
+                    </p>
+                    <p class="app-actions">
+                      <button type="button" class="app-bouton" data-vers="valider">
+                        Voir ce qui attend ma validation
+                        <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.fleche} />
+                      </button>
+                      <span class="app-lien-discret">Voir les briefs</span>
+                    </p>
+                  </div>
+                  <div class="app-bloc cerveau">
+                    <p class="app-surtitre"><i></i>Votre marque / Brain</p>
+                    <svg class="cerveau-nuage" viewBox="0 0 300 192" aria-hidden="true">
+                      {points.map((p) => <circle cx={p.x} cy={p.y} r={p.r} opacity={p.o} class={p.vif ? 'vif' : undefined} />)}
+                    </svg>
+                    <ul class="cerveau-notes" aria-label="Ce que contient le Brain">
+                      <li>Promesse</li>
+                      <li>Produits</li>
+                      <li>Ton de la marque</li>
+                      <li>Personas</li>
+                    </ul>
+                    <p class="app-mini">Les informations de votre marque</p>
+                  </div>
+                </div>
+                <div class="deux">
+                  <div class="app-bloc lueur-coin">
+                    <p class="app-bloc-tete">
+                      <strong>
+                        <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.coche} />
+                        À valider
+                      </strong>
+                      <button type="button" class="app-tout" data-vers="valider">Tout voir</button>
+                    </p>
+                    <ul class="app-liste">
+                      <li class="si-attente">
+                        <span class="app-icone violet"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.livrables} /></span>
+                        <span class="app-ligne">
+                          <strong>Batch du {jour}</strong>
+                          <span>Attente client · {contenu}</span>
+                        </span>
+                      </li>
+                      <li>
+                        <span class="app-icone bleu"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.briefs} /></span>
+                        <span class="app-ligne">
+                          <strong>Scripts de la semaine prochaine</strong>
+                          <span>Script vidéo · version 1</span>
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+                  <div class="app-bloc">
+                    <p class="app-bloc-tete">
+                      <strong>Ce mois-ci</strong>
+                      <span class="app-mini">Avancement de la production</span>
+                    </p>
+                    <div class="jauges">
+                      <p><span>Scripts</span><span>en cours de validation</span></p>
+                      <span class="jauge"><i style="--part: 60%"></i></span>
+                      <p><span>Livrables</span><span>batch de la semaine livré</span></p>
+                      <span class="jauge bleue"><i style="--part: 75%"></i></span>
+                    </div>
+                  </div>
+                </div>
               </div>
-            </li>
-          ))
-        }
-      </ul>
-      <p class="studio-acces">{studio.acces}</p>
-      {
-        studio.lien && (
-          <p>
-            <a class="lien-fleche" href={studio.lien} rel="noopener">
-              {studio.libelleLien}
-            </a>
-          </p>
-        )
-      }
+
+              <!-- À valider -->
+              <div class="app-panneau" data-panneau="valider" data-nom="À valider" hidden>
+                <p class="app-surtitre"><i></i>Validations</p>
+                <p class="app-titre">À valider</p>
+                <p class="app-gris etroit">
+                  Les scripts et les batchs qui attendent votre décision. Une validation lance l’étape suivante, une
+                  demande de corrections renvoie l’élément à l’équipe.
+                </p>
+                <ul class="validations">
+                  <li class="si-attente">
+                    <button type="button" class="validation" data-vers="livrables">
+                      <span class="app-icone grand violet"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.livrables} /></span>
+                      <span class="app-ligne">
+                        <span class="validation-haut"><span class="badge violet">Batch</span> demandé aujourd’hui</span>
+                        <strong>Batch du {jour}</strong>
+                        <span>Vidéos et statics · {contenu}</span>
+                      </span>
+                      <svg class="validation-fleche" viewBox="0 0 24 24" aria-hidden="true" set:html={icones.fleche} />
+                    </button>
+                  </li>
+                  <li>
+                    <span class="validation">
+                      <span class="app-icone grand bleu"><svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.briefs} /></span>
+                      <span class="app-ligne">
+                        <span class="validation-haut"><span class="badge bleu">Script</span> demandé hier</span>
+                        <strong>Scripts de la semaine prochaine</strong>
+                        <span>Brief vidéo · version 1 · 3 concepts</span>
+                      </span>
+                    </span>
+                  </li>
+                </ul>
+                <p class="app-note si-valide">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.coche} />
+                  Batch du {jour} validé. Il est prêt à diffuser.
+                </p>
+                <div class="app-bloc historique">
+                  <p class="app-bloc-tete"><strong>Historique des décisions</strong></p>
+                  <ul class="app-liste">
+                    <li>
+                      <span class="app-ligne">
+                        <strong>Batch de la semaine dernière</strong>
+                        <span>Vous · {contenu}</span>
+                      </span>
+                      <span class="badge vert point">Validé</span>
+                    </li>
+                    <li>
+                      <span class="app-ligne">
+                        <strong>Scripts de la semaine</strong>
+                        <span>Vous · un script modifié avant validation</span>
+                      </span>
+                      <span class="badge vert point">Validé</span>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+
+              <!-- Livrables : le détail d'un batch -->
+              <div class="app-panneau" data-panneau="livrables" data-nom="Livrables" hidden>
+                <p class="app-chemin">Livrables <span aria-hidden="true">›</span> Batch du {jour}</p>
+                <p class="app-titre">Batch du {jour}</p>
+                <p class="app-badges">
+                  <span class="badge contour">Vidéos et statics</span>
+                  <span class="badge bleu point si-attente">Attente client</span>
+                  <span class="badge vert point si-valide">Validé</span>
+                  <span class="app-mini">{contenu}</span>
+                </p>
+                <div class="app-bloc">
+                  <p class="app-bloc-tete">
+                    <strong>Contenu du batch</strong>
+                    <span class="app-mini">9:16, 4:5 et 1:1 · textes de pub inclus</span>
+                  </p>
+                  <ul class="bande">
+                    {
+                      batch.map((c) => (
+                        <li>
+                          <span class="bande-image">
+                            <img src={c.image} alt="" width="96" height="170" loading="lazy" decoding="async" />
+                            <span>{c.video ? 'Vidéo' : 'Static'}</span>
+                          </span>
+                          <span class="bande-nom">{c.nom}</span>
+                        </li>
+                      ))
+                    }
+                  </ul>
+                </div>
+                <div class="deux">
+                  <div class="app-bloc lueur-coin decision">
+                    <div class="si-attente">
+                      <p class="app-surtitre vert"><i class="pulse"></i>Votre décision est attendue</p>
+                      <p class="app-moyen">Ce batch vous convient-il ?</p>
+                      <p class="app-gris">
+                        En validant, le batch entier est prêt à diffuser. Sinon, indiquez ce qui doit changer, créa par
+                        créa.
+                      </p>
+                      <p class="app-actions">
+                        <button type="button" class="app-bouton" data-valider>
+                          <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.coche} />
+                          Valider le batch
+                        </button>
+                        <span class="app-bouton second">
+                          <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.retouche} />
+                          Demander des corrections
+                        </span>
+                      </p>
+                    </div>
+                    <div class="si-valide valide-note">
+                      <svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones.coche} />
+                      <p class="app-moyen">Batch validé.</p>
+                      <p class="app-gris">Il est prêt à diffuser. La décision est enregistrée dans l’historique.</p>
+                    </div>
+                  </div>
+                  <div class="app-bloc">
+                    <p class="app-bloc-tete"><strong>Échanges sur ce batch</strong></p>
+                    <div class="echange vous">
+                      <span class="app-avatar petit" aria-hidden="true">VM</span>
+                      <p>
+                        <span class="app-mini">Vous · Concept 03</span>
+                        Le produit un peu plus longtemps à la fin.
+                      </p>
+                    </div>
+                    <div class="echange">
+                      <span class="app-avatar petit equipe" aria-hidden="true">IF</span>
+                      <p>
+                        <span class="app-mini">Équipe IconFlow</span>
+                        Bien noté. La nouvelle version arrive sous 48 h.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="sr" aria-live="polite" data-annonce></p>
+          </div>
+        </div>
+      </div>
+      <p class="studio-legende">
+        Aperçu de l’espace client.<span class="avec-js"> Cliquez pour l’explorer.</span>
+      </p>
     </div>
 
-    <div
-      class="studio-vue"
-      data-apparait
-      data-relief="7"
-      role="img"
-      aria-label={`Aperçu d’${studio.nom} : le batch de la semaine, le statut de chaque créa et un commentaire de retouche.`}
-    >
-      <div class="studio-plan" data-relief-plan>
-      <div class="fenetre">
-        <div class="fenetre-barre">
-          <span class="points"><i></i><i></i><i></i></span>
-          <span class="fenetre-nom">{studio.nom}</span>
-          <span class="fenetre-marque">Votre marque</span>
-        </div>
-        <div class="fenetre-corps">
-          <div class="fenetre-tete">
-            <div>
-              <p class="fenetre-titre">Batch du {offre.jourLivraison}</p>
-              <p class="fenetre-sous">
-                {palier.concepts} concepts · {palier.declinaisons} déclinaisons
-              </p>
-            </div>
-            <span class="pastille livree">Livré</span>
-          </div>
-          <ul class="tuiles">
-            {
-              tuiles.map((t) => (
-                <li>
-                  <span class="vignette">
-                    <img src={t.image} alt="" width="120" height="150" loading="lazy" decoding="async" />
-                    <span class="format">{t.format}</span>
-                  </span>
-                  <span class="tuile-nom">{t.nom}</span>
-                  <span class:list={['statut', t.etat]}>{t.statut}</span>
-                </li>
-              ))
-            }
-          </ul>
-        </div>
-      </div>
-      <div class="bulle">
-        <p class="bulle-auteur">Vous · Concept 03</p>
-        <p>Le produit un peu plus longtemps à la fin.</p>
-      </div>
-      <span class="repere">Retouche sous 48 h</span>
-      </div>
-    </div>
+    <ul class="studio-points">
+      {
+        studio.points.map((p) => (
+          <li class="carte" data-apparait>
+            <span class="coche" aria-hidden="true" />
+            <h3>{p.titre}</h3>
+            <p class="discret">{p.texte}</p>
+          </li>
+        ))
+      }
+    </ul>
+    <p class="studio-acces" data-apparait>
+      {studio.acces}
+      {
+        studio.lien && (
+          <a class="lien-fleche" href={studio.lien} rel="noopener">
+            {studio.libelleLien}
+          </a>
+        )
+      }
+    </p>
   </div>
 </section>
+
+<script>
+  // Aperçu du Studio : le menu change de vue, « Valider le batch » montre l'état validé.
+  document.querySelectorAll<HTMLElement>('[data-studio]').forEach((app) => {
+    const fil = app.querySelector<HTMLElement>('[data-fil]');
+    const annonce = app.querySelector<HTMLElement>('[data-annonce]');
+    const montre = (nom: string) => {
+      app.querySelectorAll<HTMLElement>('[data-vue]').forEach((b) => {
+        const actif = b.dataset.vue === nom;
+        b.classList.toggle('actif', actif);
+        b.setAttribute('aria-pressed', String(actif));
+      });
+      app.querySelectorAll<HTMLElement>('[data-panneau]').forEach((p) => {
+        p.hidden = p.dataset.panneau !== nom;
+        if (!p.hidden && fil) fil.textContent = p.dataset.nom ?? '';
+      });
+    };
+    app.addEventListener('click', (e) => {
+      const cible = e.target as HTMLElement;
+      const lien = cible.closest<HTMLElement>('[data-vue], [data-vers]');
+      if (lien) montre(lien.dataset.vue ?? lien.dataset.vers ?? 'ensemble');
+      if (cible.closest('[data-valider]')) {
+        app.classList.add('valide');
+        if (annonce) annonce.textContent = 'Batch validé. Il est prêt à diffuser.';
+      }
+    });
+  });
+</script>
 
 <style>
   .studio {
     position: relative;
     overflow: hidden;
   }
-  .studio-grille {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    gap: clamp(40px, 6vw, 88px);
-    align-items: center;
-  }
-  .studio-texte {
+  .studio-tete {
     display: grid;
     gap: var(--e-5);
-    justify-items: start;
+    justify-items: center;
+    max-width: 46rem;
+    margin-inline: auto;
+    text-align: center;
   }
+
+  /* ——— Scène : la fenêtre de l'app, légèrement inclinée ——— */
+  .studio-vue {
+    position: relative;
+    margin-top: clamp(36px, 5vw, 64px);
+    perspective: 2200px;
+  }
+  .studio-vue::before {
+    content: '';
+    position: absolute;
+    inset: 4% 6% 8%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(25, 195, 90, 0.45), rgba(25, 195, 90, 0));
+    filter: blur(48px);
+  }
+  .studio-plan {
+    position: relative;
+    transform: rotateX(calc(1.5deg + var(--rx, 0deg))) rotateY(var(--ry, 0deg));
+    transform-origin: 50% 100%;
+    transition: transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    @supports (animation-timeline: view()) {
+      .studio-plan {
+        animation: redresse linear both;
+      }
+      /* Règle à part, pour ne pas être fusionnée dans le raccourci « animation » */
+      .studio-vue > .studio-plan {
+        animation-timeline: view();
+        animation-range: entry 0% cover 32%;
+      }
+    }
+  }
+  @keyframes redresse {
+    from {
+      rotate: x 16deg;
+      scale: 0.94;
+    }
+  }
+  .studio-legende {
+    position: relative;
+    margin-top: var(--e-4);
+    text-align: center;
+    color: var(--gris);
+    font-size: var(--t-mini);
+  }
+  .avec-js {
+    display: none;
+  }
+  :global(.js) .avec-js {
+    display: inline;
+  }
+
+  /* ——— L'app (couleurs de l'espace client) ——— */
+  .app {
+    --a-fond: #f2f3ef;
+    --a-surface: #fff;
+    --a-surface-2: #f5f6f2;
+    --a-surface-3: #e9ebe4;
+    --a-trait: rgba(22, 32, 20, 0.09);
+    --a-trait-fort: rgba(22, 32, 20, 0.18);
+    --a-encre: #10160f;
+    --a-encre-2: #2f3a2e;
+    --a-gris: #5b665a;
+    --a-accent: #2f6b3f;
+    --a-accent-doux: rgba(47, 107, 63, 0.1);
+    --a-marque: #5be683;
+    --a-rail: #2a302c;
+    position: relative;
+    display: grid;
+    grid-template-columns: 216px minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px;
+    border-radius: 30px;
+    background: var(--a-fond);
+    border: 1px solid var(--trait);
+    box-shadow:
+      0 0 0 6px rgba(255, 255, 255, 0.55),
+      0 2px 4px rgba(14, 15, 12, 0.05),
+      0 44px 80px -36px rgba(14, 15, 12, 0.45),
+      0 0 90px rgba(17, 174, 75, 0.2);
+    color: var(--a-encre);
+    font-family: var(--texte);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    letter-spacing: -0.005em;
+    text-align: left;
+  }
+  .app :is(p, ul) {
+    margin: 0;
+  }
+  .app ul {
+    list-style: none;
+    padding: 0;
+  }
+  .app svg {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .app button {
+    font: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  .app .si-valide,
+  .app.valide .si-attente {
+    display: none;
+  }
+  .app.valide .si-valide {
+    display: revert;
+  }
+  .app.valide :is(span, i).si-valide {
+    display: inline;
+  }
+
+  /* Menu sombre */
+  .app-menu {
+    display: flex;
+    flex-direction: column;
+    padding: 18px 10px 10px;
+    border-radius: 22px;
+    background: var(--a-rail);
+    color: #eef2ec;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 18px 40px -24px rgba(0, 0, 0, 0.6);
+  }
+  .app-logo {
+    padding-inline: 10px;
+    font-family: var(--titres);
+    font-size: 1.375rem;
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1;
+  }
+  .app-logo span {
+    color: var(--a-marque);
+  }
+  .app-sous {
+    padding: 4px 10px 0;
+    color: #a8b2a6;
+    font-size: 0.75rem;
+  }
+  .app-nav {
+    display: grid;
+    gap: 12px;
+    margin-top: 14px;
+    flex: 1;
+    align-content: start;
+  }
+  .app-groupe ul {
+    display: grid;
+    gap: 1px;
+  }
+  .app-groupe-titre {
+    padding: 0 10px 4px;
+    color: #a8b2a6;
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .app-lien {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 40px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 13px;
+    background: none;
+    color: #c9d1c7;
+    font-weight: 500;
+    text-align: left;
+    transition:
+      background 160ms ease,
+      color 160ms ease;
+  }
+  .app-menu .app-lien svg {
+    color: #a8b2a6;
+  }
+  button.app-lien:hover {
+    background: rgba(255, 255, 255, 0.07);
+    color: #fff;
+  }
+  .app-lien.actif {
+    background: rgba(255, 255, 255, 0.14);
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+  .app-menu .app-lien.actif svg {
+    color: var(--a-marque);
+  }
+  .app-compte {
+    margin-left: auto;
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--a-marque);
+    color: #06220f;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+  }
+  .app-profil {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-top: 12px;
+    padding: 8px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.07);
+    color: #a8b2a6;
+  }
+  .app-profil-nom {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    font-size: 0.6875rem;
+    line-height: 1.3;
+  }
+  .app-profil-nom strong {
+    color: #fff;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .app-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #e9efe6;
+    color: #1b261a;
+    font-size: 0.6875rem;
+    font-weight: 700;
+  }
+  .app-avatar.petit {
+    width: 26px;
+    height: 26px;
+    font-size: 0.625rem;
+    background: var(--a-accent-doux);
+    color: var(--a-accent);
+  }
+  .app-avatar.equipe {
+    background: var(--a-rail);
+    color: var(--a-marque);
+  }
+
+  /* Carte blanche */
+  .app-carte {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border-radius: 22px;
+    background: var(--a-surface);
+    border: 1px solid var(--a-trait);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.05),
+      0 10px 28px -18px rgba(0, 0, 0, 0.3);
+    overflow: hidden;
+    container-type: inline-size;
+  }
+  .app-barre {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 52px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--a-trait);
+  }
+  .app-fil {
+    display: flex;
+    gap: 7px;
+    margin-right: auto !important;
+    color: var(--a-gris);
+    white-space: nowrap;
+  }
+  .app-fil strong {
+    color: var(--a-encre);
+    font-weight: 600;
+  }
+  .app-recherche {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 12px;
+    border-radius: 999px;
+    background: var(--a-surface-2);
+    color: var(--a-gris);
+  }
+  .app-recherche kbd {
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: var(--a-surface);
+    border: 1px solid var(--a-trait);
+    font: inherit;
+    font-size: 0.6875rem;
+  }
+  .app-rond {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    color: var(--a-gris);
+  }
+  .cloche::after {
+    content: '';
+    position: absolute;
+    right: 6px;
+    top: 6px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--a-marque);
+    box-shadow: 0 0 0 2px var(--a-surface);
+  }
+  .app-onglets {
+    display: none;
+  }
+  .app-corps {
+    flex: 1;
+    padding: clamp(16px, 2.4vw, 30px);
+  }
+  .app-panneau {
+    display: grid;
+    gap: 14px;
+    align-content: start;
+  }
+  .app-panneau[hidden] {
+    display: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .app-panneau {
+      animation: monte 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+    }
+  }
+  @keyframes monte {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+
+  /* Textes de l'app */
+  .app-surtitre {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: var(--a-encre-2);
+    font-size: 0.625rem;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+  .app-surtitre.vert {
+    color: var(--a-accent);
+  }
+  .app-surtitre i {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--a-accent);
+  }
+  .cerveau .app-surtitre i {
+    background: var(--a-marque);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pulse {
+      animation: pouls 2.4s ease-in-out infinite;
+    }
+  }
+  @keyframes pouls {
+    50% {
+      opacity: 0.4;
+    }
+  }
+  .app-grand {
+    margin-top: 12px !important;
+    font-family: var(--titres);
+    font-size: clamp(1.75rem, 5.2cqw, 3rem);
+    font-weight: 550;
+    letter-spacing: -0.04em;
+    line-height: 0.98;
+  }
+  .app-titre {
+    font-family: var(--titres);
+    font-size: 1.625rem;
+    font-weight: 550;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    margin-top: -6px !important;
+  }
+  .app-moyen {
+    margin-top: 6px !important;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .app-gris {
+    color: var(--a-gris);
+  }
+  .app-gris.etroit {
+    max-width: 34rem;
+    margin-top: -6px !important;
+  }
+  .tableau-texte .app-gris {
+    margin-top: 12px !important;
+    font-size: 0.875rem;
+  }
+  .app-mini {
+    color: var(--a-gris);
+    font-size: 0.71875rem;
+    font-weight: 400;
+  }
+  .app-chemin {
+    color: var(--a-gris);
+    font-size: 0.75rem;
+  }
+  .app-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    margin-top: 14px !important;
+  }
+  .app-bouton {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 13px;
+    background: var(--a-accent);
+    color: #fff !important;
+    font-size: 0.8125rem !important;
+    font-weight: 500;
+    white-space: nowrap;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.18),
+      0 1px 2px rgba(0, 0, 0, 0.15);
+    transition:
+      filter 160ms ease,
+      box-shadow 160ms ease;
+  }
+  button.app-bouton:hover {
+    filter: brightness(1.1);
+    box-shadow:
+      0 0 0 1px rgba(47, 107, 63, 0.25),
+      0 8px 28px -10px rgba(47, 107, 63, 0.6);
+  }
+  .app-bouton.second {
+    background: var(--a-surface-2);
+    color: var(--a-encre) !important;
+    box-shadow: inset 0 0 0 1px var(--a-trait);
+  }
+  .app-lien-discret {
+    color: var(--a-encre-2);
+    font-weight: 500;
+  }
+  .app-tout {
+    min-height: 40px;
+    margin-block: -12px;
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--a-accent) !important;
+    font-size: 0.75rem !important;
+    font-weight: 600;
+  }
+  .app-tout:hover {
+    text-decoration: underline;
+  }
+
+  /* Blocs */
+  .app-bloc {
+    position: relative;
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    padding: 16px;
+    border-radius: 18px;
+    background: var(--a-surface);
+    border: 1px solid var(--a-trait);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.04),
+      0 8px 24px -16px rgba(0, 0, 0, 0.25);
+    overflow: hidden;
+  }
+  .lueur-coin::before {
+    content: '';
+    position: absolute;
+    right: -50px;
+    top: -50px;
+    width: 170px;
+    height: 170px;
+    border-radius: 50%;
+    background: rgba(47, 107, 63, 0.16);
+    filter: blur(34px);
+    pointer-events: none;
+  }
+  .app-bloc-tete {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2px 12px;
+  }
+  .app-bloc-tete strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .app-bloc-tete strong svg {
+    color: var(--a-accent);
+    align-self: center;
+  }
+  .tableau {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: clamp(16px, 3cqw, 36px);
+    align-items: center;
+  }
+  .deux {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  /* Le Brain */
+  .cerveau {
+    gap: 4px;
+  }
+  .app .cerveau-nuage {
+    width: 100%;
+    height: auto;
+    max-height: 200px;
+    stroke: none;
+  }
+  .app .cerveau-nuage circle {
+    fill: var(--a-accent);
+    stroke: none;
+  }
+  .app .cerveau-nuage .vif {
+    fill: #19c35a;
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .cerveau-nuage .vif {
+      animation: pouls 2.8s ease-in-out infinite;
+    }
+    .cerveau-nuage .vif:nth-of-type(odd) {
+      animation-delay: -1.4s;
+    }
+  }
+  .cerveau-notes {
+    position: absolute;
+    inset: 0;
+    list-style: none;
+    padding: 0;
+    pointer-events: none;
+  }
+  .cerveau-notes li {
+    position: absolute;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid var(--a-trait-fort);
+    color: var(--a-encre-2);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    box-shadow: 0 4px 10px -6px rgba(0, 0, 0, 0.3);
+  }
+  .cerveau-notes li:nth-child(1) {
+    left: 9%;
+    top: 30%;
+  }
+  .cerveau-notes li:nth-child(2) {
+    right: 8%;
+    top: 24%;
+  }
+  .cerveau-notes li:nth-child(3) {
+    left: 12%;
+    bottom: 22%;
+  }
+  .cerveau-notes li:nth-child(4) {
+    right: 10%;
+    bottom: 27%;
+  }
+
+  /* Listes et validations */
+  .app-liste {
+    display: grid;
+    gap: 6px;
+    list-style: none;
+    padding: 0;
+  }
+  .app-liste li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px;
+    border-radius: 12px;
+    background: var(--a-surface-2);
+  }
+  .historique .app-liste li {
+    justify-content: space-between;
+    padding-inline: 12px;
+  }
+  .app-icone {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+    background: var(--a-surface);
+    box-shadow: inset 0 0 0 1px var(--a-trait);
+  }
+  .app-icone.grand {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: var(--a-surface-2);
+  }
+  .app-icone.violet {
+    color: #5b49c9;
+  }
+  .app-icone.bleu {
+    color: #1d5fae;
+  }
+  .app-ligne {
+    display: grid;
+    min-width: 0;
+    color: var(--a-gris);
+    font-size: 0.75rem;
+  }
+  .app-ligne strong {
+    color: var(--a-encre);
+    font-size: 0.8125rem;
+    font-weight: 500;
+  }
+  .validations {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    list-style: none;
+    padding: 0;
+  }
+  .validation {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    height: 100%;
+    padding: 14px;
+    border-radius: 18px;
+    background: var(--a-surface);
+    border: 1px solid var(--a-trait);
+    box-shadow: 0 8px 24px -16px rgba(0, 0, 0, 0.25);
+    text-align: left;
+  }
+  button.validation {
+    border-color: rgba(47, 107, 63, 0.4);
+    transition: border-color 160ms ease;
+  }
+  button.validation:hover {
+    border-color: var(--a-accent);
+  }
+  .validation-haut {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 3px;
+    font-size: 0.6875rem;
+  }
+  .validation-fleche {
+    margin-left: auto;
+    color: var(--a-accent);
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.6;
+    white-space: nowrap;
+  }
+  .badge.violet {
+    background: #eeebff;
+    color: #4b3bb5;
+  }
+  .badge.bleu {
+    background: #e4effd;
+    color: #1a559c;
+  }
+  .badge.vert {
+    background: #e0f5e8;
+    color: #1a6b3c;
+  }
+  .badge.contour {
+    border: 1px solid var(--a-trait-fort);
+    color: var(--a-encre-2);
+  }
+  .badge.point::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .app-badges {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: -6px !important;
+  }
+  .app.valide span.badge.si-valide {
+    display: inline-flex;
+  }
+  .app.valide .app-note.si-valide {
+    display: flex;
+  }
+  .app-note {
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    border-radius: 14px;
+    background: #eef9f1;
+    border: 1px solid rgba(26, 107, 60, 0.3);
+    color: #1a6b3c;
+    font-weight: 500;
+  }
+
+  /* Jauges */
+  .jauges {
+    display: grid;
+    gap: 7px;
+  }
+  .jauges p {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-weight: 500;
+  }
+  .jauges p span:last-child {
+    color: var(--a-gris);
+    font-size: 0.75rem;
+    font-weight: 400;
+    text-align: right;
+  }
+  .jauges p ~ p {
+    margin-top: 8px;
+  }
+  .jauge {
+    display: block;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--a-surface-3);
+    overflow: hidden;
+  }
+  .jauge i {
+    display: block;
+    width: var(--part);
+    height: 100%;
+    border-radius: inherit;
+    background: var(--a-accent);
+  }
+  .jauge.bleue i {
+    background: #3c84d8;
+  }
+
+  /* Bande des créas du batch */
+  .bande {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 10px;
+    list-style: none;
+    padding: 0;
+  }
+  .bande li {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+  }
+  .bande-image {
+    position: relative;
+    display: block;
+    aspect-ratio: 4 / 5;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--a-surface-3);
+    box-shadow: inset 0 0 0 1px var(--a-trait);
+  }
+  .bande-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .bande-image span {
+    position: absolute;
+    left: 5px;
+    bottom: 5px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, 0.62);
+    color: #fff;
+    font-size: 0.625rem;
+    font-weight: 600;
+  }
+  .bande-nom {
+    font-size: 0.71875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Décision et échanges */
+  .decision .app-surtitre {
+    letter-spacing: 0.12em;
+  }
+  .valide-note {
+    color: #1a6b3c;
+  }
+  .valide-note svg {
+    width: 26px;
+    height: 26px;
+  }
+  .echange {
+    display: flex;
+    gap: 9px;
+  }
+  .echange p {
+    max-width: 85%;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--a-surface-2);
+  }
+  .echange .app-mini {
+    display: block;
+  }
+  .echange.vous {
+    flex-direction: row-reverse;
+  }
+  .echange.vous p {
+    background: var(--a-accent-doux);
+  }
+
+  /* Fenêtre étroite : les blocs passent en colonne */
+  @container (max-width: 700px) {
+    .tableau,
+    .deux,
+    .validations {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .app-recherche span,
+    .app-recherche kbd {
+      display: none;
+    }
+    .app-recherche {
+      padding: 8px;
+    }
+  }
+
+  @container (max-width: 540px) {
+    .bande {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  /* ——— Sous la fenêtre : ce qu'on y trouve ——— */
   .studio-points {
     display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--e-4);
-    margin-top: var(--e-2);
+    margin-top: clamp(32px, 4vw, 56px);
+    list-style: none;
+    padding: 0;
   }
   .studio-points li {
     display: grid;
-    grid-template-columns: auto 1fr;
-    gap: var(--e-4);
-    align-items: start;
+    gap: var(--e-2);
+    align-content: start;
+    padding: var(--e-5);
   }
   .studio-points h3 {
-    font-size: 1.125rem;
+    margin-top: var(--e-2);
+    font-size: 1.0625rem;
     line-height: 1.3;
     letter-spacing: -0.01em;
   }
   .studio-points p {
-    margin-top: 2px;
     font-size: var(--t-petit);
   }
   /* Coche dans un anneau vert lumineux */
@@ -143,7 +1401,6 @@ const tuiles = [
     position: relative;
     width: 26px;
     height: 26px;
-    margin-top: 1px;
     border-radius: 50%;
     background: var(--vert-pale);
     border: 1px solid rgba(17, 174, 75, 0.45);
@@ -161,303 +1418,81 @@ const tuiles = [
     rotate: -45deg;
   }
   .studio-acces {
-    padding: 12px 18px;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 20px;
+    width: fit-content;
+    max-width: 100%;
+    margin: var(--e-5) auto 0;
+    padding: 12px 20px;
     border-radius: var(--r-carte);
     background: var(--vert-pale);
     border: 1px solid #c9e8d0;
     font-size: var(--t-petit);
     font-weight: 600;
+    text-align: center;
   }
 
-  /* ——— Interface dessinée ——— */
-  .studio-vue {
-    position: relative;
-    padding: clamp(12px, 2vw, 28px) clamp(8px, 2vw, 28px) clamp(40px, 5vw, 56px);
-  }
-  /* Halo vert derrière la fenêtre */
-  .studio-vue::before {
-    content: '';
-    position: absolute;
-    inset: 6% 2% 10%;
-    border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(25, 195, 90, 0.5), rgba(25, 195, 90, 0));
-    filter: blur(36px);
-  }
-  /* Plan 3D : la fenêtre est inclinée, le commentaire et le repère flottent devant */
-  .studio-vue {
-    perspective: 1400px;
-  }
-  .studio-plan {
-    position: relative;
-    transform-style: preserve-3d;
-    transform: rotateX(calc(5deg + var(--rx, 0deg))) rotateY(calc(-11deg + var(--ry, 0deg)));
-    transition: transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
-  .studio-plan .bulle {
-    transform: translateZ(56px);
-  }
-  .studio-plan .repere {
-    transform: translateZ(90px);
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    /* La fenêtre se redresse en entrant à l'écran (navigateurs récents) */
-    @supports (animation-timeline: view()) {
-      .studio-plan {
-        animation: redresse linear both;
-      }
-      /* Règle à part, pour ne pas être fusionnée dans le raccourci « animation » */
-      .studio-vue > .studio-plan {
-        animation-timeline: view();
-        animation-range: entry 0% cover 45%;
-      }
+  @media (max-width: 1080px) {
+    .studio-points {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  @keyframes redresse {
-    from {
-      rotate: x 22deg;
-      translate: 0 40px;
+  /* Tablette et mobile : le menu devient une rangée d'onglets */
+  @media (max-width: 860px) {
+    .app {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 6px;
+      border-radius: 24px;
     }
-  }
-  .fenetre {
-    position: relative;
-    border-radius: 18px;
-    background: var(--blanc);
-    border: 1px solid var(--trait);
-    box-shadow:
-      0 0 0 6px rgba(255, 255, 255, 0.55),
-      0 2px 4px rgba(14, 15, 12, 0.05),
-      0 30px 60px -28px rgba(14, 15, 12, 0.4),
-      0 0 80px rgba(17, 174, 75, 0.2);
-    overflow: hidden;
-    font-size: 0.8125rem;
-    line-height: 1.3;
-  }
-  .fenetre-barre {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 11px 14px;
-    border-bottom: 1px solid var(--trait);
-    background: var(--ivoire);
-  }
-  .points {
-    display: flex;
-    gap: 5px;
-  }
-  .points i {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: var(--trait);
-  }
-  .fenetre-nom {
-    font-family: var(--titres);
-    font-weight: 650;
-    letter-spacing: -0.02em;
-    font-size: 0.875rem;
-  }
-  .fenetre-marque {
-    margin-left: auto;
-    padding: 4px 10px;
-    border-radius: var(--r-pilule);
-    background: var(--blanc);
-    border: 1px solid var(--trait);
-    color: var(--gris);
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-  .fenetre-corps {
-    padding: clamp(14px, 2vw, 22px);
-    background-image: radial-gradient(120% 70% at 20% -10%, rgba(17, 174, 75, 0.1), rgba(17, 174, 75, 0));
-  }
-  .fenetre-tete {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 14px;
-  }
-  .fenetre-titre {
-    font-family: var(--titres);
-    font-size: 1.25rem;
-    font-weight: 600;
-    letter-spacing: -0.03em;
-    line-height: 1.1;
-  }
-  .fenetre-sous {
-    margin-top: 3px;
-    color: var(--gris);
-  }
-  .pastille {
-    padding: 5px 12px;
-    border-radius: var(--r-pilule);
-    font-size: 0.75rem;
-    font-weight: 700;
-    white-space: nowrap;
-  }
-  .livree {
-    background: var(--degrade-vert);
-    color: var(--encre);
-    box-shadow: var(--halo-vert-petit);
-  }
-  .tuiles {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 10px;
-  }
-  .tuiles li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    align-content: start;
-    gap: 5px;
-    padding: 6px 6px 8px;
-    border-radius: 10px;
-    border: 1px solid var(--trait);
-    background: var(--blanc);
-  }
-  .vignette {
-    position: relative;
-    display: block;
-    aspect-ratio: 4 / 4.4;
-    border-radius: 6px;
-    overflow: hidden;
-    background: var(--ivoire-fonce);
-  }
-  .vignette img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .format {
-    position: absolute;
-    left: 5px;
-    top: 5px;
-    padding: 2px 7px;
-    border-radius: var(--r-pilule);
-    background: rgba(14, 15, 12, 0.72);
-    color: var(--blanc);
-    font-size: 0.625rem;
-    font-weight: 600;
-  }
-  .tuile-nom {
-    padding-inline: 2px;
-    font-weight: 600;
-    font-size: 0.75rem;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .statut {
-    justify-self: start;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 2px 8px 2px 6px;
-    border-radius: var(--r-pilule);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    background: var(--ivoire);
-    color: var(--gris);
-    white-space: nowrap;
-    max-width: 100%;
-    overflow: hidden;
-  }
-  .statut::before {
-    content: '';
-    flex: none;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  .statut.ok {
-    background: var(--vert-pale);
-    color: var(--vert-fonce);
-  }
-  .statut.ok::before {
-    background: var(--vert);
-    box-shadow: 0 0 6px rgba(17, 174, 75, 0.9);
-  }
-  .statut.retouche {
-    background: #fff1d6;
-    color: #7a5200;
-  }
-
-  /* Commentaire et repère, posés par-dessus la fenêtre */
-  .bulle {
-    position: absolute;
-    left: -4%;
-    bottom: -44px;
-    max-width: min(260px, 72%);
-    padding: 12px 16px;
-    border-radius: 14px 14px 14px 4px;
-    background: var(--blanc);
-    border: 1px solid var(--trait);
-    box-shadow: var(--ombre);
-    font-size: 0.875rem;
-    line-height: 1.35;
-  }
-  .bulle-auteur {
-    margin-bottom: 2px;
-    color: var(--gris);
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-  .repere {
-    position: absolute;
-    right: -3%;
-    bottom: -18px;
-    padding: 8px 16px;
-    border-radius: var(--r-pilule);
-    background: var(--degrade-vert);
-    color: var(--encre);
-    font-size: 0.8125rem;
-    font-weight: 700;
-    box-shadow: var(--halo-vert);
-  }
-
-  @media (max-width: 900px) {
-    .studio-grille {
-      grid-template-columns: 1fr;
+    .app-menu {
+      display: none;
     }
-    /* En colonne, l'inclinaison est plus légère */
+    .app-carte {
+      border-radius: 18px;
+    }
+    .app-onglets {
+      display: flex;
+      gap: 6px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--a-trait);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .app-onglet {
+      flex: none;
+      min-height: 40px;
+      padding: 0 14px;
+      border: 1px solid var(--a-trait);
+      border-radius: 999px;
+      background: var(--a-surface-2);
+      color: var(--a-encre-2) !important;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .app-onglet.actif {
+      background: var(--a-rail);
+      border-color: var(--a-rail);
+      color: #fff !important;
+    }
+    .app-barre {
+      padding-inline: 14px;
+    }
     .studio-plan {
-      transform: rotateX(calc(4deg + var(--rx, 0deg))) rotateY(calc(-5deg + var(--ry, 0deg)));
+      transform: none;
     }
   }
   @media (max-width: 560px) {
-    /* Sur mobile, le commentaire passe sous la fenêtre */
-    .studio-vue {
-      padding-bottom: 48px;
+    .studio-points {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .bulle {
-      position: relative;
-      left: 0;
-      bottom: auto;
-      margin-top: -10px;
-      max-width: 80%;
-    }
-    .repere {
-      right: 0;
-      bottom: -22px;
-    }
-  }
-  @media (max-width: 420px) {
-    .tuiles {
-      gap: 6px;
-    }
-    .tuile-nom {
-      font-size: 0.6875rem;
-    }
-    .tuiles li {
-      padding: 4px 4px 6px;
-    }
-    .statut {
-      font-size: 0.625rem;
-      padding-inline: 5px 6px;
-    }
-    .fenetre-marque {
+    .app-rond:not(.cloche) {
       display: none;
+    }
+    .app-bouton {
+      white-space: normal;
+      padding-block: 8px;
     }
   }
 </style>
