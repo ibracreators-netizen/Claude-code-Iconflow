@@ -352,21 +352,86 @@ const blocs = [organisation, ...donnees];
       0 14px 32px -18px rgba(14, 15, 12, 0.4),
       0 0 40px rgba(17, 174, 75, 0.1);
   }
-  /* Page qui commence par un écran sombre : menu en verre fumé tant qu'on n'a pas défilé.
+  /* Page qui commence par un écran sombre : tant qu'on n'a pas défilé, le menu est « désassemblé »
+     (logo seul à gauche, liens dans une pilule de verre, bouton de verre à droite). Il se rassemble
+     en une seule pilule dès qu'on défile, et se sépare de nouveau en revenant tout en haut.
      Réservé aux navigateurs avec JavaScript, puisque c'est lui qui repère le défilement. */
+  .js .tete-sombre .menu {
+    transition:
+      box-shadow 300ms ease,
+      background-color 300ms ease,
+      border-color 300ms ease,
+      max-width 420ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      padding 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .js .tete-sombre .menu-liens,
+  .js .tete-sombre .menu > .menu-cta {
+    border: 1px solid transparent;
+    transition:
+      background-color 300ms ease,
+      border-color 300ms ease,
+      box-shadow 300ms ease,
+      color 300ms ease,
+      padding 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
   .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu {
-    background: rgba(255, 255, 255, 0.07);
-    border-color: rgba(255, 255, 255, 0.16);
-    box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.05);
+    max-width: 1360px;
+    min-height: 64px;
+    padding: 2px 0;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
   .js .tete-sombre .entete-site:not(.defile, .ouvert) :is(.logo, .menu-liens a:not(.bouton)) {
     color: var(--blanc);
   }
   .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-liens a:not(.bouton):hover {
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-liens a[aria-current='page'] {
+    background: rgba(255, 255, 255, 0.16);
+  }
+  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu > .menu-cta {
+    min-height: 52px;
+    padding-inline: 24px;
+    background: rgba(8, 14, 10, 0.3);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: var(--blanc);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      inset 0 0 14px rgba(255, 255, 255, 0.06);
+    backdrop-filter: saturate(1.3) blur(14px);
+    -webkit-backdrop-filter: saturate(1.3) blur(14px);
+  }
+  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu > .menu-cta:hover {
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.4);
   }
   .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-bascule {
-    background: rgba(255, 255, 255, 0.16);
+    background: rgba(8, 14, 10, 0.3);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  @media (max-width: 1020px) {
+    .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu {
+      min-height: 62px;
+    }
+  }
+  @media (min-width: 1021px) {
+    .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-liens {
+      padding: 5px 10px;
+      border-radius: var(--r-pilule);
+      background: rgba(8, 14, 10, 0.3);
+      border-color: rgba(255, 255, 255, 0.2);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 0 0 14px rgba(255, 255, 255, 0.06);
+      backdrop-filter: saturate(1.3) blur(14px);
+      -webkit-backdrop-filter: saturate(1.3) blur(14px);
+    }
   }
   .logo {
     display: inline-flex;
