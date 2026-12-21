@@ -15,7 +15,7 @@ export const site = {
   positionnement:
     'IconFlow, le studio créatif des marques skincare et haircare. Des créas Meta fraîches chaque semaine, et vos gagnantes déclinées, pour ne plus jamais manquer de pubs qui marchent.',
   descriptionCourte:
-    'Un batch de nouvelles pubs Meta livré chaque jeudi et vos gagnantes déclinées, pour les marques skincare et haircare.',
+    'Un batch de nouvelles pubs Meta livré chaque vendredi et vos gagnantes déclinées, pour les marques skincare et haircare.',
   nonGarantie:
     "IconFlow ne garantit aucun niveau de chiffre d'affaires, de ROAS ou de coût d'acquisition.",
 
@@ -54,7 +54,7 @@ export const site = {
       },
       {
         titre: 'Les angles et les briefs de la semaine',
-        texte: 'Vous voyez ce que nous préparons avant le jeudi.',
+        texte: 'Vous voyez ce que nous préparons avant le vendredi.',
       },
       {
         titre: 'Vos batchs, semaine après semaine',
@@ -102,7 +102,7 @@ export const site = {
   // ————— L'OFFRE —————
   offre: {
     nom: 'Fresh Batch',
-    jourLivraison: 'jeudi',
+    jourLivraison: 'vendredi',
     seuilJour: 300, // budget pub minimum, en euros par jour
     calculateur: { min: 150, max: 1200, pas: 50, defaut: 600, joursParMois: 30 },
 
@@ -172,7 +172,7 @@ export const site = {
     recette: 'Chaque pub qui marche devient une recette réutilisable.',
 
     garantie: {
-      titre: 'Votre batch le jeudi. Sinon, la semaine est offerte.',
+      titre: 'Votre batch le vendredi. Sinon, la semaine est offerte.',
       texte:
         'Si votre batch arrive en retard, nous vous livrons en plus un batch du même volume. La compensation se fait toujours en créas, jamais en euros. Le compteur démarre quand vous validez les angles le lundi.',
     },
