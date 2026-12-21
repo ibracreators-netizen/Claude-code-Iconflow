@@ -257,6 +257,57 @@ const blocs = [organisation, ...donnees];
       } else {
         blocs.forEach((b) => b.classList.add('visible'));
       }
+      // Une fois le bloc apparu, son délai d'entrée ne doit plus retarder le survol
+      blocs.forEach((b) =>
+        b.addEventListener('transitionend', () => (b.style.transitionDelay = ''), { once: true }),
+      );
+
+      // Menu : ombre plus marquée dès que la page défile
+      const marquer = () => entete?.classList.toggle('defile', window.scrollY > 24);
+      marquer();
+      window.addEventListener('scroll', marquer, { passive: true });
+
+      // Reliefs : seulement avec une souris, jamais si l'on a demandé moins d'animations
+      if (!calme && window.matchMedia('(hover: hover) and (pointer: fine)').matches) {
+        // Scènes 3D : [data-relief="degrés"] incline son plan [data-relief-plan] vers le pointeur
+        document.querySelectorAll<HTMLElement>('[data-relief]').forEach((zone) => {
+          const plan = zone.querySelector<HTMLElement>('[data-relief-plan]') ?? zone;
+          const max = Number(zone.dataset.relief) || 5;
+          let image = 0;
+          zone.addEventListener('pointermove', (e) => {
+            cancelAnimationFrame(image);
+            image = requestAnimationFrame(() => {
+              const r = zone.getBoundingClientRect();
+              const x = (e.clientX - r.left) / r.width - 0.5;
+              const y = (e.clientY - r.top) / r.height - 0.5;
+              plan.style.setProperty('--ry', `${(x * max * 2).toFixed(2)}deg`);
+              plan.style.setProperty('--rx', `${(-y * max).toFixed(2)}deg`);
+            });
+          });
+          zone.addEventListener('pointerleave', () => {
+            cancelAnimationFrame(image);
+            plan.style.removeProperty('--rx');
+            plan.style.removeProperty('--ry');
+          });
+        });
+
+        // Lumière sous le pointeur : cartes, paliers et blocs [data-lueur]
+        let attente = 0;
+        document.addEventListener(
+          'pointermove',
+          (e) => {
+            cancelAnimationFrame(attente);
+            attente = requestAnimationFrame(() => {
+              const bloc = (e.target as Element | null)?.closest<HTMLElement>('.carte, .lueur, [data-lueur]');
+              if (!bloc) return;
+              const r = bloc.getBoundingClientRect();
+              bloc.style.setProperty('--mx', `${Math.round(e.clientX - r.left)}px`);
+              bloc.style.setProperty('--my', `${Math.round(e.clientY - r.top)}px`);
+            });
+          },
+          { passive: true },
+        );
+      }
     </script>
   </body>
 </html>
@@ -284,6 +335,15 @@ const blocs = [organisation, ...donnees];
     backdrop-filter: saturate(1.4) blur(14px);
     -webkit-backdrop-filter: saturate(1.4) blur(14px);
     box-shadow: 0 8px 24px -16px rgba(14, 15, 12, 0.25);
+    transition:
+      box-shadow 300ms ease,
+      background-color 300ms ease;
+  }
+  .defile .menu {
+    background: rgba(255, 255, 255, 0.94);
+    box-shadow:
+      0 14px 32px -18px rgba(14, 15, 12, 0.4),
+      0 0 40px rgba(17, 174, 75, 0.1);
   }
   .logo {
     display: inline-flex;

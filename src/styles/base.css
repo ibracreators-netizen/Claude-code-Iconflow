@@ -344,6 +344,23 @@ p {
     transform var(--transition),
     background-color var(--transition);
 }
+.bouton-principal {
+  overflow: hidden;
+  isolation: isolate;
+}
+.bouton-principal::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, rgba(255, 255, 255, 0) 36%, rgba(255, 255, 255, 0.6) 50%, rgba(255, 255, 255, 0) 64%);
+  translate: -130% 0;
+  transition: translate 750ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  pointer-events: none;
+}
+.bouton-principal:hover::before {
+  translate: 130% 0;
+}
 .bouton-principal:hover {
   background: var(--degrade-vert-vif);
   box-shadow: var(--halo-vert-fort);
@@ -425,6 +442,47 @@ p {
   border-radius: var(--r-carte);
   padding: clamp(20px, 2.6vw, 32px);
 }
+.carte {
+  position: relative;
+  transition:
+    translate 320ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    box-shadow 320ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    opacity 600ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+/* Liseré vert sous le pointeur (--mx / --my posés par le script du gabarit) */
+.carte::after,
+.lueur::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1.5px;
+  border-radius: inherit;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(25, 195, 90, 0.95), rgba(25, 195, 90, 0) 70%);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  opacity: 0;
+  transition: opacity 320ms ease;
+  pointer-events: none;
+}
+@media (hover: hover) {
+  .carte:hover {
+    translate: 0 -4px;
+    box-shadow:
+      0 1px 2px rgba(14, 15, 12, 0.04),
+      0 24px 40px -24px rgba(14, 15, 12, 0.22),
+      0 0 48px rgba(17, 174, 75, 0.12);
+  }
+  .carte:hover::after,
+  .lueur:hover::after {
+    opacity: 1;
+  }
+}
 .panneau {
   background: var(--blanc);
   border: 1px solid var(--trait);
@@ -472,6 +530,36 @@ p {
   right: -18%;
   rotate: 38deg;
   opacity: 0.75;
+}
+/* Poussière d'étoiles, uniquement sur le panneau sombre */
+.sombre > .faisceaux {
+  background-image:
+    radial-gradient(1px 1px at 12% 22%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1px 1px at 31% 68%, rgba(255, 255, 255, 0.4), transparent),
+    radial-gradient(1.5px 1.5px at 47% 14%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1px 1px at 63% 82%, rgba(255, 255, 255, 0.35), transparent),
+    radial-gradient(1px 1px at 78% 36%, rgba(255, 255, 255, 0.5), transparent),
+    radial-gradient(1.5px 1.5px at 91% 71%, rgba(255, 255, 255, 0.35), transparent),
+    radial-gradient(1px 1px at 5% 88%, rgba(255, 255, 255, 0.3), transparent),
+    radial-gradient(1px 1px at 56% 47%, rgba(255, 255, 255, 0.3), transparent);
+  background-size: 520px 420px;
+}
+/* Les faisceaux dérivent très lentement */
+@media (prefers-reduced-motion: no-preference) {
+  .faisceaux::before {
+    animation: derive 16s ease-in-out infinite alternate;
+  }
+  .faisceaux::after {
+    animation: derive 20s ease-in-out -6s infinite alternate-reverse;
+  }
+}
+@keyframes derive {
+  from {
+    translate: -3% 0;
+  }
+  to {
+    translate: 5% 3%;
+  }
 }
 /* Sur fond clair : même lumière, sans cœur blanc */
 .faisceaux.clairs::before,
@@ -532,7 +620,9 @@ p {
     transform: translateY(16px);
     transition:
       opacity 600ms cubic-bezier(0.2, 0.7, 0.2, 1),
-      transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+      transform 600ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      translate 320ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      box-shadow 320ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
   .js [data-apparait].visible {
     opacity: 1;
@@ -550,6 +640,22 @@ p {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* ————— Fondu entre les pages (navigateurs récents, sans script) ————— */
+
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 240ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  @view-transition {
+    navigation: none;
   }
 }
 

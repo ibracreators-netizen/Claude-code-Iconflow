@@ -60,6 +60,8 @@ cache des fichiers.
 | Textes des boutons, liens d'agenda et IconFlow Lab, e-mail, réseaux | `src/config/site.ts` |
 | Section IconFlow Studio (textes, lien de connexion) | `src/config/site.ts` → `studio` |
 | Dégradés et halos verts (boutons, titres, section sombre) | `src/styles/tokens.css` → « Accent lumineux » |
+| Hero en 3D (angles des téléphones, entrée, bascule au défilement) | `src/pages/index.astro` → styles `.hero-scene` |
+| Reliefs au pointeur (hero, fenêtre Studio, liseré des cartes) | script en bas de `src/layouts/Base.astro` |
 | Envoi du formulaire (webhook, script PHP, destinataire) | `src/config/site.ts` → `formulaire` |
 | Identité légale | `src/config/site.ts` → `legal` |
 | Logos des marques clientes, équipe | `src/config/site.ts` + `public/logos-clientes/`, `public/equipe/` |
@@ -99,6 +101,16 @@ Deux modes d'envoi, réglés dans `src/config/site.ts` → `formulaire`. Ils peu
 
 Le formulaire contrôle les champs, demande le consentement RGPD et contient un champ piège contre
 les robots. Sous 300 € par jour, il oriente vers IconFlow Lab au lieu de l'appel.
+
+### Effets et 3D
+
+La 3D est faite en CSS, sans bibliothèque. Le script des reliefs tient en quelques dizaines de lignes.
+
+- Les reliefs au pointeur ne s'activent qu'avec une souris. Sur mobile, la scène reste fixe.
+- La bascule du hero au défilement, la fenêtre Studio qui se redresse et le trait vert de la méthode
+  utilisent les animations liées au défilement. Un navigateur qui ne les connaît pas affiche la version fixe.
+- Le fondu entre les pages est géré par le navigateur, sans script.
+- Tout s'arrête si la personne a demandé moins d'animations dans son système.
 
 ## Arborescence
 
