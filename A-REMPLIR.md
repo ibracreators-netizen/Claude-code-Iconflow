@@ -100,18 +100,24 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   sombres avec une lueur verte (méthode, cas, paliers, calculateur, comparatif, formulaire, témoignages,
   appel final, aperçu Studio). Le fond des pages reste clair. Le brief demandait un fond clair et une
   seule section sombre. Les emplacements jaunes `[À REMPLIR]` restent clairs pour rester visibles.
-- **Menu du premier écran** : en haut de l'accueil, le menu est séparé en trois (logo, liens, bouton en
-  verre). Il se rassemble en une pilule dès qu'on défile. Le bouton du menu n'est donc vert qu'après
-  défilement.
-- **Premier écran de l'accueil** : il est sombre (fond nuit, lumière verte), sans téléphone ni vidéo, avec
-  les marques clientes en bas du même écran. Le brief demandait un fond clair et une seule section
-  sombre : ce choix suit vos retours. Sous les boutons, trois points : « Livré chaque vendredi »,
-  « Sans engagement », « Dès 300 € par jour de budget pub ». À relire.
+- **Premier écran de l'accueil** : il suit la maquette que vous avez retenue (fond clair, gros titre avec
+  « skincare » et « haircare » en étiquettes, bandeau blanc avec un portrait rond).
+  - La phrase sous le titre est la vôtre : « Ne manquez plus jamais de créatives pour votre compte Meta. »
+    J'ai seulement ajouté le point final.
+  - Le jaune et l'orange s'ajoutent au vert dans ce hero. Le brief demandait un seul accent : ce choix
+    suit vos références.
+  - Le bouton principal du hero est noir avec une flèche verte. Partout ailleurs il reste vert.
+  - Chiffres du bandeau : « 5 à 14 nouveaux concepts par semaine » vient de vos trois batchs,
+    « 3 formats » de votre offre. Aucun chiffre inventé.
+  - La mention « Dès 300 € par jour de budget pub » n'est plus dans le hero. Elle reste dans l'offre.
+  - Le visage du portrait et les deux vignettes viennent de vos pubs : même réserve d'accord que pour
+    les créas.
 - **Logos des marques** (`logosClientes`, fichiers dans `public/logos-clientes/`) : Doux Cachemire,
   Afrikaan Locks, Kōya Paris et Dry Monday, sous le titre « Elles ont travaillé avec IconFlow ».
   - À confirmer : chaque marque est d'accord pour apparaître sur le site.
-  - Les logos sont passés en blanc pour le fond sombre (l'or d'Afrikaan Locks et la goutte turquoise de
-    Dry Monday ne sont donc plus en couleur). À confirmer avec les marques si besoin.
+  - Ils n'apparaissent plus sur le premier écran : la bande est juste dessous, on la voit en défilant.
+  - Les logos sont affichés en noir sur le fond clair (l'or d'Afrikaan Locks et la goutte turquoise de
+    Dry Monday ne sont donc pas en couleur). À confirmer avec les marques si besoin.
   - Le fichier d'Afrikaan Locks est petit (170 px de large) : il peut paraître un peu flou sur un écran
     très net. Un fichier SVG ou plus grand réglerait ça.
 - **Section « La méthode » de l'accueil** (`src/components/Methode.astro`) : les trois schémas (« Votre

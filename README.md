@@ -63,7 +63,7 @@ cache des fichiers.
 | Volets « Le problème » (textes et schémas) | `src/pages/index.astro` → `probleme` |
 | Volets « Ce que contient un batch » (textes et schémas) | `src/config/site.ts` → `offre.inclus` |
 | Dégradés et halos verts (boutons, titres, section sombre) | `src/styles/tokens.css` → « Accent lumineux » |
-| Premier écran (hero + bande « Marques clientes », arc lumineux) | `src/pages/index.astro` → styles `.premier-ecran`, `.hero` |
+| Premier écran (hero clair : titre à étiquettes, bandeau blanc) et bande « Marques clientes » dessous | `src/pages/index.astro` → styles `.hero`, `.plateau`, `.logos` |
 | Section « La méthode » de l'accueil (trois cartes illustrées) | `src/components/Methode.astro` |
 | Aperçu cliquable d'IconFlow Studio (menu, vues, contenus) | `src/components/Studio.astro` |
 | Reliefs au pointeur (fenêtre Studio, liseré des cartes) | script en bas de `src/layouts/Base.astro` |
@@ -114,21 +114,28 @@ La 3D est faite en CSS, sans bibliothèque. Le script des reliefs tient en quelq
 - Les reliefs au pointeur ne s'activent qu'avec une souris. Sur mobile, la scène reste fixe.
 - La fenêtre Studio qui se redresse en entrant à l'écran et les volets utilisent les animations liées au défilement. Un navigateur qui ne les connaît pas affiche la version fixe.
 - Le fondu entre les pages est géré par le navigateur, sans script.
-- Les particules du premier écran sont dessinées par un petit script en bas de `src/pages/index.astro`
-  (nombre, vitesse, couleurs). Elles s'arrêtent dès que le hero sort de l'écran.
-- La deuxième ligne du titre du hero est en vert métallique, avec un reflet qui passe toutes les 7 secondes
-  (styles `.hero-texte h1 em`).
+- Le hero n'a pas de script : ses éléments se posent une fois à l'arrivée, en CSS.
 - Tout s'arrête si la personne a demandé moins d'animations dans son système.
 
 ### Premier écran
 
-Le premier écran est sombre : de grandes nappes vertes en biais, un pli sombre et un grain fin
-(`.hero-fond` dans `src/pages/index.astro`). Tant qu'on n'a pas défilé, le menu y est séparé en trois
-morceaux de verre (logo, liens, bouton) ; il redevient une seule pilule au défilement (option
-`enteteSombre` du gabarit, styles dans `src/layouts/Base.astro`). Le hero et la bande « Marques clientes » tiennent ensemble dans la hauteur de la fenêtre : on voit tout
-sans défiler, sur ordinateur, tablette et grand téléphone. Sur un petit téléphone, le hero reste entier
-et la bande commence juste dessous. La taille du titre suit la largeur et la hauteur de la fenêtre.
-Si vous allongez le titre ou le texte, vérifiez que le premier écran tient toujours.
+Le premier écran est clair, sur le fond de la page (`.hero` dans `src/pages/index.astro`). De haut en bas :
+
+- l'étiquette, puis le titre sur trois lignes, avec deux vignettes de pubs dans le texte et les mots
+  « skincare » et « haircare » en étiquettes inclinées (verte et orange) ;
+- la phrase sous le titre et les deux boutons (le principal est noir, avec une flèche verte) ;
+- un bandeau blanc (`.plateau`) : le nombre de concepts par semaine, lu dans les paliers de
+  `src/config/site.ts`, un portrait rond tiré d'une pub, et les trois formats livrés.
+
+Les images viennent de `public/creas/iconflow/` : `video-creme.webp` et `static-chute.webp` pour les
+vignettes, `video-hydrate.webp` pour le portrait. Pour en changer, remplacez le nom du fichier dans la page.
+
+Le hero tient seul dans la hauteur de la fenêtre, du petit téléphone au grand écran. La bande
+« Marques clientes » est juste dessous : on la découvre en défilant. La taille du titre suit la largeur
+et la hauteur de la fenêtre. Si vous allongez le titre ou le texte, vérifiez que le premier écran tient toujours.
+
+Le gabarit garde une option `enteteSombre` (menu en verre sur un premier écran sombre, styles dans
+`src/layouts/Base.astro`). Plus aucune page ne l'utilise.
 
 ### Blocs nuit
 
@@ -147,9 +154,9 @@ depuis YouTube qu'au clic.
 
 ### Logos des marques
 
-Liste `logosClientes` dans `src/config/site.ts`, fichiers dans `public/logos-clientes/`. Le fond est
-sombre : il faut des logos blancs sur fond transparent (SVG ou PNG). Les proportions sont lues dans le
-fichier. `echelle` grossit ou réduit un logo (1 = normal). Sur téléphone, les logos défilent.
+Liste `logosClientes` dans `src/config/site.ts`, fichiers dans `public/logos-clientes/`. Il faut des
+logos d'une seule couleur sur fond transparent (SVG ou PNG) : le site les affiche en noir sur le fond
+clair, quelle que soit leur couleur d'origine. Les proportions sont lues dans le fichier. `echelle` grossit ou réduit un logo (1 = normal). Sur téléphone, les logos défilent.
 
 ### Aperçu d'IconFlow Studio
 
