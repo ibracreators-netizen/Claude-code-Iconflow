@@ -78,8 +78,8 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
     vous le souhaitez.
   - Le titre de la section est devenu « Ce qu'en disent nos clients. »
   Choix validé par vous le 21 décembre 2026. Reste à confirmer : l'accord des personnes filmées.
-- **Créas du mur** : iconflow.fr n'a toujours pas pu être lu d'ici (page de vérification). Les créas
-  viennent donc du portfolio d'icon-flow.fr (21 créas). Le mur en montre 14 :
+- **Pubs de la section Réalisations** : iconflow.fr n'a toujours pas pu être lu d'ici (page de vérification). Les créas
+  viennent donc du portfolio d'icon-flow.fr (21 créas). La section en montre 14 :
   - les 3 vidéos et les 4 statics déjà en place ;
   - 7 vidéos ajoutées, lues depuis votre chaîne YouTube à l'ouverture de la créa (crème et sérum à
     l'oliban, 3 vidéos sérum face caméra, soin pour boucles en magasin, duo autour d'un soin du teint).
@@ -119,9 +119,13 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   réutilisée ») illustrent le texte, sans chiffre. Le titre est « Trois temps. Chaque semaine. ». À relire.
 - **Accent lumineux** : les dégradés et halos verts (boutons, mots en italique des titres, section
   Garantie) sont réglés dans `src/styles/tokens.css`, sous « Accent lumineux ».
-- **Mur de créas** (accueil et page Réalisations, liste `mur`) : il montre les 7 créas déjà présentes
-  sur le site, répétées dans chaque colonne. L'effet est complet à partir de 18 créas environ. Même
-  réserve que pour le hero : chaque marque visible doit être d'accord.
+- **Section « Réalisations » de l'accueil** (liste `pubs`) : à votre demande, elle remplace le mur de
+  créas incliné. Titre : « Voilà à quoi ressemblent des pubs qu'on désire. » (accord corrigé). Les pubs
+  sont à plat : grille sur ordinateur, rangée à faire glisser sur mobile. Choix faits, à confirmer :
+  - la section des cas clients, plus bas sur l'accueil, portait aussi l'étiquette « Réalisations » :
+    elle devient « Cas clients » ;
+  - sur la page Réalisations, la même section porte l'étiquette « Les pubs ».
+  Même réserve que pour le hero : chaque marque visible doit être d'accord.
 - **Schémas des volets « Le problème »** (`probleme` dans `src/pages/index.astro`) : les lignes
   (« Votre pub gagnante », « Rien en attente », « Coût par achat : en hausse »…) illustrent le texte,
   sans chiffre. À relire.

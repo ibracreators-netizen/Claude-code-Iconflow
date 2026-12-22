@@ -9,7 +9,7 @@ interface Props {
   class?: string;
 }
 const { class: classe = '' } = Astro.props;
-const { studio, offre, mur } = site;
+const { studio, offre, pubs } = site;
 const palier = offre.paliers[0];
 const jour = offre.jourLivraison;
 const contenu = `${palier.concepts} concepts · ${palier.declinaisons} déclinaisons`;
@@ -71,9 +71,9 @@ const vues = menu.flatMap((g) => g.liens).filter((l) => l.vue);
 
 // Les créas du batch montré dans la vue « Livrables »
 const total = palier.concepts + palier.declinaisons;
-const batch = Array.from({ length: Math.min(total, mur.length) }, (_, i) => ({
-  image: mur[i].image,
-  video: Boolean(mur[i].video),
+const batch = Array.from({ length: Math.min(total, pubs.length) }, (_, i) => ({
+  image: pubs[i].image,
+  video: Boolean(pubs[i].video || pubs[i].youtube),
   nom:
     i < palier.concepts
       ? `Concept ${String(i + 1).padStart(2, '0')}`

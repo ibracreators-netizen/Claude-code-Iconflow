@@ -76,16 +76,15 @@ export const site = {
     libelleLien: 'Ouvrir IconFlow Studio',
   },
 
-  // ————— MUR DE CRÉAS (accueil et page Réalisations) —————
-  // Pour ajouter une créa : déposer le fichier dans public/creas/, puis ajouter une ligne ici.
+  // ————— PUBS (section « Réalisations » de l'accueil et page Réalisations) —————
+  // Pour ajouter une pub : déposer le fichier dans public/creas/, puis ajouter une ligne ici.
   //   image     = le visuel (pour une vidéo : sa première image)
   //   video     = le fichier mp4, pour une vidéo hébergée sur le site
   //   youtube   = l'identifiant YouTube, pour une vidéo hébergée sur YouTube (video reste vide)
   //   categorie = 'skincare' ou 'haircare'
-  //   alt       = ce que montre la créa, en une phrase
+  //   alt       = ce que montre la pub, en une phrase
   // Les proportions (9:16, 4:5, 1:1) sont lues dans le fichier, rien à indiquer.
-  // À partir de 18 créas, chaque colonne du mur montre des créas différentes.
-  mur: [
+  pubs: [
     {
       image: '/creas/iconflow/video-masque.webp',
       video: '/creas/iconflow/video-masque.mp4',

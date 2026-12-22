@@ -1,12 +1,11 @@
 ---
 /*
- * Mur de créas : colonnes qui défilent lentement, sur un plan incliné.
- * - Les créas viennent de site.mur (src/config/site.ts).
+ * Réalisations : les pubs, présentées à plat.
+ * - Les pubs viennent de site.pubs (src/config/site.ts).
+ * - Grand écran : une grille centrée. Petit écran : une rangée qu'on fait glisser du doigt.
  * - Filtres par type (vidéo, static) et par catégorie (skincare, haircare).
- * - Un clic ouvre la créa en grand ; les vidéos ne se chargent qu'à ce moment-là
- *   (fichier mp4 du site, ou lecteur YouTube sans cookie quand la créa a un champ youtube).
- * - Le défilement s'arrête au survol, au clavier, hors écran, et sur demande (bouton Pause).
- * - Moins d'animations demandé : une grille fixe, sans défilement.
+ * - Un clic ouvre la pub en grand ; les vidéos ne se chargent qu'à ce moment-là
+ *   (fichier mp4 du site, ou lecteur YouTube sans cookie quand la pub a un champ youtube).
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,20 +14,20 @@ import Etiquette from './Etiquette.astro';
 import { site } from '../config/site';
 
 interface Props {
-  // Lien vers la page Réalisations sous le mur
+  // Lien vers la page Réalisations sous les pubs
   lien?: boolean;
+  etiquette?: string;
   class?: string;
 }
-const { lien = true, class: classe = '' } = Astro.props;
+const { lien = true, etiquette = 'Réalisations', class: classe = '' } = Astro.props;
 
-// Les proportions de chaque créa sont lues dans son fichier (public/…)
-const creas = await Promise.all(
-  site.mur.map(async (c, i) => {
+// Les proportions de chaque pub sont lues dans son fichier (public/…)
+const pubs = await Promise.all(
+  site.pubs.map(async (c, i) => {
     let largeur = 360;
     let hauteur = 640;
     try {
       const infos = await imageMetadata(await readFile(path.join(process.cwd(), 'public', c.image)));
-      largeur = 360;
       hauteur = Math.round((360 * infos.height) / infos.width);
     } catch {
       // Fichier introuvable ou illisible : on garde un cadre 9:16
@@ -38,105 +37,65 @@ const creas = await Promise.all(
 );
 const noms: Record<string, string> = { video: 'Vidéo', static: 'Static', skincare: 'Skincare', haircare: 'Haircare' };
 
-const COLONNES = 6;
-const MIN = 6; // créas par colonne avant répétition
-const vitesses = [1, 1.3, 0.92, 1.22, 1.06, 1.36];
-
-// Assez de créas : chaque colonne a les siennes. Sinon : toutes, dans un ordre décalé.
-const partage = creas.length >= COLONNES * 3;
-const colonnes = Array.from({ length: COLONNES }, (_, c) => {
-  let base;
-  if (partage) base = creas.filter((_, i) => i % COLONNES === c);
-  else {
-    const depart = (c * 3) % Math.max(creas.length, 1);
-    base = [...creas.slice(depart), ...creas.slice(0, depart)];
-  }
-  const suite = [...base];
-  while (base.length && suite.length < MIN) suite.push(...base);
-  return { base, suite, duree: Math.round(suite.length * 9 * vitesses[c]) };
-});
-
 const filtres = [
   { valeur: 'tout', nom: 'Tout' },
   { valeur: 'video', nom: 'Vidéos' },
   { valeur: 'static', nom: 'Statics' },
   { valeur: 'skincare', nom: 'Skincare' },
   { valeur: 'haircare', nom: 'Haircare' },
-].filter((f) => f.valeur === 'tout' || creas.some((c) => c.type === f.valeur || c.categorie === f.valeur));
+].filter((f) => f.valeur === 'tout' || pubs.some((c) => c.type === f.valeur || c.categorie === f.valeur));
 ---
 
 {
-  creas.length > 0 && (
-    <section class:list={['section', 'mur', classe]} aria-labelledby="mur-titre" data-mur data-mode={partage ? 'partage' : 'rotation'}>
+  pubs.length > 0 && (
+    <section class:list={['section', 'pubs', classe]} aria-labelledby="pubs-titre" data-pubs>
       <div class="conteneur">
         <div class="entete centre" data-apparait>
-          <Etiquette>Les créas</Etiquette>
-          <h2 id="mur-titre">
-            Ce que vos clientes voient.
+          <Etiquette>{etiquette}</Etiquette>
+          <h2 id="pubs-titre">
+            Voilà à quoi ressemblent
             <br />
-            <em>Dans leur fil, chaque semaine.</em>
+            <em>des pubs qu’on désire.</em>
           </h2>
-          <p class="chapo">Vidéos et statics, pensés pour le fil, les stories et les Reels. Ouvrez une créa pour la voir en grand.</p>
+          <p class="chapo">Vidéos et statics, pensés pour le fil, les stories et les Reels. Ouvrez une pub pour la voir en grand.</p>
         </div>
 
-        <div class="mur-barre">
-          <div class="mur-filtres" role="group" aria-label="Filtrer les créas">
-            {filtres.map((f, i) => (
-              <button type="button" data-filtre={f.valeur} aria-pressed={i === 0 ? 'true' : 'false'}>
-                {f.nom}
-              </button>
-            ))}
-          </div>
-          <button type="button" class="mur-pause" data-mur-pause aria-pressed="false">
-            <span class="mur-pause-icone" aria-hidden="true" />
-            <span data-mur-pause-texte>Mettre en pause</span>
-          </button>
-        </div>
-        <p class="sr" aria-live="polite" data-mur-compte />
-      </div>
-
-      <div class="mur-scene">
-        <div class="mur-plan">
-          {colonnes.map((col) => (
-            <ul class="mur-colonne" style={`--duree:${col.duree}s`}>
-              {[...col.suite, ...col.suite].map((c, rang) => {
-                const original = rang < col.base.length;
-                return (
-                  <li
-                    data-o={original ? '' : undefined}
-                    data-i={c.i}
-                    data-type={c.type}
-                    data-cat={c.categorie}
-                    aria-hidden={original ? undefined : 'true'}
-                  >
-                    <button
-                      type="button"
-                      class="tuile"
-                      tabindex={original ? undefined : -1}
-                      aria-label={`Agrandir. ${c.alt}`}
-                      data-image={c.image}
-                      data-video={c.video || undefined}
-                      data-youtube={c.youtube || undefined}
-                      data-alt={c.alt}
-                      data-ratio={`${c.largeur} / ${c.hauteur}`}
-                    >
-                      <img src={c.image} alt="" width={c.largeur} height={c.hauteur} loading="lazy" decoding="async" />
-                      <span class="tuile-badge" aria-hidden="true">
-                        {c.type === 'video' && <i class="lecture" />}
-                        {noms[c.type]}
-                        <span class="tuile-cat"> · {noms[c.categorie]}</span>
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+        <div class="pubs-filtres" role="group" aria-label="Filtrer les pubs">
+          {filtres.map((f, i) => (
+            <button type="button" data-filtre={f.valeur} aria-pressed={i === 0 ? 'true' : 'false'}>
+              {f.nom}
+            </button>
           ))}
         </div>
+        <p class="sr" aria-live="polite" data-pubs-compte />
       </div>
 
+      <ul class="pubs-liste" data-pubs-liste data-apparait>
+        {pubs.map((c) => (
+          <li data-i={c.i} data-type={c.type} data-cat={c.categorie}>
+            <button
+              type="button"
+              class="tuile"
+              aria-label={`Agrandir. ${c.alt}`}
+              data-image={c.image}
+              data-video={c.video || undefined}
+              data-youtube={c.youtube || undefined}
+              data-alt={c.alt}
+              data-ratio={`${c.largeur} / ${c.hauteur}`}
+            >
+              <img src={c.image} alt="" width={c.largeur} height={c.hauteur} loading="lazy" decoding="async" />
+              <span class="tuile-badge" aria-hidden="true">
+                {c.type === 'video' && <i class="lecture" />}
+                {noms[c.type]}
+                <span class="tuile-cat"> · {noms[c.categorie]}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+
       {lien && (
-        <p class="mur-suite">
+        <p class="pubs-suite">
           <a class="lien-fleche" href="/realisations/">
             Toutes les réalisations
           </a>
@@ -174,83 +133,42 @@ const filtres = [
 <script>
   import { lecteurYoutube, lienYoutube as adresseYoutube } from '../scripts/lecteur-video';
 
-  const MIN = 6;
-  const SECONDES = 9;
-  const vitesses = [1, 1.3, 0.92, 1.22, 1.06, 1.36];
   const noms: Record<string, string> = { video: 'Vidéo', static: 'Static', skincare: 'Skincare', haircare: 'Haircare' };
   const calme = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  document.querySelectorAll<HTMLElement>('[data-mur]').forEach((mur) => {
-    const colonnes = Array.from(mur.querySelectorAll<HTMLElement>('.mur-colonne'));
-    const originaux = colonnes.map((col) => Array.from(col.querySelectorAll<HTMLElement>(':scope > li[data-o]')));
-    const compte = mur.querySelector<HTMLElement>('[data-mur-compte]');
-    let filtre = 'tout';
+  document.querySelectorAll<HTMLElement>('[data-pubs]').forEach((bloc) => {
+    const rangee = bloc.querySelector<HTMLElement>('[data-pubs-liste]');
+    const elements = Array.from(bloc.querySelectorAll<HTMLElement>('[data-pubs-liste] > li'));
+    const compte = bloc.querySelector<HTMLElement>('[data-pubs-compte]');
+    const visibles = () => elements.filter((li) => !li.hidden);
 
-    const garde = (li: HTMLElement) => filtre === 'tout' || li.dataset.type === filtre || li.dataset.cat === filtre;
-
-    // Créas visibles, sans doublon, dans l'ordre du fichier de réglages
-    const visibles = () => {
-      const vues = new Map<string, HTMLElement>();
-      originaux.flat().forEach((li) => {
-        if (garde(li) && !vues.has(li.dataset.i!)) vues.set(li.dataset.i!, li);
-      });
-      return [...vues.entries()].sort((a, b) => Number(a[0]) - Number(b[0])).map(([, li]) => li);
-    };
-
-    const copie = (li: HTMLElement) => {
-      const c = li.cloneNode(true) as HTMLElement;
-      c.removeAttribute('data-o');
-      c.setAttribute('aria-hidden', 'true');
-      c.querySelector('button')?.setAttribute('tabindex', '-1');
-      return c;
-    };
-
-    // ——— Filtres : chaque colonne est recomposée avec les créas gardées ———
-    const boutons = mur.querySelectorAll<HTMLButtonElement>('[data-filtre]');
+    // ——— Filtres ———
+    const boutons = bloc.querySelectorAll<HTMLButtonElement>('[data-filtre]');
     boutons.forEach((b) =>
       b.addEventListener('click', () => {
-        filtre = b.dataset.filtre ?? 'tout';
+        const filtre = b.dataset.filtre ?? 'tout';
         boutons.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-        colonnes.forEach((col, n) => {
-          const base = originaux[n].filter(garde);
-          col.hidden = base.length === 0;
-          if (!base.length) return col.replaceChildren();
-          const suite = [...base];
-          while (suite.length < MIN) suite.push(...base.map(copie));
-          col.replaceChildren(...suite, ...suite.map(copie));
-          col.style.setProperty('--duree', `${Math.round(suite.length * SECONDES * vitesses[n])}s`);
+        elements.forEach((li) => {
+          li.hidden = !(filtre === 'tout' || li.dataset.type === filtre || li.dataset.cat === filtre);
         });
+        rangee?.scrollTo({ left: 0 });
         const n = visibles().length;
-        if (compte) compte.textContent = `${n} créa${n > 1 ? 's' : ''} affichée${n > 1 ? 's' : ''}`;
+        if (compte) compte.textContent = `${n} pub${n > 1 ? 's' : ''} affichée${n > 1 ? 's' : ''}`;
       }),
     );
 
-    // ——— Pause : bouton, et automatiquement quand le mur sort de l'écran ———
-    const pause = mur.querySelector<HTMLButtonElement>('[data-mur-pause]');
-    const texte = mur.querySelector<HTMLElement>('[data-mur-pause-texte]');
-    pause?.addEventListener('click', () => {
-      const arret = mur.classList.toggle('en-pause');
-      pause.setAttribute('aria-pressed', String(arret));
-      if (texte) texte.textContent = arret ? 'Relancer' : 'Mettre en pause';
-    });
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(([e]) => mur.classList.toggle('hors-champ', !e.isIntersecting), {
-        rootMargin: '200px 0px',
-      }).observe(mur);
-    }
-
-    // ——— Créa en grand ———
-    const boite = mur.querySelector<HTMLDialogElement>('[data-visionneuse]');
-    const media = mur.querySelector<HTMLElement>('[data-vis-media]');
-    const type = mur.querySelector<HTMLElement>('[data-vis-type]');
-    const legende = mur.querySelector<HTMLElement>('[data-vis-texte]');
-    // Lien « Ouvrir sur YouTube », ajouté sous la créa seulement pour une vidéo YouTube
+    // ——— Pub en grand ———
+    const boite = bloc.querySelector<HTMLDialogElement>('[data-visionneuse]');
+    const media = bloc.querySelector<HTMLElement>('[data-vis-media]');
+    const type = bloc.querySelector<HTMLElement>('[data-vis-type]');
+    const legende = bloc.querySelector<HTMLElement>('[data-vis-texte]');
+    if (!boite || !media || typeof boite.showModal !== 'function') return;
+    // Lien « Ouvrir sur YouTube », ajouté sous la pub seulement pour une vidéo YouTube
     const lienYoutube = document.createElement('a');
     lienYoutube.className = 'vis-lien';
     lienYoutube.target = '_blank';
     lienYoutube.rel = 'noopener';
     lienYoutube.textContent = 'Ouvrir sur YouTube';
-    if (!boite || !media || typeof boite.showModal !== 'function') return;
     let liste: HTMLElement[] = [];
     let rang = 0;
     let origine: HTMLElement | null = null;
@@ -313,21 +231,21 @@ const filtres = [
       montrer();
     };
 
-    mur.querySelector('.mur-scene')?.addEventListener('click', (e) => {
+    rangee?.addEventListener('click', (e) => {
       const tuile = (e.target as HTMLElement).closest<HTMLElement>('.tuile');
       const li = tuile?.closest<HTMLElement>('li');
       if (!tuile || !li) return;
       liste = visibles();
-      rang = Math.max(0, liste.findIndex((x) => x.dataset.i === li.dataset.i));
+      rang = Math.max(0, liste.indexOf(li));
       origine = tuile;
       montrer();
       boite.showModal();
       // Le focus va sur « Fermer », pas dans le lecteur : Échap et les flèches répondent tout de suite
-      mur.querySelector<HTMLElement>('[data-vis-fermer]')?.focus();
+      bloc.querySelector<HTMLElement>('[data-vis-fermer]')?.focus();
     });
-    mur.querySelector('[data-vis-fermer]')?.addEventListener('click', () => boite.close());
-    mur.querySelector('[data-vis-prec]')?.addEventListener('click', () => aller(-1));
-    mur.querySelector('[data-vis-suiv]')?.addEventListener('click', () => aller(1));
+    bloc.querySelector('[data-vis-fermer]')?.addEventListener('click', () => boite.close());
+    bloc.querySelector('[data-vis-prec]')?.addEventListener('click', () => aller(-1));
+    bloc.querySelector('[data-vis-suiv]')?.addEventListener('click', () => aller(1));
     boite.addEventListener('click', (e) => {
       if (e.target === boite) boite.close();
     });
@@ -344,36 +262,30 @@ const filtres = [
 </script>
 
 <style>
-  .mur {
+  .pubs {
     position: relative;
-    overflow: hidden;
-    background: radial-gradient(52% 38% at 50% 62%, rgba(25, 195, 90, 0.13), rgba(25, 195, 90, 0) 72%);
+    background: radial-gradient(52% 38% at 50% 58%, rgba(25, 195, 90, 0.13), rgba(25, 195, 90, 0) 72%);
   }
-  .mur .entete {
+  .pubs .entete {
     margin-bottom: clamp(24px, 3.4vw, 40px);
   }
 
-  /* ——— Filtres et pause ——— */
-  .mur-barre {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: var(--e-3) var(--e-5);
-    margin-bottom: clamp(28px, 4vw, 48px);
-  }
-  .mur-filtres {
+  /* ——— Filtres ——— */
+  .pubs-filtres {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     gap: 6px;
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto clamp(26px, 3.6vw, 44px);
     padding: 6px;
     border-radius: var(--r-pilule);
     border: 1px solid var(--trait);
     background: var(--blanc);
     box-shadow: var(--ombre-pastille);
   }
-  .mur-filtres button {
+  .pubs-filtres button {
     min-height: 44px;
     padding: 8px 18px;
     border: 0;
@@ -387,95 +299,62 @@ const filtres = [
       color var(--transition),
       box-shadow var(--transition);
   }
-  .mur-filtres button:hover {
+  .pubs-filtres button:hover {
     background: var(--ivoire);
   }
-  .mur-filtres button[aria-pressed='true'] {
+  .pubs-filtres button[aria-pressed='true'] {
     background: var(--degrade-vert);
     box-shadow: var(--halo-vert-petit);
   }
-  .mur-pause {
-    display: none;
-    align-items: center;
-    gap: 10px;
-    min-height: 44px;
-    padding: 8px 4px;
-    border: 0;
-    background: none;
-    color: var(--gris);
-    font-size: var(--t-petit);
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .mur-pause:hover {
-    color: var(--encre);
-  }
-  .mur-pause-icone {
-    width: 10px;
-    height: 12px;
-    border-inline: 3px solid currentColor;
-  }
-  .mur-pause[aria-pressed='true'] .mur-pause-icone {
-    width: 0;
-    height: 0;
-    border: 6px solid transparent;
-    border-left: 10px solid currentColor;
-    border-right: 0;
-  }
 
-  /* ——— Le mur ——— */
-  .mur-scene {
-    --l: clamp(112px, 26vw, 150px);
-    --ecart: clamp(10px, 1.2vw, 16px);
-    height: clamp(440px, 58vw, 700px);
-    overflow: hidden;
-    perspective: 1500px;
-    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%);
-    mask-image: linear-gradient(180deg, transparent 0, #000 16%, #000 84%, transparent 100%);
-  }
-  .mur-plan {
+  /* ——— Les pubs. Petit écran : une rangée à faire glisser ——— */
+  .pubs-liste {
+    --ecart: 12px;
     display: flex;
-    justify-content: center;
-    align-items: flex-start;
     gap: var(--ecart);
-    height: 100%;
-    transform: rotateX(20deg) rotateZ(-6deg) scale(1.18);
-    transform-origin: 50% 46%;
-  }
-  .mur-colonne {
-    flex: none;
-    width: var(--l);
     margin: 0;
-    padding: 0;
+    padding: 6px var(--marge) 18px;
     list-style: none;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: var(--marge);
+    scrollbar-width: none;
   }
-  .mur-colonne li {
-    margin-bottom: var(--ecart);
+  .pubs-liste::-webkit-scrollbar {
+    display: none;
   }
-  .mur-colonne:nth-child(n + 4) {
+  .pubs-liste li {
+    flex: 0 0 min(58vw, 240px);
+    scroll-snap-align: start;
+  }
+  .pubs-liste li[hidden] {
     display: none;
   }
   .tuile {
     position: relative;
     display: block;
     width: 100%;
+    aspect-ratio: 9 / 16;
     padding: 0;
     border: 0;
-    border-radius: clamp(12px, 1.4vw, 18px);
-    background: var(--ivoire-fonce);
+    border-radius: clamp(14px, 1.4vw, 18px);
+    background: var(--bloc);
     overflow: hidden;
     cursor: zoom-in;
     box-shadow:
-      0 0 0 1px rgba(14, 15, 12, 0.08),
-      0 18px 32px -18px rgba(14, 15, 12, 0.45);
+      0 0 0 1px rgba(14, 15, 12, 0.1),
+      0 18px 32px -18px rgba(14, 15, 12, 0.5);
     transition:
-      scale 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      translate 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
       box-shadow 260ms ease;
   }
+  /* L'image garde ses proportions : une pub 4:5 n'est pas rognée */
   .tuile img {
     display: block;
     width: 100%;
-    height: auto;
+    height: 100%;
+    object-fit: contain;
   }
   .tuile:focus-visible {
     outline: 3px solid var(--vert);
@@ -483,8 +362,8 @@ const filtres = [
   }
   .tuile-badge {
     position: absolute;
-    left: 8px;
-    bottom: 8px;
+    left: 10px;
+    bottom: 10px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -492,15 +371,12 @@ const filtres = [
     border-radius: var(--r-pilule);
     background: rgba(10, 14, 11, 0.72);
     color: #fff;
-    font-size: 0.6875rem;
+    font-size: 0.75rem;
     font-weight: 600;
     line-height: 1.4;
     white-space: nowrap;
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
-  }
-  .tuile-cat {
-    display: none;
   }
   .lecture {
     border: 4px solid transparent;
@@ -509,129 +385,59 @@ const filtres = [
   }
   @media (hover: hover) {
     .tuile:hover {
-      scale: 1.04;
+      translate: 0 -4px;
       box-shadow:
         0 0 0 2px var(--vert-vif),
         0 0 42px rgba(25, 195, 90, 0.45),
         0 22px 36px -18px rgba(14, 15, 12, 0.5);
     }
   }
-  .mur-suite {
-    margin-top: clamp(20px, 3vw, 36px);
+  .pubs-suite {
+    margin-top: clamp(14px, 2.4vw, 30px);
     text-align: center;
-  }
-
-  /* Défilement : chaque colonne contient deux fois la même suite */
-  @media (prefers-reduced-motion: no-preference) {
-    .mur-pause {
-      display: inline-flex;
-    }
-    .mur-colonne {
-      animation: mur-defile var(--duree, 60s) linear infinite;
-      will-change: transform;
-    }
-    .mur-colonne:nth-child(even) {
-      animation-direction: reverse;
-    }
-    .mur.en-pause .mur-colonne,
-    .mur.hors-champ .mur-colonne,
-    .mur-scene:focus-within .mur-colonne {
-      animation-play-state: paused;
-    }
-    @media (hover: hover) {
-      .mur-scene:hover .mur-colonne {
-        animation-play-state: paused;
-      }
-    }
-  }
-  @keyframes mur-defile {
-    to {
-      transform: translate3d(0, -50%, 0);
-    }
   }
 
   /* Petit écran : les filtres deviennent des pastilles séparées */
   @media (max-width: 639px) {
-    .mur-filtres {
+    .pubs-filtres {
       gap: 8px;
       padding: 0;
       border: 0;
       background: none;
       box-shadow: none;
     }
-    .mur-filtres button {
+    .pubs-filtres button {
       padding-inline: 16px;
       border: 1px solid var(--trait);
       background: var(--blanc);
       box-shadow: var(--ombre-pastille);
     }
-    .mur-filtres button[aria-pressed='true'] {
+    .pubs-filtres button[aria-pressed='true'] {
       border-color: transparent;
       box-shadow: var(--halo-vert-petit);
     }
   }
-  @media (min-width: 640px) {
-    .mur-scene {
-      --l: clamp(130px, 19vw, 190px);
-    }
-    .tuile-cat {
-      display: inline;
-    }
-    .mur-colonne:nth-child(4) {
-      display: block;
-    }
-  }
-  @media (min-width: 960px) {
-    .mur-scene {
-      --l: clamp(150px, 15.5vw, 210px);
-    }
-    .mur-colonne:nth-child(5) {
-      display: block;
-    }
-    .tuile-badge {
-      left: 10px;
-      bottom: 10px;
-      font-size: 0.75rem;
-    }
-  }
-  @media (min-width: 1240px) {
-    .mur-scene {
-      --l: clamp(170px, 13.6vw, 220px);
-    }
-    .mur-colonne:nth-child(6) {
-      display: block;
-    }
-  }
 
-  /* Moins d'animations : une grille fixe, à plat, sans répétition */
-  @media (prefers-reduced-motion: reduce) {
-    .mur-scene {
-      height: auto;
-      perspective: none;
-      -webkit-mask-image: none;
-      mask-image: none;
-      padding-inline: var(--marge);
-    }
-    .mur-plan {
+  /* Grand écran : une grille centrée, toutes les pubs visibles */
+  @media (min-width: 760px) {
+    .pubs-liste {
+      --n: 5;
+      --ecart: 14px;
       flex-wrap: wrap;
-      height: auto;
-      transform: none;
+      justify-content: center;
+      width: min(100%, 1480px);
+      margin-inline: auto;
+      padding-block: 6px;
+      overflow: visible;
+      scroll-snap-type: none;
     }
-    .mur-colonne li:not([data-o]) {
-      display: none;
+    .pubs-liste li {
+      flex: 0 0 calc((100% - (var(--n) - 1) * var(--ecart)) / var(--n));
     }
-    .mur[data-mode='rotation'] .mur-colonne:not(:first-child) {
-      display: none;
-    }
-    .mur[data-mode='rotation'] .mur-colonne:first-child {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-      align-items: start;
-      gap: var(--ecart);
-      width: min(100%, var(--largeur));
-    }
-    .mur[data-mode='rotation'] .mur-colonne li {
-      margin: 0;
+  }
+  @media (min-width: 1100px) {
+    .pubs-liste {
+      --n: 7;
     }
   }
 

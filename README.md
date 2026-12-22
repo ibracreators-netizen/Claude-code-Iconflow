@@ -59,7 +59,7 @@ cache des fichiers.
 | Paliers, prix, contenu de l'offre, garantie, bonus | `src/config/site.ts` |
 | Textes des boutons, liens d'agenda et IconFlow Lab, e-mail, réseaux | `src/config/site.ts` |
 | Section IconFlow Studio (textes, lien de connexion) | `src/config/site.ts` → `studio` |
-| Mur de créas (ajouter, retirer ou classer une créa) | `src/config/site.ts` → `mur` + fichiers dans `public/creas/` |
+| Pubs de la section Réalisations (ajouter, retirer ou classer) | `src/config/site.ts` → `pubs` + fichiers dans `public/creas/` |
 | Volets « Le problème » (textes et schémas) | `src/pages/index.astro` → `probleme` |
 | Volets « Ce que contient un batch » (textes et schémas) | `src/config/site.ts` → `offre.inclus` |
 | Dégradés et halos verts (boutons, titres, section sombre) | `src/styles/tokens.css` → « Accent lumineux » |
@@ -156,24 +156,24 @@ fichier. `echelle` grossit ou réduit un logo (1 = normal). Sur téléphone, les
 L'aperçu reprend l'espace client : menu, vue d'ensemble, « À valider » et le détail d'un batch. On peut
 cliquer dans le menu, et « Valider le batch » montre l'état validé. Rien n'est envoyé : c'est une
 démonstration. Les contenus (menu, libellés, lignes) se changent dans `src/components/Studio.astro`.
-Le batch montré suit le premier palier de l'offre et les créas de la liste `mur`.
+Le batch montré suit le premier palier de l'offre et les pubs de la liste `pubs`.
 
-### Mur de créas
+### Réalisations : les pubs
 
-Le mur (`src/components/MurCreas.astro`) se trouve sur l'accueil et sur la page Réalisations.
+La section « Voilà à quoi ressemblent des pubs qu'on désire » (`src/components/GaleriePubs.astro`) se
+trouve sur l'accueil, juste sous le premier écran, et sur la page Réalisations.
 
-- Pour ajouter une créa : déposez le fichier dans `public/creas/`, puis ajoutez une ligne dans `mur`
+- Grand écran : une grille centrée (7 pubs par ligne, 5 sur tablette). Mobile : une rangée à faire
+  glisser du doigt. Rien ne défile tout seul.
+- Pour ajouter une pub : déposez le fichier dans `public/creas/`, puis ajoutez une ligne dans `pubs`
   (`src/config/site.ts`). Les proportions sont lues dans le fichier, les filtres se mettent à jour seuls.
+  Avec 14 pubs, la grille fait deux lignes pleines.
 - Une vidéo demande deux fichiers : le mp4 et sa première image en webp. Le mp4 ne se charge qu'à l'ouverture.
 - Une vidéo peut aussi rester sur YouTube : laissez `video` vide et mettez son identifiant dans `youtube`
   (les 11 caractères après `watch?v=`), avec sa première image en webp. Le lecteur YouTube sans cookie
-  n'est créé qu'à l'ouverture de la créa. Si YouTube refuse la lecture, la créa s'affiche en image avec
+  n'est créé qu'à l'ouverture de la pub. Si YouTube refuse la lecture, la pub s'affiche en image avec
   un bouton « Voir la vidéo sur YouTube ». Le lecteur montre le titre YouTube de la vidéo : vérifiez-le.
   Un mp4 sur le site reste le plus sûr (pas d'interface YouTube, pas de dépendance).
-- Sous 18 créas, chaque colonne reprend toutes les créas dans un ordre décalé. À partir de 18, chaque
-  colonne montre des créas différentes.
-- Le défilement s'arrête au survol, au clavier, hors écran et avec le bouton « Mettre en pause ».
-  Si la personne a demandé moins d'animations, le mur devient une grille fixe.
 
 ### Volets
 
