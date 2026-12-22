@@ -126,8 +126,14 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
 - **Accent lumineux** : les dégradés et halos verts (boutons, mots en italique des titres, section
   Garantie) sont réglés dans `src/styles/tokens.css`, sous « Accent lumineux ».
 - **Section « Réalisations » de l'accueil** (liste `pubs`) : à votre demande, elle remplace le mur de
-  créas incliné. Titre : « Voilà à quoi ressemblent des pubs qu'on désire. » (accord corrigé). Les pubs
-  sont à plat : grille sur ordinateur, rangée à faire glisser sur mobile. Choix faits, à confirmer :
+  créas incliné. Titre : « Voilà à quoi ressemblent des pubs qu'on désire. » (accord corrigé). Elle suit
+  votre capture de référence : étiquette sombre, titre à gauche, flèches, grandes cartes blanches à faire
+  défiler. Choix faits, à confirmer :
+  - les titres des cartes (« Le masque visage », « L'huile anti-chute »…) sont de moi : ils décrivent ce
+    qu'on voit, sans nom de marque. À remplacer par vos noms dans `pubs` → `titre` ;
+  - votre référence affiche des chiffres par projet (« +15 % »). Je n'en ai mis aucun : chaque carte
+    donne le format et l'emplacement de la pub, qui sont vérifiables ;
+  - les filtres ne sont plus sur l'accueil, seulement sur la page Réalisations ;
   - la section des cas clients, plus bas sur l'accueil, portait aussi l'étiquette « Réalisations » :
     elle devient « Cas clients » ;
   - sur la page Réalisations, la même section porte l'étiquette « Les pubs ».

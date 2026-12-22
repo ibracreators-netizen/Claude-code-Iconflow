@@ -170,11 +170,15 @@ Le batch montré suit le premier palier de l'offre et les pubs de la liste `pubs
 La section « Voilà à quoi ressemblent des pubs qu'on désire » (`src/components/GaleriePubs.astro`) se
 trouve sur l'accueil, juste sous le premier écran, et sur la page Réalisations.
 
-- Grand écran : une grille centrée (7 pubs par ligne, 5 sur tablette). Mobile : une rangée à faire
-  glisser du doigt. Rien ne défile tout seul.
+- Présentation : l'étiquette sombre et le titre à gauche, deux flèches à droite, puis une rangée de
+  grandes cartes blanches qu'on fait défiler (flèches, doigt ou pavé tactile). Rien ne défile tout seul.
+- Chaque carte montre le haut de la pub, son titre court (`titre`), sa catégorie, son type, son format
+  et son emplacement. Format et emplacement sont déduits des proportions du fichier
+  (9:16 → Stories et Reels, 4:5 et 1:1 → Fil).
+- Les filtres (vidéos, statics, skincare, haircare) ne s'affichent que sur la page Réalisations
+  (option `filtres` du composant).
 - Pour ajouter une pub : déposez le fichier dans `public/creas/`, puis ajoutez une ligne dans `pubs`
-  (`src/config/site.ts`). Les proportions sont lues dans le fichier, les filtres se mettent à jour seuls.
-  Avec 14 pubs, la grille fait deux lignes pleines.
+  (`src/config/site.ts`). Sans `titre`, la carte reprend la fin de la description `alt`.
 - Une vidéo demande deux fichiers : le mp4 et sa première image en webp. Le mp4 ne se charge qu'à l'ouverture.
 - Une vidéo peut aussi rester sur YouTube : laissez `video` vide et mettez son identifiant dans `youtube`
   (les 11 caractères après `watch?v=`), avec sa première image en webp. Le lecteur YouTube sans cookie

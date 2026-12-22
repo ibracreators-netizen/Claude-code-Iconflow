@@ -79,6 +79,7 @@ export const site = {
   // ————— PUBS (section « Réalisations » de l'accueil et page Réalisations) —————
   // Pour ajouter une pub : déposer le fichier dans public/creas/, puis ajouter une ligne ici.
   //   image     = le visuel (pour une vidéo : sa première image)
+  //   titre     = le nom court affiché sur la carte
   //   video     = le fichier mp4, pour une vidéo hébergée sur le site
   //   youtube   = l'identifiant YouTube, pour une vidéo hébergée sur YouTube (video reste vide)
   //   categorie = 'skincare' ou 'haircare'
@@ -87,6 +88,7 @@ export const site = {
   pubs: [
     {
       image: '/creas/iconflow/video-masque.webp',
+      titre: 'Le masque visage',
       video: '/creas/iconflow/video-masque.mp4',
       youtube: '',
       categorie: 'skincare',
@@ -94,6 +96,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-creme.webp',
+      titre: 'La crème, décor doré',
       video: '',
       youtube: '_gw0kt2AINg',
       categorie: 'skincare',
@@ -101,6 +104,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/static-chute.webp',
+      titre: 'L’huile anti-chute',
       video: '',
       youtube: '',
       categorie: 'haircare',
@@ -108,6 +112,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-hydrate.webp',
+      titre: 'Le massage au sérum',
       video: '',
       youtube: 'k2UkcgYXSKg',
       categorie: 'skincare',
@@ -115,6 +120,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-boucles.webp',
+      titre: 'Le soin boucles, en rayon',
       video: '',
       youtube: 'ldBFOxMWyOI',
       categorie: 'haircare',
@@ -122,6 +128,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/static-avant-apres.webp',
+      titre: 'Boucles : avant, après',
       video: '',
       youtube: '',
       categorie: 'haircare',
@@ -129,6 +136,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-eclat.webp',
+      titre: 'Le soin sur la joue',
       video: '/creas/iconflow/video-eclat.mp4',
       youtube: '',
       categorie: 'skincare',
@@ -136,6 +144,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-collagene.webp',
+      titre: 'Le sérum anti-âge, animé',
       video: '',
       youtube: 'MihIxNwjX6c',
       categorie: 'skincare',
@@ -143,6 +152,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/static-brillance.webp',
+      titre: 'La gamme brillance',
       video: '',
       youtube: '',
       categorie: 'haircare',
@@ -150,6 +160,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-serum.webp',
+      titre: 'La présentation du sérum',
       video: '/creas/iconflow/video-serum.mp4',
       youtube: '',
       categorie: 'skincare',
@@ -157,6 +168,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-duo.webp',
+      titre: 'Le test à deux',
       video: '',
       youtube: '75OgdpOggnI',
       categorie: 'skincare',
@@ -164,6 +176,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/static-rituel.webp',
+      titre: 'Le rituel cheveux',
       video: '',
       youtube: '',
       categorie: 'haircare',
@@ -171,6 +184,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-rougeurs.webp',
+      titre: 'Le sérum sur le front',
       video: '',
       youtube: 'p9Cc9e_JLJs',
       categorie: 'skincare',
@@ -178,6 +192,7 @@ export const site = {
     },
     {
       image: '/creas/iconflow/video-fini.webp',
+      titre: 'Le flacon face caméra',
       video: '',
       youtube: 'PDkXfzLEP5M',
       categorie: 'skincare',

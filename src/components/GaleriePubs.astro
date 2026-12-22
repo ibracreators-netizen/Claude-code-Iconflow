@@ -1,27 +1,34 @@
 ---
 /*
- * Réalisations : les pubs, présentées à plat.
+ * Réalisations : les pubs, dans de grandes cartes blanches à faire défiler.
  * - Les pubs viennent de site.pubs (src/config/site.ts).
- * - Grand écran : une grille centrée. Petit écran : une rangée qu'on fait glisser du doigt.
- * - Filtres par type (vidéo, static) et par catégorie (skincare, haircare).
+ * - En tête : l'étiquette, le titre à gauche, deux flèches à droite pour faire défiler.
+ * - Chaque carte : le visuel, un titre, la catégorie, le type, le format et l'emplacement.
+ * - Filtres par type et par catégorie, en option (prop `filtres`).
  * - Un clic ouvre la pub en grand ; les vidéos ne se chargent qu'à ce moment-là
  *   (fichier mp4 du site, ou lecteur YouTube sans cookie quand la pub a un champ youtube).
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { imageMetadata } from 'astro/assets/utils';
-import Etiquette from './Etiquette.astro';
 import { site } from '../config/site';
 
 interface Props {
   // Lien vers la page Réalisations sous les pubs
   lien?: boolean;
+  // Rangée de filtres sous le titre
+  filtres?: boolean;
   etiquette?: string;
   class?: string;
 }
-const { lien = true, etiquette = 'Réalisations', class: classe = '' } = Astro.props;
+const { lien = true, filtres: avecFiltres = false, etiquette = 'Nos réalisations', class: classe = '' } = Astro.props;
 
-// Les proportions de chaque pub sont lues dans son fichier (public/…)
+// Format et emplacement : déduits des proportions du fichier (public/…)
+const formats = [
+  { max: 0.62, format: '9:16', emplacement: 'Stories et Reels' },
+  { max: 0.9, format: '4:5', emplacement: 'Fil' },
+  { max: Infinity, format: '1:1', emplacement: 'Fil' },
+];
 const pubs = await Promise.all(
   site.pubs.map(async (c, i) => {
     let largeur = 360;
@@ -32,7 +39,11 @@ const pubs = await Promise.all(
     } catch {
       // Fichier introuvable ou illisible : on garde un cadre 9:16
     }
-    return { ...c, i, type: c.video || c.youtube ? 'video' : 'static', largeur, hauteur };
+    const { format, emplacement } = formats.find((f) => largeur / hauteur < f.max)!;
+    // Sans titre dans la config, on reprend la fin de la description
+    const suite = c.alt.split(' : ').pop() ?? c.alt;
+    const titre = ('titre' in c && c.titre) || suite.charAt(0).toUpperCase() + suite.slice(1);
+    return { ...c, i, titre, type: c.video || c.youtube ? 'video' : 'static', largeur, hauteur, format, emplacement };
   }),
 );
 const noms: Record<string, string> = { video: 'Vidéo', static: 'Static', skincare: 'Skincare', haircare: 'Haircare' };
@@ -50,23 +61,36 @@ const filtres = [
   pubs.length > 0 && (
     <section class:list={['section', 'pubs', classe]} aria-labelledby="pubs-titre" data-pubs>
       <div class="conteneur">
-        <div class="entete centre" data-apparait>
-          <Etiquette>{etiquette}</Etiquette>
-          <h2 id="pubs-titre">
-            Voilà à quoi ressemblent
-            <br />
-            <em>des pubs qu’on désire.</em>
-          </h2>
-          <p class="chapo">Vidéos et statics, pensés pour le fil, les stories et les Reels. Ouvrez une pub pour la voir en grand.</p>
+        <div class="pubs-tete" data-apparait>
+          <div class="pubs-titres">
+            <p class="pubs-etiquette">{etiquette}</p>
+            <h2 id="pubs-titre">
+              Voilà à quoi ressemblent des pubs <em>qu’on désire.</em>
+            </h2>
+          </div>
+          <div class="pubs-fleches">
+            <button type="button" data-pubs-prec aria-label="Pubs précédentes">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M19 12H5m6-6-6 6 6 6" />
+              </svg>
+            </button>
+            <button type="button" data-pubs-suiv aria-label="Pubs suivantes">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
+            </button>
+          </div>
         </div>
 
-        <div class="pubs-filtres" role="group" aria-label="Filtrer les pubs">
-          {filtres.map((f, i) => (
-            <button type="button" data-filtre={f.valeur} aria-pressed={i === 0 ? 'true' : 'false'}>
-              {f.nom}
-            </button>
-          ))}
-        </div>
+        {avecFiltres && (
+          <div class="pubs-filtres" role="group" aria-label="Filtrer les pubs">
+            {filtres.map((f, i) => (
+              <button type="button" data-filtre={f.valeur} aria-pressed={i === 0 ? 'true' : 'false'}>
+                {f.nom}
+              </button>
+            ))}
+          </div>
+        )}
         <p class="sr" aria-live="polite" data-pubs-compte />
       </div>
 
@@ -83,11 +107,35 @@ const filtres = [
               data-alt={c.alt}
               data-ratio={`${c.largeur} / ${c.hauteur}`}
             >
-              <img src={c.image} alt="" width={c.largeur} height={c.hauteur} loading="lazy" decoding="async" />
-              <span class="tuile-badge" aria-hidden="true">
-                {c.type === 'video' && <i class="lecture" />}
-                {noms[c.type]}
-                <span class="tuile-cat"> · {noms[c.categorie]}</span>
+              <span class="tuile-visuel">
+                <img src={c.image} alt="" width={c.largeur} height={c.hauteur} loading="lazy" decoding="async" />
+              </span>
+              <span class="tuile-corps">
+                <span class="tuile-tete">
+                  <span class="tuile-noms">
+                    <span class="tuile-titre">{c.titre}</span>
+                    <span class="tuile-cat">{noms[c.categorie]}</span>
+                  </span>
+                  <span class="tuile-badge">
+                    {c.type === 'video' && <i class="lecture" />}
+                    {noms[c.type]}
+                  </span>
+                </span>
+                <span class="tuile-faits">
+                  <span class="fait">
+                    <b>{c.format}</b>
+                    <small>Format</small>
+                  </span>
+                  <span class="fait">
+                    <b>{c.emplacement}</b>
+                    <small>Emplacement</small>
+                  </span>
+                  <span class="tuile-fleche">
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M5 12h14m-6-6 6 6-6 6" />
+                    </svg>
+                  </span>
+                </span>
               </span>
             </button>
           </li>
@@ -95,7 +143,7 @@ const filtres = [
       </ul>
 
       {lien && (
-        <p class="pubs-suite">
+        <p class="conteneur pubs-suite">
           <a class="lien-fleche" href="/realisations/">
             Toutes les réalisations
           </a>
@@ -142,6 +190,27 @@ const filtres = [
     const compte = bloc.querySelector<HTMLElement>('[data-pubs-compte]');
     const visibles = () => elements.filter((li) => !li.hidden);
 
+    // ——— Flèches : on avance d'à peu près ce qu'on voit, moins une carte ———
+    const prec = bloc.querySelector<HTMLButtonElement>('[data-pubs-prec]');
+    const suiv = bloc.querySelector<HTMLButtonElement>('[data-pubs-suiv]');
+    const etat = () => {
+      if (!rangee || !prec || !suiv) return;
+      const max = rangee.scrollWidth - rangee.clientWidth;
+      prec.disabled = rangee.scrollLeft <= 2;
+      suiv.disabled = rangee.scrollLeft >= max - 2;
+    };
+    const glisser = (sens: number) => {
+      if (!rangee) return;
+      const carte = elements.find((li) => !li.hidden)?.getBoundingClientRect().width ?? 300;
+      const pas = Math.max(carte, rangee.clientWidth - carte * 1.2);
+      rangee.scrollBy({ left: sens * pas, behavior: calme ? 'auto' : 'smooth' });
+    };
+    prec?.addEventListener('click', () => glisser(-1));
+    suiv?.addEventListener('click', () => glisser(1));
+    rangee?.addEventListener('scroll', etat, { passive: true });
+    window.addEventListener('resize', etat);
+    etat();
+
     // ——— Filtres ———
     const boutons = bloc.querySelectorAll<HTMLButtonElement>('[data-filtre]');
     boutons.forEach((b) =>
@@ -152,6 +221,7 @@ const filtres = [
           li.hidden = !(filtre === 'tout' || li.dataset.type === filtre || li.dataset.cat === filtre);
         });
         rangee?.scrollTo({ left: 0 });
+        etat();
         const n = visibles().length;
         if (compte) compte.textContent = `${n} pub${n > 1 ? 's' : ''} affichée${n > 1 ? 's' : ''}`;
       }),
@@ -264,21 +334,112 @@ const filtres = [
 <style>
   .pubs {
     position: relative;
-    background: radial-gradient(52% 38% at 50% 58%, rgba(25, 195, 90, 0.13), rgba(25, 195, 90, 0) 72%);
-  }
-  .pubs .entete {
-    margin-bottom: clamp(24px, 3.4vw, 40px);
+    overflow: clip;
   }
 
-  /* ——— Filtres ——— */
+  /* ——— En tête : étiquette et titre à gauche, flèches à droite ——— */
+  .pubs-tete {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    margin-bottom: clamp(24px, 3.4vw, 44px);
+  }
+  .pubs-titres {
+    display: grid;
+    gap: clamp(14px, 1.8vw, 24px);
+    justify-items: start;
+  }
+  .pubs-etiquette {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 18px 10px 14px;
+    border-radius: var(--r-pilule);
+    background: #0e0f0c;
+    color: #fff;
+    font-size: var(--t-petit);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.2;
+  }
+  .pubs-etiquette::before {
+    content: '';
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--vert-vif);
+    box-shadow: 0 0 0 3px rgba(25, 195, 90, 0.28);
+  }
+  .pubs-tete h2 {
+    max-width: 15em;
+    font-size: clamp(2.1rem, 1.1rem + 3.7vw, 4.4rem);
+    line-height: 1.04;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+  /* Flèches : seulement quand le script est là pour les faire marcher */
+  .pubs-fleches {
+    display: none;
+    flex: none;
+    gap: 12px;
+    padding-bottom: 6px;
+  }
+  :global(.js) .pubs-fleches {
+    display: flex;
+  }
+  .pubs-fleches button {
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    border: 1px solid var(--trait);
+    border-radius: 50%;
+    background: #fff;
+    color: #0e0f0c;
+    box-shadow: var(--ombre-pastille);
+    cursor: pointer;
+    transition:
+      background-color var(--transition),
+      color var(--transition),
+      opacity var(--transition),
+      transform var(--transition);
+  }
+  .pubs-fleches svg,
+  .tuile-fleche svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .pubs-fleches button:hover:not(:disabled) {
+    background: #0e0f0c;
+    color: #fff;
+  }
+  .pubs-fleches button:active:not(:disabled) {
+    transform: scale(0.96);
+  }
+  .pubs-fleches button:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+  .pubs-fleches button:focus-visible {
+    outline: 3px solid var(--vert);
+    outline-offset: 3px;
+  }
+
+  /* ——— Filtres (en option) ——— */
   .pubs-filtres {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
     gap: 6px;
     width: fit-content;
     max-width: 100%;
-    margin: 0 auto clamp(26px, 3.6vw, 44px);
+    margin: 0 0 clamp(22px, 3vw, 36px);
     padding: 6px;
     border-radius: var(--r-pilule);
     border: 1px solid var(--trait);
@@ -307,137 +468,226 @@ const filtres = [
     box-shadow: var(--halo-vert-petit);
   }
 
-  /* ——— Les pubs. Petit écran : une rangée à faire glisser ——— */
+  /* ——— La rangée de cartes : alignée sur le titre à gauche, elle file jusqu'au bord droit ——— */
   .pubs-liste {
-    --ecart: 12px;
+    --bord: max(var(--marge), calc((100% - var(--largeur)) / 2));
     display: flex;
-    gap: var(--ecart);
+    gap: clamp(14px, 1.8vw, 28px);
     margin: 0;
-    padding: 6px var(--marge) 18px;
+    padding: 8px var(--bord) 34px;
     list-style: none;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scroll-snap-type: x mandatory;
-    scroll-padding-inline: var(--marge);
+    scroll-padding-inline: var(--bord);
     scrollbar-width: none;
   }
   .pubs-liste::-webkit-scrollbar {
     display: none;
   }
   .pubs-liste li {
-    flex: 0 0 min(58vw, 240px);
+    flex: 0 0 clamp(264px, 25.5vw, 372px);
     scroll-snap-align: start;
   }
   .pubs-liste li[hidden] {
     display: none;
   }
+
+  /* ——— Une carte ——— */
   .tuile {
-    position: relative;
-    display: block;
+    display: grid;
+    grid-template-rows: auto 1fr;
     width: 100%;
-    aspect-ratio: 9 / 16;
+    height: 100%;
     padding: 0;
-    border: 0;
-    border-radius: clamp(14px, 1.4vw, 18px);
-    background: var(--bloc);
+    border: 1px solid rgba(14, 15, 12, 0.08);
+    border-radius: clamp(22px, 2.2vw, 30px);
+    background: #fff;
+    color: #0e0f0c;
+    font: inherit;
+    text-align: left;
     overflow: hidden;
     cursor: zoom-in;
-    box-shadow:
-      0 0 0 1px rgba(14, 15, 12, 0.1),
-      0 18px 32px -18px rgba(14, 15, 12, 0.5);
+    box-shadow: 0 26px 44px -34px rgba(14, 15, 12, 0.4);
     transition:
       translate 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
       box-shadow 260ms ease;
-  }
-  /* L'image garde ses proportions : une pub 4:5 n'est pas rognée */
-  .tuile img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
   }
   .tuile:focus-visible {
     outline: 3px solid var(--vert);
     outline-offset: 3px;
   }
-  .tuile-badge {
+  /* Le visuel : le haut de la pub, dans un cadre 4:5 */
+  .tuile-visuel {
+    position: relative;
+    display: block;
+    aspect-ratio: 4 / 5;
+    background: #e9e6dc;
+    overflow: hidden;
+  }
+  .tuile-visuel img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 22%;
+    transition: scale 600ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .tuile-visuel::after {
+    content: '';
     position: absolute;
-    left: 10px;
-    bottom: 10px;
-    display: inline-flex;
+    inset: auto 0 0;
+    height: 26%;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0), #fff);
+  }
+  .tuile-corps {
+    display: grid;
+    align-content: start;
+    gap: clamp(14px, 1.5vw, 20px);
+    padding: 2px clamp(18px, 1.9vw, 26px) clamp(18px, 1.9vw, 24px);
+  }
+  .tuile-tete {
+    display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 4px 10px;
-    border-radius: var(--r-pilule);
-    background: rgba(10, 14, 11, 0.72);
-    color: #fff;
-    font-size: 0.75rem;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .tuile-noms {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+  .tuile-titre {
+    font-family: var(--titres);
+    font-size: clamp(1.1875rem, 1.5vw, 1.4375rem);
     font-weight: 600;
-    line-height: 1.4;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+  }
+  .tuile-cat {
+    color: var(--gris);
+    font-size: var(--t-petit);
+  }
+  .tuile-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    padding: 7px 13px;
+    border-radius: var(--r-pilule);
+    background: linear-gradient(100deg, #0e0f0c 30%, #0a7534 135%);
+    color: #fff;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    line-height: 1.3;
     white-space: nowrap;
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
   }
   .lecture {
     border: 4px solid transparent;
     border-left: 7px solid #3ee27d;
     border-right: 0;
   }
+  .tuile-faits {
+    display: flex;
+    align-items: center;
+    gap: clamp(14px, 1.8vw, 26px);
+    padding-top: clamp(14px, 1.5vw, 20px);
+    border-top: 1px solid rgba(14, 15, 12, 0.1);
+  }
+  .fait {
+    display: grid;
+    gap: 2px;
+  }
+  .fait b {
+    font-family: var(--titres);
+    font-size: clamp(1rem, 1.2vw, 1.1875rem);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    line-height: 1.15;
+    white-space: nowrap;
+  }
+  .fait small {
+    color: var(--gris);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+  }
+  .tuile-fleche {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-left: auto;
+    border-radius: 50%;
+    background: #0e0f0c;
+    color: #fff;
+    transition:
+      background-color var(--transition),
+      color var(--transition);
+  }
   @media (hover: hover) {
     .tuile:hover {
-      translate: 0 -4px;
-      box-shadow:
-        0 0 0 2px var(--vert-vif),
-        0 0 42px rgba(25, 195, 90, 0.45),
-        0 22px 36px -18px rgba(14, 15, 12, 0.5);
+      translate: 0 -5px;
+      box-shadow: 0 34px 50px -30px rgba(14, 15, 12, 0.5);
+    }
+    .tuile:hover .tuile-visuel img {
+      scale: 1.04;
+    }
+    .tuile:hover .tuile-fleche {
+      background: var(--vert-vif);
+      color: #06220f;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .tuile,
+    .tuile-visuel img {
+      transition: none;
+    }
+    .tuile:hover {
+      translate: none;
+    }
+    .tuile:hover .tuile-visuel img {
+      scale: none;
     }
   }
   .pubs-suite {
-    margin-top: clamp(14px, 2.4vw, 30px);
-    text-align: center;
+    margin-top: clamp(4px, 1vw, 12px);
   }
 
-  /* Petit écran : les filtres deviennent des pastilles séparées */
+  /* Petit écran : flèches plus petites, cartes à faire glisser du doigt */
   @media (max-width: 639px) {
-    .pubs-filtres {
+    .pubs-tete {
+      align-items: flex-end;
+      gap: 12px;
+    }
+    .pubs-fleches {
       gap: 8px;
+      padding-bottom: 2px;
+    }
+    .pubs-fleches button {
+      width: 44px;
+      height: 44px;
+    }
+    .pubs-fleches svg {
+      width: 18px;
+      height: 18px;
+    }
+    .pubs-liste li {
+      flex-basis: min(78vw, 300px);
+    }
+    .pubs-filtres {
       padding: 0;
       border: 0;
       background: none;
       box-shadow: none;
     }
     .pubs-filtres button {
-      padding-inline: 16px;
       border: 1px solid var(--trait);
       background: var(--blanc);
-      box-shadow: var(--ombre-pastille);
+      padding-inline: 14px;
     }
     .pubs-filtres button[aria-pressed='true'] {
       border-color: transparent;
-      box-shadow: var(--halo-vert-petit);
-    }
-  }
-
-  /* Grand écran : une grille centrée, toutes les pubs visibles */
-  @media (min-width: 760px) {
-    .pubs-liste {
-      --n: 5;
-      --ecart: 14px;
-      flex-wrap: wrap;
-      justify-content: center;
-      width: min(100%, 1480px);
-      margin-inline: auto;
-      padding-block: 6px;
-      overflow: visible;
-      scroll-snap-type: none;
-    }
-    .pubs-liste li {
-      flex: 0 0 calc((100% - (var(--n) - 1) * var(--ecart)) / var(--n));
-    }
-  }
-  @media (min-width: 1100px) {
-    .pubs-liste {
-      --n: 7;
     }
   }
 
