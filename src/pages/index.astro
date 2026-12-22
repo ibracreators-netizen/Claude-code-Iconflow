@@ -262,8 +262,8 @@ const probleme: Volet[] = [
     </div>
   </section>
 
-  <!-- 9. Garantie — grand panneau nuit -->
-  <section class="section sombre garantie" aria-labelledby="garantie-titre" data-lueur>
+  <!-- 9. Garantie — grand panneau blanc, carte verte à droite -->
+  <section class="section garantie" aria-labelledby="garantie-titre">
     <div class="conteneur garantie-grille">
       <div class="garantie-principal" data-apparait>
         <Etiquette>La garantie</Etiquette>
@@ -514,21 +514,6 @@ const probleme: Volet[] = [
   .hero-texte .boutons {
     justify-content: center;
   }
-  /* Bouton principal en noir, flèche verte : le vert reste pour l'étiquette du titre */
-  .hero :global(.bouton-principal) {
-    background: #0e0f0c;
-    color: #fff;
-    box-shadow: 0 14px 30px -16px rgba(14, 15, 12, 0.6);
-  }
-  .hero :global(.bouton-principal:hover) {
-    background: #1b1d18;
-    box-shadow: 0 18px 34px -16px rgba(14, 15, 12, 0.7);
-  }
-  .hero :global(.bouton-principal .fleche) {
-    background: var(--vert-vif);
-    color: #06220f;
-  }
-
   /* Bandeau blanc : ce que contient un batch, autour d'un portrait rond */
   .plateau {
     position: relative;
@@ -928,31 +913,15 @@ const probleme: Volet[] = [
     text-wrap: balance;
   }
 
-  /* ——— Garantie : panneau sombre arrondi, lueur verte qui monte du bas ——— */
+  /* ——— Garantie : panneau blanc arrondi, carte verte « Sans engagement » à droite ——— */
   .garantie {
     position: relative;
     margin-inline: clamp(8px, 1.2vw, 16px);
     border-radius: clamp(24px, 3vw, 40px);
     overflow: hidden;
-    background:
-      radial-gradient(80% 70% at 62% 112%, rgba(25, 195, 90, 0.46), rgba(10, 117, 52, 0.18) 48%, rgba(10, 117, 52, 0) 76%),
-      linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 42%),
-      var(--bloc);
-    box-shadow: 0 40px 80px -48px rgba(17, 174, 75, 0.55);
-  }
-  .garantie::after {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: radial-gradient(520px circle at var(--mx, 50%) var(--my, 50%), rgba(42, 213, 107, 0.16), rgba(42, 213, 107, 0) 70%);
-    opacity: 0;
-    transition: opacity 400ms ease;
-    pointer-events: none;
-  }
-  @media (hover: hover) {
-    .garantie:hover::after {
-      opacity: 1;
-    }
+    background: #fff;
+    border: 1px solid rgba(14, 15, 12, 0.08);
+    box-shadow: var(--ombre-carte);
   }
   .garantie-grille {
     position: relative;
@@ -971,17 +940,15 @@ const probleme: Volet[] = [
   .garantie-second {
     padding: clamp(24px, 3vw, 40px);
     border-radius: var(--r-panneau);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    background:
-      radial-gradient(165% 120% at 36% -6%, rgba(42, 213, 107, 0.26) 0%, rgba(42, 213, 107, 0) 100%),
-      rgba(10, 20, 13, 0.72);
-    box-shadow:
-      inset 0 0 50px rgba(255, 255, 255, 0.02),
-      inset 0 0 10px rgba(255, 255, 255, 0.06),
-      0 0 60px rgba(25, 195, 90, 0.16);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    background: linear-gradient(180deg, #3ee27d, #19c35a);
+    color: #06220f;
+    box-shadow: 0 30px 50px -30px rgba(17, 174, 75, 0.7);
+    rotate: 1.2deg;
     gap: var(--e-4);
+  }
+  .garantie-second .chapo,
+  .garantie-second .discret {
+    color: rgba(6, 34, 15, 0.86);
   }
   .garantie-second h3 {
     letter-spacing: -0.03em;

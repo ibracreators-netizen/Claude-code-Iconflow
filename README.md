@@ -62,7 +62,8 @@ cache des fichiers.
 | Pubs de la section Réalisations (ajouter, retirer ou classer) | `src/config/site.ts` → `pubs` + fichiers dans `public/creas/` |
 | Volets « Le problème » (textes et schémas) | `src/pages/index.astro` → `probleme` |
 | Volets « Ce que contient un batch » (textes et schémas) | `src/config/site.ts` → `offre.inclus` |
-| Dégradés et halos verts (boutons, titres, section sombre) | `src/styles/tokens.css` → « Accent lumineux » |
+| Couleurs du thème (ivoire, vert, jaune, orange) et ombre des cartes | `src/styles/tokens.css` |
+| Style des cartes, boutons, étiquettes et mots en étiquette (`.marque`) | `src/styles/base.css` |
 | Premier écran (hero clair : titre à étiquettes, bandeau blanc) et bande « Marques clientes » dessous | `src/pages/index.astro` → styles `.hero`, `.plateau`, `.logos` |
 | Section « La méthode » de l'accueil (trois cartes illustrées) | `src/components/Methode.astro` |
 | Aperçu cliquable d'IconFlow Studio (menu, vues, contenus) | `src/components/Studio.astro` |
@@ -138,13 +139,20 @@ Tout en haut de chaque page, le menu est détaché en trois morceaux (logo, lien
 bouton). Il se rassemble en une seule pilule dès qu'on défile, et se sépare de nouveau en revenant en
 haut (styles dans `src/layouts/Base.astro`). Sans JavaScript, il reste en une seule pilule.
 
-### Blocs nuit
+### Thème clair (celui du premier écran)
 
-Toutes les cartes et tous les panneaux sont sombres. La recette est dans `src/styles/base.css`
-(« Bloc nuit ») : les classes `.carte`, `.panneau` et `.bloc-nuit` posent le fond sombre et la lueur
-verte, et inversent les jetons de couleur à l'intérieur (`--encre` devient blanc, `--trait` un filet
-clair, etc.). Un nouveau bloc : ajoutez la classe `bloc-nuit` (et `fort` pour une lueur plus marquée).
-Pour un contenu qui doit rester clair à l'intérieur (un écran de téléphone), ajoutez la classe `jour`.
+Tout le site reprend le style du hero : fond ivoire, cartes blanches à bord fin et ombre douce,
+étiquettes en pilule noire à point vert, bouton principal noir à flèche verte, et trois couleurs
+d'appoint (vert, jaune, orange).
+
+- Cartes et panneaux : la recette est dans `src/styles/base.css` (« Blocs du site »). Les classes
+  `.carte`, `.panneau` et `.bloc-nuit` posent le fond blanc. Le nom `bloc-nuit` date de l'ancien thème
+  sombre : il désigne aujourd'hui un bloc clair. Un nouveau bloc : ajoutez la classe `bloc-nuit`.
+- Bouton principal : noir partout. Seul le bouton du menu reste vert (classe `bouton-vert`).
+- Mot en étiquette dans un titre : `<span class="marque">…</span>` (vert) ou `class="marque orange"`.
+- Blocs de couleur : le palier mis en avant, la carte « Sans engagement » et la colonne IconFlow du
+  comparatif sont verts ; les volets fermés sont vert, jaune ou orange.
+- Seul l'aperçu d'IconFlow Studio reste sombre : il reprend l'interface réelle de l'espace client.
 
 ### Témoignages
 
@@ -190,7 +198,8 @@ trouve sur l'accueil, juste sous le premier écran, et sur la page Réalisations
 ### Volets
 
 Les sections « Le problème » et « Ce que contient un batch » utilisent `src/components/Volets.astro` :
-un seul volet ouvert à la fois, côte à côte sur grand écran, empilés sur mobile. Chaque volet a un nom
+un seul volet ouvert à la fois, côte à côte sur grand écran, empilés sur mobile. Le volet ouvert est une
+carte blanche, les volets fermés sont des onglets de couleur. Chaque volet a un nom
 court (`court`), un titre, un texte, des lignes de schéma (`lignes`) et une pastille (`statut`).
 Sans JavaScript, tous les volets restent ouverts.
 

@@ -1,6 +1,7 @@
 ---
 /*
- * Volets sombres : un seul ouvert à la fois.
+ * Volets : un seul ouvert à la fois. Le volet ouvert est une carte blanche, les volets fermés sont
+ * des onglets de couleur (vert, jaune, orange, dans cet ordre).
  * Grand écran : volets côte à côte, les fermés restent étroits (numéro, nom vertical, +).
  * Petit écran : volets empilés, les fermés deviennent des barres.
  * Sans JavaScript, tous les volets restent ouverts.
@@ -146,23 +147,28 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     gap: var(--e-6);
     padding: clamp(24px, 6vw, 44px);
     border-radius: var(--rayon);
-    background: var(--bloc);
-    color: #fff;
+    --teinte: 62, 226, 125;
+    background: #fff;
+    color: var(--encre);
+    border: 1px solid rgba(14, 15, 12, 0.08);
     overflow: hidden;
     isolation: isolate;
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.07),
-      0 24px 48px -28px rgba(14, 15, 12, 0.55);
+    box-shadow: var(--ombre-carte);
+    transition: background-color 400ms ease;
+  }
+  .volet:nth-child(3n + 2) {
+    --teinte: 255, 212, 92;
+  }
+  .volet:nth-child(3n) {
+    --teinte: 255, 154, 92;
   }
 
-  /* Lumière verte du volet ouvert */
+  /* Voile de couleur du volet ouvert */
   .volet-fond {
     position: absolute;
     inset: 0;
     z-index: -1;
-    background:
-      radial-gradient(120% 62% at 62% 108%, rgba(25, 195, 90, 0.46), rgba(10, 117, 52, 0.2) 46%, rgba(10, 117, 52, 0) 74%),
-      radial-gradient(60% 40% at 100% 60%, rgba(42, 213, 107, 0.16), rgba(42, 213, 107, 0) 70%);
+    background: radial-gradient(120% 70% at 62% 112%, rgba(var(--teinte), 0.5), rgba(var(--teinte), 0) 72%);
     opacity: 1;
     transition: opacity 500ms ease;
     pointer-events: none;
@@ -180,8 +186,8 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     padding: 8px 18px;
     border: 0;
     border-radius: var(--r-pilule);
-    background: var(--degrade-vert);
-    color: var(--encre);
+    background: rgb(var(--teinte));
+    color: #0e0f0c;
     font-family: var(--mono);
     font-size: 0.75rem;
     font-weight: 600;
@@ -189,10 +195,10 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     text-transform: uppercase;
     text-align: left;
     cursor: default;
-    box-shadow: var(--halo-vert-petit);
+    box-shadow: 0 6px 14px -8px rgba(var(--teinte), 0.9);
   }
   .volet-tete button:focus-visible {
-    outline: 2px solid #fff;
+    outline: 2px solid var(--encre);
     outline-offset: 3px;
   }
   .volet-num,
@@ -220,7 +226,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
   .volet-desc {
     margin: 0;
     max-width: 46ch;
-    color: rgba(255, 255, 255, 0.74);
+    color: var(--gris);
     font-size: var(--t-chapo);
     line-height: 1.5;
   }
@@ -252,17 +258,15 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     border-radius: 18px;
   }
   .ligne.ok {
-    background: linear-gradient(180deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.07));
-    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: #fff;
+    border: 1px solid rgba(14, 15, 12, 0.08);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.14),
-      0 14px 30px -14px rgba(0, 0, 0, 0.7);
-    -webkit-backdrop-filter: blur(10px);
-    backdrop-filter: blur(10px);
+      0 1px 2px rgba(14, 15, 12, 0.04),
+      0 16px 30px -20px rgba(14, 15, 12, 0.3);
   }
   .ligne.vide {
-    border: 1.5px dashed rgba(255, 255, 255, 0.24);
-    color: rgba(255, 255, 255, 0.72);
+    border: 1.5px dashed rgba(14, 15, 12, 0.26);
+    color: var(--gris);
   }
   /* Petit trait pointillé entre deux lignes */
   .ligne + .ligne::before {
@@ -271,7 +275,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     left: 32px;
     top: -13px;
     height: 12px;
-    border-left: 1.5px dashed rgba(255, 255, 255, 0.28);
+    border-left: 1.5px dashed rgba(14, 15, 12, 0.28);
   }
   .puce {
     display: grid;
@@ -281,17 +285,16 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     border-radius: 50%;
   }
   .ok .puce {
-    background: var(--degrade-vert-vif);
-    box-shadow: 0 0 18px rgba(42, 213, 107, 0.55);
+    background: #0e0f0c;
   }
   .vide .puce {
-    border: 1.5px dashed rgba(255, 255, 255, 0.3);
+    border: 1.5px dashed rgba(14, 15, 12, 0.3);
   }
   .puce svg {
     width: 20px;
     height: 20px;
     fill: none;
-    stroke: var(--encre);
+    stroke: #3ee27d;
     stroke-width: 2.4;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -301,7 +304,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     height: 48px;
     border-radius: 8px;
     object-fit: cover;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.25);
+    box-shadow: 0 0 0 1px rgba(14, 15, 12, 0.12);
   }
   .forme {
     display: grid;
@@ -314,9 +317,8 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     width: 22px;
     aspect-ratio: 9 / 16;
     border-radius: 5px;
-    border: 2px solid #3ee27d;
-    background: rgba(42, 213, 107, 0.16);
-    box-shadow: 0 0 14px rgba(42, 213, 107, 0.4);
+    border: 2px solid #0e0f0c;
+    background: rgb(var(--teinte));
   }
   .forme[data-forme='4:5']::before {
     width: 27px;
@@ -338,7 +340,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     line-height: 1.2;
   }
   .ligne-texte small {
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--gris);
     font-size: var(--t-mini);
     line-height: 1.3;
   }
@@ -351,7 +353,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     width: 14px;
     height: 2px;
     border-radius: 2px;
-    background: rgba(255, 255, 255, 0.4);
+    background: rgba(14, 15, 12, 0.35);
   }
   .statut {
     display: inline-flex;
@@ -362,13 +364,10 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     margin: 0;
     padding: 8px 18px 8px 14px;
     border-radius: var(--r-pilule);
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    background: rgba(10, 14, 11, 0.55);
-    box-shadow: inset 0 0 12px rgba(255, 255, 255, 0.06);
+    background: #0e0f0c;
+    color: #fff;
     font-size: var(--t-mini);
     line-height: 1.3;
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
   }
   .statut strong {
     font-weight: 700;
@@ -385,17 +384,17 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     height: 8px;
     border-radius: 50%;
     background: var(--vert-vif);
-    box-shadow: 0 0 10px 2px rgba(25, 195, 90, 0.8);
   }
   .statut.alerte .statut-point {
-    background: #ff4d42;
-    box-shadow: 0 0 10px 2px rgba(255, 77, 66, 0.7);
+    background: #ff6a5f;
   }
 
   /* ——— Volets fermés (avec JavaScript seulement) ——— */
   :global(.js) .volet:not(.ouvert) {
     padding: 0;
     gap: 0;
+    background: rgb(var(--teinte));
+    border-color: transparent;
   }
   :global(.js) .volet:not(.ouvert) .volet-fond {
     opacity: 0;
@@ -414,7 +413,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     border-radius: 0;
     background: none;
     box-shadow: none;
-    color: #fff;
+    color: #0e0f0c;
     font-family: var(--titres);
     font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem);
     font-weight: 600;
@@ -429,7 +428,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
   }
   :global(.js) .volet:not(.ouvert) .volet-num {
     display: block;
-    color: #3ee27d;
+    color: rgba(14, 15, 12, 0.62);
     font-family: var(--mono);
     font-size: 0.8125rem;
     font-weight: 500;
@@ -441,7 +440,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
     width: 14px;
     height: 14px;
     margin-left: auto;
-    color: #3ee27d;
+    color: #0e0f0c;
     opacity: 0.75;
     transition:
       rotate var(--transition),
@@ -460,7 +459,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
   }
   @media (hover: hover) {
     :global(.js) .volet:not(.ouvert) .volet-tete button:hover {
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.28);
     }
     :global(.js) .volet:not(.ouvert) .volet-tete button:hover .volet-plus {
       rotate: 90deg;
@@ -493,9 +492,7 @@ const { volets, nom, ouvert = 0 } = Astro.props;
       align-items: center;
     }
     .volet-fond {
-      background:
-        radial-gradient(70% 110% at 108% 62%, rgba(25, 195, 90, 0.48), rgba(10, 117, 52, 0.2) 46%, rgba(10, 117, 52, 0) 74%),
-        radial-gradient(40% 50% at 88% 0%, rgba(42, 213, 107, 0.2), rgba(42, 213, 107, 0) 70%);
+      background: radial-gradient(70% 115% at 108% 60%, rgba(var(--teinte), 0.55), rgba(var(--teinte), 0) 74%);
     }
   }
 

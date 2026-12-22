@@ -96,10 +96,14 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
     Les 4 autres sont à m'envoyer (fichiers ou dossier partagé).
   - Plus sûr que YouTube : m'envoyer les mp4 d'origine. Ils seraient hébergés sur le site, comme les
     3 premières vidéos, sans interface YouTube.
-- **Blocs sombres partout** : à votre demande, toutes les cartes et tous les panneaux du site sont
-  sombres avec une lueur verte (méthode, cas, paliers, calculateur, comparatif, formulaire, témoignages,
-  appel final, aperçu Studio). Le fond des pages reste clair. Le brief demandait un fond clair et une
-  seule section sombre. Les emplacements jaunes `[À REMPLIR]` restent clairs pour rester visibles.
+- **Tout le site dans le thème du hero** : à votre demande, les blocs sombres sont remplacés par des
+  cartes blanches sur fond ivoire, avec étiquettes noires, boutons noirs à flèche verte et les trois
+  couleurs du hero (vert, jaune, orange). Choix faits, à confirmer :
+  - le bouton du menu reste vert, pour qu'il se voie à côté des liens ;
+  - le palier mis en avant, la carte « Sans engagement » et l'appel « 300 € par jour » portent le vert ;
+  - les volets fermés sont vert, jaune, orange ;
+  - l'aperçu d'IconFlow Studio reste sombre, parce que l'espace client réel est sombre ;
+  - les vignettes des témoignages vidéo restent noires tant qu'il n'y a pas d'image de la vidéo.
 - **Menu détaché en haut de page** : à votre demande, le menu est séparé en trois (logo, liens, bouton)
   tant qu'on n'a pas défilé, puis il se rassemble. Je l'ai appliqué à toutes les pages, pas seulement à
   l'accueil, pour que le menu se comporte partout pareil.
@@ -109,7 +113,7 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
     J'ai seulement ajouté le point final.
   - Le jaune et l'orange s'ajoutent au vert dans ce hero. Le brief demandait un seul accent : ce choix
     suit vos références.
-  - Le bouton principal du hero est noir avec une flèche verte. Partout ailleurs il reste vert.
+  - Le bouton principal est noir avec une flèche verte, dans le hero comme sur tout le site.
   - Chiffres du bandeau : « 5 à 14 nouveaux concepts par semaine » vient de vos trois batchs,
     « 3 formats » de votre offre. Aucun chiffre inventé.
   - La mention « Dès 300 € par jour de budget pub » n'est plus dans le hero. Elle reste dans l'offre.
@@ -126,8 +130,7 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
 - **Section « La méthode » de l'accueil** (`src/components/Methode.astro`) : les trois schémas (« Votre
   compte Meta » avec Gagnante / S'essouffle / À remplacer, « Batch du vendredi », « Une recette,
   réutilisée ») illustrent le texte, sans chiffre. Le titre est « Trois temps. Chaque semaine. ». À relire.
-- **Accent lumineux** : les dégradés et halos verts (boutons, mots en italique des titres, section
-  Garantie) sont réglés dans `src/styles/tokens.css`, sous « Accent lumineux ».
+- **Couleurs** : les couleurs du thème sont réglées dans `src/styles/tokens.css`.
 - **Section « Réalisations » de l'accueil** (liste `pubs`) : à votre demande, elle remplace le mur de
   créas incliné. Titre : « Voilà à quoi ressemblent des pubs qu'on désire. » (accord corrigé). Elle suit
   votre capture de référence : étiquette sombre, titre à gauche, flèches, grandes cartes blanches à faire
@@ -146,8 +149,8 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   sans chiffre. À relire.
 - **Schémas des volets « Ce que contient un batch »** (`offre.inclus`) : les lignes reprennent vos
   textes. À confirmer : « 9:16 : Stories et Reels », « 4:5 : Fil », « 1:1 : Carré », et « Supports : sans limite ».
-- **Volets sombres** : le brief demandait une seule section sombre. Les volets ajoutent des panneaux
-  sombres sur fond clair, à votre demande.
+- **Volets en couleur** : le brief demandait un seul accent. Les volets fermés utilisent le vert, le
+  jaune et l'orange du hero.
 - **Titres réécrits** : « Vos pubs s'essoufflent. Plus vite que vous ne les remplacez. » et
   « Ce que contient un batch. Tout est prêt à publier. », avec la question « Avez-vous assez de
   nouvelles créas pour tenir le rythme ? ».
