@@ -23,7 +23,6 @@ interface Props {
   nonIndexe?: boolean;
   donnees?: Record<string, unknown>[]; // blocs JSON-LD propres à la page
   prechargement?: string; // image à précharger (visuel principal)
-  enteteSombre?: boolean; // la page commence par un écran sombre : menu en verre fumé tant qu'on est en haut
 }
 
 const {
@@ -33,7 +32,6 @@ const {
   nonIndexe = false,
   donnees = [],
   prechargement,
-  enteteSombre = false,
 } = Astro.props;
 
 const canonique = new URL(Astro.url.pathname, site.url).href;
@@ -88,7 +86,7 @@ const blocs = [organisation, ...donnees];
     {blocs.map((bloc) => <script is:inline type="application/ld+json" set:html={JSON.stringify(bloc)} />)}
   </head>
 
-  <body class={enteteSombre ? 'tete-sombre' : undefined}>
+  <body>
     <a class="evitement" href="#contenu">Aller au contenu</a>
 
     <header class="entete-site" data-entete>
@@ -352,11 +350,11 @@ const blocs = [organisation, ...donnees];
       0 14px 32px -18px rgba(14, 15, 12, 0.4),
       0 0 40px rgba(17, 174, 75, 0.1);
   }
-  /* Page qui commence par un écran sombre : tant qu'on n'a pas défilé, le menu est « désassemblé »
-     (logo seul à gauche, liens dans une pilule de verre, bouton de verre à droite). Il se rassemble
-     en une seule pilule dès qu'on défile, et se sépare de nouveau en revenant tout en haut.
+  /* Tout en haut de la page, le menu est « détaché » : le logo seul à gauche, les liens dans leur
+     pilule blanche, le bouton à droite. Il se rassemble en une seule pilule dès qu'on défile, et se
+     sépare de nouveau en revenant tout en haut.
      Réservé aux navigateurs avec JavaScript, puisque c'est lui qui repère le défilement. */
-  .js .tete-sombre .menu {
+  .js .menu {
     transition:
       box-shadow 300ms ease,
       background-color 300ms ease,
@@ -364,17 +362,23 @@ const blocs = [organisation, ...donnees];
       max-width 420ms cubic-bezier(0.2, 0.7, 0.2, 1),
       padding 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .js .tete-sombre .menu-liens,
-  .js .tete-sombre .menu > .menu-cta {
+  .js .menu-liens {
     border: 1px solid transparent;
     transition:
       background-color 300ms ease,
       border-color 300ms ease,
       box-shadow 300ms ease,
-      color 300ms ease,
       padding 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu {
+  .js .menu > .menu-cta {
+    transition:
+      box-shadow 260ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      transform var(--transition),
+      background-color var(--transition),
+      min-height 420ms cubic-bezier(0.2, 0.7, 0.2, 1),
+      padding 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .js .entete-site:not(.defile, .ouvert) .menu {
     max-width: 1360px;
     min-height: 64px;
     padding: 2px 0;
@@ -384,53 +388,24 @@ const blocs = [organisation, ...donnees];
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
-  .js .tete-sombre .entete-site:not(.defile, .ouvert) :is(.logo, .menu-liens a:not(.bouton)) {
-    color: var(--blanc);
-  }
-  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-liens a:not(.bouton):hover {
-    background: rgba(255, 255, 255, 0.12);
-  }
-  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-liens a[aria-current='page'] {
-    background: rgba(255, 255, 255, 0.16);
-  }
-  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu > .menu-cta {
+  .js .entete-site:not(.defile, .ouvert) .menu > .menu-cta {
     min-height: 52px;
     padding-inline: 24px;
-    background: rgba(8, 14, 10, 0.3);
-    border-color: rgba(255, 255, 255, 0.22);
-    color: var(--blanc);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.12),
-      inset 0 0 14px rgba(255, 255, 255, 0.06);
-    backdrop-filter: saturate(1.3) blur(14px);
-    -webkit-backdrop-filter: saturate(1.3) blur(14px);
-  }
-  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu > .menu-cta:hover {
-    background: rgba(255, 255, 255, 0.16);
-    border-color: rgba(255, 255, 255, 0.4);
-  }
-  .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-bascule {
-    background: rgba(8, 14, 10, 0.3);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
   }
   @media (max-width: 1020px) {
-    .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu {
+    .js .entete-site:not(.defile, .ouvert) .menu {
       min-height: 62px;
     }
   }
   @media (min-width: 1021px) {
-    .js .tete-sombre .entete-site:not(.defile, .ouvert) .menu-liens {
+    .js .entete-site:not(.defile, .ouvert) .menu-liens {
       padding: 5px 10px;
       border-radius: var(--r-pilule);
-      background: rgba(8, 14, 10, 0.3);
-      border-color: rgba(255, 255, 255, 0.2);
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.12),
-        inset 0 0 14px rgba(255, 255, 255, 0.06);
-      backdrop-filter: saturate(1.3) blur(14px);
-      -webkit-backdrop-filter: saturate(1.3) blur(14px);
+      border-color: var(--trait);
+      background: rgba(255, 255, 255, 0.86);
+      box-shadow: var(--ombre-pastille);
+      backdrop-filter: saturate(1.4) blur(14px);
+      -webkit-backdrop-filter: saturate(1.4) blur(14px);
     }
   }
   .logo {

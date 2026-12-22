@@ -134,8 +134,9 @@ Le hero tient seul dans la hauteur de la fenêtre, du petit téléphone au grand
 « Marques clientes » est juste dessous : on la découvre en défilant. La taille du titre suit la largeur
 et la hauteur de la fenêtre. Si vous allongez le titre ou le texte, vérifiez que le premier écran tient toujours.
 
-Le gabarit garde une option `enteteSombre` (menu en verre sur un premier écran sombre, styles dans
-`src/layouts/Base.astro`). Plus aucune page ne l'utilise.
+Tout en haut de chaque page, le menu est détaché en trois morceaux (logo, liens dans leur pilule,
+bouton). Il se rassemble en une seule pilule dès qu'on défile, et se sépare de nouveau en revenant en
+haut (styles dans `src/layouts/Base.astro`). Sans JavaScript, il reste en une seule pilule.
 
 ### Blocs nuit
 

@@ -100,6 +100,9 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   sombres avec une lueur verte (méthode, cas, paliers, calculateur, comparatif, formulaire, témoignages,
   appel final, aperçu Studio). Le fond des pages reste clair. Le brief demandait un fond clair et une
   seule section sombre. Les emplacements jaunes `[À REMPLIR]` restent clairs pour rester visibles.
+- **Menu détaché en haut de page** : à votre demande, le menu est séparé en trois (logo, liens, bouton)
+  tant qu'on n'a pas défilé, puis il se rassemble. Je l'ai appliqué à toutes les pages, pas seulement à
+  l'accueil, pour que le menu se comporte partout pareil.
 - **Premier écran de l'accueil** : il suit la maquette que vous avez retenue (fond clair, gros titre avec
   « skincare » et « haircare » en étiquettes, bandeau blanc avec un portrait rond).
   - La phrase sous le titre est la vôtre : « Ne manquez plus jamais de créatives pour votre compte Meta. »
