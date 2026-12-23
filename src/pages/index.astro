@@ -52,7 +52,10 @@ const conceptsMax = Math.max(...conceptsParSemaine);
 >
   <!-- 1. Premier écran, clair : le hero seul, dans la hauteur de la fenêtre -->
   <section class="hero" aria-labelledby="hero-titre">
-    <div class="hero-bulles" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="hero-gouttes" aria-hidden="true">
+      <img src="/brand/gouttes-gauche.webp" alt="" width="406" height="359" decoding="async" />
+      <img src="/brand/gouttes-droite.webp" alt="" width="413" height="397" decoding="async" />
+    </div>
     <div class="conteneur hero-texte">
       <p class="hero-etiquette">Studio créatif · skincare et haircare</p>
       <div class="hero-titre">
@@ -261,45 +264,28 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     overflow: clip;
     isolation: isolate;
   }
-  /* Décor : quelques formes blanches très douces, sur les côtés */
-  .hero-bulles i {
+  /* Décor : gouttes transparentes, très discrètes, sur les côtés */
+  .hero-gouttes img {
     position: absolute;
     z-index: -1;
-    border-radius: 34px;
-    background: rgba(255, 255, 255, 0.7);
+    /* suit la place libre à côté du titre */
+    width: clamp(72px, calc(24vw - 176px), 200px);
+    height: auto;
+    opacity: 0.58;
+    pointer-events: none;
   }
-  .hero-bulles i:nth-child(1) {
-    left: 4%;
+  .hero-gouttes img:nth-child(1) {
+    left: 3.2%;
     top: 20%;
-    width: 74px;
-    height: 74px;
-    border-radius: 50%;
   }
-  .hero-bulles i:nth-child(2) {
-    left: 8%;
-    top: 36%;
-    width: 170px;
-    height: 80px;
+  .hero-gouttes img:nth-child(2) {
+    right: 1.7%;
+    top: 12.6%;
   }
-  .hero-bulles i:nth-child(3) {
-    right: 5%;
-    top: 10%;
-    width: 150px;
-    height: 70px;
-  }
-  .hero-bulles i:nth-child(4) {
-    right: 3%;
-    top: 23%;
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-  }
-  .hero-bulles i:nth-child(5) {
-    right: 12%;
-    top: 23%;
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
+  @media (max-width: 900px) {
+    .hero-gouttes {
+      display: none;
+    }
   }
   .hero-texte {
     display: grid;
@@ -637,9 +623,6 @@ const conceptsMax = Math.max(...conceptsParSemaine);
   @media (max-width: 760px) {
     .hero {
       padding-block: 18px 22px;
-    }
-    .hero-bulles {
-      display: none;
     }
     .hero-texte {
       gap: 14px;

@@ -504,6 +504,23 @@ const blocs = [organisation, ...donnees];
     background: var(--ivoire-fonce);
   }
 
+  /* Petit ordinateur : menu plus serré, toujours sur une ligne */
+  .menu-liens a:not(.bouton),
+  .menu-groupe-bouton,
+  .menu > .menu-cta {
+    white-space: nowrap;
+  }
+  @media (min-width: 1021px) and (max-width: 1160px) {
+    .menu-liens a:not(.bouton),
+    .menu-groupe-bouton {
+      padding-inline: 9px;
+      font-size: 0.875rem;
+    }
+    .js .entete-site:not(.defile, .ouvert) .menu > .menu-cta {
+      padding-inline: 16px;
+    }
+  }
+
   /* Sous-menu « Services » : carte blanche sous le bouton */
   .menu-groupe {
     position: relative;

@@ -15,7 +15,10 @@ const {
 <section class="section appel" aria-labelledby="appel-titre">
   <div class="conteneur">
     <div class="appel-cadre bloc-nuit" data-apparait>
-      <span class="appel-bulles" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <div class="appel-gouttes" aria-hidden="true">
+        <img src="/brand/gouttes-gauche.webp" alt="" width="406" height="359" loading="lazy" decoding="async" />
+        <img src="/brand/gouttes-droite.webp" alt="" width="413" height="397" loading="lazy" decoding="async" />
+      </div>
       <p class="etiquette">Éligibilité</p>
       <h2 id="appel-titre" class="t-h1" set:html={titre} />
       <p class="chapo">{texte}</p>
@@ -25,7 +28,7 @@ const {
 </section>
 
 <style>
-  /* Même décor que le premier écran de l'accueil : panneau clair, bulles ivoire, bouton noir. */
+  /* Même décor que le premier écran de l'accueil : panneau clair, gouttes transparentes, bouton noir. */
   .appel-cadre {
     position: relative;
     isolation: isolate;
@@ -43,46 +46,26 @@ const {
   .appel-cadre .chapo {
     max-width: 34em;
   }
-  .appel-bulles i {
+  .appel-gouttes img {
     position: absolute;
     z-index: -1;
-    border-radius: 34px;
-    background: #f6f4ec;
+    width: clamp(88px, 10vw, 150px);
+    height: auto;
+    opacity: 0.58;
+    pointer-events: none;
   }
-  .appel-bulles i:nth-child(1) {
-    left: 5%;
-    top: 16%;
-    width: 74px;
-    height: 74px;
-    border-radius: 50%;
+  .appel-gouttes img:nth-child(1) {
+    left: 2.6%;
+    bottom: 14%;
   }
-  .appel-bulles i:nth-child(2) {
-    left: 9%;
-    bottom: 18%;
-    width: 170px;
-    height: 80px;
+  .appel-gouttes img:nth-child(2) {
+    right: 2.6%;
+    top: 12%;
   }
-  .appel-bulles i:nth-child(3) {
-    right: 6%;
-    top: 14%;
-    width: 150px;
-    height: 70px;
-  }
-  .appel-bulles i:nth-child(4) {
-    right: 10%;
-    bottom: 20%;
-    width: 70px;
-    height: 70px;
-    border-radius: 50%;
-  }
-  @media (max-width: 760px) {
-    .appel-bulles i:nth-child(2),
-    .appel-bulles i:nth-child(3) {
+  /* Téléphone et tablette : le texte prend toute la largeur, le décor disparaît */
+  @media (max-width: 1000px) {
+    .appel-gouttes {
       display: none;
-    }
-    .appel-bulles i {
-      width: 48px !important;
-      height: 48px !important;
     }
   }
 </style>
