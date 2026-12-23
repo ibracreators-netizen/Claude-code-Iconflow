@@ -1,0 +1,21 @@
+---
+# Modèle : copiez ce fichier sous le nom de la marque (ex. ma-marque.md).
+# Ce nom donne l'adresse de la page : /realisations/ma-marque/.
+ordre: 4
+marque: ""            # nom de la marque (avec son accord)
+categorie: skincare   # skincare ou haircare
+statut: ""            # ex. "Visuels test" si la marque n'est pas cliente ; vide pour un vrai cas client
+resume: ""            # une phrase qui résume le cas
+contexte: ""          # le produit, ou la situation de départ de la marque
+angles: []            # ex. ["Avant / après", "Routine du soir"]
+indicateurs: []       # facultatif, chiffres réels : [{ libelle: "CPA", valeur: "…" }]
+resultats: ""         # résultats réels, avec la période concernée
+visuels: []           # images 4:5 (1080 × 1350) dans public/creas/<marque>/, la première s'affiche en grand
+#   - image: /creas/ma-marque/portrait.webp   (+ portrait-540.webp, la même en 540 px de large)
+#     alt: "Ce que montre l'image"
+videos: []            # affichées dans un téléphone
+#   - interface: fil-instagram     # story-instagram, fil-instagram, reel, fil-facebook, story-facebook
+#     video: /creas/ma-marque/pub-1.mp4
+#     poster: /creas/ma-marque/pub-1.webp
+#     alt: "Ce que montre la vidéo"
+---

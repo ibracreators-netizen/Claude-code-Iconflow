@@ -3,10 +3,49 @@ import Base from '../layouts/Base.astro';
 import Appel from '../components/Appel.astro';
 import ARemplir from '../components/ARemplir.astro';
 import Etiquette from '../components/Etiquette.astro';
+import Volets from '../components/Volets.astro';
+import type { Volet } from '../components/Volets.astro';
 import { site } from '../config/site';
 
 // L'équipe se remplit dans src/config/site.ts (photos dans public/equipe/).
 const { equipe } = site;
+
+// Section « Le problème » : un volet par constat, avec son petit schéma
+const probleme: Volet[] = [
+  {
+    court: 'Fatigue',
+    titre: 'Vos meilleures pubs se fatiguent.',
+    texte: 'En quelques semaines, elles s’usent. Et le coût par achat remonte.',
+    lignes: [
+      { titre: 'Votre pub gagnante', sous: 'Elle tourne depuis des semaines' },
+      { etat: 'vide', titre: 'Nouvelle créa', sous: 'Rien en attente' },
+      { etat: 'vide', titre: 'Déclinaison', sous: 'Aucune prévue' },
+    ],
+    statut: { ton: 'alerte', nom: 'Coût par achat', valeur: 'en hausse' },
+  },
+  {
+    court: 'Délais',
+    titre: 'Les créateurs UGC livrent en trois semaines.',
+    texte: 'Il vous faut de la nouveauté chaque semaine, pas chaque mois.',
+    lignes: [
+      { titre: 'Brief envoyé', sous: 'Semaine 1' },
+      { etat: 'vide', titre: 'Semaine 2', sous: 'En attente' },
+      { etat: 'vide', titre: 'Semaine 3', sous: 'Toujours en attente' },
+    ],
+    statut: { ton: 'alerte', nom: 'Nouvelles pubs', valeur: 'aucune cette semaine' },
+  },
+  {
+    court: 'Métier',
+    titre: 'Une agence générale ne connaît pas votre métier.',
+    texte: 'Ni vos clientes, ni les règles des allégations cosmétiques.',
+    lignes: [
+      { titre: 'Script reçu', sous: 'Le même pour tous les secteurs' },
+      { etat: 'vide', titre: 'Vos clientes', sous: 'Pas prises en compte' },
+      { etat: 'vide', titre: 'Allégations cosmétiques', sous: 'Non vérifiées' },
+    ],
+    statut: { ton: 'alerte', nom: 'Angles beauté', valeur: 'absents' },
+  },
+];
 ---
 
 <Base
@@ -48,7 +87,22 @@ const { equipe } = site;
     </div>
   </section>
 
-  <section class="section" aria-labelledby="conviction-titre">
+  <section class="section" aria-labelledby="probleme-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Le problème</Etiquette>
+        <h2 id="probleme-titre">Vos pubs s’essoufflent.<br /><em>Plus vite que vous ne les remplacez.</em></h2>
+        <p class="chapo">
+          Vous investissez chaque jour sur Meta. Avez-vous assez de nouvelles créas pour tenir le rythme ?
+        </p>
+      </div>
+      <div data-apparait>
+        <Volets volets={probleme} nom="probleme" />
+      </div>
+    </div>
+  </section>
+
+  <section class="section sans-haut" aria-labelledby="conviction-titre">
     <div class="conteneur">
       <div class="panneau conviction" data-apparait>
         <Etiquette>Notre conviction</Etiquette>

@@ -106,13 +106,39 @@ const blocs = [organisation, ...donnees];
 
         <ul class="menu-liens" id="menu-liens">
           {
-            site.menu.map((lien) => (
-              <li>
-                <a href={lien.url} aria-current={chemin.startsWith(lien.url) ? 'page' : undefined}>
-                  {lien.nom}
-                </a>
-              </li>
-            ))
+            site.menu.map((lien) =>
+              lien.pages ? (
+                <li class="menu-groupe" data-groupe>
+                  <button
+                    type="button"
+                    class:list={['menu-groupe-bouton', { actif: chemin.startsWith(lien.url) }]}
+                    aria-expanded="false"
+                    aria-controls="sous-menu"
+                  >
+                    {lien.nom}
+                    <svg viewBox="0 0 12 12" aria-hidden="true">
+                      <path d="m2.5 4.5 3.5 3.5 3.5-3.5" />
+                    </svg>
+                  </button>
+                  <span class="menu-groupe-titre">{lien.nom}</span>
+                  <ul class="sous-menu" id="sous-menu">
+                    {lien.pages.map((page) => (
+                      <li>
+                        <a href={page.url} aria-current={chemin.startsWith(page.url) ? 'page' : undefined}>
+                          {page.nom}
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ) : (
+                <li>
+                  <a href={lien.url} aria-current={chemin.startsWith(lien.url) ? 'page' : undefined}>
+                    {lien.nom}
+                  </a>
+                </li>
+              ),
+            )
           }
           <li class="menu-cta-mobile">
             <Bouton href="/eligibilite/" large class="bouton-vert">{site.boutons.menu}</Bouton>
@@ -156,7 +182,7 @@ const blocs = [organisation, ...donnees];
             <h2 class="pied-titre">Pages</h2>
             <ul class="pied-liste">
               {
-                site.menu.map((lien) => (
+                site.menu.flatMap((lien) => lien.pages ?? [lien]).map((lien) => (
                   <li>
                     <a href={lien.url}>{lien.nom}</a>
                   </li>
@@ -223,6 +249,32 @@ const blocs = [organisation, ...donnees];
         });
         entete.querySelectorAll('.menu-liens a').forEach((a) => a.addEventListener('click', fermer));
       }
+
+      // Sous-menu : clic ou clavier. Au survol, le CSS suffit.
+      document.querySelectorAll<HTMLElement>('[data-groupe]').forEach((groupe) => {
+        const bouton = groupe.querySelector<HTMLButtonElement>('.menu-groupe-bouton');
+        if (!bouton) return;
+        const regler = (ouvert: boolean) => {
+          groupe.classList.toggle('deplie', ouvert);
+          bouton.setAttribute('aria-expanded', String(ouvert));
+        };
+        bouton.addEventListener('click', () => regler(!groupe.classList.contains('deplie')));
+        // Souris : le survol ouvre, la sortie referme
+        groupe.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && regler(true));
+        groupe.addEventListener('pointerleave', (e) => e.pointerType === 'mouse' && regler(false));
+        groupe.addEventListener('focusout', (e) => {
+          if (!groupe.contains(e.relatedTarget as Node | null)) regler(false);
+        });
+        document.addEventListener('pointerdown', (e) => {
+          if (!groupe.contains(e.target as Node)) regler(false);
+        });
+        groupe.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && groupe.classList.contains('deplie')) {
+            regler(false);
+            bouton.focus();
+          }
+        });
+      });
 
       // Vidéos : lecture seulement quand elles sont à l'écran, jamais si l'on a
       // demandé moins d'animations.
@@ -429,7 +481,8 @@ const blocs = [organisation, ...donnees];
     gap: 2px;
     margin: 0 auto;
   }
-  .menu-liens a:not(.bouton) {
+  .menu-liens a:not(.bouton),
+  .menu-groupe-bouton {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -441,11 +494,96 @@ const blocs = [organisation, ...donnees];
     color: var(--encre);
     transition: background-color var(--transition);
   }
-  .menu-liens a:not(.bouton):hover {
+  .menu-liens a:not(.bouton):hover,
+  .menu-groupe-bouton:hover,
+  .deplie .menu-groupe-bouton {
     background: var(--ivoire);
   }
-  .menu-liens a[aria-current='page'] {
+  .menu-liens a[aria-current='page'],
+  .menu-groupe-bouton.actif {
     background: var(--ivoire-fonce);
+  }
+
+  /* Sous-menu « Services » : carte blanche sous le bouton */
+  .menu-groupe {
+    position: relative;
+  }
+  .menu-groupe-bouton {
+    gap: 6px;
+    border: 0;
+    background: none;
+    font-family: inherit;
+    line-height: inherit;
+    cursor: pointer;
+  }
+  .menu-groupe-bouton svg {
+    width: 12px;
+    height: 12px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    transition: rotate var(--transition);
+  }
+  .deplie .menu-groupe-bouton svg {
+    rotate: 180deg;
+  }
+  .menu-groupe-titre {
+    display: none;
+  }
+  .sous-menu a:not(.bouton) {
+    gap: 10px;
+    white-space: nowrap;
+  }
+  .sous-menu a::before {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: #3ee27d;
+    flex: none;
+  }
+  .sous-menu li:nth-child(2) a::before {
+    background: var(--orange);
+  }
+  @media (min-width: 1021px) {
+    .menu .sous-menu {
+      position: absolute;
+      top: calc(100% + 14px);
+      left: 50%;
+      translate: -50% -6px;
+      display: grid;
+      gap: 2px;
+      min-width: 220px;
+      padding: 8px;
+      border: 1px solid rgba(14, 15, 12, 0.08);
+      border-radius: 20px;
+      background: #fff;
+      box-shadow: 0 24px 48px -20px rgba(14, 15, 12, 0.35);
+      opacity: 0;
+      visibility: hidden;
+      transition:
+        opacity 160ms ease,
+        translate 200ms cubic-bezier(0.2, 0.7, 0.2, 1),
+        visibility 160ms;
+    }
+    /* Pont invisible : la souris peut descendre du bouton à la carte sans la refermer */
+    .sous-menu::before {
+      content: '';
+      position: absolute;
+      inset: -16px 0 100%;
+    }
+    .sous-menu a:not(.bouton) {
+      width: 100%;
+      border-radius: 13px;
+    }
+    .menu .deplie .sous-menu,
+    html:not(.js) .menu-groupe:is(:hover, :focus-within) .sous-menu {
+      opacity: 1;
+      visibility: visible;
+      translate: -50% 0;
+    }
   }
   .menu-cta-mobile,
   .menu-bascule {
@@ -488,7 +626,7 @@ const blocs = [organisation, ...donnees];
     .ouvert .traits i:last-child {
       transform: translateY(-4px) rotate(-45deg);
     }
-    .menu-liens {
+    .menu .menu-liens {
       position: absolute;
       top: calc(100% + 8px);
       left: 0;
@@ -504,7 +642,7 @@ const blocs = [organisation, ...donnees];
       background: var(--blanc);
       box-shadow: var(--ombre);
     }
-    .ouvert .menu-liens {
+    .ouvert .menu .menu-liens {
       display: flex;
     }
     .menu-liens a:not(.bouton) {
@@ -512,6 +650,29 @@ const blocs = [organisation, ...donnees];
       padding: 0 16px;
       font-size: 1.0625rem;
       border-radius: var(--r-carte);
+    }
+    /* Dans le menu mobile, les services sont listés d'emblée sous leur titre */
+    .menu-groupe-bouton {
+      display: none;
+    }
+    .menu-groupe-titre {
+      display: flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 16px;
+      font-size: var(--t-mini);
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gris);
+    }
+    .menu-groupe {
+      margin-block: 4px;
+      padding-block: 4px;
+      border-block: 1px solid var(--trait);
+    }
+    .sous-menu a:not(.bouton) {
+      display: flex;
     }
     .menu-cta-mobile {
       display: block;

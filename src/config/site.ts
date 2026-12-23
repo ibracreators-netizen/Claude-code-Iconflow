@@ -223,13 +223,37 @@ export const site = {
 
   menu: [
     { nom: 'Réalisations', url: '/realisations/' },
-    { nom: 'Offre', url: '/offre/' },
+    // Une entrée avec « pages » ouvre un sous-menu.
+    {
+      nom: 'Services',
+      url: '/services/',
+      pages: [
+        { nom: 'Fresh Batch', url: '/services/fresh-batch/' },
+        { nom: 'Watch my Brand', url: '/services/watch-my-brand/' },
+      ],
+    },
     { nom: 'Comment ça marche', url: '/methode/' },
     { nom: 'À propos', url: '/a-propos/' },
     { nom: 'FAQ', url: '/faq/' },
   ],
 
-  // ————— L'OFFRE —————
+  // ————— SERVICE « WATCH MY BRAND » —————
+  // Une valeur vide s'affiche en [À REMPLIR] sur la page. Tant que « accroche » est vide,
+  // la page n'est pas indexée par les moteurs de recherche.
+  watch: {
+    nom: 'Watch my Brand',
+    accroche: '', // une phrase : ce que fait le service, pour qui
+    points: [
+      // ce que le client reçoit : ajoutez ou retirez des lignes
+      { titre: '', texte: '' },
+      { titre: '', texte: '' },
+      { titre: '', texte: '' },
+    ],
+    prix: '', // ex. : « 000 € par mois, hors taxes »
+    engagement: '', // ex. : « Sans engagement »
+  },
+
+  // ————— L'OFFRE (service « Fresh Batch ») —————
   offre: {
     nom: 'Fresh Batch',
     jourLivraison: 'vendredi',
@@ -273,7 +297,7 @@ export const site = {
     ],
 
     // Chaque bloc : « court » = nom du volet fermé ; « lignes » et « statut » = le petit
-    // schéma affiché dans le volet ouvert, sur la page d'accueil.
+    // schéma affiché dans le volet ouvert, sur la page Fresh Batch.
     inclus: [
       {
         court: 'Vidéos et statics',

@@ -6,7 +6,6 @@ import Appel from '../../components/Appel.astro';
 import ARemplir from '../../components/ARemplir.astro';
 import Etiquette from '../../components/Etiquette.astro';
 import Telephone from '../../components/Telephone.astro';
-import type { Interface } from '../../components/Telephone.astro';
 
 export async function getStaticPaths() {
   const cas = await getCollection('cas');
@@ -22,98 +21,130 @@ const categories = { skincare: 'Skincare', haircare: 'Haircare' };
 const vide = !d.marque;
 const nom = d.marque || `Cas n° ${d.ordre}`;
 
-// Sans créa renseignée : six emplacements, un par interface.
-const defaut: Interface[] = ['story-instagram', 'fil-instagram', 'reel', 'fil-facebook', 'story-facebook', 'reel'];
-const creas = d.creas.length ? d.creas : defaut.map((i) => ({ interface: i, alt: '' }));
+const petite = (image: string) => image.replace('.webp', '-540.webp');
 const indicateurs = d.indicateurs.slice(0, 3);
+const autres = (await getCollection('cas'))
+  .filter((c) => c.id !== cas.id && c.data.marque && c.data.visuels.length)
+  .sort((a, b) => a.data.ordre - b.data.ordre)
+  .slice(0, 3);
 ---
 
 <Base
   titre={`${nom} — Réalisation ${categories[d.categorie].toLowerCase()} | IconFlow`}
-  description={d.resume || `Les pubs Meta livrées par IconFlow pour ${nom} : créas, angles testés et résultats.`}
+  description={d.resume || `Les visuels et les vidéos créés par IconFlow autour de ${nom}.`}
   nonIndexe={vide}
 >
-  <article>
+  <article class="fiche">
     <header class="page-tete">
       <div class="conteneur">
         <p class="retour"><a class="lien" href="/realisations/">← Toutes les réalisations</a></p>
-        <div class="entete">
-          <Etiquette>{categories[d.categorie]}</Etiquette>
-          <h1>{d.marque || <ARemplir texte="nom de la marque" />}</h1>
-          <p class="chapo">{d.resume || <ARemplir texte="une phrase qui résume le cas" />}</p>
+        <div class="tete-grille">
+          <div class="entete">
+            <Etiquette>{[categories[d.categorie], d.statut].filter(Boolean).join(' · ')}</Etiquette>
+            <h1>{d.marque || <ARemplir texte="nom de la marque" />}</h1>
+            <p class="chapo">{d.resume || <ARemplir texte="une phrase qui résume le cas" />}</p>
+            <div class="faits">
+              <h2 class="t-h3">{d.statut ? 'Le produit' : 'Le contexte'}</h2>
+              {d.contexte ? <p class="discret">{d.contexte}</p> : <ARemplir texte="situation de départ de la marque" />}
+              <h2 class="t-h3">{d.statut ? 'Les mises en scène' : 'Les angles testés'}</h2>
+              {
+                d.angles.length ? (
+                  <ul class="angles">
+                    {d.angles.map((a) => (
+                      <li>{a}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <ARemplir texte="angles testés" />
+                )
+              }
+            </div>
+          </div>
+          <div class="tete-videos">
+            {
+              d.videos.map((v) => (
+                <Telephone interface={v.interface} marque={nom} video={v.video} poster={v.poster} alt={v.alt} />
+              ))
+            }
+          </div>
         </div>
-        <dl class="chiffres">
-          {
-            indicateurs.map((i) => (
-              <div>
-                <dd>{i.valeur || <ARemplir texte="chiffre réel" />}</dd>
-                <dt>{i.libelle}</dt>
-              </div>
-            ))
-          }
-        </dl>
+        {
+          indicateurs.length > 0 && (
+            <dl class="chiffres">
+              {indicateurs.map((i) => (
+                <div>
+                  <dd>{i.valeur || <ARemplir texte="chiffre réel" />}</dd>
+                  <dt>{i.libelle}</dt>
+                </div>
+              ))}
+            </dl>
+          )
+        }
       </div>
     </header>
 
-    <section class="section-serree">
-      <div class="conteneur deux">
-        <div>
-          <h2 class="t-h3">Le contexte</h2>
-          {d.contexte ? <p>{d.contexte}</p> : <ARemplir texte="situation de départ de la marque" />}
-        </div>
-        <div>
-          <h2 class="t-h3">Les angles testés</h2>
-          {
-            d.angles.length ? (
-              <ul class="angles">
-                {d.angles.map((a) => (
-                  <li>{a}</li>
-                ))}
-              </ul>
-            ) : (
-              <ARemplir texte="angles testés" />
-            )
-          }
-        </div>
-      </div>
-    </section>
-
-    <section class="section-serree creas" aria-labelledby="creas-titre">
+    <section class="section-serree" aria-labelledby="creas-titre">
       <div class="conteneur">
-        <h2 id="creas-titre" class="t-h2">Les créas <em>livrées</em>.</h2>
+        <h2 id="creas-titre" class="t-h2">Les <em>visuels</em>.</h2>
         <ul class="grille-creas">
           {
-            creas.map((c) => (
-              <li>
-                <Telephone
-                  interface={c.interface}
-                  marque={d.marque || 'Marque'}
-                  video={c.video}
-                  image={c.image}
-                  poster={c.poster}
-                  alt={c.alt}
-                  texte={c.texte}
-                  aRemplir="créa de la marque"
+            d.visuels.map((v, i) => (
+              <li data-apparait>
+                <img
+                  src={petite(v.image)}
+                  srcset={`${petite(v.image)} 540w, ${v.image} 1080w`}
+                  sizes={i === 0 ? '(max-width: 720px) 46vw, 780px' : '(max-width: 720px) 46vw, 380px'}
+                  alt={v.alt}
+                  width="1080"
+                  height="1350"
+                  loading="lazy"
+                  decoding="async"
                 />
               </li>
             ))
           }
         </ul>
+        {d.statut && <p class="petit discret mention">{d.statut} créés par IconFlow autour des produits {nom}.</p>}
       </div>
     </section>
 
-    <section class="section-serree">
-      <div class="conteneur-etroit">
-        <h2 class="t-h2">Les <em>résultats</em>.</h2>
-        <div class="resultats">
-          {d.resultats ? <p>{d.resultats}</p> : <ARemplir texte="résultats réels, avec la période concernée" />}
-        </div>
-        <p class="petit discret">
-          Résultats propres à cette marque et à cette période. IconFlow ne garantit aucun niveau de chiffre
-          d’affaires, de ROAS ou de coût d’acquisition.
-        </p>
+    {
+      !d.statut && (
+        <section class="section-serree">
+          <div class="conteneur-etroit">
+            <h2 class="t-h2">
+              Les <em>résultats</em>.
+            </h2>
+            <div class="resultats">
+              {d.resultats ? <p>{d.resultats}</p> : <ARemplir texte="résultats réels, avec la période concernée" />}
+            </div>
+            <p class="petit discret">
+              Résultats propres à cette marque et à cette période. IconFlow ne garantit aucun niveau de chiffre
+              d’affaires, de ROAS ou de coût d’acquisition.
+            </p>
+          </div>
+        </section>
+      )
+    }
+
+    <nav class="section-serree autres" aria-labelledby="autres-titre">
+      <div class="conteneur">
+        <h2 id="autres-titre" class="t-h3">Les autres marques</h2>
+        <ul>
+          {
+            autres.map((c) => (
+              <li>
+                <a href={`/realisations/${c.id}/`}>
+                  <img src={petite(c.data.visuels[0].image)} alt="" width="72" height="90" loading="lazy" decoding="async" />
+                  <strong>{c.data.marque}</strong>
+                  <span aria-hidden="true">→</span>
+                </a>
+              </li>
+            ))
+          }
+        </ul>
       </div>
-    </section>
+    </nav>
   </article>
 
   <Appel />
@@ -157,16 +188,37 @@ const indicateurs = d.indicateurs.slice(0, 3);
   .chiffres dt {
     color: var(--gris);
   }
-  .deux {
+  .tete-grille {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--e-7);
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: clamp(32px, 6vw, 96px);
+    align-items: center;
   }
-  .deux > div {
+  .tete-grille .entete {
+    margin-bottom: 0;
+  }
+  .faits {
     display: grid;
-    gap: var(--e-4);
-    align-content: start;
+    gap: var(--e-3);
     justify-items: start;
+    margin-top: var(--e-4);
+  }
+  .faits h2:not(:first-child) {
+    margin-top: var(--e-4);
+  }
+  .tete-videos {
+    display: flex;
+    justify-content: center;
+    gap: clamp(12px, 1.6vw, 24px);
+  }
+  .tete-videos :global(.tel) {
+    width: clamp(150px, 19vw, 250px);
+  }
+  .tete-videos :global(.tel:nth-child(2)) {
+    margin-top: 40px;
+  }
+  .chiffres {
+    margin-top: var(--e-7);
   }
   .angles {
     display: flex;
@@ -180,36 +232,80 @@ const indicateurs = d.indicateurs.slice(0, 3);
     background: var(--blanc);
     font-weight: 500;
   }
-  .creas {
-    background: var(--blanc);
-    border-block: 1px solid var(--trait);
-  }
   .grille-creas {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: clamp(20px, 4vw, 56px);
-    max-width: 920px;
-    margin: var(--e-7) auto 0;
-    justify-items: center;
+    gap: clamp(8px, 1.2vw, 16px);
+    margin-top: var(--e-6);
   }
-  .grille-creas li {
+  .grille-creas li:first-child {
+    grid-column: span 2;
+    grid-row: span 2;
+  }
+  .grille-creas img {
     width: 100%;
-    max-width: 260px;
+    height: 100%;
+    aspect-ratio: 4 / 5;
+    border-radius: clamp(14px, 1.7vw, 24px);
+    object-fit: cover;
+  }
+  .mention {
+    margin-top: var(--e-4);
+  }
+  .autres ul {
+    padding: 0;
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+    gap: 12px;
+    margin-top: var(--e-4);
+  }
+  .autres a {
+    display: flex;
+    align-items: center;
+    gap: var(--e-4);
+    padding: 10px 24px 10px 10px;
+    border: 1px solid rgba(14, 15, 12, 0.08);
+    border-radius: var(--r-carte);
+    background: #fff;
+    text-decoration: none;
+    transition: box-shadow var(--transition);
+  }
+  .autres a:hover {
+    box-shadow: var(--ombre-carte);
+  }
+  .autres img {
+    border-radius: 13px;
+    object-fit: cover;
+  }
+  .autres strong {
+    flex: 1;
+    font-family: var(--titres);
+    font-size: var(--t-h3);
+    font-weight: 600;
   }
   .resultats {
     margin-block: var(--e-5);
     font-size: var(--t-chapo);
   }
-  @media (max-width: 720px) {
-    .deux {
-      grid-template-columns: 1fr;
-      gap: var(--e-6);
+  @media (max-width: 960px) {
+    .tete-grille {
+      grid-template-columns: minmax(0, 1fr);
     }
+    .tete-videos :global(.tel) {
+      width: min(44vw, 230px);
+    }
+  }
+  @media (max-width: 720px) {
     .chiffres {
       gap: var(--e-3);
     }
     .grille-creas {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .grille-creas li:first-child {
+      grid-column: auto;
+      grid-row: auto;
     }
   }
 </style>

@@ -191,7 +191,7 @@ const etapes = [
     const bouton = form.querySelector<HTMLButtonElement>('[data-envoyer]')!;
     const libelleBouton = bouton.innerHTML;
 
-    // Palier prérempli depuis la page Offre : /eligibilite/?palier=batch-600
+    // Palier prérempli depuis la page Fresh Batch : /eligibilite/?palier=batch-600
     const palier = new URLSearchParams(location.search).get('palier');
     const liste = champ('palier') as unknown as HTMLSelectElement;
     if (palier && [...liste.options].some((o) => o.value === palier)) liste.value = palier;

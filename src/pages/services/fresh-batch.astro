@@ -1,35 +1,64 @@
 ---
-import Base from '../layouts/Base.astro';
-import { site, prix } from '../config/site';
-import Appel from '../components/Appel.astro';
-import Calculateur from '../components/Calculateur.astro';
-import Etiquette from '../components/Etiquette.astro';
-import LienLab from '../components/LienLab.astro';
-import Paliers from '../components/Paliers.astro';
-import Studio from '../components/Studio.astro';
+import Base from '../../layouts/Base.astro';
+import { site, prix } from '../../config/site';
+import Appel from '../../components/Appel.astro';
+import Bouton from '../../components/Bouton.astro';
+import Calculateur from '../../components/Calculateur.astro';
+import Comparatif from '../../components/Comparatif.astro';
+import Etiquette from '../../components/Etiquette.astro';
+import LienLab from '../../components/LienLab.astro';
+import Paliers from '../../components/Paliers.astro';
+import Studio from '../../components/Studio.astro';
+import Volets from '../../components/Volets.astro';
 
 const { offre } = site;
 ---
 
 <Base
-  titre="Offre et tarifs — Fresh Batch | IconFlow"
+  titre="Fresh Batch, des pubs Meta chaque semaine : tarifs | IconFlow"
   description={`Fresh Batch : un abonnement mensuel sans engagement, un batch de pubs Meta livré chaque ${offre.jourLivraison}. Trois paliers selon votre budget pub, à partir de ${prix(offre.paliers[0].prix)} par mois HT.`}
 >
   <section class="page-tete">
     <div class="conteneur">
       <div class="entete">
-        <Etiquette>Offre et tarifs · {offre.nom}</Etiquette>
-        <h1>Un prix calé sur votre <em>budget pub</em>.</h1>
+        <Etiquette>Services · {offre.nom}</Etiquette>
+        <h1>Fresh <span class="marque">Batch</span></h1>
         <p class="chapo">
           Un abonnement mensuel, sans engagement. Votre batch de créas arrive chaque {offre.jourLivraison}. Le
           volume suit ce que vous dépensez en pub.
         </p>
+        <div class="boutons">
+          <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
+          <Bouton href="#tarifs" variante="contour">{site.boutons.tarifs}</Bouton>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="inclus-titre">
+    <div class="conteneur">
+      <div class="entete centre" data-apparait>
+        <Etiquette>Inclus</Etiquette>
+        <h2 id="inclus-titre">Ce que contient un batch.<br /><em>Tout est prêt à publier.</em></h2>
+        <p class="chapo">Compris dans tous les paliers. {offre.recette}</p>
+      </div>
+      <div data-apparait>
+        <Volets volets={offre.inclus} nom="batch" />
+      </div>
+    </div>
+  </section>
+
+  <section class="section sans-haut" id="tarifs" aria-labelledby="tarifs-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Les tarifs</Etiquette>
+        <h2 id="tarifs-titre">Un prix calé sur votre <em>budget pub</em>.</h2>
       </div>
       <Calculateur />
     </div>
   </section>
 
-  <section class="section" aria-labelledby="paliers-titre">
+  <section class="section sans-haut" aria-labelledby="paliers-titre">
     <div class="conteneur">
       <div class="entete" data-apparait>
         <Etiquette>Les paliers</Etiquette>
@@ -40,27 +69,17 @@ const { offre } = site;
     </div>
   </section>
 
-  <section class="section sans-haut" aria-labelledby="inclus-titre">
-    <div class="conteneur deux-colonnes">
-      <div class="entete collante" data-apparait>
-        <Etiquette>Inclus</Etiquette>
-        <h2 id="inclus-titre">Compris dans <em>tous les paliers</em>.</h2>
-        <p class="chapo">{offre.recette}</p>
+  <Studio class="sans-haut" />
+
+  <section class="section sans-haut" aria-labelledby="comparatif-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Comparatif</Etiquette>
+        <h2 id="comparatif-titre">Quatre façons de produire <em>vos pubs</em>.</h2>
       </div>
-      <ul class="liste-inclus">
-        {
-          offre.inclus.map((bloc) => (
-            <li data-apparait>
-              <h3>{bloc.titre}</h3>
-              <p class="discret">{bloc.texte}</p>
-            </li>
-          ))
-        }
-      </ul>
+      <Comparatif />
     </div>
   </section>
-
-  <Studio class="sans-haut" />
 
   <section class="section sans-haut" aria-labelledby="garanties-titre">
     <div class="conteneur">
@@ -123,6 +142,12 @@ const { offre } = site;
   .page-tete {
     padding-block: clamp(56px, 8vw, 120px) 0;
   }
+  .page-tete .entete {
+    margin-bottom: 0;
+  }
+  .page-tete .boutons {
+    margin-top: var(--e-3);
+  }
   .note-campagnes {
     margin-top: var(--e-7);
     padding: clamp(20px, 3vw, 32px);
@@ -134,27 +159,6 @@ const { offre } = site;
     line-height: 1.3;
     letter-spacing: -0.015em;
     text-wrap: balance;
-  }
-  .deux-colonnes {
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: clamp(32px, 6vw, 96px);
-    align-items: start;
-  }
-  .collante {
-    position: sticky;
-    top: 120px;
-    margin-bottom: 0;
-  }
-  .liste-inclus {
-    border-top: 1.5px solid var(--encre);
-  }
-  .liste-inclus li {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: var(--e-3) var(--e-5);
-    padding-block: var(--e-5);
-    border-bottom: 1px solid var(--trait);
   }
   .garanties {
     display: grid;
@@ -210,17 +214,8 @@ const { offre } = site;
     max-width: 720px;
   }
   @media (max-width: 900px) {
-    .deux-colonnes,
     .garanties,
     .bonus {
-      grid-template-columns: 1fr;
-    }
-    .collante {
-      position: static;
-    }
-  }
-  @media (max-width: 560px) {
-    .liste-inclus li {
       grid-template-columns: 1fr;
     }
   }

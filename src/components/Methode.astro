@@ -11,8 +11,10 @@ import { site } from '../config/site';
 
 interface Props {
   class?: string;
+  // Lien vers la page « Comment ça marche » (inutile sur cette page même)
+  lien?: boolean;
 }
-const { class: classe = '' } = Astro.props;
+const { class: classe = '', lien = true } = Astro.props;
 
 const jour = site.offre.jourLivraison;
 const Jour = jour.charAt(0).toUpperCase() + jour.slice(1);
@@ -128,7 +130,15 @@ const c = '/creas/iconflow';
       </li>
     </ol>
 
-    <p class="methode-suite"><a class="lien-fleche" href="/methode/">Voir une semaine avec IconFlow</a></p>
+    {
+      lien && (
+        <p class="methode-suite">
+          <a class="lien-fleche" href="/methode/">
+            Voir une semaine avec IconFlow
+          </a>
+        </p>
+      )
+    }
   </div>
 </section>
 

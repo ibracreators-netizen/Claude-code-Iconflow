@@ -11,7 +11,8 @@ affichés sont repris mot pour mot de icon-flow.fr (voir « À confirmer »).
 | Champ | À fournir | Où cela apparaît |
 |---|---|---|
 | `liens.agenda` | Lien de réservation de l'appel de 15 minutes | Page Éligibilité, après l'envoi du formulaire |
-| `liens.lab` | URL IconFlow Lab | Calculateur (sous 300 €), page Offre, page Éligibilité |
+| `watch` | Watch my Brand : ce que fait le service (une phrase), trois points, prix, engagement | Page Watch my Brand et carte « Services » de l'accueil |
+| `liens.lab` | URL IconFlow Lab | Calculateur (sous 300 €), page Fresh Batch, page Éligibilité |
 | `equipe` | Photos, noms, rôles (fichiers dans `public/equipe/`) | Page À propos |
 | `logo` | Logo complet, à déposer dans `public/brand/` | Menu et pied de page (aujourd'hui : pictogramme + nom en texte) |
 | `legal.raisonSociale` | Raison sociale | Mentions légales, confidentialité |
@@ -19,7 +20,7 @@ affichés sont repris mot pour mot de icon-flow.fr (voir « À confirmer »).
 | `legal.adresse` | Adresse du siège | Mentions légales, confidentialité |
 | `legal.immatriculation` | SIREN ou numéro d'enregistrement | Mentions légales |
 | `legal.directeurPublication` | Directeur de la publication | Mentions légales |
-| `studio.lien` | Facultatif : adresse de connexion à IconFlow Studio pour vos clients (vide = aucun lien affiché) | Section IconFlow Studio, accueil et page Offre |
+| `studio.lien` | Facultatif : adresse de connexion à IconFlow Studio pour vos clients (vide = aucun lien affiché) | Section IconFlow Studio, page Fresh Batch |
 | `formulaire.url` | Facultatif : adresse d'un webhook (GoHighLevel, Formspree…) | Envoi du formulaire |
 | `formulaire.destinataire` | Facultatif : adresse qui reçoit les demandes (sinon `email`) | Script `envoi.php` |
 
@@ -27,7 +28,7 @@ affichés sont repris mot pour mot de icon-flow.fr (voir « À confirmer »).
 
 | Fichier | À fournir |
 |---|---|
-| `src/content/cas/cas-1.md` à `cas-4.md` | 4 cas clients : nom de la marque (avec accord), résumé, contexte, angles testés, 3 indicateurs réels, résultats, 6 à 9 créas (fichiers dans `public/creas/<marque>/`) |
+| `src/content/cas/` | abd beauty, SilkHair et Bazik sont en place avec l'étiquette « Visuels test ». Si l'une devient cliente : effacer `statut`, puis ajouter ses résultats réels |
 | `src/content/temoignages/avis-1.md` à `-4.md` | Facultatif : le nom de chaque auteur (champ `nom`), absent des captures Trustpilot |
 | `src/config/faq.ts` | Réponse à « Vous travaillez seulement en français ? » |
 | `src/pages/confidentialite.astro` | Outils qui reçoivent les demandes (CRM, agenda en ligne) et leur pays d'hébergement ; date de mise en ligne |
@@ -45,14 +46,22 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   Chypre ». À vérifier sur votre facture Hostinger (`legal.hebergeur`).
 - **Vert d'accent** : `#11AE4B`, relevé sur le pictogramme IconFlow. À ajuster dans
   `src/styles/tokens.css` si le logo définitif diffère.
-- **Catégories des 4 cas vides** : 2 en skincare, 2 en haircare, pour que les filtres fonctionnent.
-  À corriger quand vous remplissez les cas.
+- **Cas clients : abd beauty, SilkHair, Bazik** (visuels de votre dossier Drive). Vos dossiers s'appellent
+  « visuels test collab » : chaque marque porte donc l'étiquette « Visuels test », sans chiffre ni résultat.
+  - À confirmer : ces marques sont-elles clientes, et sont-elles d'accord pour apparaître ?
+  - Les résumés et les noms des mises en scène sont de moi, d'après les images. À relire.
+  - Les quatre cas vides ont été retirés.
+- **Services** : la page Offre devient Fresh Batch, dans un menu « Services » avec Watch my Brand. Tant que
+  `watch.accroche` est vide, la page Watch my Brand n'est pas proposée aux moteurs de recherche. Son bouton
+  « Nous écrire » ouvre un e-mail.
+- **Accueil allégé** : à votre demande (« un vrai site web, pas une landing page »), le détail est passé sur
+  les pages. La FAQ courte et le calculateur ne sont plus sur l'accueil.
 - **Durée de conservation des données** : 3 ans après le dernier contact (`legal.dureeConservation`).
 - **Expéditeur des e-mails du formulaire** : `no-reply@iconflow.fr` (`formulaire.expediteur`). Cette
   adresse doit exister sur votre domaine chez Hostinger, sinon les messages risquent d'arriver en spam.
 - **Adresse du site** : `https://iconflow.fr`, écrite à trois endroits : `src/config/site.ts`,
   `astro.config.mjs` et `public/robots.txt`.
-- **Section IconFlow Studio** (accueil et page Offre, textes dans `studio`) : les quatre points
+- **Section IconFlow Studio** (page Fresh Batch, textes dans `studio`) : les quatre points
   (dossier de marque, angles et briefs, batchs, retours et validation) et la phrase « L'accès est compris
   dans les trois paliers » sont à confirmer. Corrigez-les s'ils ne décrivent pas ce que vos clients font
   réellement dans le Studio.
@@ -102,7 +111,8 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   - le bouton du menu reste vert, pour qu'il se voie à côté des liens ;
   - le palier mis en avant, la carte « Sans engagement » et l'appel « 300 € par jour » portent le vert ;
   - les volets fermés sont vert, jaune, orange ;
-  - l'aperçu d'IconFlow Studio reste sombre, parce que l'espace client réel est sombre ;
+  - l'aperçu d'IconFlow Studio est en mode clair, d'après vos deux captures (ordinateur et téléphone). Vos
+    captures montrent l'espace agence : j'en ai repris le style, avec le contenu de l'espace client ;
   - les vignettes des témoignages vidéo restent noires tant qu'il n'y a pas d'image de la vidéo.
 - **Menu détaché en haut de page** : à votre demande, le menu est séparé en trois (logo, liens, bouton)
   tant qu'on n'a pas défilé, puis il se rassemble. Je l'ai appliqué à toutes les pages, pas seulement à
@@ -127,7 +137,7 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
     Dry Monday ne sont donc pas en couleur). À confirmer avec les marques si besoin.
   - Le fichier d'Afrikaan Locks est petit (170 px de large) : il peut paraître un peu flou sur un écran
     très net. Un fichier SVG ou plus grand réglerait ça.
-- **Section « La méthode » de l'accueil** (`src/components/Methode.astro`) : les trois schémas (« Votre
+- **« Trois temps » de la page Comment ça marche** (`src/components/Methode.astro`) : les trois schémas (« Votre
   compte Meta » avec Gagnante / S'essouffle / À remplacer, « Batch du vendredi », « Une recette,
   réutilisée ») illustrent le texte, sans chiffre. Le titre est « Trois temps. Chaque semaine. ». À relire.
 - **Couleurs** : les couleurs du thème sont réglées dans `src/styles/tokens.css`.
@@ -140,11 +150,9 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   - votre référence affiche des chiffres par projet (« +15 % »). Je n'en ai mis aucun : chaque carte
     donne le format et l'emplacement de la pub, qui sont vérifiables ;
   - les filtres ne sont plus sur l'accueil, seulement sur la page Réalisations ;
-  - la section des cas clients, plus bas sur l'accueil, portait aussi l'étiquette « Réalisations » :
-    elle devient « Cas clients » ;
   - sur la page Réalisations, la même section porte l'étiquette « Les pubs ».
   Même réserve que pour le hero : chaque marque visible doit être d'accord.
-- **Schémas des volets « Le problème »** (`probleme` dans `src/pages/index.astro`) : les lignes
+- **Schémas des volets « Le problème »** (`probleme` dans `src/pages/a-propos.astro`) : les lignes
   (« Votre pub gagnante », « Rien en attente », « Coût par achat : en hausse »…) illustrent le texte,
   sans chiffre. À relire.
 - **Schémas des volets « Ce que contient un batch »** (`offre.inclus`) : les lignes reprennent vos

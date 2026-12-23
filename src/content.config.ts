@@ -5,6 +5,7 @@ import { z } from 'astro/zod';
 /*
  * Cas clients : un fichier .md par cas dans src/content/cas/.
  * Le nom du fichier donne l'adresse de la page (ex. ma-marque.md → /realisations/ma-marque/).
+ * Modèle à copier : src/content/cas/modele.txt.
  * Tout champ laissé vide affiche un emplacement « [À REMPLIR] ».
  */
 const cas = defineCollection({
@@ -21,16 +22,18 @@ const cas = defineCollection({
       .array(z.object({ libelle: z.string(), valeur: z.string().default('') }))
       .default([]),
     resultats: z.string().default(''),
-    // 6 à 9 créas. Fichiers dans public/creas/<marque>/
-    creas: z
+    // Petite étiquette à côté de la catégorie, ex. « Visuels test ». Vide pour un vrai cas client.
+    statut: z.string().default(''),
+    // Images 4:5, fichiers dans public/creas/<marque>/ (avec une version « -540 » plus légère)
+    visuels: z.array(z.object({ image: z.string(), alt: z.string() })).default([]),
+    // Vidéos, montrées dans un téléphone
+    videos: z
       .array(
         z.object({
           interface: z.enum(['story-instagram', 'fil-instagram', 'reel', 'fil-facebook', 'story-facebook']),
-          video: z.string().optional(),
-          image: z.string().optional(),
-          poster: z.string().optional(),
-          alt: z.string().default(''),
-          texte: z.string().optional(),
+          video: z.string(),
+          poster: z.string(),
+          alt: z.string(),
         }),
       )
       .default([]),

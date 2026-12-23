@@ -1,12 +1,10 @@
 ---
 /*
- * Carte d'un cas client : téléphones, nom et catégorie, 3 indicateurs, lien.
- * Les champs vides du fichier de contenu s'affichent en « [À REMPLIR] ».
+ * Carte d'un cas client : trois visuels, nom, catégorie, contenu et lien.
+ * Toute la carte est cliquable. Les données viennent de src/content/cas/.
  */
 import type { CollectionEntry } from 'astro:content';
 import ARemplir from './ARemplir.astro';
-import Telephone from './Telephone.astro';
-import type { Interface } from './Telephone.astro';
 
 interface Props {
   cas: CollectionEntry<'cas'>;
@@ -15,111 +13,150 @@ interface Props {
 const { cas, niveau: Titre = 'h3' } = Astro.props;
 const d = cas.data;
 const categories = { skincare: 'Skincare', haircare: 'Haircare' };
-const parDefaut: Interface[] = ['story-instagram', 'reel', 'fil-instagram'];
-const telephones = [0, 1, 2].map((i) => d.creas[i] ?? { interface: parDefaut[i], alt: '' });
-const indicateurs = d.indicateurs.length
-  ? d.indicateurs.slice(0, 3)
-  : [{ libelle: 'Indicateur', valeur: '' }, { libelle: 'Indicateur', valeur: '' }, { libelle: 'Indicateur', valeur: '' }];
+const petite = (image: string) => image.replace('.webp', '-540.webp');
+const nb = (n: number, mot: string) => (n ? `${n} ${mot}${n > 1 ? 's' : ''}` : '');
+const contenu = [nb(d.visuels.length, 'visuel'), nb(d.videos.length, 'vidéo')].filter(Boolean).join(' · ');
 ---
 
-<article class="cas bloc-nuit" data-categorie={d.categorie}>
+<article class="cas" data-categorie={d.categorie}>
   <div class="cas-visuel">
     {
-      telephones.map((t) => (
-        <Telephone
-          interface={t.interface}
-          marque={d.marque || 'Marque'}
-          video={t.video}
-          image={t.image}
-          poster={t.poster}
-          alt={t.alt}
-          texte={t.texte}
-          aRemplir="créa de la marque"
+      d.visuels.slice(0, 3).map((v, i) => (
+        <img
+          src={petite(v.image)}
+          srcset={i === 0 ? `${petite(v.image)} 540w, ${v.image} 1080w` : undefined}
+          sizes={i === 0 ? '(max-width: 720px) 62vw, 260px' : undefined}
+          alt={v.alt}
+          width="540"
+          height="675"
+          loading="lazy"
+          decoding="async"
         />
       ))
     }
+    {!d.visuels.length && <ARemplir bloc texte="visuels de la marque" />}
   </div>
   <div class="cas-texte">
-    <p class="etiquette">{categories[d.categorie]}</p>
-    <Titre class="cas-nom">{d.marque || <ARemplir texte="nom de la marque" />}</Titre>
-    <dl class="cas-chiffres">
-      {
-        indicateurs.map((i) => (
-          <div>
-            <dd>{i.valeur || <ARemplir texte="chiffre" />}</dd>
-            <dt>{i.libelle}</dt>
-          </div>
-        ))
-      }
-    </dl>
-    <a class="lien-fleche" href={`/realisations/${cas.id}/`}>
-      Voir le cas<span class="sr"> {d.marque || `n° ${d.ordre}`}</span>
-    </a>
+    <p class="cas-types">
+      <span class:list={['type', d.categorie]}>{categories[d.categorie]}</span>
+      {d.statut && <span class="type">{d.statut}</span>}
+    </p>
+    <Titre class="cas-nom">
+      <a href={`/realisations/${cas.id}/`}>{d.marque || <ARemplir texte="nom de la marque" />}</a>
+    </Titre>
+    <p class="discret">{d.resume || <ARemplir texte="une phrase qui résume le cas" />}</p>
+    <div class="cas-pied">
+      <p>{contenu}</p>
+      <span class="cas-fleche" aria-hidden="true">→</span>
+    </div>
   </div>
 </article>
 
 <style>
   .cas {
+    position: relative;
     display: grid;
     grid-template-rows: auto 1fr;
-    border-radius: var(--r-panneau);
-    overflow: hidden;
+    padding: 10px;
+    border: 1px solid rgba(14, 15, 12, 0.08);
+    border-radius: clamp(26px, 2.6vw, 34px);
+    background: #fff;
+    box-shadow: var(--ombre-carte);
   }
+  /* Un grand visuel, deux petits empilés à droite : les trois gardent leur format 4:5 */
   .cas-visuel {
-    display: flex;
-    justify-content: center;
-    align-items: flex-end;
-    gap: clamp(8px, 1.4vw, 16px);
-    padding: clamp(24px, 3vw, 40px) clamp(16px, 2vw, 32px) 0;
-    background:
-      radial-gradient(70% 60% at 50% 108%, rgba(25, 195, 90, 0.34), rgba(25, 195, 90, 0) 72%),
-      linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    height: clamp(260px, 30vw, 340px);
+    display: grid;
+    grid-template-columns: 2.03fr 1fr;
+    gap: 6px;
+    border-radius: clamp(18px, 1.9vw, 25px);
     overflow: hidden;
   }
-  .cas-visuel :global(.tel) {
-    flex: 1 1 0;
-    max-width: 170px;
-    align-self: flex-start;
+  .cas-visuel img {
+    width: 100%;
+    height: 100%;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
   }
-  .cas-visuel :global(.tel:nth-child(2)) {
-    margin-top: 24px;
+  .cas-visuel img:first-child {
+    grid-row: span 2;
   }
   .cas-texte {
     display: grid;
-    gap: var(--e-4);
-    align-content: start;
-    justify-items: start;
-    padding: clamp(20px, 2.6vw, 32px);
+    grid-template-rows: auto auto 1fr auto;
+    gap: var(--e-3);
+    padding: clamp(16px, 1.6vw, 24px) clamp(10px, 1.2vw, 16px) 8px;
+  }
+  .cas-types {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .type {
+    padding: 4px 11px;
+    border-radius: var(--r-pilule);
+    background: var(--ivoire);
+    font-size: var(--t-mini);
+    font-weight: 600;
+  }
+  .type.skincare {
+    background: #d5f7e0;
+    color: #06220f;
+  }
+  .type.haircare {
+    background: #ffe0cf;
+    color: #3d1500;
   }
   .cas-nom {
-    font-size: clamp(1.5rem, 1.3rem + 0.9vw, 2rem);
-    letter-spacing: -0.025em;
-    line-height: 1.1;
-  }
-  .cas-chiffres {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--e-4);
-    width: 100%;
-    padding-block: var(--e-4);
-    border-block: 1px solid var(--trait);
-  }
-  .cas-chiffres div {
-    display: grid;
-    gap: 6px;
-    align-content: start;
-  }
-  .cas-chiffres dd {
-    font-family: var(--titres);
-    font-size: clamp(1.375rem, 1.2rem + 0.8vw, 1.875rem);
-    font-weight: 600;
+    font-size: clamp(1.5rem, 1.3rem + 0.7vw, 1.875rem);
     letter-spacing: -0.03em;
     line-height: 1.1;
   }
-  .cas-chiffres dt {
-    font-size: var(--t-mini);
-    color: var(--gris);
+  .cas-nom a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  .cas-nom a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: clamp(26px, 2.6vw, 34px);
+  }
+  .cas-nom a:focus-visible {
+    outline: none;
+  }
+  .cas-nom a:focus-visible::after {
+    outline: 3px solid var(--vert-fonce);
+    outline-offset: 3px;
+  }
+  .cas-pied {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-4);
+    margin-top: var(--e-2);
+    padding-top: var(--e-4);
+    border-top: 1px solid var(--trait);
+    font-weight: 600;
+  }
+  .cas-fleche {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #0e0f0c;
+    color: #fff;
+    transition:
+      background-color var(--transition),
+      color var(--transition);
+  }
+  @media (hover: hover) {
+    .cas:hover .cas-fleche {
+      background: var(--vert-vif);
+      color: #06220f;
+    }
   }
 </style>

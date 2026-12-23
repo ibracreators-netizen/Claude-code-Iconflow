@@ -4,26 +4,26 @@ import path from 'node:path';
 import { imageMetadata } from 'astro/assets/utils';
 import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
-import { site } from '../config/site';
-import { faq } from '../config/faq';
+import CarteCas from '../components/CarteCas.astro';
+import { site, prix } from '../config/site';
 
-import Accordeon from '../components/Accordeon.astro';
 import Appel from '../components/Appel.astro';
 import ARemplir from '../components/ARemplir.astro';
 import Bouton from '../components/Bouton.astro';
-import Calculateur from '../components/Calculateur.astro';
-import Carrousel from '../components/Carrousel.astro';
-import CarteCas from '../components/CarteCas.astro';
-import Comparatif from '../components/Comparatif.astro';
 import Etiquette from '../components/Etiquette.astro';
-import Methode from '../components/Methode.astro';
 import GaleriePubs from '../components/GaleriePubs.astro';
-import Studio from '../components/Studio.astro';
 import Temoignages from '../components/Temoignages.astro';
-import Volets from '../components/Volets.astro';
-import type { Volet } from '../components/Volets.astro';
+import Valeur from '../components/Valeur.astro';
 
-const { offre } = site;
+const { offre, watch } = site;
+const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre).slice(0, 3);
+
+// Section « Le studio » : une porte vers chaque page
+const portes = [
+  { nom: 'Comment ça marche', url: '/methode/', texte: `Une semaine avec IconFlow, du lundi au ${offre.jourLivraison}.` },
+  { nom: 'À propos', url: '/a-propos/', texte: 'Pourquoi nous ne travaillons que pour la peau et les cheveux.' },
+  { nom: 'FAQ', url: '/faq/', texte: 'Compte Meta, garantie, droits sur les créas : des réponses courtes.' },
+];
 
 // Logos des marques : proportions lues dans les fichiers, pour réserver leur place
 const logos = await Promise.all(
@@ -44,45 +44,6 @@ const logos = await Promise.all(
 const conceptsParSemaine = offre.paliers.map((p) => p.concepts);
 const conceptsMin = Math.min(...conceptsParSemaine);
 const conceptsMax = Math.max(...conceptsParSemaine);
-const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre).slice(0, 4);
-
-// Section « Le problème » : un volet par constat, avec son petit schéma
-const probleme: Volet[] = [
-  {
-    court: 'Fatigue',
-    titre: 'Vos meilleures pubs se fatiguent.',
-    texte: 'En quelques semaines, elles s’usent. Et le coût par achat remonte.',
-    lignes: [
-      { titre: 'Votre pub gagnante', sous: 'Elle tourne depuis des semaines' },
-      { etat: 'vide', titre: 'Nouvelle créa', sous: 'Rien en attente' },
-      { etat: 'vide', titre: 'Déclinaison', sous: 'Aucune prévue' },
-    ],
-    statut: { ton: 'alerte', nom: 'Coût par achat', valeur: 'en hausse' },
-  },
-  {
-    court: 'Délais',
-    titre: 'Les créateurs UGC livrent en trois semaines.',
-    texte: 'Il vous faut de la nouveauté chaque semaine, pas chaque mois.',
-    lignes: [
-      { titre: 'Brief envoyé', sous: 'Semaine 1' },
-      { etat: 'vide', titre: 'Semaine 2', sous: 'En attente' },
-      { etat: 'vide', titre: 'Semaine 3', sous: 'Toujours en attente' },
-    ],
-    statut: { ton: 'alerte', nom: 'Nouvelles pubs', valeur: 'aucune cette semaine' },
-  },
-  {
-    court: 'Métier',
-    titre: 'Une agence générale ne connaît pas votre métier.',
-    texte: 'Ni vos clientes, ni les règles des allégations cosmétiques.',
-    lignes: [
-      { titre: 'Script reçu', sous: 'Le même pour tous les secteurs' },
-      { etat: 'vide', titre: 'Vos clientes', sous: 'Pas prises en compte' },
-      { etat: 'vide', titre: 'Allégations cosmétiques', sous: 'Non vérifiées' },
-    ],
-    statut: { ton: 'alerte', nom: 'Angles beauté', valeur: 'absents' },
-  },
-];
-
 ---
 
 <Base
@@ -119,7 +80,7 @@ const probleme: Volet[] = [
       <p class="chapo">Ne manquez plus jamais de créatives pour votre compte Meta.</p>
       <div class="boutons">
         <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
-        <Bouton href="/offre/" variante="contour">{site.boutons.tarifs}</Bouton>
+        <Bouton href="/services/fresh-batch/#tarifs" variante="contour">{site.boutons.tarifs}</Bouton>
       </div>
       <div class="plateau">
         <div class="plateau-cote">
@@ -180,109 +141,96 @@ const probleme: Volet[] = [
     </div>
   </section>
 
-  <!-- 2 bis. Réalisations : les pubs -->
+  <!-- 3. Réalisations : les pubs -->
   <GaleriePubs />
 
-  <!-- 3. Le problème -->
-  <section class="section" aria-labelledby="probleme-titre">
-    <div class="conteneur">
-      <div class="entete centre" data-apparait>
-        <Etiquette>Le problème</Etiquette>
-        <h2 id="probleme-titre">Vos pubs s’essoufflent.<br /><em>Plus vite que vous ne les remplacez.</em></h2>
-        <p class="chapo">
-          Vous investissez chaque jour sur Meta. Avez-vous assez de nouvelles créas pour tenir le rythme ?
-        </p>
-      </div>
-      <div data-apparait>
-        <Volets volets={probleme} nom="probleme" />
-      </div>
-    </div>
-  </section>
-
-  <!-- 4. La méthode en 3 temps -->
-  <Methode />
-
-  <!-- 5. Réalisations (aperçu) -->
-  <section class="section realisations" aria-labelledby="realisations-titre">
-    <div class="conteneur">
-      <div class="entete-ligne" data-apparait>
-        <div class="entete">
-          <Etiquette>Cas clients</Etiquette>
-          <h2 id="realisations-titre">Des pubs qu’on regarde. <em>Et qu’on achète.</em></h2>
-        </div>
-        <a class="lien-fleche" href="/realisations/">Toutes les réalisations</a>
-      </div>
-      <Carrousel libelle="Cas clients">
-        {cas.map((c) => <div class="diapo"><CarteCas cas={c} /></div>)}
-      </Carrousel>
-    </div>
-  </section>
-
-  <!-- 6. Ce que contient un batch -->
-  <section class="section" aria-labelledby="batch-titre">
-    <div class="conteneur">
-      <div class="entete centre" data-apparait>
-        <Etiquette>{offre.nom}</Etiquette>
-        <h2 id="batch-titre">Ce que contient un batch.<br /><em>Tout est prêt à publier.</em></h2>
-        <p class="chapo">
-          Chaque {offre.jourLivraison}, des concepts neufs et des déclinaisons de vos gagnantes. Le volume dépend de
-          votre palier.
-        </p>
-      </div>
-      <div data-apparait>
-        <Volets volets={offre.inclus} nom="batch" />
-      </div>
-      <p class="recette" data-apparait>{offre.recette}</p>
-    </div>
-  </section>
-
-  <!-- 6 bis. IconFlow Studio : l'espace des marques clientes -->
-  <Studio class="sans-haut" />
-
-  <!-- 7. Calculateur de palier -->
-  <section class="section sans-haut" id="calculateur" aria-labelledby="calculateur-titre">
+  <!-- 4. Services : une carte par page -->
+  <section class="section" aria-labelledby="services-titre">
     <div class="conteneur">
       <div class="entete" data-apparait>
-        <Etiquette>Votre palier</Etiquette>
-        <h2 id="calculateur-titre">Un prix calé sur votre <em>budget pub</em>.</h2>
+        <Etiquette>Nos services</Etiquette>
+        <h2 id="services-titre">Deux façons de <em>travailler ensemble</em>.</h2>
       </div>
-      <Calculateur />
-      <p class="suite"><a class="lien-fleche" href="/offre/">Voir le détail des trois paliers</a></p>
+      <ul class="services">
+        <li class="service" data-apparait>
+          <div class="service-visuel vert" aria-hidden="true">
+            <img src="/creas/iconflow/static-brillance.webp" alt="" width="150" height="200" loading="lazy" decoding="async" />
+            <img src="/creas/iconflow/video-masque.webp" alt="" width="150" height="200" loading="lazy" decoding="async" />
+            <img src="/creas/iconflow/video-serum.webp" alt="" width="150" height="200" loading="lazy" decoding="async" />
+          </div>
+          <div class="service-texte">
+            <h3><a href="/services/fresh-batch/">{offre.nom}</a></h3>
+            <p class="discret">Un batch de pubs Meta livré chaque {offre.jourLivraison}, au rythme de votre budget pub.</p>
+            <div class="service-pied">
+              <p>À partir de {prix(offre.paliers[0].prix)} par mois HT</p>
+              <span class="service-fleche" aria-hidden="true">→</span>
+            </div>
+          </div>
+        </li>
+        <li class="service" data-apparait style="transition-delay:90ms">
+          <div class="service-visuel orange" aria-hidden="true">
+            <span class="service-mot">Watch<br />my Brand</span>
+          </div>
+          <div class="service-texte">
+            <h3><a href="/services/watch-my-brand/">{watch.nom}</a></h3>
+            <p class="discret"><Valeur valeur={watch.accroche} texte="ce que fait le service, en une phrase" /></p>
+            <div class="service-pied">
+              <p><Valeur valeur={watch.prix} texte="prix" /></p>
+              <span class="service-fleche" aria-hidden="true">→</span>
+            </div>
+          </div>
+        </li>
+      </ul>
     </div>
   </section>
 
-  <!-- 8. Comparatif -->
-  <section class="section sans-haut" aria-labelledby="comparatif-titre">
+  <!-- 5. Cas clients -->
+  <section class="section sans-haut" aria-labelledby="cas-titre">
     <div class="conteneur">
       <div class="entete" data-apparait>
-        <Etiquette>Comparatif</Etiquette>
-        <h2 id="comparatif-titre">Quatre façons de produire <em>vos pubs</em>.</h2>
+        <Etiquette>Cas clients</Etiquette>
+        <h2 id="cas-titre">Marque par <em>marque</em>.</h2>
       </div>
-      <Comparatif />
+      <ul class="cas-grille">
+        {
+          cas.map((c) => (
+            <li data-apparait>
+              <CarteCas cas={c} />
+            </li>
+          ))
+        }
+      </ul>
     </div>
   </section>
 
-  <!-- 9. Garantie — grand panneau blanc, carte verte à droite -->
-  <section class="section garantie" aria-labelledby="garantie-titre">
-    <div class="conteneur garantie-grille">
-      <div class="garantie-principal" data-apparait>
-        <Etiquette>La garantie</Etiquette>
-        <h2 id="garantie-titre" class="t-h1">
-          Votre batch le {offre.jourLivraison}. <em>Sinon, la semaine est offerte.</em>
-        </h2>
-        <p class="chapo">{offre.garantie.texte}</p>
+  <!-- 6. Le studio : liens vers les autres pages -->
+  <section class="section sans-haut" aria-labelledby="studio-titre">
+    <div class="conteneur studio-grille">
+      <div class="entete" data-apparait>
+        <Etiquette>Le studio</Etiquette>
+        <h2 id="studio-titre">Un studio, un seul métier : <em>la beauté</em>.</h2>
+        <p class="chapo">
+          IconFlow produit des pubs Meta pour les marques de soin de la peau et des cheveux. Rien d’autre.
+        </p>
       </div>
-      <div class="garantie-second" data-apparait>
-        <h3 class="t-h2">{offre.sansEngagement.titre}</h3>
-        <p class="chapo">{offre.sansEngagement.texte}</p>
-        <p class="discret petit">{offre.sansEngagement.detail}</p>
-        <Bouton href="/eligibilite/">{site.boutons.principal}</Bouton>
-      </div>
+      <ul class="portes" data-apparait>
+        {
+          portes.map((l) => (
+            <li>
+              <a href={l.url}>
+                <strong>{l.nom}</strong>
+                <span>{l.texte}</span>
+                <i aria-hidden="true">→</i>
+              </a>
+            </li>
+          ))
+        }
+      </ul>
     </div>
   </section>
 
-  <!-- 10. Témoignages -->
-  <section class="section" aria-labelledby="temoignages-titre">
+  <!-- 7. Témoignages -->
+  <section class="section sans-haut" aria-labelledby="temoignages-titre">
     <div class="conteneur">
       <div class="entete" data-apparait>
         <Etiquette>Témoignages</Etiquette>
@@ -292,19 +240,7 @@ const probleme: Volet[] = [
     </div>
   </section>
 
-  <!-- 11. FAQ courte -->
-  <section class="section sans-haut" aria-labelledby="faq-titre">
-    <div class="conteneur faq-grille">
-      <div class="entete" data-apparait>
-        <Etiquette>FAQ</Etiquette>
-        <h2 id="faq-titre">Questions <em>fréquentes</em>.</h2>
-        <a class="lien-fleche" href="/faq/">Toutes les questions</a>
-      </div>
-      <Accordeon elements={faq.filter((q) => q.accueil).slice(0, 5)} nom="faq-accueil" />
-    </div>
-  </section>
-
-  <!-- 12. Dernier appel -->
+  <!-- 8. Dernier appel -->
   <Appel />
 </Base>
 
@@ -876,104 +812,216 @@ const probleme: Volet[] = [
     }
   }
 
-  .suite {
-    margin-top: var(--e-7);
-  }
-
-  /* ——— Réalisations ——— */
-  .realisations {
-    background: var(--blanc);
-    border-block: 1px solid var(--trait);
-    overflow: hidden;
-  }
-  .entete-ligne {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: var(--e-5);
-    margin-bottom: clamp(40px, 6vw, 72px);
-  }
-  .entete-ligne .entete {
-    margin-bottom: 0;
-  }
-  .diapo {
-    width: min(84vw, 520px);
+  /* ——— Services : deux grandes cartes, toute la carte est cliquable ——— */
+  .services {
     display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(16px, 2vw, 24px);
   }
-
-  /* ——— Contenu d'un batch ——— */
-  .recette {
-    margin-top: clamp(40px, 6vw, 72px);
-    font-family: var(--serif);
-    font-style: italic;
-    font-size: clamp(1.75rem, 1.3rem + 2.2vw, 3rem);
-    line-height: 1.1;
-    text-align: center;
-    text-wrap: balance;
-  }
-
-  /* ——— Garantie : panneau blanc arrondi, carte verte « Sans engagement » à droite ——— */
-  .garantie {
+  .service {
     position: relative;
-    margin-inline: clamp(8px, 1.2vw, 16px);
-    border-radius: clamp(24px, 3vw, 40px);
-    overflow: hidden;
-    background: #fff;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    padding: 10px;
     border: 1px solid rgba(14, 15, 12, 0.08);
+    border-radius: clamp(26px, 2.6vw, 34px);
+    background: #fff;
     box-shadow: var(--ombre-carte);
   }
-  .garantie-grille {
+  .service-visuel {
     position: relative;
-    z-index: 1;
     display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-    gap: clamp(40px, 6vw, 96px);
-    align-items: center;
+    place-items: center;
+    height: clamp(220px, 24vw, 320px);
+    border-radius: clamp(18px, 1.9vw, 25px);
+    overflow: hidden;
   }
-  .garantie-principal,
-  .garantie-second {
-    display: grid;
-    gap: var(--e-5);
-    justify-items: start;
-  }
-  .garantie-second {
-    padding: clamp(24px, 3vw, 40px);
-    border-radius: var(--r-panneau);
+  .service-visuel.vert {
     background: linear-gradient(180deg, #3ee27d, #19c35a);
-    color: #06220f;
-    box-shadow: 0 30px 50px -30px rgba(17, 174, 75, 0.7);
-    rotate: 1.2deg;
-    gap: var(--e-4);
   }
-  .garantie-second .chapo,
-  .garantie-second .discret {
-    color: rgba(6, 34, 15, 0.86);
+  .service-visuel.orange {
+    background: linear-gradient(180deg, #ffa56b, #ff8440);
   }
-  .garantie-second h3 {
+  .service-visuel img {
+    grid-area: 1 / 1;
+    width: clamp(118px, 12vw, 164px);
+    aspect-ratio: 3 / 4;
+    height: auto;
+    border: 4px solid #fff;
+    border-radius: 18px;
+    object-fit: cover;
+    object-position: 50% 22%;
+    box-shadow: 0 20px 34px -18px rgba(14, 15, 12, 0.6);
+    transition: translate 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .service-visuel img:nth-child(1) {
+    translate: -78% 8%;
+    rotate: -9deg;
+  }
+  .service-visuel img:nth-child(2) {
+    z-index: 1;
+  }
+  .service-visuel img:nth-child(3) {
+    translate: 78% 8%;
+    rotate: 9deg;
+  }
+  .service-mot {
+    padding: 0.14em 0.36em 0.2em;
+    border-radius: 0.24em;
+    background: #fff;
+    color: #0e0f0c;
+    font-family: var(--titres);
+    font-size: clamp(2.25rem, 4vw, 3.5rem);
+    font-weight: 650;
+    letter-spacing: -0.04em;
+    line-height: 0.98;
+    text-align: center;
+    rotate: -3deg;
+    box-shadow: 0 20px 34px -18px rgba(14, 15, 12, 0.6);
+    transition: rotate 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .service-texte {
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: var(--e-3);
+    padding: clamp(18px, 2vw, 28px) clamp(12px, 1.6vw, 22px) clamp(10px, 1.2vw, 16px);
+  }
+  .service h3 {
+    font-size: clamp(1.625rem, 1.3rem + 1.2vw, 2.25rem);
     letter-spacing: -0.03em;
     line-height: 1.05;
   }
-  .garantie-second :global(.bouton) {
+  .service h3 a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  .service h3 a::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    border-radius: clamp(26px, 2.6vw, 34px);
+  }
+  .service h3 a:focus-visible {
+    outline: none;
+  }
+  .service h3 a:focus-visible::after {
+    outline: 3px solid var(--vert-fonce);
+    outline-offset: 3px;
+  }
+  .service-pied {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-4);
     margin-top: var(--e-3);
+    padding-top: var(--e-4);
+    border-top: 1px solid var(--trait);
+    font-weight: 600;
+  }
+  .service-fleche {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #0e0f0c;
+    color: #fff;
+    transition: background-color var(--transition), color var(--transition);
+  }
+  @media (hover: hover) {
+    .service:hover .service-fleche {
+      background: var(--vert-vif);
+      color: #06220f;
+    }
+    .service:hover .service-visuel img:nth-child(1) {
+      translate: -90% 6%;
+    }
+    .service:hover .service-visuel img:nth-child(3) {
+      translate: 90% 6%;
+    }
+    .service:hover .service-mot {
+      rotate: 1deg;
+    }
   }
 
-  /* ——— FAQ ——— */
-  .faq-grille {
+  /* ——— Cas clients ——— */
+  .cas-grille {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(14px, 1.6vw, 24px);
+  }
+  .cas-grille li {
+    display: grid;
+  }
+  @media (max-width: 1020px) {
+    .cas-grille {
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    }
+  }
+
+  /* ——— Le studio : portes vers les autres pages ——— */
+  .studio-grille {
     display: grid;
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     gap: clamp(32px, 6vw, 96px);
-    align-items: start;
+    align-items: center;
   }
-  .faq-grille .entete {
+  .studio-grille .entete {
     margin-bottom: 0;
-    justify-items: start;
+  }
+  .portes {
+    display: grid;
+    gap: 12px;
+  }
+  .portes a {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px var(--e-5);
+    padding: clamp(18px, 1.9vw, 26px) clamp(18px, 2vw, 28px);
+    border: 1px solid rgba(14, 15, 12, 0.08);
+    border-radius: var(--r-carte);
+    background: #fff;
+    text-decoration: none;
+    transition: translate var(--transition), box-shadow var(--transition);
+  }
+  .portes strong {
+    font-family: var(--titres);
+    font-size: var(--t-h3);
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .portes span {
+    grid-column: 1;
+    color: var(--gris);
+  }
+  .portes i {
+    grid-area: 1 / 2 / 3 / 3;
+    font-style: normal;
+    font-size: 1.25rem;
+  }
+  @media (hover: hover) {
+    .portes a:hover {
+      translate: 6px 0;
+      box-shadow: var(--ombre-carte);
+    }
   }
 
   @media (max-width: 900px) {
-    .garantie-grille,
-    .faq-grille {
+    .services,
+    .studio-grille {
       grid-template-columns: 1fr;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .service-visuel img,
+    .service-mot,
+    .portes a {
+      transition: none;
     }
   }
 </style>

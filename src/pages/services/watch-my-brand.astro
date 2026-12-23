@@ -1,0 +1,106 @@
+---
+// Service « Watch my Brand ». Les textes sont dans src/config/site.ts → watch.
+import Base from '../../layouts/Base.astro';
+import { site } from '../../config/site';
+import Bouton from '../../components/Bouton.astro';
+import Etiquette from '../../components/Etiquette.astro';
+import Valeur from '../../components/Valeur.astro';
+
+const { watch } = site;
+---
+
+<Base
+  titre="Watch my Brand | IconFlow"
+  description={watch.accroche || 'Watch my Brand, un service IconFlow pour les marques skincare et haircare.'}
+  nonIndexe={!watch.accroche}
+>
+  <section class="page-tete">
+    <div class="conteneur">
+      <div class="entete">
+        <Etiquette>Services · {watch.nom}</Etiquette>
+        <h1>Watch my <span class="marque orange">Brand</span></h1>
+        <p class="chapo"><Valeur valeur={watch.accroche} texte="ce que fait le service, en une phrase" /></p>
+        <div class="boutons">
+          <Bouton href={`mailto:${site.email}?subject=${encodeURIComponent(watch.nom)}`}>Nous écrire</Bouton>
+          <Bouton href="/services/fresh-batch/" variante="contour">Voir Fresh Batch</Bouton>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="watch-inclus">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Inclus</Etiquette>
+        <h2 id="watch-inclus">Ce que vous <em>recevez</em>.</h2>
+      </div>
+      <ul class="points">
+        {
+          watch.points.map((p, i) => (
+            <li class="carte" data-apparait style={`transition-delay:${i * 80}ms`}>
+              <span class="numero" aria-hidden="true">0{i + 1}</span>
+              <h3>
+                <Valeur valeur={p.titre} texte="point clé" />
+              </h3>
+              <p class="discret">
+                <Valeur valeur={p.texte} texte="explication courte" />
+              </p>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="panneau tarif" data-apparait>
+        <h2 class="t-h3">Le tarif</h2>
+        <p class="tarif-prix"><Valeur valeur={watch.prix} texte="prix" /></p>
+        <p><Valeur valeur={watch.engagement} texte="durée ou engagement" /></p>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .page-tete {
+    padding-block: clamp(56px, 8vw, 120px) 0;
+  }
+  .page-tete .entete {
+    margin-bottom: 0;
+  }
+  .boutons {
+    margin-top: var(--e-3);
+  }
+  .points {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--e-5);
+  }
+  .points .carte {
+    display: grid;
+    gap: var(--e-3);
+    align-content: start;
+  }
+  .numero {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 1.75rem;
+    line-height: 1;
+    color: var(--vert-fonce);
+  }
+  .tarif {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--e-4) var(--e-6);
+    margin-top: var(--e-5);
+  }
+  .tarif-prix {
+    font-family: var(--titres);
+    font-size: var(--t-h3);
+    font-weight: 600;
+  }
+  @media (max-width: 900px) {
+    .points {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

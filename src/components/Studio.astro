@@ -34,6 +34,8 @@ const icones: Record<string, string> = {
   lune: '<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',
   fleche: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   sortie: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  grille: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   coche: '<circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/>',
   retouche: '<path d="M21 14a2 2 0 0 1-2 2H8l-5 4V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 7.5v3.5M12 13.5h.01"/>',
 };
@@ -67,7 +69,14 @@ const menu = [
     ],
   },
 ];
-const vues = menu.flatMap((g) => g.liens).filter((l) => l.vue);
+// Sur téléphone, le menu devient une barre d'onglets en bas de l'écran.
+const onglets = [
+  { nom: 'Accueil', icone: 'accueil', vue: 'ensemble' },
+  { nom: 'À valider', icone: 'valider', vue: 'valider' },
+  { nom: 'Livrables', icone: 'livrables', vue: 'livrables' },
+  { nom: 'Messages', icone: 'messagerie' },
+  { nom: 'Applications', icone: 'grille' },
+];
 
 // Les créas du batch montré dans la vue « Livrables »
 const total = palier.concepts + palier.declinaisons;
@@ -115,8 +124,13 @@ const points = Array.from({ length: N }, (_, i) => {
         <div class="app" data-studio role="group" aria-label={`Aperçu d’${studio.nom}, l’espace client (démonstration)`}>
           <!-- Menu de gauche -->
           <div class="app-menu">
-            <p class="app-logo">iconflow<span>.</span></p>
-            <p class="app-sous">Votre espace client</p>
+            <div class="app-marque">
+              <img src="/brand/favicon-64.png" alt="" width="36" height="36" loading="lazy" decoding="async" />
+              <div>
+                <p class="app-logo">iconflow<span>.</span></p>
+                <p class="app-sous">Votre espace client</p>
+              </div>
+            </div>
             <div class="app-nav">
               {
                 menu.map((groupe) => (
@@ -167,6 +181,7 @@ const points = Array.from({ length: N }, (_, i) => {
           <!-- Fenêtre principale -->
           <div class="app-carte">
             <div class="app-barre">
+              <img class="app-picto" src="/brand/favicon-64.png" alt="" width="34" height="34" loading="lazy" decoding="async" />
               <p class="app-fil">
                 <span>Votre marque</span>
                 <span aria-hidden="true">/</span>
@@ -185,28 +200,12 @@ const points = Array.from({ length: N }, (_, i) => {
               </span>
             </div>
 
-            <!-- Onglets, à la place du menu sur petit écran -->
-            <div class="app-onglets">
-              {
-                vues.map((l) => (
-                  <button
-                    type="button"
-                    class:list={['app-onglet', { actif: l.vue === 'ensemble' }]}
-                    data-vue={l.vue}
-                    aria-pressed={l.vue === 'ensemble' ? 'true' : 'false'}
-                  >
-                    {l.nom}
-                  </button>
-                ))
-              }
-            </div>
-
             <div class="app-corps">
               <!-- Vue d'ensemble -->
               <div class="app-panneau" data-panneau="ensemble" data-nom="Vue d’ensemble">
                 <div class="tableau">
                   <div class="tableau-texte">
-                    <p class="app-surtitre">Le studio · Votre marque</p>
+                    <p class="app-surtitre"><i></i>Espace client</p>
                     <p class="app-grand">Votre espace de création.</p>
                     <p class="app-gris">
                       Bonjour.{' '}
@@ -387,7 +386,7 @@ const points = Array.from({ length: N }, (_, i) => {
                       <p class="app-gris">Il est prêt à diffuser. La décision est enregistrée dans l’historique.</p>
                     </div>
                   </div>
-                  <div class="app-bloc">
+                  <div class="app-bloc echanges">
                     <p class="app-bloc-tete"><strong>Échanges sur ce batch</strong></p>
                     <div class="echange vous">
                       <span class="app-avatar petit" aria-hidden="true">VM</span>
@@ -406,6 +405,30 @@ const points = Array.from({ length: N }, (_, i) => {
                   </div>
                 </div>
               </div>
+            </div>
+            <!-- Téléphone : bouton « + » et onglets en bas, comme dans l'application -->
+            <span class="app-plus" aria-hidden="true"><svg viewBox="0 0 24 24" set:html={icones.plus} /></span>
+            <div class="app-onglets">
+              {
+                onglets.map((o) =>
+                  o.vue ? (
+                    <button
+                      type="button"
+                      class:list={['app-onglet', { actif: o.vue === 'ensemble' }]}
+                      data-vue={o.vue}
+                      aria-pressed={o.vue === 'ensemble' ? 'true' : 'false'}
+                    >
+                      <i><svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones[o.icone]} /></i>
+                      {o.nom}
+                    </button>
+                  ) : (
+                    <span class="app-onglet">
+                      <i><svg viewBox="0 0 24 24" aria-hidden="true" set:html={icones[o.icone]} /></i>
+                      {o.nom}
+                    </span>
+                  ),
+                )
+              }
             </div>
             <p class="sr" aria-live="polite" data-annonce></p>
           </div>
@@ -493,7 +516,7 @@ const points = Array.from({ length: N }, (_, i) => {
     position: absolute;
     inset: 4% 6% 8%;
     border-radius: 50%;
-    background: radial-gradient(closest-side, rgba(25, 195, 90, 0.45), rgba(25, 195, 90, 0));
+    background: radial-gradient(closest-side, rgba(25, 195, 90, 0.28), rgba(25, 195, 90, 0));
     filter: blur(48px);
   }
   .studio-plan {
@@ -536,20 +559,20 @@ const points = Array.from({ length: N }, (_, i) => {
 
   /* ——— L'app (couleurs de l'espace client) ——— */
   .app {
-    /* Thème sombre de l'espace client */
-    --a-fond: #0b100c;
-    --a-surface: #121812;
-    --a-surface-2: #171e17;
-    --a-surface-3: #1f281e;
-    --a-trait: rgba(255, 255, 255, 0.08);
-    --a-trait-fort: rgba(255, 255, 255, 0.16);
-    --a-encre: #f3f6f1;
-    --a-encre-2: #c7d0c4;
-    --a-gris: #8f9a8c;
-    --a-accent: #5be683;
-    --a-accent-doux: rgba(91, 230, 131, 0.12);
-    --a-marque: #5be683;
-    --a-rail: #060a07;
+    /* Thème clair de l'espace client : menu foncé, contenu blanc */
+    --a-fond: #f0f0eb;
+    --a-surface: #fff;
+    --a-surface-2: #f5f5f0;
+    --a-surface-3: #e7e8e0;
+    --a-trait: rgba(14, 15, 12, 0.09);
+    --a-trait-fort: rgba(14, 15, 12, 0.18);
+    --a-encre: #141613;
+    --a-encre-2: #3a4038;
+    --a-gris: #626960;
+    --a-accent: #2f6b3f;
+    --a-accent-doux: #e8f0ea;
+    --a-marque: #55dd7c;
+    --a-rail: linear-gradient(180deg, #333a32, #232722);
     position: relative;
     display: grid;
     grid-template-columns: 216px minmax(0, 1fr);
@@ -559,10 +582,9 @@ const points = Array.from({ length: N }, (_, i) => {
     background: var(--a-fond);
     border: 1px solid var(--trait);
     box-shadow:
-      0 0 0 6px rgba(14, 15, 12, 0.08),
+      0 0 0 6px rgba(255, 255, 255, 0.7),
       0 2px 4px rgba(14, 15, 12, 0.05),
-      0 44px 80px -36px rgba(14, 15, 12, 0.45),
-      0 0 90px rgba(17, 174, 75, 0.2);
+      0 44px 80px -40px rgba(14, 15, 12, 0.38);
     color: var(--a-encre);
     font-family: var(--texte);
     font-size: 0.8125rem;
@@ -614,12 +636,25 @@ const points = Array.from({ length: N }, (_, i) => {
     color: #eef2ec;
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.06),
-      0 18px 40px -24px rgba(0, 0, 0, 0.6);
+      0 18px 40px -24px rgba(14, 15, 12, 0.5);
+  }
+  .app-marque {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-inline: 8px;
+  }
+  .app-marque img,
+  .app-picto {
+    flex: none;
+    border-radius: 10px;
+  }
+  .app-picto {
+    display: none;
   }
   .app-logo {
-    padding-inline: 10px;
     font-family: var(--titres);
-    font-size: 1.375rem;
+    font-size: 1.1875rem;
     font-weight: 600;
     letter-spacing: -0.035em;
     line-height: 1;
@@ -628,8 +663,8 @@ const points = Array.from({ length: N }, (_, i) => {
     color: var(--a-marque);
   }
   .app-sous {
-    padding: 4px 10px 0;
-    color: #a8b2a6;
+    padding-top: 3px;
+    color: #b9c2b6;
     font-size: 0.75rem;
   }
   .app-nav {
@@ -645,11 +680,9 @@ const points = Array.from({ length: N }, (_, i) => {
   }
   .app-groupe-titre {
     padding: 0 10px 4px;
-    color: #a8b2a6;
-    font-size: 0.625rem;
-    font-weight: 600;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
+    color: #b4bdb1;
+    font-size: 0.6875rem;
+    font-weight: 500;
   }
   .app-lien {
     display: flex;
@@ -669,16 +702,18 @@ const points = Array.from({ length: N }, (_, i) => {
       color 160ms ease;
   }
   .app-menu .app-lien svg {
-    color: #a8b2a6;
+    color: #b4bdb1;
   }
   button.app-lien:hover {
     background: rgba(255, 255, 255, 0.07);
     color: #fff;
   }
   .app-lien.actif {
-    background: rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.15);
     color: #fff;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+      -10px 0 0 -7px var(--a-marque);
   }
   .app-menu .app-lien.actif svg {
     color: var(--a-marque);
@@ -703,7 +738,7 @@ const points = Array.from({ length: N }, (_, i) => {
     padding: 8px;
     border-radius: 14px;
     background: rgba(255, 255, 255, 0.07);
-    color: #a8b2a6;
+    color: #b4bdb1;
   }
   .app-profil-nom {
     display: grid;
@@ -811,7 +846,8 @@ const points = Array.from({ length: N }, (_, i) => {
     background: var(--a-marque);
     box-shadow: 0 0 0 2px var(--a-surface);
   }
-  .app-onglets {
+  .app-onglets,
+  .app-plus {
     display: none;
   }
   .app-corps {
@@ -929,7 +965,7 @@ const points = Array.from({ length: N }, (_, i) => {
     border: 0;
     border-radius: 13px;
     background: var(--a-accent);
-    color: #06220f !important;
+    color: #fff !important;
     font-size: 0.8125rem !important;
     font-weight: 600;
     white-space: nowrap;
@@ -941,10 +977,8 @@ const points = Array.from({ length: N }, (_, i) => {
       box-shadow 160ms ease;
   }
   button.app-bouton:hover {
-    filter: brightness(1.1);
-    box-shadow:
-      0 0 0 1px rgba(91, 230, 131, 0.3),
-      0 8px 28px -10px rgba(91, 230, 131, 0.5);
+    filter: brightness(1.12);
+    box-shadow: 0 8px 24px -10px rgba(47, 107, 63, 0.6);
   }
   .app-bouton.second {
     background: var(--a-surface-2);
@@ -992,7 +1026,7 @@ const points = Array.from({ length: N }, (_, i) => {
     width: 170px;
     height: 170px;
     border-radius: 50%;
-    background: rgba(91, 230, 131, 0.2);
+    background: rgba(47, 107, 63, 0.16);
     filter: blur(34px);
     pointer-events: none;
   }
@@ -1064,7 +1098,7 @@ const points = Array.from({ length: N }, (_, i) => {
     position: absolute;
     padding: 3px 9px;
     border-radius: 999px;
-    background: rgba(23, 30, 23, 0.92);
+    background: rgba(255, 255, 255, 0.94);
     border: 1px solid var(--a-trait-fort);
     color: var(--a-encre);
     font-size: 0.6875rem;
@@ -1124,10 +1158,10 @@ const points = Array.from({ length: N }, (_, i) => {
     background: var(--a-surface-2);
   }
   .app-icone.violet {
-    color: #b3a7ff;
+    color: #5b49c4;
   }
   .app-icone.bleu {
-    color: #8fc0f7;
+    color: #1f62a8;
   }
   .app-ligne {
     display: grid;
@@ -1190,16 +1224,16 @@ const points = Array.from({ length: N }, (_, i) => {
     white-space: nowrap;
   }
   .badge.violet {
-    background: rgba(140, 124, 255, 0.18);
-    color: #c2b8ff;
+    background: #edeafd;
+    color: #5340bd;
   }
   .badge.bleu {
-    background: rgba(74, 148, 232, 0.2);
-    color: #a3cdfa;
+    background: #e6f0fb;
+    color: #1c5895;
   }
   .badge.vert {
-    background: rgba(91, 230, 131, 0.14);
-    color: #7cf0a0;
+    background: var(--a-accent-doux);
+    color: var(--a-accent);
   }
   .badge.contour {
     border: 1px solid var(--a-trait-fort);
@@ -1230,9 +1264,9 @@ const points = Array.from({ length: N }, (_, i) => {
     gap: 10px;
     padding: 12px 14px;
     border-radius: 14px;
-    background: rgba(91, 230, 131, 0.1);
-    border: 1px solid rgba(91, 230, 131, 0.3);
-    color: #7cf0a0;
+    background: var(--a-accent-doux);
+    border: 1px solid rgba(47, 107, 63, 0.25);
+    color: var(--a-accent);
     font-weight: 500;
   }
 
@@ -1325,7 +1359,7 @@ const points = Array.from({ length: N }, (_, i) => {
     letter-spacing: 0.12em;
   }
   .valide-note {
-    color: #7cf0a0;
+    color: var(--a-accent);
   }
   .valide-note svg {
     width: 26px;
@@ -1438,60 +1472,167 @@ const points = Array.from({ length: N }, (_, i) => {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  /* Tablette et mobile : le menu devient une rangée d'onglets */
+  /* Tablette et téléphone : barre de titre en haut, onglets en bas, comme dans l'application */
   @media (max-width: 860px) {
     .app {
       grid-template-columns: minmax(0, 1fr);
-      padding: 6px;
-      border-radius: 24px;
+      padding: 0;
+      border: 8px solid #1d211c;
+      border-radius: 40px;
+      background: var(--a-surface);
+      box-shadow: 0 40px 70px -36px rgba(14, 15, 12, 0.5);
     }
     .app-menu {
       display: none;
     }
     .app-carte {
-      border-radius: 18px;
+      position: relative;
+      min-height: 690px;
+      border: 0;
+      border-radius: 32px;
+      box-shadow: none;
     }
-    .app-onglets {
-      display: flex;
-      gap: 6px;
-      padding: 10px 12px;
-      border-bottom: 1px solid var(--a-trait);
-      overflow-x: auto;
-      scrollbar-width: none;
-    }
-    .app-onglet {
-      flex: none;
-      min-height: 40px;
-      padding: 0 14px;
-      border: 1px solid var(--a-trait);
-      border-radius: 999px;
-      background: var(--a-surface-2);
-      color: var(--a-encre-2) !important;
-      font-weight: 500;
-      white-space: nowrap;
-    }
-    .app-onglet.actif {
-      background: var(--a-accent);
-      border-color: var(--a-accent);
-      color: #06220f !important;
+    .app-picto {
+      display: block;
     }
     .app-barre {
-      padding-inline: 14px;
+      gap: 4px;
+      min-height: 62px;
+      padding-inline: 16px 10px;
+    }
+    .app-fil {
+      margin-left: 6px !important;
+    }
+    .app-fil > :not(strong) {
+      display: none;
+    }
+    .app-fil strong {
+      font-size: 0.9375rem;
+      font-weight: 500;
+    }
+    .app-recherche {
+      width: 36px;
+      justify-content: center;
+      padding: 0;
+      background: none;
+    }
+    .app-recherche :is(span, kbd) {
+      display: none;
+    }
+    .app-rond {
+      width: 36px;
+      height: 36px;
+    }
+    .app-barre svg {
+      width: 19px;
+      height: 19px;
+      color: var(--a-encre-2);
+    }
+    .app-corps {
+      padding: 22px 16px 84px;
+    }
+    .app-grand {
+      margin-top: 8px !important;
+    }
+    .app-titre,
+    .app-gris.etroit,
+    .app-badges {
+      margin-top: 0 !important;
+    }
+    .app-bloc,
+    .validation {
+      border-radius: 20px;
+    }
+    .app-onglets {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(max-content, 1fr);
+      padding: 8px 6px 12px;
+      border-top: 1px solid var(--a-trait);
+      background: var(--a-surface);
+    }
+    .app .app-onglet {
+      display: grid;
+      justify-items: center;
+      align-content: start;
+      gap: 4px;
+      min-height: 52px;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: var(--a-gris);
+      font-size: 0.6875rem;
+      font-weight: 500;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+    .app-onglet i {
+      display: grid;
+      place-items: center;
+      width: 48px;
+      height: 30px;
+      border-radius: 999px;
+      transition: background-color 160ms ease;
+    }
+    .app-onglet svg {
+      width: 19px;
+      height: 19px;
+    }
+    .app .app-onglet.actif {
+      color: var(--a-accent);
+    }
+    .app-onglet.actif i {
+      background: var(--a-accent-doux);
+    }
+    .app-plus {
+      position: absolute;
+      right: 16px;
+      bottom: 88px;
+      display: grid;
+      place-items: center;
+      width: 52px;
+      height: 52px;
+      border-radius: 17px;
+      background: var(--a-accent);
+      color: #fff;
+      box-shadow: 0 14px 24px -12px rgba(14, 15, 12, 0.55);
+    }
+    .app-plus svg {
+      width: 22px;
+      height: 22px;
     }
     .studio-plan {
       transform: none;
     }
   }
+  /* Téléphone : un écran par vue, sans les blocs secondaires */
   @media (max-width: 560px) {
     .studio-points {
       grid-template-columns: minmax(0, 1fr);
     }
-    .app-rond:not(.cloche) {
+    .app {
+      max-width: 390px;
+      margin-inline: auto;
+    }
+    .app .app-onglet {
+      font-size: 0.65625rem;
+    }
+    .cerveau,
+    .echanges {
       display: none;
     }
     .app-bouton {
       white-space: normal;
       padding-block: 8px;
+    }
+    .bande {
+      display: flex;
+      margin-inline: -16px;
+      padding-inline: 16px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .bande li {
+      flex: 0 0 84px;
     }
   }
 </style>

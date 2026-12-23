@@ -60,13 +60,15 @@ cache des fichiers.
 | Textes des boutons, liens d'agenda et IconFlow Lab, e-mail, réseaux | `src/config/site.ts` |
 | Section IconFlow Studio (textes, lien de connexion) | `src/config/site.ts` → `studio` |
 | Pubs de la section Réalisations (ajouter, retirer ou classer) | `src/config/site.ts` → `pubs` + fichiers dans `public/creas/` |
-| Volets « Le problème » (textes et schémas) | `src/pages/index.astro` → `probleme` |
+| Menu et sous-menu « Services » | `src/config/site.ts` → `menu` |
+| Page Watch my Brand (accroche, points, prix, engagement) | `src/config/site.ts` → `watch` |
+| Volets « Le problème » (textes et schémas), page À propos | `src/pages/a-propos.astro` → `probleme` |
 | Volets « Ce que contient un batch » (textes et schémas) | `src/config/site.ts` → `offre.inclus` |
 | Couleurs du thème (ivoire, vert, jaune, orange) et ombre des cartes | `src/styles/tokens.css` |
 | Style des cartes, boutons, étiquettes et mots en étiquette (`.marque`) | `src/styles/base.css` |
 | Premier écran (hero clair : titre à étiquettes, bandeau blanc) et bande « Marques clientes » dessous | `src/pages/index.astro` → styles `.hero`, `.plateau`, `.logos` |
-| Section « La méthode » de l'accueil (trois cartes illustrées) | `src/components/Methode.astro` |
-| Aperçu cliquable d'IconFlow Studio (menu, vues, contenus) | `src/components/Studio.astro` |
+| « Trois temps » de la page Comment ça marche (trois cartes illustrées) | `src/components/Methode.astro` |
+| Aperçu cliquable d'IconFlow Studio (menu, vues, version téléphone, couleurs `--a-…`) | `src/components/Studio.astro` |
 | Reliefs au pointeur (fenêtre Studio, liseré des cartes) | script en bas de `src/layouts/Base.astro` |
 | Envoi du formulaire (webhook, script PHP, destinataire) | `src/config/site.ts` → `formulaire` |
 | Identité légale | `src/config/site.ts` → `legal` |
@@ -79,10 +81,14 @@ cache des fichiers.
 
 ### Ajouter un cas client
 
-1. Copiez `src/content/cas/cas-1.md` sous le nom de la marque, par exemple `ma-marque.md`.
+1. Copiez `src/content/cas/modele.txt` sous le nom de la marque, par exemple `ma-marque.md`.
    Le nom du fichier donne l'adresse : `/realisations/ma-marque/`.
-2. Déposez les créas dans `public/creas/ma-marque/` (vidéos mp4 compressées, images webp).
+2. Déposez les créas dans `public/creas/ma-marque/` : images webp en 1080 × 1350, plus la même en 540 px de
+   large avec `-540` à la fin du nom (`portrait.webp` et `portrait-540.webp`), et vidéos mp4 compressées.
 3. Remplissez les champs du fichier. Aucun code à toucher.
+
+Le champ `statut` affiche une étiquette (ex. « Visuels test ») et masque la partie « Résultats ». Laissez-le
+vide pour une vraie cliente : la page demande alors les résultats.
 
 Tant qu'un cas n'a pas de nom de marque, sa page n'est pas proposée aux moteurs de recherche.
 
@@ -152,7 +158,7 @@ d'appoint (vert, jaune, orange).
 - Mot en étiquette dans un titre : `<span class="marque">…</span>` (vert) ou `class="marque orange"`.
 - Blocs de couleur : le palier mis en avant, la carte « Sans engagement » et la colonne IconFlow du
   comparatif sont verts ; les volets fermés sont vert, jaune ou orange.
-- Seul l'aperçu d'IconFlow Studio reste sombre : il reprend l'interface réelle de l'espace client.
+- L'aperçu d'IconFlow Studio est clair lui aussi, avec un menu foncé, comme la vraie application.
 
 ### Témoignages
 
@@ -211,7 +217,7 @@ src/
   config/faq.ts         questions fréquentes
   content/cas/          un fichier par cas client
   content/temoignages/  un fichier par témoignage
-  components/           Telephone, Bouton, Etiquette, Carrousel, Accordeon,
+  components/           Telephone, Bouton, Etiquette, Accordeon, Volets,
                         Calculateur, Comparatif, Paliers, CarteCas, ARemplir…
   layouts/Base.astro    menu, pied de page, SEO, JSON-LD
   pages/                une page par fichier
@@ -226,8 +232,13 @@ public/
 
 ## Ce que le site contient
 
-- Pages : Accueil, Offre, Réalisations (liste et page par cas), Comment ça marche, À propos, FAQ,
+- Pages : Accueil, Services (Fresh Batch et Watch my Brand), Réalisations (liste et page par marque),
+  Comment ça marche, À propos, FAQ,
   Éligibilité, Mentions légales, Confidentialité, 404.
+- L'accueil présente IconFlow et renvoie vers les pages. Le détail est rangé par page : tarifs, contenu du
+  batch, Studio, comparatif et garantie sur Fresh Batch ; méthode sur Comment ça marche ; « Le problème »
+  sur À propos.
+- `/offre/` et `/services/` renvoient vers `/services/fresh-batch/` (`astro.config.mjs`).
 - SEO : titre et description par page, Open Graph, `sitemap-index.xml`, `robots.txt`,
   données structurées Organization et FAQPage.
 - Aucun outil de suivi, aucun cookie, polices hébergées sur le site : pas de bandeau cookies nécessaire.

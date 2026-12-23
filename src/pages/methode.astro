@@ -3,6 +3,7 @@ import Base from '../layouts/Base.astro';
 import { site } from '../config/site';
 import Appel from '../components/Appel.astro';
 import Etiquette from '../components/Etiquette.astro';
+import Methode from '../components/Methode.astro';
 
 const { offre } = site;
 const etapes = [
@@ -68,15 +69,21 @@ function capitaliser(s: string) {
     </div>
   </section>
 
-  <section class="section-serree" aria-label="Le déroulé">
+  <Methode lien={false} />
+
+  <section class="section sans-haut" aria-labelledby="deroule-titre">
     <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>Le déroulé</Etiquette>
+        <h2 id="deroule-titre">Étape par <em>étape</em>.</h2>
+      </div>
       <ol class="frise">
         {
           etapes.map((e) => (
             <li class="etape" data-apparait>
               <p class="etape-quand">{e.quand}</p>
               <div class="etape-corps">
-                <h2 class="t-h3">{e.titre}</h2>
+                <h3 class="t-h3">{e.titre}</h3>
                 <ul>
                   {e.points.map((p) => (
                     <li>{p}</li>
