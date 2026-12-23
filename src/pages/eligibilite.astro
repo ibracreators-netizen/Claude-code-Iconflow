@@ -1,7 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
 import { site, prix } from '../config/site';
-import ARemplir from '../components/ARemplir.astro';
 import Bouton from '../components/Bouton.astro';
 import Etiquette from '../components/Etiquette.astro';
 import LienLab from '../components/LienLab.astro';
@@ -9,14 +8,14 @@ import LienLab from '../components/LienLab.astro';
 const { offre, formulaire, budgets } = site;
 const etapes = [
   'Vous remplissez ce formulaire.',
-  'Vous réservez un appel de 15 minutes.',
+  site.liens.agenda ? 'Vous réservez un appel de 15 minutes.' : 'On vous écrit pour fixer un appel de 15 minutes.',
   'On regarde vos pubs et on vous dit quel palier vous convient.',
 ];
 ---
 
 <Base
   titre="Éligibilité — Vérifiez si IconFlow convient à votre marque"
-  description={`Réservé aux marques skincare et haircare qui dépensent au moins ${offre.seuilJour} € par jour en pub. Remplissez le formulaire, puis réservez un appel de 15 minutes.`}
+  description={`Réservé aux marques skincare et haircare qui dépensent au moins ${offre.seuilJour} € par jour en pub. Remplissez le formulaire, puis on fixe un appel de 15 minutes.`}
 >
   <section class="page-tete">
     <div class="conteneur grille-form">
@@ -46,6 +45,7 @@ const etapes = [
           data-formulaire
           data-url={formulaire.url}
           data-php={formulaire.scriptPhp ? 'oui' : 'non'}
+          data-email={site.email}
         >
           <p class="petit discret obligatoire-note">Les champs marqués d’un astérisque (*) sont obligatoires.</p>
 
@@ -148,21 +148,25 @@ const etapes = [
 
           <p class="erreur erreur-globale" data-erreur-globale role="alert" hidden></p>
           <Bouton type="submit" large data-envoyer>Envoyer ma demande</Bouton>
+          {/* Secours : si l'envoi échoue, la demande part par e-mail, déjà rédigée */}
+          <a class="secours" data-secours href={`mailto:${site.email}`} hidden>Envoyer ma demande par e-mail</a>
         </form>
 
         <div class="merci" data-merci="appel" tabindex="-1" hidden>
           <Etiquette>Demande envoyée</Etiquette>
           <h2 class="t-h2">Merci.</h2>
           <p class="chapo">
-            Réservez votre appel de 15 minutes : on regarde vos pubs et on vous dit quel palier vous convient.
+            {
+              site.liens.agenda
+                ? 'Réservez votre appel de 15 minutes : on regarde vos pubs et on vous dit quel palier vous convient.'
+                : 'On vous écrit pour fixer un appel de 15 minutes. On regarde vos pubs et on vous dit quel palier vous convient.'
+            }
           </p>
           {
-            site.liens.agenda ? (
+            site.liens.agenda && (
               <Bouton href={site.liens.agenda} rel="noopener">
                 {site.boutons.agenda}
               </Bouton>
-            ) : (
-              <ARemplir texte="lien de réservation" />
             )
           }
         </div>
@@ -190,6 +194,28 @@ const etapes = [
     const globale = form.querySelector<HTMLElement>('[data-erreur-globale]')!;
     const bouton = form.querySelector<HTMLButtonElement>('[data-envoyer]')!;
     const libelleBouton = bouton.innerHTML;
+    const secours = form.querySelector<HTMLAnchorElement>('[data-secours]')!;
+
+    // E-mail de secours avec les réponses du formulaire
+    function lienEmail() {
+      const liste = champ('palier') as unknown as HTMLSelectElement;
+      const lignes: [string, string | undefined][] = [
+        ['Nom', champ('nom').value],
+        ['Marque', champ('marque').value],
+        ['Site', champ('site').value],
+        ['E-mail', champ('email').value],
+        ['Budget pub par jour', budgetChoisi()?.closest('label')?.textContent ?? budgetChoisi()?.value],
+        ['Palier envisagé', liste.selectedOptions[0]?.textContent ?? ''],
+        ['Produit à mettre en avant', champ('produit').value],
+        ['Lien vers une pub', champ('pub').value],
+      ];
+      const corps = lignes
+        .filter(([, v]) => v?.trim())
+        .map(([n, v]) => `${n} : ${v!.trim().replace(/\s+/g, ' ')}`)
+        .join('\r\n');
+      const objet = `Demande d’éligibilité : ${champ('marque').value.trim()}`;
+      return `mailto:${form!.dataset.email}?subject=${encodeURIComponent(objet)}&body=${encodeURIComponent(corps)}`;
+    }
 
     // Palier prérempli depuis la page Fresh Batch : /eligibilite/?palier=batch-600
     const palier = new URLSearchParams(location.search).get('palier');
@@ -270,7 +296,7 @@ const etapes = [
       if (champ('societe_web').value) return montrerMerci();
 
       const donnees = new FormData(form);
-      const envois: Promise<Response>[] = [];
+      const envois: Promise<boolean>[] = [];
       const url = form.dataset.url;
       if (url) {
         envois.push(
@@ -278,30 +304,51 @@ const etapes = [
             method: 'POST',
             headers: { Accept: 'application/json' },
             body: new URLSearchParams(donnees as unknown as Record<string, string>),
-          }),
+          }).then((r) => r.ok),
         );
       }
       if (form.dataset.php === 'oui') {
-        envois.push(fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: donnees }));
+        // Un serveur sans PHP peut répondre 200 sans rien envoyer : seule la réponse du script fait foi.
+        envois.push(
+          fetch(form.action, { method: 'POST', headers: { Accept: 'application/json' }, body: donnees }).then(
+            async (r) => r.ok && (await r.json()).ok === true,
+          ),
+        );
       }
 
       bouton.disabled = true;
       bouton.textContent = 'Envoi en cours…';
       const resultats = await Promise.allSettled(envois);
-      const reussi = resultats.some((r) => r.status === 'fulfilled' && r.value.ok);
+      const reussi = resultats.some((r) => r.status === 'fulfilled' && r.value);
       bouton.disabled = false;
       bouton.innerHTML = libelleBouton;
 
       if (reussi) return montrerMerci();
-      globale.textContent = envois.length
-        ? 'L’envoi n’a pas abouti. Vérifiez votre connexion et réessayez dans un instant.'
-        : 'Le formulaire n’est pas encore relié à une adresse d’envoi.';
+      secours.href = lienEmail();
+      secours.hidden = false;
+      globale.textContent =
+        'L’envoi n’a pas abouti. Vous pouvez l’envoyer par e-mail : votre message est déjà rédigé, il reste à cliquer sur « Envoyer ».';
       globale.hidden = false;
+      secours.focus();
     });
   }
 </script>
 
 <style>
+  .secours {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 52px;
+    padding: 12px 20px;
+    border: 1.5px solid var(--encre);
+    border-radius: var(--r-pilule);
+    font-weight: 600;
+    text-align: center;
+  }
+  .secours[hidden] {
+    display: none;
+  }
   .page-tete {
     padding-block: clamp(48px, 7vw, 104px) var(--section);
   }

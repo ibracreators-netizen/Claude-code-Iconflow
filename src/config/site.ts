@@ -39,11 +39,12 @@ export const site = {
 
   // Équipe (photos dans public/equipe/).
   // Exemple : { nom: 'Prénom Nom', role: 'Stratège créatif', photo: '/equipe/prenom.webp' }
-  equipe: [] as { nom: string; role: string; photo: string }[], // À REMPLIR
+  // Vide = la section « L'équipe » n'est pas affichée.
+  equipe: [] as { nom: string; role: string; photo: string }[],
 
   liens: {
-    agenda: '', // À REMPLIR : lien de réservation de l'appel de 15 minutes
-    lab: '', // À REMPLIR : URL IconFlow Lab
+    agenda: '', // lien de réservation de l'appel de 15 minutes. Vide = « on vous écrit pour fixer l'appel »
+    lab: '', // adresse d'IconFlow Lab. Vide = bouton « Nous écrire » (e-mail)
   },
 
   // IconFlow Studio : l'espace en ligne des marques clientes
@@ -242,7 +243,7 @@ export const site = {
   // la page n'est pas indexée par les moteurs de recherche.
   watch: {
     nom: 'Watch my Brand',
-    accroche: '', // une phrase : ce que fait le service, pour qui
+    accroche: '', // une phrase : ce que fait le service, pour qui. Vide = page d'attente avec contact
     points: [
       // ce que le client reçoit : ajoutez ou retirez des lignes
       { titre: '', texte: '' },
@@ -416,11 +417,12 @@ export const site = {
 
   // Identité légale (mentions légales et confidentialité)
   legal: {
-    raisonSociale: '', // À REMPLIR
-    formeJuridique: '', // À REMPLIR
-    adresse: '', // À REMPLIR
-    immatriculation: '', // À REMPLIR : SIREN ou numéro d'enregistrement
-    directeurPublication: '', // À REMPLIR
+    // Repris des mentions légales de l'ancien site : à confirmer.
+    raisonSociale: 'Icon Flow LLC',
+    formeJuridique: 'Limited Liability Company (LLC), État du Wyoming, États-Unis',
+    adresse: '1309 Coffeen Avenue STE 1200, Sheridan, WY 82801, États-Unis',
+    immatriculation: 'N° 2026-002051366 (Wyoming)',
+    directeurPublication: 'Ibrahima Gassama',
     telephone: '', // facultatif
     hebergeur: {
       nom: 'Hostinger International Ltd', // à confirmer
@@ -428,6 +430,9 @@ export const site = {
       site: 'https://www.hostinger.fr',
     },
     dureeConservation: '3 ans après le dernier contact',
+    // Outils qui reçoivent les demandes (CRM, agenda en ligne), avec leur pays d'hébergement. Vide = aucun.
+    outils: '',
+    miseAJour: '23 décembre 2026',
   },
 };
 

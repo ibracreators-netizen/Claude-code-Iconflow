@@ -135,14 +135,16 @@ const probleme: Volet[] = [
     </div>
   </section>
 
-  <section class="section sans-haut" aria-labelledby="equipe-titre">
-    <div class="conteneur">
-      <div class="entete" data-apparait>
-        <Etiquette>L’équipe</Etiquette>
-        <h2 id="equipe-titre">Les personnes derrière <em>vos batchs</em>.</h2>
-      </div>
-      {
-        equipe.length ? (
+  {
+    equipe.length > 0 && (
+      <section class="section sans-haut" aria-labelledby="equipe-titre">
+        <div class="conteneur">
+          <div class="entete" data-apparait>
+            <Etiquette>L’équipe</Etiquette>
+            <h2 id="equipe-titre">
+              Les personnes derrière <em>vos batchs</em>.
+            </h2>
+          </div>
           <ul class="equipe">
             {equipe.map((p) => (
               <li>
@@ -152,20 +154,10 @@ const probleme: Volet[] = [
               </li>
             ))}
           </ul>
-        ) : (
-          <ul class="equipe">
-            {[1, 2, 3].map(() => (
-              <li>
-                <ARemplir bloc texte="photo" class="equipe-photo" />
-                <p><ARemplir texte="nom" /></p>
-                <p><ARemplir texte="rôle" /></p>
-              </li>
-            ))}
-          </ul>
-        )
-      }
-    </div>
-  </section>
+        </div>
+      </section>
+    )
+  }
 
   <Appel />
 </Base>

@@ -1,25 +1,21 @@
 # À REMPLIR
 
-Tout ce qui manque encore pour mettre le site en ligne. Chaque point apparaît sur le site
-sous la forme d'un emplacement jaune `[À REMPLIR : …]`, pour qu'aucun ne passe inaperçu.
+Plus aucun emplacement `[À REMPLIR]` n'est visible sur le site. Quand une information manque, le site
+affiche un texte neutre ou masque la partie concernée. Voici ce que vous pouvez encore compléter.
 
 Rien n'a été inventé : pas de chiffre, de logo, de témoignage ni de marque cliente. Les témoignages
 affichés sont repris mot pour mot de icon-flow.fr (voir « À confirmer »).
 
 ## 1. Dans `src/config/site.ts` (le fichier unique de configuration)
 
-| Champ | À fournir | Où cela apparaît |
+| Champ | À fournir | En attendant, le site affiche |
 |---|---|---|
-| `liens.agenda` | Lien de réservation de l'appel de 15 minutes | Page Éligibilité, après l'envoi du formulaire |
-| `watch` | Watch my Brand : ce que fait le service (une phrase), trois points, prix, engagement | Page Watch my Brand et carte « Services » de l'accueil |
-| `liens.lab` | URL IconFlow Lab | Calculateur (sous 300 €), page Fresh Batch, page Éligibilité |
-| `equipe` | Photos, noms, rôles (fichiers dans `public/equipe/`) | Page À propos |
-| `logo` | Logo complet, à déposer dans `public/brand/` | Menu et pied de page (aujourd'hui : pictogramme + nom en texte) |
-| `legal.raisonSociale` | Raison sociale | Mentions légales, confidentialité |
-| `legal.formeJuridique` | Forme juridique | Mentions légales |
-| `legal.adresse` | Adresse du siège | Mentions légales, confidentialité |
-| `legal.immatriculation` | SIREN ou numéro d'enregistrement | Mentions légales |
-| `legal.directeurPublication` | Directeur de la publication | Mentions légales |
+| `watch` | Watch my Brand : ce que fait le service (une phrase), trois points, prix, engagement | Une page courte : « Écrivez-nous : on vous le présente et on vous donne son tarif. » |
+| `liens.agenda` | Lien de réservation de l'appel de 15 minutes | « On vous écrit pour fixer un appel de 15 minutes. » |
+| `liens.lab` | URL IconFlow Lab | Un bouton « Nous écrire pour le rejoindre » (e-mail) |
+| `equipe` | Photos, noms, rôles (fichiers dans `public/equipe/`) | La section « L'équipe » est masquée |
+| `legal.outils` | Outils qui reçoivent les demandes (CRM, agenda en ligne) et leur pays d'hébergement | Seul l'hébergeur est cité dans la politique de confidentialité |
+| `logo` | Logo complet, à déposer dans `public/brand/` | Pictogramme + nom en texte |
 | `studio.lien` | Facultatif : adresse de connexion à IconFlow Studio pour vos clients (vide = aucun lien affiché) | Section IconFlow Studio, page Fresh Batch |
 | `formulaire.url` | Facultatif : adresse d'un webhook (GoHighLevel, Formspree…) | Envoi du formulaire |
 | `formulaire.destinataire` | Facultatif : adresse qui reçoit les demandes (sinon `email`) | Script `envoi.php` |
@@ -30,8 +26,7 @@ affichés sont repris mot pour mot de icon-flow.fr (voir « À confirmer »).
 |---|---|
 | `src/content/cas/` | abd beauty, SilkHair et Bazik sont en place avec l'étiquette « Visuels test ». Si l'une devient cliente : effacer `statut`, puis ajouter ses résultats réels |
 | `src/content/temoignages/avis-1.md` à `-4.md` | Facultatif : le nom de chaque auteur (champ `nom`), absent des captures Trustpilot |
-| `src/config/faq.ts` | Réponse à « Vous travaillez seulement en français ? » |
-| `src/pages/confidentialite.astro` | Outils qui reçoivent les demandes (CRM, agenda en ligne) et leur pays d'hébergement ; date de mise en ligne |
+| `src/config/faq.ts` | Réponse à « Vous travaillez seulement en français ? » (question masquée tant qu'elle est vide) |
 
 ## 3. À confirmer avant la mise en ligne
 
@@ -40,8 +35,11 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
 - **Créas du hero** (`public/creas/iconflow/`) et image de partage (`public/brand/og.jpg`) : ce sont
   vos créas existantes, récupérées sur votre ancien site. Elles montrent des produits et des noms de
   marques réels. À confirmer : chaque marque est d'accord pour apparaître. Sinon, remplacez les fichiers.
-- **Mentions légales** : la page indique que les publicités présentées le sont « avec l'accord des marques
-  concernées ». À confirmer.
+- **Mentions légales** : société, adresse, numéro et directeur de la publication sont repris de votre ancien
+  site. À confirmer. La phrase sur « l'accord des marques » est retirée tant que vous ne l'avez pas confirmée.
+- **Formulaire d'éligibilité** : `envoi.php` a besoin d'un hébergement avec PHP. Sans lui, ou en cas de panne,
+  le visiteur peut envoyer sa demande par e-mail, déjà rédigée. Pour recevoir les demandes directement :
+  hébergement avec PHP, ou `formulaire.url` (webhook).
 - **Hébergeur** : prérempli avec « Hostinger International Ltd, 61 Lordou Vironos Street, 6023 Larnaca,
   Chypre ». À vérifier sur votre facture Hostinger (`legal.hebergeur`).
 - **Vert d'accent** : `#11AE4B`, relevé sur le pictogramme IconFlow. À ajuster dans
@@ -61,7 +59,7 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   adresse doit exister sur votre domaine chez Hostinger, sinon les messages risquent d'arriver en spam.
 - **Adresse du site** : `https://iconflow.fr`, écrite à trois endroits : `src/config/site.ts`,
   `astro.config.mjs` et `public/robots.txt`.
-- **Section IconFlow Studio** (page Fresh Batch, textes dans `studio`) : les quatre points
+- **Section IconFlow Studio** (accueil et page Fresh Batch, textes dans `studio`) : les quatre points
   (dossier de marque, angles et briefs, batchs, retours et validation) et la phrase « L'accès est compris
   dans les trois paliers » sont à confirmer. Corrigez-les s'ils ne décrivent pas ce que vos clients font
   réellement dans le Studio.
@@ -164,20 +162,21 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   nouvelles créas pour tenir le rythme ? ».
 - **Seuils du calculateur** : 500 € par jour tombe dans Batch 600, 800 € dans Batch 1000.
 
-## 4. Informations vues sur votre ancien site (non reprises sans votre accord)
+## 4. Informations vues sur votre ancien site
 
-Relevées sur icon-flow.fr. Si elles sont toujours exactes, il suffit de les recopier dans
-`src/config/site.ts`.
+Relevées sur icon-flow.fr. Pour les corriger : `src/config/site.ts`.
 
 - E-mail et Instagram : repris à votre demande (`contact@iconflow.fr`, `icon_flow.fr`).
-- Entité : Icon Flow LLC, Wyoming, n° 2026-002051366, 1309 Coffeen Avenue STE 1200, Sheridan, WY 82801
-- Directeur de la publication : Ibrahima Gassama
+- Entité (reprise dans les mentions légales) : Icon Flow LLC, Wyoming, n° 2026-002051366, 1309 Coffeen Avenue STE 1200, Sheridan, WY 82801
+- Directeur de la publication (repris) : Ibrahima Gassama
 
 L'ancien lien de prise de rendez-vous ouvrait un appel de 30 minutes. Il n'a pas été repris : le
 nouveau parcours annonce un appel de 15 minutes.
 
-## 5. Retrouver tous les emplacements
+## 5. Vérifier qu'aucun emplacement n'est visible
 
 ```bash
-grep -rn "À REMPLIR" src
+npm run build && grep -rl "\[À REMPLIR" dist
 ```
+
+La commande ne doit rien afficher.

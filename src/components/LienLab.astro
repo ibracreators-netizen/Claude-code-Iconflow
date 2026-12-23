@@ -1,7 +1,6 @@
 ---
-// Lien vers IconFlow Lab, ou emplacement à remplir si l'adresse manque.
+// Lien vers IconFlow Lab, ou e-mail prérempli si l'adresse manque.
 import { site } from '../config/site';
-import ARemplir from './ARemplir.astro';
 import Bouton from './Bouton.astro';
 interface Props {
   variante?: 'principal' | 'contour';
@@ -15,6 +14,8 @@ const { variante = 'contour' } = Astro.props;
       {site.boutons.lab}
     </Bouton>
   ) : (
-    <ARemplir texte="URL IconFlow Lab" />
+    <Bouton href={`mailto:${site.email}?subject=${encodeURIComponent(site.offre.lab.nom)}`} variante={variante} fleche>
+      Nous écrire pour le rejoindre
+    </Bouton>
   )
 }

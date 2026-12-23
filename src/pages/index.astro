@@ -12,8 +12,8 @@ import ARemplir from '../components/ARemplir.astro';
 import Bouton from '../components/Bouton.astro';
 import Etiquette from '../components/Etiquette.astro';
 import GaleriePubs from '../components/GaleriePubs.astro';
+import Studio from '../components/Studio.astro';
 import Temoignages from '../components/Temoignages.astro';
-import Valeur from '../components/Valeur.astro';
 
 const { offre, watch } = site;
 const cas = (await getCollection('cas')).sort((a, b) => a.data.ordre - b.data.ordre).slice(0, 3);
@@ -173,9 +173,9 @@ const conceptsMax = Math.max(...conceptsParSemaine);
           </div>
           <div class="service-texte">
             <h3><a href="/services/watch-my-brand/">{watch.nom}</a></h3>
-            <p class="discret"><Valeur valeur={watch.accroche} texte="ce que fait le service, en une phrase" /></p>
+            <p class="discret">{watch.accroche || 'L’autre service du studio. Écrivez-nous, on vous le présente.'}</p>
             <div class="service-pied">
-              <p><Valeur valeur={watch.prix} texte="prix" /></p>
+              <p>{watch.prix || 'Tarif sur demande'}</p>
               <span class="service-fleche" aria-hidden="true">→</span>
             </div>
           </div>
@@ -184,7 +184,10 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     </div>
   </section>
 
-  <!-- 5. Cas clients -->
+  <!-- 5. IconFlow Studio : l'espace client -->
+  <Studio class="sans-haut" />
+
+  <!-- 6. Cas clients -->
   <section class="section sans-haut" aria-labelledby="cas-titre">
     <div class="conteneur">
       <div class="entete" data-apparait>
@@ -203,12 +206,12 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     </div>
   </section>
 
-  <!-- 6. Le studio : liens vers les autres pages -->
-  <section class="section sans-haut" aria-labelledby="studio-titre">
+  <!-- 7. Le studio : liens vers les autres pages -->
+  <section class="section sans-haut" aria-labelledby="metier-titre">
     <div class="conteneur studio-grille">
       <div class="entete" data-apparait>
-        <Etiquette>Le studio</Etiquette>
-        <h2 id="studio-titre">Un studio, un seul métier : <em>la beauté</em>.</h2>
+        <Etiquette>Qui sommes-nous</Etiquette>
+        <h2 id="metier-titre">Un studio, un seul métier : <em>la beauté</em>.</h2>
         <p class="chapo">
           IconFlow produit des pubs Meta pour les marques de soin de la peau et des cheveux. Rien d’autre.
         </p>
@@ -229,7 +232,7 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     </div>
   </section>
 
-  <!-- 7. Témoignages -->
+  <!-- 8. Témoignages -->
   <section class="section sans-haut" aria-labelledby="temoignages-titre">
     <div class="conteneur">
       <div class="entete" data-apparait>
@@ -240,7 +243,7 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     </div>
   </section>
 
-  <!-- 8. Dernier appel -->
+  <!-- 9. Dernier appel -->
   <Appel />
 </Base>
 

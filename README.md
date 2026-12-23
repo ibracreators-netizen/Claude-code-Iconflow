@@ -3,7 +3,7 @@
 Le site d'IconFlow, le studio créatif des marques skincare et haircare.
 Site statique construit avec [Astro](https://astro.build), CSS maison, très peu de JavaScript.
 
-Ce qui reste à fournir avant la mise en ligne est listé dans [A-REMPLIR.md](A-REMPLIR.md).
+Ce qui peut encore être complété ou confirmé est listé dans [A-REMPLIR.md](A-REMPLIR.md).
 
 ## Lancer le site en local
 

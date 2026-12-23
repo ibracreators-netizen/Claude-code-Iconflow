@@ -1,8 +1,7 @@
 ---
 // Accordéon accessible, sans JavaScript (éléments <details> natifs).
-import ARemplir from './ARemplir.astro';
 interface Props {
-  elements: { question: string; reponse: string; aRemplir?: string }[];
+  elements: { question: string; reponse: string }[];
   nom?: string;
 }
 const { elements, nom = 'faq' } = Astro.props;
@@ -17,7 +16,7 @@ const { elements, nom = 'faq' } = Astro.props;
           <span class="signe" aria-hidden="true" />
         </summary>
         <div class="reponse">
-          {e.reponse ? <p>{e.reponse}</p> : <ARemplir texte={e.aRemplir ?? 'réponse'} />}
+          <p>{e.reponse}</p>
         </div>
       </details>
     ))

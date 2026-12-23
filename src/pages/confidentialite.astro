@@ -50,9 +50,7 @@ const l = site.legal;
         <h2>Qui y a accès</h2>
         <p>
           Vos données sont lues par l’équipe d’IconFlow. Elles sont traitées pour notre compte par notre hébergeur
-          ({l.hebergeur.nom}) et par les outils suivants : <ARemplir
-            texte="outils qui reçoivent les demandes, ex. CRM et agenda en ligne, avec leur pays d'hébergement"
-          />. Nous ne vendons ni ne louons vos données.
+          ({l.hebergeur.nom}){l.outils && ` et par les outils suivants : ${l.outils}`}. Nous ne vendons ni ne louons vos données.
         </p>
 
         <h2>Durée de conservation</h2>
@@ -83,10 +81,14 @@ const l = site.legal;
           Si un outil de suivi était ajouté plus tard, aucun cookie ne serait déposé sans votre consentement
           préalable, et cette page serait mise à jour.
         </p>
-        <p>
-          Le lien de réservation de l’appel ouvre un service tiers, qui applique sa propre politique de
-          confidentialité.
-        </p>
+        {
+          site.liens.agenda && (
+            <p>
+              Le lien de réservation de l’appel ouvre un service tiers, qui applique sa propre politique de
+              confidentialité.
+            </p>
+          )
+        }
         <p>
           Les témoignages vidéo et certaines publicités présentées sont hébergés sur YouTube. Une vidéo n’est
           chargée qu’après votre clic pour l’ouvrir : avant ce clic, aucune donnée n’est envoyée à YouTube.
@@ -99,7 +101,7 @@ const l = site.legal;
         </p>
 
         <h2>Mise à jour</h2>
-        <p>Dernière mise à jour : <ARemplir texte="date de mise en ligne" />.</p>
+        <p>Dernière mise à jour : {l.miseAJour}.</p>
       </div>
     </div>
   </section>

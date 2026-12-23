@@ -2,11 +2,12 @@
 // Service « Watch my Brand ». Les textes sont dans src/config/site.ts → watch.
 import Base from '../../layouts/Base.astro';
 import { site } from '../../config/site';
+import Appel from '../../components/Appel.astro';
 import Bouton from '../../components/Bouton.astro';
 import Etiquette from '../../components/Etiquette.astro';
-import Valeur from '../../components/Valeur.astro';
 
 const { watch } = site;
+const points = watch.points.filter((p) => p.titre);
 ---
 
 <Base
@@ -19,7 +20,10 @@ const { watch } = site;
       <div class="entete">
         <Etiquette>Services · {watch.nom}</Etiquette>
         <h1>Watch my <span class="marque orange">Brand</span></h1>
-        <p class="chapo"><Valeur valeur={watch.accroche} texte="ce que fait le service, en une phrase" /></p>
+        <p class="chapo">{
+            watch.accroche ||
+              'L’autre service d’IconFlow pour les marques skincare et haircare. Écrivez-nous : on vous le présente et on vous donne son tarif.'
+          }</p>
         <div class="boutons">
           <Bouton href={`mailto:${site.email}?subject=${encodeURIComponent(watch.nom)}`}>Nous écrire</Bouton>
           <Bouton href="/services/fresh-batch/" variante="contour">Voir Fresh Batch</Bouton>
@@ -28,34 +32,40 @@ const { watch } = site;
     </div>
   </section>
 
-  <section class="section" aria-labelledby="watch-inclus">
-    <div class="conteneur">
-      <div class="entete" data-apparait>
-        <Etiquette>Inclus</Etiquette>
-        <h2 id="watch-inclus">Ce que vous <em>recevez</em>.</h2>
-      </div>
-      <ul class="points">
-        {
-          watch.points.map((p, i) => (
-            <li class="carte" data-apparait style={`transition-delay:${i * 80}ms`}>
-              <span class="numero" aria-hidden="true">0{i + 1}</span>
-              <h3>
-                <Valeur valeur={p.titre} texte="point clé" />
-              </h3>
-              <p class="discret">
-                <Valeur valeur={p.texte} texte="explication courte" />
-              </p>
-            </li>
-          ))
-        }
-      </ul>
-      <div class="panneau tarif" data-apparait>
-        <h2 class="t-h3">Le tarif</h2>
-        <p class="tarif-prix"><Valeur valeur={watch.prix} texte="prix" /></p>
-        <p><Valeur valeur={watch.engagement} texte="durée ou engagement" /></p>
-      </div>
-    </div>
-  </section>
+  {
+    points.length > 0 && (
+      <section class="section" aria-labelledby="watch-inclus">
+        <div class="conteneur">
+          <div class="entete" data-apparait>
+            <Etiquette>Inclus</Etiquette>
+            <h2 id="watch-inclus">
+              Ce que vous <em>recevez</em>.
+            </h2>
+          </div>
+          <ul class="points">
+            {points.map((p, i) => (
+              <li class="carte" data-apparait style={`transition-delay:${i * 80}ms`}>
+                <span class="numero" aria-hidden="true">
+                  0{i + 1}
+                </span>
+                <h3>{p.titre}</h3>
+                <p class="discret">{p.texte}</p>
+              </li>
+            ))}
+          </ul>
+          {watch.prix && (
+            <div class="panneau tarif" data-apparait>
+              <h2 class="t-h3">Le tarif</h2>
+              <p class="tarif-prix">{watch.prix}</p>
+              <p>{watch.engagement}</p>
+            </div>
+          )}
+        </div>
+      </section>
+    )
+  }
+
+  <Appel />
 </Base>
 
 <style>

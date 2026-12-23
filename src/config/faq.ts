@@ -1,7 +1,7 @@
 /*
- * Questions fréquentes. Une réponse vide ('') affiche « [À REMPLIR] ».
+ * Questions fréquentes. Une question dont la réponse est vide ('') n'est pas affichée.
  */
-export const faq = [
+const questions = [
   {
     question: 'Faut-il connecter mon compte Meta ?',
     reponse: 'Oui, en lecture seule. On voit les résultats, on ne touche à rien.',
@@ -39,7 +39,8 @@ export const faq = [
   },
   {
     question: 'Vous travaillez seulement en français ?',
-    reponse: '', // À REMPLIR : langues de production
-    aRemplir: 'réponse sur les langues de production',
+    reponse: '', // à compléter : langues de production
   },
 ];
+
+export const faq = questions.filter((q) => q.reponse);
