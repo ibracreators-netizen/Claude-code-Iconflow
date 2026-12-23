@@ -169,13 +169,15 @@ const conceptsMax = Math.max(...conceptsParSemaine);
         </li>
         <li class="service" data-apparait style="transition-delay:90ms">
           <div class="service-visuel orange" aria-hidden="true">
-            <span class="service-mot">Watch<br />my Brand</span>
+            <img src="/creas/watch/lotion.webp" alt="" width="150" height="200" loading="lazy" decoding="async" />
+            <img src="/creas/watch/afro.webp" alt="" width="150" height="200" loading="lazy" decoding="async" />
+            <img src="/creas/watch/rebord.webp" alt="" width="150" height="200" loading="lazy" decoding="async" />
           </div>
           <div class="service-texte">
             <h3><a href="/services/watch-my-brand/">{watch.nom}</a></h3>
-            <p class="discret">{watch.accroche || 'L’autre service du studio. Écrivez-nous, on vous le présente.'}</p>
+            <p class="discret">Un Instagram de grande marque : {watch.accroche}</p>
             <div class="service-pied">
-              <p>{watch.prix || 'Tarif sur demande'}</p>
+              <p>{prix(watch.prix)} par mois</p>
               <span class="service-fleche" aria-hidden="true">→</span>
             </div>
           </div>
@@ -213,7 +215,7 @@ const conceptsMax = Math.max(...conceptsParSemaine);
         <Etiquette>Qui sommes-nous</Etiquette>
         <h2 id="metier-titre">Un studio, un seul métier : <em>la beauté</em>.</h2>
         <p class="chapo">
-          IconFlow produit des pubs Meta pour les marques de soin de la peau et des cheveux. Rien d’autre.
+          IconFlow crée les pubs Meta et les posts Instagram des marques de soin de la peau et des cheveux. Rien d’autre.
         </p>
       </div>
       <ul class="portes" data-apparait>
@@ -868,21 +870,6 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     translate: 78% 8%;
     rotate: 9deg;
   }
-  .service-mot {
-    padding: 0.14em 0.36em 0.2em;
-    border-radius: 0.24em;
-    background: #fff;
-    color: #0e0f0c;
-    font-family: var(--titres);
-    font-size: clamp(2.25rem, 4vw, 3.5rem);
-    font-weight: 650;
-    letter-spacing: -0.04em;
-    line-height: 0.98;
-    text-align: center;
-    rotate: -3deg;
-    box-shadow: 0 20px 34px -18px rgba(14, 15, 12, 0.6);
-    transition: rotate 420ms cubic-bezier(0.2, 0.7, 0.2, 1);
-  }
   .service-texte {
     display: grid;
     grid-template-rows: auto 1fr auto;
@@ -945,9 +932,6 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     }
     .service:hover .service-visuel img:nth-child(3) {
       translate: 90% 6%;
-    }
-    .service:hover .service-mot {
-      rotate: 1deg;
     }
   }
 
@@ -1022,7 +1006,6 @@ const conceptsMax = Math.max(...conceptsParSemaine);
   }
   @media (prefers-reduced-motion: reduce) {
     .service-visuel img,
-    .service-mot,
     .portes a {
       transition: none;
     }

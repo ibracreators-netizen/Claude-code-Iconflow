@@ -14,8 +14,7 @@ export default defineConfig({
   integrations: [
     sitemap({
       // Les cas encore vides (fichiers cas-1.md … cas-4.md) restent hors du sitemap.
-      // « Watch my Brand » aussi, tant que son texte n'est pas rempli : retirez-la d'ici ensuite.
-      filter: (page) => !/\/(realisations\/cas-\d+|services\/watch-my-brand)\/$/.test(page),
+      filter: (page) => !/\/realisations\/cas-\d+\/$/.test(page),
     }),
   ],
 });

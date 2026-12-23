@@ -1,116 +1,667 @@
 ---
-// Service « Watch my Brand ». Les textes sont dans src/config/site.ts → watch.
+// Service « Watch my Brand ». Textes et prix : src/config/site.ts → watch.
 import Base from '../../layouts/Base.astro';
 import { site } from '../../config/site';
-import Appel from '../../components/Appel.astro';
 import Bouton from '../../components/Bouton.astro';
 import Etiquette from '../../components/Etiquette.astro';
 
 const { watch } = site;
-const points = watch.points.filter((p) => p.titre);
+const prix = `${watch.prix} €`;
+const contact = `mailto:${site.email}?subject=${encodeURIComponent('Watch my Brand : appel de 15 minutes')}`;
+
+// Vignettes du feed : versions légères dans public/creas/watch/
+const feed = ['routine', 'ombre', 'afro', 'serum', 'dents', 'lotion', 'rebord', 'peignoir', 'creme'];
+const posts = [
+  { src: '/creas/abd-beauty/routine', alt: 'Visuel abd beauty : une femme en peignoir blanc entourée de mains qui tendent les produits' },
+  { src: '/creas/bazik/dents', alt: 'Visuel Bazik : une femme sourit, le flacon de BB crème devant la bouche' },
+  { src: '/creas/silkhair/afro', alt: 'Visuel SilkHair : le pot tenu à deux mains dans une chevelure afro' },
+  { src: '/creas/abd-beauty/lotion', alt: 'Visuel abd beauty : la lotion tonique nappée d’une matière brune' },
+];
+const stories = ['/creas/abd-beauty/creme', '/creas/silkhair/peignoir', '/creas/bazik/rebord'];
 ---
 
 <Base
-  titre="Watch my Brand | IconFlow"
-  description={watch.accroche || 'Watch my Brand, un service IconFlow pour les marques skincare et haircare.'}
-  nonIndexe={!watch.accroche}
+  titre="Watch my Brand — Un Instagram de grande marque | IconFlow"
+  description={`${watch.accroche} Pour les marques skincare et haircare. ${prix} par mois.`}
 >
-  <section class="page-tete">
-    <div class="conteneur">
+  <!-- 1. Tête de page : la promesse et un feed -->
+  <section class="tete">
+    <div class="conteneur duo">
       <div class="entete">
         <Etiquette>Services · {watch.nom}</Etiquette>
-        <h1>Watch my <span class="marque orange">Brand</span></h1>
-        <p class="chapo">{
-            watch.accroche ||
-              'L’autre service d’IconFlow pour les marques skincare et haircare. Écrivez-nous : on vous le présente et on vous donne son tarif.'
-          }</p>
-        <div class="boutons">
-          <Bouton href={`mailto:${site.email}?subject=${encodeURIComponent(watch.nom)}`}>Nous écrire</Bouton>
-          <Bouton href="/services/fresh-batch/" variante="contour">Voir Fresh Batch</Bouton>
+        <h1>Un Instagram de <span class="marque orange">grande marque</span></h1>
+        <p class="chapo">{watch.accroche}</p>
+        <div class="actions">
+          <Bouton href={contact}>Écrivez-nous</Bouton>
+          <p class="discret petit"><strong>{prix} par mois</strong><br />Skincare et haircare</p>
+        </div>
+      </div>
+      <div class="scene orange">
+        <div class="tel" role="img" aria-label="Exemple de feed Instagram composé de neuf visuels créés par IconFlow">
+          <div class="profil">
+            <i class="rond"></i>
+            <span class="chiffres"><i></i><i></i><i></i></span>
+            <span class="bio"><i></i><i></i><i></i></span>
+          </div>
+          <div class="feed">
+            {feed.map((n) => <img src={`/creas/watch/${n}.webp`} alt="" width="288" height="360" decoding="async" />)}
+          </div>
         </div>
       </div>
     </div>
   </section>
 
-  {
-    points.length > 0 && (
-      <section class="section" aria-labelledby="watch-inclus">
-        <div class="conteneur">
-          <div class="entete" data-apparait>
-            <Etiquette>Inclus</Etiquette>
-            <h2 id="watch-inclus">
-              Ce que vous <em>recevez</em>.
-            </h2>
-          </div>
-          <ul class="points">
-            {points.map((p, i) => (
-              <li class="carte" data-apparait style={`transition-delay:${i * 80}ms`}>
-                <span class="numero" aria-hidden="true">
-                  0{i + 1}
-                </span>
-                <h3>{p.titre}</h3>
-                <p class="discret">{p.texte}</p>
-              </li>
-            ))}
-          </ul>
-          {watch.prix && (
-            <div class="panneau tarif" data-apparait>
-              <h2 class="t-h3">Le tarif</h2>
-              <p class="tarif-prix">{watch.prix}</p>
-              <p>{watch.engagement}</p>
-            </div>
-          )}
+  <!-- 2. Le constat -->
+  <section class="section" aria-labelledby="constat-titre">
+    <div class="conteneur">
+      <div class="panneau constat" data-apparait>
+        <div class="entete">
+          <Etiquette>Le constat</Etiquette>
+          <h2 id="constat-titre">Avant d’acheter, vos clientes regardent votre <em>Instagram</em>.</h2>
         </div>
-      </section>
-    )
-  }
+        <ol class="constats">
+          {
+            watch.constat.map((t, i) => (
+              <li>
+                <span aria-hidden="true">0{i + 1}</span>
+                <p>{t}</p>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </div>
+  </section>
 
-  <Appel />
+  <!-- 3. L'offre -->
+  <section class="section sans-haut" aria-labelledby="offre-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>L’offre</Etiquette>
+        <h2 id="offre-titre">4 posts premium. <em>Chaque semaine.</em></h2>
+      </div>
+      <ul class="posts">
+        {
+          posts.map((p, i) => (
+            <li data-apparait style={`transition-delay:${i * 70}ms`}>
+              <img
+                src={`${p.src}-540.webp`}
+                srcset={`${p.src}-540.webp 540w, ${p.src}.webp 1080w`}
+                sizes="(max-width: 800px) 46vw, 280px"
+                alt={p.alt}
+                width="540"
+                height="675"
+                loading="lazy"
+                decoding="async"
+              />
+            </li>
+          ))
+        }
+      </ul>
+      <p class="legende">Créations IconFlow · visuels test</p>
+    </div>
+  </section>
+
+  <!-- 4. La méthode -->
+  <section class="section sans-haut" aria-labelledby="methode-titre">
+    <div class="conteneur">
+      <div class="methode bloc-nuit" data-apparait>
+        <img
+          src="/creas/bazik/ombre-540.webp"
+          srcset="/creas/bazik/ombre-540.webp 540w, /creas/bazik/ombre.webp 1080w"
+          sizes="(max-width: 800px) 92vw, 540px"
+          alt="Visuel Bazik : le flacon projette l’ombre d’une pièce d’échecs, le roi"
+          width="540"
+          height="675"
+          loading="lazy"
+          decoding="async"
+        />
+        <div class="methode-texte">
+          <Etiquette>Notre méthode</Etiquette>
+          <h2 id="methode-titre">Les codes des marques <em>iconiques</em>. Votre univers.</h2>
+          <dl>
+            {
+              watch.methode.map((m) => (
+                <div>
+                  <dt>{m.titre}</dt>
+                  <dd>{m.texte}</dd>
+                </div>
+              ))
+            }
+          </dl>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Zéro effort -->
+  <section class="section sans-haut" aria-labelledby="effort-titre">
+    <div class="conteneur duo">
+      <div class="entete" data-apparait>
+        <Etiquette>Zéro effort</Etiquette>
+        <h2 id="effort-titre">Vous postez en <em>3 minutes</em> chrono.</h2>
+        <p class="chapo">Chaque post arrive avec sa description, prête à copier.</p>
+      </div>
+      <div class="scene vert" data-apparait>
+        <div class="tel post" aria-hidden="true">
+          <div class="auteur"><i class="rond"></i><i class="trait"></i></div>
+          <img src="/creas/bazik/cornet-540.webp" alt="" width="540" height="675" loading="lazy" decoding="async" />
+          <div class="reactions"><i></i><i></i><i></i></div>
+          <div class="lignes"><i></i><i></i><i></i></div>
+        </div>
+        <div class="fiche" aria-hidden="true">
+          <strong>Description fournie</strong>
+          <div class="lignes"><i></i><i></i><i></i><i></i></div>
+          <p><span>Copier</span> puis publier</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6. Bonus -->
+  <section class="section sans-haut" aria-labelledby="bonus-titre">
+    <div class="conteneur duo inverse">
+      <div class="entete" data-apparait>
+        <Etiquette>Bonus</Etiquette>
+        <h2 id="bonus-titre">3 séquences de <em>stories</em> par semaine.</h2>
+        <p class="chapo">Pour que votre marque reste présente entre deux posts.</p>
+      </div>
+      <div class="scene jaune stories" data-apparait aria-hidden="true">
+        {
+          stories.map((s) => (
+            <div class="tel story">
+              <img src={`${s}-540.webp`} alt="" width="540" height="675" loading="lazy" decoding="async" />
+              <span class="barres">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span class="auteur">
+                <i class="rond" />
+                <i class="trait" />
+              </span>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. En résumé -->
+  <section class="section sans-haut" aria-labelledby="resume-titre">
+    <div class="conteneur">
+      <div class="entete" data-apparait>
+        <Etiquette>En résumé</Etiquette>
+        <h2 id="resume-titre">Ce qui change pour <em>vous</em>.</h2>
+      </div>
+      <ul class="resume">
+        {
+          watch.resume.map((r, i) => (
+            <li class="carte" data-apparait style={`transition-delay:${i * 70}ms`}>
+              <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true">
+                <circle cx="12" cy="12" r="12" fill="#19c35a" />
+                <path d="m7 12.4 3.4 3.4L17 8.8" fill="none" stroke="#06220f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              <div>
+                <h3>{r.titre}</h3>
+                <p class="discret">{r.texte}</p>
+              </div>
+            </li>
+          ))
+        }
+      </ul>
+      <p class="bonus" data-apparait><strong>En bonus :</strong>{' '}{watch.bonus}</p>
+    </div>
+  </section>
+
+  <!-- 8. Le tarif -->
+  <section class="section sans-haut" aria-labelledby="tarif-titre">
+    <div class="conteneur">
+      <div class="tarif bloc-nuit" data-apparait>
+        <Etiquette>{watch.nom}</Etiquette>
+        <h2 id="tarif-titre"><span class="marque orange">{prix}</span>{' '}<small>par mois</small></h2>
+        <p class="chapo">{watch.prixTexte}</p>
+        <Bouton href={contact}>Écrivez-nous pour un appel de 15 minutes</Bouton>
+        <p class="discret petit coordonnees">
+          <a href={`mailto:${site.email}`}>{site.email}</a>
+          <a href="https://www.instagram.com/icon_flow.fr/" rel="noopener">Instagram @icon_flow.fr</a>
+        </p>
+      </div>
+      <p class="autre">
+        Vous cherchez des pubs Meta ?{' '}<a class="lien" href="/services/fresh-batch/">Voir Fresh Batch</a>
+      </p>
+    </div>
+  </section>
 </Base>
 
 <style>
-  .page-tete {
-    padding-block: clamp(56px, 8vw, 120px) 0;
+  .tete {
+    padding-block: clamp(32px, 5vw, 72px) 0;
   }
-  .page-tete .entete {
+  .duo {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: clamp(32px, 5vw, 72px);
+    align-items: center;
+  }
+  .duo .entete {
     margin-bottom: 0;
   }
-  .boutons {
-    margin-top: var(--e-3);
-  }
-  .points {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: var(--e-5);
-  }
-  .points .carte {
-    display: grid;
-    gap: var(--e-3);
-    align-content: start;
-  }
-  .numero {
-    font-family: var(--serif);
-    font-style: italic;
-    font-size: 1.75rem;
-    line-height: 1;
-    color: var(--vert-fonce);
-  }
-  .tarif {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--e-4) var(--e-6);
-    margin-top: var(--e-5);
+    gap: var(--e-4) var(--e-5);
+    margin-top: var(--e-3);
   }
-  .tarif-prix {
-    font-family: var(--titres);
-    font-size: var(--t-h3);
+  .actions strong {
+    color: var(--encre);
+  }
+
+  /* ——— Scènes colorées et téléphones ——— */
+  .scene {
+    position: relative;
+    display: grid;
+    justify-items: center;
+    padding: clamp(28px, 4vw, 56px) clamp(16px, 3vw, 40px) 0;
+    border-radius: clamp(24px, 3vw, 40px);
+    overflow: hidden;
+  }
+  .scene.orange {
+    background: linear-gradient(180deg, #ffa56b, #ff8440);
+  }
+  .scene.vert {
+    background: linear-gradient(180deg, #3ee27d, #19c35a);
+  }
+  .scene.jaune {
+    background: linear-gradient(180deg, #ffe08a, #ffd04d);
+  }
+  .tel {
+    --barre: #e6e2d5;
+    position: relative;
+    width: min(100%, 300px);
+    border: 8px solid #0e0f0c;
+    border-radius: 40px;
+    background: #fff;
+    overflow: hidden;
+    box-shadow: 0 34px 56px -30px rgba(14, 15, 12, 0.6);
+  }
+  .scene > .tel:not(.story) {
+    border-bottom: 0;
+    border-radius: 40px 40px 0 0;
+  }
+  .tel::before {
+    content: '';
+    position: absolute;
+    z-index: 2;
+    top: 9px;
+    left: 50%;
+    width: 30%;
+    height: 17px;
+    border-radius: 99px;
+    background: #0e0f0c;
+    translate: -50% 0;
+  }
+  .tel img {
+    display: block;
+    width: 100%;
+    height: auto;
+    object-fit: cover;
+  }
+  .tel i,
+  .fiche i {
+    display: block;
+    height: 7px;
+    border-radius: 99px;
+    background: var(--barre, #e6e2d5);
+  }
+  .tel i.rond {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border: 2px solid #19c35a;
+    border-radius: 50%;
+    background: #f1eee4;
+    background-clip: content-box;
+    padding: 2px;
+  }
+  .profil {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 14px 20px;
+    align-items: center;
+    padding: 44px 16px 16px;
+  }
+  .profil .rond {
+    width: 62px !important;
+    height: 62px !important;
+  }
+  .chiffres {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+  }
+  .chiffres i {
+    background: #0e0f0c;
+  }
+  .bio {
+    grid-column: 1 / -1;
+    display: grid;
+    gap: 7px;
+  }
+  .bio i:nth-child(1) {
+    width: 38%;
+    background: #0e0f0c;
+  }
+  .bio i:nth-child(2) {
+    width: 76%;
+  }
+  .bio i:nth-child(3) {
+    width: 60%;
+  }
+  .feed {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2px;
+  }
+
+  /* ——— Constat ——— */
+  .constat {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: clamp(28px, 5vw, 72px);
+    align-items: center;
+  }
+  .constat .entete {
+    margin-bottom: 0;
+  }
+  .constats {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .constats li {
+    display: grid;
+    grid-template-columns: 2.25rem 1fr;
+    gap: var(--e-3);
+    align-items: baseline;
+    padding-block: var(--e-5);
+    border-top: 1px solid var(--trait);
+    font-size: var(--t-chapo);
+    line-height: 1.4;
+  }
+  .constats li:last-child {
+    border-bottom: 1px solid var(--trait);
+  }
+  .constats span {
+    font-family: var(--serif);
+    font-style: italic;
+    font-size: 1.5rem;
+    color: var(--vert-fonce);
+  }
+
+  /* ——— Quatre posts ——— */
+  .posts {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: clamp(10px, 1.6vw, 22px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .posts img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 5;
+    object-fit: cover;
+    border-radius: clamp(14px, 1.8vw, 22px);
+    box-shadow: var(--ombre-carte);
+  }
+  .legende {
+    margin-top: var(--e-5);
+    font-size: var(--t-mini);
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--gris);
+  }
+
+  /* ——— Méthode ——— */
+  .methode {
+    display: grid;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1fr);
+    border-radius: clamp(24px, 3vw, 40px);
+    overflow: hidden;
+  }
+  .methode > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-height: 640px;
+    object-fit: cover;
+  }
+  .methode-texte {
+    display: grid;
+    gap: var(--e-5);
+    align-content: center;
+    padding: clamp(28px, 5vw, 64px) clamp(20px, 4.6vw, 60px);
+  }
+  .methode dl {
+    margin: var(--e-3) 0 0;
+  }
+  .methode dl div {
+    padding-block: var(--e-4);
+    border-top: 1px solid var(--trait);
+  }
+  .methode dt {
+    font-size: var(--t-petit);
+    font-weight: 600;
+    color: var(--gris);
+  }
+  .methode dd {
+    margin: var(--e-1) 0 0;
+  }
+
+  /* ——— Un post et sa description ——— */
+  .auteur {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 42px 14px 12px;
+  }
+  .auteur .trait {
+    width: 38%;
+    background: #0e0f0c;
+  }
+  .reactions {
+    display: flex;
+    gap: 10px;
+    padding: 14px 14px 0;
+  }
+  .reactions i {
+    width: 20px;
+    height: 20px;
+    border: 2px solid #0e0f0c;
+    background: none;
+  }
+  .lignes {
+    display: grid;
+    gap: 8px;
+  }
+  .lignes i:nth-child(2) {
+    width: 88%;
+  }
+  .lignes i:nth-child(3) {
+    width: 94%;
+  }
+  .lignes i:nth-child(4) {
+    width: 56%;
+  }
+  .post .lignes {
+    padding: 14px 14px 30px;
+  }
+  .fiche {
+    position: absolute;
+    right: clamp(12px, 3vw, 36px);
+    bottom: clamp(20px, 4vw, 48px);
+    display: grid;
+    gap: 14px;
+    width: min(62%, 250px);
+    padding: 18px;
+    border-radius: 20px;
+    background: #fff;
+    box-shadow: 0 30px 50px -24px rgba(14, 15, 12, 0.55);
+    font-size: var(--t-petit);
+  }
+  .fiche p {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--gris);
+  }
+  .fiche span {
+    padding: 7px 15px;
+    border-radius: 99px;
+    background: #0e0f0c;
+    color: #fff;
     font-weight: 600;
   }
+
+  /* ——— Stories ——— */
+  .inverse .entete {
+    order: 2;
+  }
+  .stories {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(8px, 1.2vw, 16px);
+    align-items: start;
+    padding-block: clamp(40px, 5vw, 72px);
+  }
+  .story {
+    border-width: 5px;
+    border-radius: clamp(20px, 2.4vw, 30px);
+    aspect-ratio: 9 / 17.5;
+  }
+  .story:nth-child(2) {
+    translate: 0 -18px;
+  }
+  .story::before {
+    top: 6px;
+    height: 9px;
+  }
+  .story img {
+    height: 100%;
+  }
+  .story .barres {
+    position: absolute;
+    inset: 22px 8px auto;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+  }
+  .story .barres i {
+    height: 3px;
+    background: rgba(255, 255, 255, 0.75);
+    box-shadow: 0 0 2px rgba(14, 15, 12, 0.35);
+  }
+  .story .auteur {
+    position: absolute;
+    inset: 31px 8px auto;
+    gap: 6px;
+    padding: 0;
+  }
+  .story .rond {
+    width: 20px;
+    height: 20px;
+  }
+  .story .trait {
+    height: 5px;
+    background: #fff;
+    box-shadow: 0 0 2px rgba(14, 15, 12, 0.35);
+  }
+
+  /* ——— Résumé ——— */
+  .resume {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(12px, 1.6vw, 22px);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .resume .carte {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--e-4);
+  }
+  .resume h3 {
+    margin-bottom: var(--e-2);
+  }
+  .bonus {
+    margin-top: var(--e-5);
+    font-size: var(--t-chapo);
+  }
+
+  /* ——— Tarif ——— */
+  .tarif {
+    display: grid;
+    gap: var(--e-5);
+    justify-items: center;
+    padding: clamp(40px, 7vw, 96px) clamp(20px, 5vw, 64px);
+    border-radius: clamp(24px, 3vw, 40px);
+    text-align: center;
+  }
+  .tarif h2 {
+    font-size: var(--t-h1);
+  }
+  .tarif small {
+    font-size: 0.4em;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--gris);
+    white-space: nowrap;
+  }
+  .coordonnees {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 var(--e-5);
+  }
+  .coordonnees a {
+    padding-block: 10px;
+    color: inherit;
+  }
+  .autre {
+    margin-top: var(--e-5);
+    text-align: center;
+  }
+
   @media (max-width: 900px) {
-    .points {
-      grid-template-columns: 1fr;
+    .duo,
+    .constat,
+    .methode {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .inverse .entete {
+      order: 0;
+    }
+    .methode > img {
+      height: auto;
+      aspect-ratio: 5 / 4;
+    }
+  }
+  @media (max-width: 800px) {
+    .posts {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 640px) {
+    .resume {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .tarif .bouton {
+      padding-inline: 18px;
     }
   }
 </style>

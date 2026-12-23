@@ -61,7 +61,7 @@ cache des fichiers.
 | Section IconFlow Studio (textes, lien de connexion) | `src/config/site.ts` → `studio` |
 | Pubs de la section Réalisations (ajouter, retirer ou classer) | `src/config/site.ts` → `pubs` + fichiers dans `public/creas/` |
 | Menu et sous-menu « Services » | `src/config/site.ts` → `menu` |
-| Page Watch my Brand (accroche, points, prix, engagement) | `src/config/site.ts` → `watch` |
+| Page Watch my Brand (textes, prix) | `src/config/site.ts` → `watch` ; titres et visuels dans `src/pages/services/watch-my-brand.astro` |
 | Volets « Le problème » (textes et schémas), page À propos | `src/pages/a-propos.astro` → `probleme` |
 | Volets « Ce que contient un batch » (textes et schémas) | `src/config/site.ts` → `offre.inclus` |
 | Couleurs du thème (ivoire, vert, jaune, orange) et ombre des cartes | `src/styles/tokens.css` |

@@ -10,7 +10,6 @@ affichés sont repris mot pour mot de icon-flow.fr (voir « À confirmer »).
 
 | Champ | À fournir | En attendant, le site affiche |
 |---|---|---|
-| `watch` | Watch my Brand : ce que fait le service (une phrase), trois points, prix, engagement | Une page courte : « Écrivez-nous : on vous le présente et on vous donne son tarif. » |
 | `liens.agenda` | Lien de réservation de l'appel de 15 minutes | « On vous écrit pour fixer un appel de 15 minutes. » |
 | `liens.lab` | URL IconFlow Lab | Un bouton « Nous écrire pour le rejoindre » (e-mail) |
 | `equipe` | Photos, noms, rôles (fichiers dans `public/equipe/`) | La section « L'équipe » est masquée |
@@ -49,9 +48,9 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   - À confirmer : ces marques sont-elles clientes, et sont-elles d'accord pour apparaître ?
   - Les résumés et les noms des mises en scène sont de moi, d'après les images. À relire.
   - Les quatre cas vides ont été retirés.
-- **Services** : la page Offre devient Fresh Batch, dans un menu « Services » avec Watch my Brand. Tant que
-  `watch.accroche` est vide, la page Watch my Brand n'est pas proposée aux moteurs de recherche. Son bouton
-  « Nous écrire » ouvre un e-mail.
+- **Services** : la page Offre devient Fresh Batch, dans un menu « Services » avec Watch my Brand. La page
+  Watch my Brand reprend votre plaquette (800 € par mois). Son bouton « Écrivez-nous » ouvre un e-mail.
+  À confirmer : prix hors taxes ou non, avec ou sans engagement (la plaquette ne le dit pas).
 - **Accueil allégé** : à votre demande (« un vrai site web, pas une landing page »), le détail est passé sur
   les pages. La FAQ courte et le calculateur ne sont plus sur l'accueil.
 - **Durée de conservation des données** : 3 ans après le dernier contact (`legal.dureeConservation`).

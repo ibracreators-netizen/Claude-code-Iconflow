@@ -239,19 +239,30 @@ export const site = {
   ],
 
   // ————— SERVICE « WATCH MY BRAND » —————
-  // Une valeur vide s'affiche en [À REMPLIR] sur la page. Tant que « accroche » est vide,
-  // la page n'est pas indexée par les moteurs de recherche.
+  // Textes repris de la plaquette du service.
   watch: {
     nom: 'Watch my Brand',
-    accroche: '', // une phrase : ce que fait le service, pour qui. Vide = page d'attente avec contact
-    points: [
-      // ce que le client reçoit : ajoutez ou retirez des lignes
-      { titre: '', texte: '' },
-      { titre: '', texte: '' },
-      { titre: '', texte: '' },
+    accroche: '4 posts premium par semaine, pensés pour rendre votre marque désirable.',
+    prix: 800, // euros par mois
+    prixTexte: 'Un Instagram de grande marque, pour un prix fixe chaque mois.',
+    constat: [
+      'Un feed qui ne fait pas « grande marque » inspire moins confiance.',
+      'Et moins de confiance, c’est moins de ventes.',
     ],
-    prix: '', // ex. : « 000 € par mois, hors taxes »
-    engagement: '', // ex. : « Sans engagement »
+    methode: [
+      {
+        titre: 'Ce qu’on reprend',
+        texte: 'L’exigence des grandes maisons : lumière, mise en scène, mise en page.',
+      },
+      { titre: 'Ce qu’on garde', texte: 'Votre DA, vos couleurs, votre univers.' },
+    ],
+    resume: [
+      { titre: 'Un feed qui inspire confiance', texte: '4 posts premium chaque semaine.' },
+      { titre: 'Une marque plus désirable', texte: 'Chaque post est pensé pour donner envie.' },
+      { titre: 'Le niveau des grandes marques', texte: 'Leurs codes, dans votre DA et votre univers.' },
+      { titre: 'Zéro temps perdu', texte: 'Descriptions fournies : vous postez en 3 minutes chrono.' },
+    ],
+    bonus: '3 séquences de stories par semaine.',
   },
 
   // ————— L'OFFRE (service « Fresh Batch ») —————
