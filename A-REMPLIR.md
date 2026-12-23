@@ -162,6 +162,19 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   nouvelles créas pour tenir le rythme ? ».
 - **Seuils du calculateur** : 500 € par jour tombe dans Batch 600, 800 € dans Batch 1000.
 
+## Passer le site sur iconflow.fr
+
+Le domaine est géré chez IONOS. Deux lignes à changer dans IONOS → Domaines → iconflow.fr → DNS :
+
+| Type | Nom | Valeur actuelle | Nouvelle valeur |
+|---|---|---|---|
+| A | `@` | `162.159.140.166` | `2.24.52.203` |
+| CNAME | `www` | `lunar.dns-parking.com` | `iconflow.fr` |
+
+- Ne touchez pas à la ligne MX (`smtp.google.com`) : elle fait fonctionner vos e-mails.
+- L'ancien site, avec toutes ses pages (dont `/merci`), ne sera plus visible à cette adresse.
+- Une fois les lignes changées, il reste à déclarer le domaine sur le serveur pour activer le HTTPS.
+
 ## 4. Informations vues sur votre ancien site
 
 Relevées sur icon-flow.fr. Pour les corriger : `src/config/site.ts`.
