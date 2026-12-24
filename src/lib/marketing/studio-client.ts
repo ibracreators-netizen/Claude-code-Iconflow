@@ -14,7 +14,7 @@
  */
 import { slugify } from "@/lib/utils";
 import type { Db, Filter } from "./db";
-import { isSigned, listStages, normalizeEmail } from "./crm";
+import { isLost, isSigned, listStages, normalizeEmail } from "./crm";
 import type { Contact, Prospect } from "./types";
 
 /* ─────────────────────────── Port Studio ─────────────────────────── */
@@ -46,6 +46,7 @@ export const ONBOARDING_TASKS = ["Appel de lancement avec le client", "Récupér
 /** Une réservation plus vieille que cela est restée en plan (serveur coupé au milieu) : l'administrateur peut la débloquer. */
 export const STUCK_AFTER_MS = 5 * 60_000;
 export const NAME_NEEDED = "Renseigne le nom ou l'entreprise du contact";
+export const LOST_DEAL = "Cette affaire est perdue";
 
 /* ─────────────────────────── État du lien ─────────────────────────── */
 
@@ -216,7 +217,7 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
   const admin = opts.by === "admin", now = opts.now ?? (() => new Date()), author = admin ? opts.author ?? null : null;
   const prospect = await db.get<Prospect>("marketing_prospects", prospectId);
   if (!prospect) throw new Error("Prospect introuvable.");
-  const contact = prospect.contact_id ? await db.get<Contact>("marketing_contacts", prospect.contact_id) : null;
+  const [contact, stages] = await Promise.all([prospect.contact_id ? db.get<Contact>("marketing_contacts", prospect.contact_id) : null, listStages(db, { includeInactive: true })]);
   const failed = async (e: unknown) => {
     const reason = messageOf(e) || "erreur inconnue";
     await trace(db, prospectId, now(), { ok: false, action: "Client pas créé dans Studio : une erreur est survenue", detail: reason, author });
@@ -237,6 +238,8 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
       await db.updateWhere(TABLE, unchanged(row), { decided_by: null, decided_at: null });
       continue;
     }
+    // Une affaire perdue ne crée ni ne relie jamais de client, même depuis une page restée ouverte.
+    if (isLost(prospect, stages)) return studioResult("bloque", { reason: LOST_DEAL, teamReason: LOST_DEAL });
     if (!admin && (link.kind === "supprime" || link.kind === "ecarte")) return studioResult(link.kind);
 
     let plan: StudioPlan;
@@ -356,11 +359,14 @@ export interface StudioCard {
   early: boolean;
   actions: StudioCardAction[];
 }
-/** null : rien à montrer (équipe commerciale, prospect pas encore signé). */
-export function studioCard(v: { admin: boolean; signed: boolean; link: StudioLink; plan: StudioPlan | null; stages: StudioStage[]; lastError?: string | null }): StudioCard | null {
+/** null : rien à montrer (équipe commerciale et prospect pas encore signé, ou affaire perdue sans client). */
+export function studioCard(v: { admin: boolean; signed: boolean; lost: boolean; link: StudioLink; plan: StudioPlan | null; stages: StudioStage[]; lastError?: string | null }): StudioCard | null {
   const { admin, signed, link, plan } = v;
   const card = (tone: StudioCard["tone"], title: string, more: Partial<StudioCard> = {}): StudioCard => ({ tone, title, note: null, href: null, completeContact: false, early: false, actions: [], ...more });
   const stage = link.kind === "relie" ? stageLabelOf(link.client, v.stages) : null;
+  // Affaire perdue : rien à créer. Son client, s'il existe, reste dans Studio : la carte le dit, l'administrateur décide.
+  if (v.lost && link.kind === "relie") return card("attente", LOST_DEAL, admin ? { note: `Le client « ${link.client.name} » existe toujours dans Studio.`, href: `/studio/clients/${link.client.id}` } : { note: "Son client existe toujours dans Studio." });
+  if (v.lost && link.kind !== "en_cours") return null;
   if (!admin) {
     switch (link.kind) {
       case "relie": return card("fait", ["Client transmis à Studio", stage].filter(Boolean).join(" · "));
@@ -453,7 +459,7 @@ export interface CatchUpItem {
  * Deux affaires de la même personne : la première crée, la suivante est annoncée comme reliée à elle.
  */
 export async function studioCatchUp(db: Db, studio: StudioSnapshot, now: Date = new Date()): Promise<CatchUpItem[]> {
-  const stages = await listStages(db, { includeInactive: true }), idsOf = (kind: string) => stages.filter((s) => s.kind === kind).map((s) => s.id), won = new Set(idsOf("gagne")), lost = new Set(idsOf("perdu"));
+  const stages = await listStages(db, { includeInactive: true }), won = new Set(stages.filter((s) => s.kind === "gagne").map((s) => s.id));
   const [byOutcome, byStage, rows, known] = await Promise.all([
     db.list<Prospect>("marketing_prospects", { where: [["eq", "outcome", "signe"]] }),
     won.size ? db.list<Prospect>("marketing_prospects", { where: [["in", "stage_id", [...won]]] }) : Promise.resolve([] as Prospect[]),
@@ -462,7 +468,7 @@ export async function studioCatchUp(db: Db, studio: StudioSnapshot, now: Date = 
   const links = new Map(rows.map((r) => [r.prospect_id, linkOf(r, studio.clients, now)]));
   const when = (p: Prospect) => signedAtOf(p, won) ?? p.created_at;
   const deals = [...new Map([...byOutcome, ...byStage].map((p) => [p.id, p])).values()]
-    .filter((p) => !lost.has(p.stage_id ?? "") && !["relie", "ecarte"].includes(links.get(p.id)?.kind ?? ""))
+    .filter((p) => isSigned(p, stages) && !["relie", "ecarte"].includes(links.get(p.id)?.kind ?? ""))
     .sort((a, b) => when(b).localeCompare(when(a)));
   if (!deals.length) return [];
   const [contacts, imports] = await Promise.all([

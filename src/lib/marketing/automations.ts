@@ -174,6 +174,8 @@ async function signedRule(db: Db, before: Prospect, after: Prospect, c: Automati
     }
     return null;
   }
+  // Fiche écrite sans passer par updateProspect (reprise de données) : perdue, elle n'est pas signée.
+  if (!isSigned(after, stages)) return null;
   const { moved, marked } = await alignSigned(db, after, stages);
 
   const { create_client, propose_client } = c.settings.signed;

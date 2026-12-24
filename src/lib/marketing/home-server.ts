@@ -77,7 +77,7 @@ export async function homeTiles(crm: Crm, can: (m: ModuleKey) => boolean, tz: st
   // Leads et RDV pris : le même calcul que le Tableau de bord sur 30 jours (cohorte des leads arrivés), pour que les chiffres concordent.
   let cohortP: Promise<{ leads: number; booked: number }> | null = null;
   const cohort = () => (cohortP ??= facts(crm).then((f) => buildFunnel({
-    prospects: f.prospects, appointments: f.appointments, wonStages: f.stages.filter((s) => s.kind === "gagne").map((s) => s.id),
+    prospects: f.prospects, appointments: f.appointments, stages: f.stages,
     from: since, to: new Date(now + 60_000).toISOString(), by: "landing_page",
   }).total));
 

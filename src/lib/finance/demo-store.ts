@@ -7,6 +7,8 @@ import { StoreError, type Session } from "@/lib/data/store";
 import { demoFinanceTables, demoPatchInvoice, demoSyncInvoice } from "@/lib/data/demo-store";
 import { cents, round2 } from "@/lib/data/money";
 import type { Client, Invoice } from "@/lib/data/types";
+import { isSigned } from "@/lib/marketing/crm";
+import type { Prospect, Stage } from "@/lib/marketing/types";
 import { assertAdmin, assertFinance, assertRead, assertWrite } from "./access";
 import { addDays, dayOf } from "./calc";
 import { financeSeed, type FinanceSeed } from "./demo-seed";
@@ -78,7 +80,7 @@ export class DemoFinance implements FinanceStore {
     const list = this.t.profiles.filter((p) => p.role === "agency" || p.role === "finance").map((p) => ({ id: p.id, display_name: p.display_name?.trim() || "Membre" }));
     return list.some((m) => m.id === this.session.user.id) ? list : [...list, { id: this.session.user.id, display_name: this.me.display_name?.trim() || "Membre" }];
   }
-  /** Même règle que finance_sales() : prospects signés (issue « Signé » ou étape « Gagné ») de la démo de Marketing, puis les ventes d'exemple de Finance. */
+  /** Même règle que finance_sales() : prospects signés (isSigned) de la démo de Marketing, puis les ventes d'exemple de Finance. */
   async sales(): Promise<Sale[]> {
     assertRead(this.me, "ventes");
     const m = this.marketing(), clients = this.t.clients, rows = (name: string) => m[name] ?? [];
@@ -86,7 +88,7 @@ export class DemoFinance implements FinanceStore {
     const person = (id: unknown) => (typeof id === "string" ? (this.t.profiles.find((p) => p.id === id)?.display_name ?? ({ "demo-closer": "Closer (essai)", "demo-setter": "Setter (essai)" } as Record<string, string>)[id] ?? null) : null);
     const signed = rows("marketing_prospects").flatMap((p): Sale[] => {
       const stage = find("marketing_pipeline_stages", "id", p.stage_id), won = stage?.kind === "gagne";
-      if (p.outcome !== "signe" && !won) return [];
+      if (!isSigned(p as Pick<Prospect, "outcome" | "stage_id">, rows("marketing_pipeline_stages") as unknown as Stage[])) return [];
       const contact = find("marketing_contacts", "id", p.contact_id), run = find("marketing_automation_runs", "dedupe_key", `signed:${String(p.id)}`), link = find("marketing_client_proposals", "prospect_id", p.id);
       const client = clients.find((c) => c.id === link?.client_id) ?? null, amount = Number(p.signed_amount);
       return [{

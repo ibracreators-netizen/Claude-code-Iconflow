@@ -61,8 +61,19 @@ export async function ensureStages(db: Db): Promise<Stage[]> {
   for (const s of DEFAULT_STAGES) await db.insert<Stage>(T.stages, { ...s, is_system: true, active: true });
   return listStages(db);
 }
-/** Affaire signée : l'issue de l'appel le dit, ou l'affaire est à une étape de type « gagné » (même règle que les indicateurs). */
-export const isSigned = (p: Pick<Prospect, "outcome" | "stage_id">, stages: Stage[]): boolean => p.outcome === "signe" || stages.some((s) => s.kind === "gagne" && s.id === p.stage_id);
+/** Ce que les règles ci-dessous ont besoin de savoir d'une étape. */
+export type StageRef = Pick<Stage, "id" | "kind">;
+/** Affaire à une étape de type « perdu ». */
+export const isLost = (p: { stage_id?: string | null }, stages: StageRef[]): boolean => stages.some((s) => s.kind === "perdu" && s.id === p.stage_id);
+/**
+ * La seule définition d'une affaire signée : à une étape de type « gagné », ou issue « Signé » hors d'une étape de type
+ * « perdu ». Fiche, client dans Studio, indicateurs, classement : tous passent par ici. Même règle en base : finance_sales().
+ */
+export const isSigned = (p: { outcome?: string | null; stage_id?: string | null }, stages: StageRef[]): boolean =>
+  stages.some((s) => s.kind === "gagne" && s.id === p.stage_id) || (p.outcome === "signe" && !isLost(p, stages));
+/** « Perdu » et « Signé » demandés dans le même enregistrement : refusé, à l'écran comme au serveur. */
+export const LOST_AND_SIGNED = "Une affaire ne peut pas être perdue et signée à la fois. Choisis l'étape « Perdu » ou l'issue « Signé ».";
+export const asksLostAndSigned = (patch: Pick<ProspectPatch, "stage_id" | "outcome">, stages: StageRef[]): boolean => patch.outcome === "signe" && patch.stage_id !== undefined && isLost(patch, stages);
 const slug = (name: string) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "etape";
 
 export async function createStage(db: Db, input: { name: string; kind?: StageKind }): Promise<Stage> {
@@ -248,7 +259,10 @@ export interface ProspectPatch {
 const CALL_RESULTS: CallResult[] = ["a_venir", "present", "absent", "annule", "reporte"], OUTCOMES: Outcome[] = ["signe", "non_signe", "en_reflexion"];
 export const amount = (v: unknown): number | null => { if (v === null || v === undefined || v === "") return null; const n = typeof v === "number" ? v : Number(String(v).replace(/\s/g, "").replace(",", ".")); if (!Number.isFinite(n) || n < 0 || n > 1e9) throw new Error("Montant invalide."); return Math.round(n * 100) / 100; };
 
-/** Met à jour l'affaire et écrit chaque changement dans la chronologie, avec son auteur. `mark` : précision ajoutée à la ligne « appel ». */
+/**
+ * Met à jour l'affaire et écrit chaque changement dans la chronologie, avec son auteur. `mark` : précision ajoutée à la ligne « appel ».
+ * Une affaire n'est jamais « Perdu » et « Signé » : la perdre retire l'issue « Signé », la signer la sort de « Perdu ».
+ */
 export async function updateProspect(db: Db, id: string, patch: ProspectPatch, names: Record<string, string> = {}, mark: Record<string, unknown> = {}): Promise<{ before: Prospect; after: Prospect }> {
   const before = await db.get<Prospect>(T.prospects, id); if (!before) throw new Error("Prospect introuvable.");
   const values: Record<string, unknown> = {};
@@ -256,10 +270,17 @@ export async function updateProspect(db: Db, id: string, patch: ProspectPatch, n
   if (patch.stage_id !== undefined && patch.stage_id !== before.stage_id) {
     stage = await db.get<Stage>(T.stages, patch.stage_id); if (!stage || !stage.active) throw new Error("Étape introuvable.");
     from = before.stage_id ? await db.get<Stage>(T.stages, before.stage_id) : null;
-    values.stage_id = stage.id; values.status = stage.legacy_status; values.stage_changed_at = new Date().toISOString();
   }
   if (patch.call_result !== undefined) { if (patch.call_result !== null && !CALL_RESULTS.includes(patch.call_result)) throw new Error("Résultat d'appel inconnu."); values.call_result = patch.call_result; }
   if (patch.outcome !== undefined) { if (patch.outcome !== null && !OUTCOMES.includes(patch.outcome)) throw new Error("Issue inconnue."); values.outcome = patch.outcome; }
+  if (patch.outcome === "signe") {
+    const all = await listStages(db, { includeInactive: true });
+    if (asksLostAndSigned(patch, all)) throw new Error(LOST_AND_SIGNED);
+    // Signée alors qu'elle était perdue : elle repasse en « Gagné » dans le même enregistrement.
+    if (!stage && isLost(before, all)) { stage = all.find((s) => s.key === "gagne") ?? null; from = all.find((s) => s.id === before.stage_id) ?? null; }
+  }
+  if (stage?.kind === "perdu" && patch.outcome === undefined && before.outcome === "signe") values.outcome = "non_signe";
+  if (stage) { values.stage_id = stage.id; values.status = stage.legacy_status; values.stage_changed_at = new Date().toISOString(); }
   if (patch.signed_amount !== undefined) values.signed_amount = amount(patch.signed_amount);
   if (patch.value !== undefined) values.value = amount(patch.value);
   for (const k of ["setter_id", "closer_id", "next_action_at"] as const) if (patch[k] !== undefined) values[k] = patch[k] || null;

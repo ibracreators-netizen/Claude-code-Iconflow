@@ -5,7 +5,7 @@
  * Lancer : pnpm dlx tsx scripts/studio-client-selfcheck.ts
  */
 import { MemoryDb, scopeDb, type MemoryTables } from "../src/lib/marketing/db";
-import { createStage, deleteProspect, ensureStages, isSigned, listStages, updateContact, updateProspect, upsertLead, type LeadInput, type ProspectPatch } from "../src/lib/marketing/crm";
+import { createStage, deleteProspect, ensureStages, isLost, isSigned, listStages, updateContact, updateProspect, upsertLead, type LeadInput, type ProspectPatch } from "../src/lib/marketing/crm";
 import { afterContactChange, afterProspectChange, afterProspectCreated, mergeAutomations, type AutomationContext, type AutomationSettings } from "../src/lib/marketing/automations";
 import {
   clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, NAME_NEEDED, ONBOARDING_TASKS, planOf, proposalOf, propose, resultText, STUCK_AFTER_MS, studioCard, studioCatchUp, studioNotice, studioRuns, viaMarketing,
@@ -75,7 +75,7 @@ type Fake = ReturnType<typeof fakeStudio>;
     const card = async (id: string, isAdmin = true) => {
       const p = await prospect(id), row = await proposalOf(db, id), contact = p.contact_id ? await db.get<Contact>("marketing_contacts", p.contact_id) : null, snap = await fake.port.snapshot(), stages = await listStages(db, { includeInactive: true });
       const [last] = await studioRuns(db, { prospectId: id });
-      return studioCard({ admin: isAdmin, signed: isSigned(p, stages), link: linkOf(row, snap.clients, now()), plan: await planOf(db, p, contact, snap), stages: snap.stages, lastError: last && !last.ok && row?.status === "en_attente" ? last.detail : null });
+      return studioCard({ admin: isAdmin, signed: isSigned(p, stages), lost: isLost(p, stages), link: linkOf(row, snap.clients, now()), plan: await planOf(db, p, contact, snap), stages: snap.stages, lastError: last && !last.ok && row?.status === "en_attente" ? last.detail : null });
     };
     return { db, tables, ctx, fake: fake.db, port: fake.port, now, wait: (ms: number) => { clock += ms; }, lead, change, stage, prospect, stageKey, auto, admin, dismiss, link, events, card };
   };
@@ -251,6 +251,23 @@ type Fake = ReturnType<typeof fakeStudio>;
     ok("restée en plan : l'app seule ne force pas", (await w.auto(p.id)).status === "en_cours");
     const c = (await w.card(p.id))!;
     ok("l'administrateur la débloque d'un clic", c.title === "La création est restée bloquée" && c.actions[0].label === "Débloquer et réessayer" && (await w.admin(p.id)).status === "cree" && w.fake.clients.length === 1);
+  }
+
+  console.log("Affaire perdue : jamais signée, jamais de client créé");
+  { const w = await world(), lost = await w.stage("perdu"), p = await w.lead({ email: "sansnom@perdu.fr" });
+    await w.change(p.id, { outcome: "signe" }); await w.change(p.id, { stage_id: lost });
+    const before = (await w.db.get<Contact>("marketing_contacts", p.contact_id!))!, after = await updateContact(w.db, before.id, { name: "Hugo Essai", company: "Atelier Essai" });
+    ok("fiche contact complétée après « Perdu » : aucun client créé", (await afterContactChange(w.db, before, after, w.ctx)) === null && w.fake.clients.length === 0 && (await w.prospect(p.id)).outcome === "non_signe");
+    ok("la fiche ne propose plus de client, et la vente quitte « À rattraper »", (await w.card(p.id)) === null && (await w.card(p.id, false)) === null && !(await studioCatchUp(w.db, await w.port.snapshot(), w.now())).length);
+    const r = await w.admin(p.id);
+    ok("un clic depuis une page restée ouverte : refusé, rien de créé", r.status === "bloque" && r.reason === "Cette affaire est perdue" && w.fake.clients.length === 0);
+    const old = await w.lead({ name: "Ancienne Fiche", email: "ancienne@perdu.fr" }); await w.db.update("marketing_prospects", old.id, { stage_id: lost, outcome: "signe" });
+    ok("ancienne fiche « Perdu » et « Signé » : pas à rattraper, et rien ne se crée", !(await studioCatchUp(w.db, await w.port.snapshot(), w.now())).length && (await w.auto(old.id)).status === "bloque" && w.fake.clients.length === 0);
+    await w.change(old.id, { stage_id: await w.stage("proposition"), outcome: null }); const signed = await w.change(old.id, { stage_id: await w.stage("gagne") });
+    await w.change(old.id, { stage_id: lost }); const c = (await w.card(old.id))!, t = (await w.card(old.id, false))!;
+    ok("client déjà créé, puis affaire perdue : il reste, et la carte le dit", signed?.status === "cree" && w.fake.clients.length === 1 && c.title === "Cette affaire est perdue" && c.note === "Le client « Ancienne Fiche » existe toujours dans Studio." && !!c.href && !c.actions.length && t.note === "Son client existe toujours dans Studio." && !t.href, c);
+    const again = await w.change(old.id, { outcome: "signe" });
+    ok("« Signé » sur une affaire perdue : « Gagné », et le même client", await w.stageKey(old.id) === "gagne" && again?.status === "deja" && w.fake.clients.length === 1);
   }
 
   console.log("Écarter");

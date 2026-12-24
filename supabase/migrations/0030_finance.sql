@@ -384,7 +384,7 @@ $$;
 revoke all on function public.finance_clients() from public, anon;
 grant execute on function public.finance_clients() to authenticated, service_role;
 
--- Les ventes signées dans Marketing (issue « Signé » ou étape « Gagné »), et rien d'autre du CRM : ni téléphone, ni note.
+-- Les ventes signées dans Marketing (étape « Gagné », ou issue « Signé » hors étape « Perdu » : isSigned dans l'app), et rien d'autre du CRM : ni téléphone, ni note.
 -- La date suit la règle des tableaux de bord Marketing : le jour où l'affaire est passée à une étape « gagné ».
 create or replace function public.finance_sales()
 returns table (prospect_id uuid, contact_name text, company text, email text, amount_ht numeric, signed_at timestamptz,
@@ -402,7 +402,7 @@ language sql stable security definer set search_path = public as $$
     left join public.profiles closer on closer.id = p.closer_id
     left join public.profiles setter on setter.id = p.setter_id
    where (select my_has_any_module(array['finance_accueil','finance_ventes','finance_factures','finance_clients']))
-     and (p.outcome = 'signe' or s.kind = 'gagne')
+     and (s.kind = 'gagne' or (p.outcome = 'signe' and s.kind is distinct from 'perdu'))
 $$;
 revoke all on function public.finance_sales() from public, anon;
 grant execute on function public.finance_sales() to authenticated, service_role;

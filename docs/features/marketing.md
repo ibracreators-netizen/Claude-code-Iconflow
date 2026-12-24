@@ -433,7 +433,7 @@ chaque chiffre est écrite sous son intitulé.
 | Setters | Rendez-vous pris | Rendez-vous créés dans la période et attribués au setter |
 | Setters | Taux de présence | Présents ÷ (présents + absents), annulés et reportés exclus |
 | Closers | Appels tenus | Rendez-vous de la période dont il est le closer, résultat « présent » |
-| Closers | Taux de signature | Part des prospects de ces appels dont l'issue est « signé » |
+| Closers | Taux de signature | Part des prospects de ces appels qui sont signés (`isSigned`) |
 | Closers | Montant signé | Somme des montants signés HT de ces prospects |
 
 Setters classés par rendez-vous pris, closers par montant signé. **Pas assez de données** : un taux calculé sur
@@ -883,6 +883,19 @@ actions groupées, fiche, nouveau prospect, API du cockpit, résultat reçu d'iC
 trace dans l'historique. Un nouveau prospect saisi à « Gagné » pour quelqu'un qui a déjà une affaire en cours signe cette
 affaire : elle n'est pas doublée. L'import GoHighLevel et la reprise d'historique d'iClosed ne créent rien dans Studio.
 
+**Signé, une seule définition** (`isSigned`, `src/lib/marketing/crm.ts`) : à une étape de type « Gagné », ou issue « Signé »
+hors d'une étape de type « Perdu ». La fiche, les KPI, l'entonnoir, le classement, « À rattraper », l'API et Finance
+(`finance_sales()`, migration 0030) s'en servent tous.
+
+**Perdu.** Une affaire n'est jamais « Perdu » et « Signé » (tenu par `updateProspect`, donc par tous les chemins) :
+- la passer à une étape de type « Perdu » change l'issue « Signé » en « Non signé », avec sa ligne dans l'historique ;
+- demander « Perdu » et « Signé » dans le même enregistrement est refusé, avec une phrase qui demande de choisir ;
+- mettre « Signé » sur une affaire perdue la fait repasser en « Gagné ».
+
+Une affaire perdue ne crée ni ne relie aucun client, et iClosed qui redit une ancienne vente signée ne la ressort pas de
+« Perdu ». Un client déjà créé n'est jamais supprimé : la carte de la fiche dit que l'affaire est perdue et que le client
+existe toujours dans Studio.
+
 **Comment.** Le serveur écrit dans Studio avec la clé service, au nom de l'administrateur connecté, sinon du premier
 administrateur à accès complet. Un setter ou un closer qui signe ne reçoit aucun droit sur Studio. Le client arrive avec :
 - l'entreprise du contact comme nom (sinon son nom, sinon celui du prospect), son e-mail, le segment « Autre » ;
@@ -970,7 +983,7 @@ Règles de calcul (affichées sous chaque tableau, `FUNNEL_RULES`) :
 
 - *RDV pris* : au moins un rendez-vous non annulé (ou un appel noté « présent »).
 - *Présents* : un rendez-vous, ou la fiche, a le résultat « présent ».
-- *Signés* : issue « signé » ou étape de type « Gagné ». *Montant* : montant signé HT saisi.
+- *Signés* : étape de type « Gagné », ou issue « signé » hors d'une étape de type « Perdu ». *Montant* : montant signé HT saisi.
 - *Dépense* : seulement si le compte Meta Ads de l'agence est désigné (Marketing › Réglages › Publicité Meta Ads). Sinon les
   coûts restent vides : aucun chiffre inventé. Par page, la dépense d'une campagne est répartie au prorata de
   ses leads ; la dépense des campagnes sans lead est signalée à part.

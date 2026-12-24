@@ -1,7 +1,8 @@
 import "server-only";
 import { after } from "next/server";
 import { canAccess } from "@/lib/permissions";
-import type { Db } from "./db";
+import { isSigned } from "./crm";
+import type { Db, Filter } from "./db";
 import { members, salesRole, stagesFor, type Crm } from "./crm-server";
 import { canSeeKpiLinkEntries, kpiLinkData } from "./kpi-links-server";
 import { googleReady, myGoogleAccount, syncGoogleDue } from "./google/sync";
@@ -207,9 +208,10 @@ export function refreshGoogleAfterResponse(): void {
 
 /* ─────────────────────────── Prospects (petit état) ─────────────────────────── */
 
+type Deal = Pick<Prospect, "id" | "signed_amount" | "stage_id" | "outcome">;
 export interface ProspectSummary { open: number; signed: number; amount: number }
 /**
- * Prospects en cours (étape « ouverte ») et signés sur la période (passés à une étape « Gagné » depuis `fromIso`),
+ * Prospects en cours (étape « ouverte ») et signés sur la période (isSigned, dernier changement d'étape depuis `fromIso`),
  * avec la somme de leurs montants signés HT. Lus sous les droits du compte : un commercial ne compte que les siens.
  * `null` sans accès aux Prospects.
  */
@@ -218,10 +220,13 @@ export async function prospectSummary(crm: Crm, fromIso: string): Promise<Prospe
   try {
     const stages = await stagesFor(crm);
     const open = stages.filter((s) => s.kind === "ouvert").map((s) => s.id), won = stages.filter((s) => s.kind === "gagne").map((s) => s.id);
-    const [count, signed] = await Promise.all([
+    const columns = "id,signed_amount,stage_id,outcome", since: Filter = ["gte", "stage_changed_at", fromIso];
+    const [count, atStage, byOutcome] = await Promise.all([
       open.length ? crm.db.count("marketing_prospects", [["in", "stage_id", open]]) : Promise.resolve(0),
-      won.length ? crm.db.list<Pick<Prospect, "id" | "signed_amount">>("marketing_prospects", { where: [["in", "stage_id", won], ["gte", "stage_changed_at", fromIso]], columns: "id,signed_amount", limit: 5000 }) : Promise.resolve([]),
+      won.length ? crm.db.list<Deal>("marketing_prospects", { where: [["in", "stage_id", won], since], columns, limit: 5000 }) : Promise.resolve([]),
+      crm.db.list<Deal>("marketing_prospects", { where: [["eq", "outcome", "signe"], since], columns, limit: 5000 }),
     ]);
+    const signed = [...new Map([...atStage, ...byOutcome].map((p) => [p.id, p])).values()].filter((p) => isSigned(p, stages));
     return { open: count, signed: signed.length, amount: Math.round(signed.reduce((s, p) => s + (Number(p.signed_amount) || 0), 0) * 100) / 100 };
   } catch { return null; }
 }
