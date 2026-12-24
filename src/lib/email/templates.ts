@@ -147,6 +147,30 @@ export function marketingInviteEmail(i: { name: string | null; inviter: string |
   };
 }
 
+/** Invitation d'un comptable dans IconFlow Finance. `message` : un mot de l'administrateur, facultatif, cité tel quel. */
+export function financeInviteEmail(i: { name: string | null; inviter: string | null; message?: string | null; link: string }): EmailContent {
+  const first = firstName(i.name);
+  const inviter = i.inviter?.trim() || "L'équipe Iconflow";
+  const note = (i.message ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  return {
+    subject: "Ton accès à IconFlow Finance",
+    ...render({
+      badge: "Finance",
+      signature: null,
+      preheader: `${inviter} t'ouvre IconFlow Finance : crée ton mot de passe en un clic.`,
+      title: first ? `Bienvenue dans Finance, ${first}.` : "Bienvenue dans Finance.",
+      paragraphs: [
+        `${inviter} t'ouvre IconFlow Finance, l'application où l'agence suit ses ventes, ses factures et ses dépenses.`,
+        ...note.map((l, n) => `${n === 0 ? "« " : ""}${l}${n === note.length - 1 ? " »" : ""}`),
+        "Ton compte est prêt : ouvre-le en un clic, tu choisiras ton mot de passe à la première connexion.",
+      ],
+      cta: { label: "Créer mon mot de passe", url: i.link },
+      note: `Ce lien est personnel et ne sert qu'une fois. S'il ne marche plus, demande une nouvelle invitation à ${inviter}.`,
+      footer: `Tu reçois cet email ${/^[aeiouéèêh]/i.test(inviter) ? "parce qu'" : "parce que "}${inviter} t'a invité dans IconFlow Finance. — Iconflow`,
+    }),
+  };
+}
+
 /** Ouverture d'un espace client (vouvoiement). */
 export function clientInviteEmail(i: { name: string | null; clientName: string | null; inviter: string | null; link: string }): EmailContent {
   const first = firstName(i.name);
