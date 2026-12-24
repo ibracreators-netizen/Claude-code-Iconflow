@@ -9,9 +9,10 @@ import type { Db } from "@/lib/marketing/db";
 import { isLinked, studioNotice, type StudioNotice, type StudioResult } from "@/lib/marketing/studio-client";
 import { sendLeadEmail } from "@/lib/marketing/lead-email";
 import { googleCallsOfProspect, ignoreGoogleCalls } from "@/lib/marketing/google/calls-to-prospects";
-import { KPI_FIELDS, kpiValueError, mergeKpiMetrics, type Contact, type EmailTemplate, type KpiEntry, type Prospect, type StageKind, type TaskKind } from "@/lib/marketing/types";
+import { KPI_FIELDS, kpiValueError, mergeKpiMetrics, type Contact, type EmailTemplate, type KpiEntry, type Member, type Prospect, type StageKind, type TaskKind } from "@/lib/marketing/types";
 
 const rev = () => { revalidatePath("/marketing", "layout"); };
+const namesOf = (team: Member[]): Record<string, string> => Object.fromEntries(team.map((m) => [m.id, m.name]));
 /** Un setter ou un closer ne crée un prospect que pour lui-même. */
 const ownership = (c: Crm): { setter_id?: string; closer_id?: string } => { const r = salesRole(c.session); return r === "setter" ? { setter_id: c.session.user.id } : r === "closer" ? { closer_id: c.session.user.id } : {}; };
 /**
@@ -27,11 +28,11 @@ const friendly = (e: unknown): never => { const m = String((e as { message?: str
  * connecté : un closer qui signe déclenche la création du client sans recevoir aucun droit sur Studio. Une erreur ici
  * n'annule jamais ce qui vient d'être enregistré.
  */
-async function automate(c: Crm, fn: (sys: Db, ctx: AutomationContext) => Promise<StudioResult | null>): Promise<StudioNotice | null> {
+async function automate(c: Crm, fn: (sys: Db, ctx: AutomationContext) => Promise<StudioResult | null>, team?: Member[]): Promise<StudioNotice | null> {
   const sys = systemDb();
   if (!sys) return null;
   try {
-    const res = await fn(sys, await automationContext(sys, { members: await members(), session: c.session }));
+    const res = await fn(sys, await automationContext(sys, { members: team ?? await members(), session: c.session }));
     if (res && isLinked(res)) revalidatePath("/studio", "layout");
     return studioNotice(res, !isAdmin(c.session));
   }
@@ -61,17 +62,21 @@ export async function createProspectAction(input: crm.LeadInput) {
   return run(async () => {
     const c = await crmAction("marketing_prospects");
     const r = await crm.upsertLead(c.db, { ...owned(c, input), source: input.source ?? "manuel" }, { kind: "cree", label: "Saisie à la main" }).catch(friendly);
+    const out = { prospectId: r.prospect.id, contactId: r.contact.id, createdProspect: r.createdProspect };
     // Créé directement à l'étape « Gagné » : signé comme les autres.
-    const studio = r.createdProspect ? await automate(c, (sys, ctx) => afterProspectCreated(sys, r.prospect, ctx)) : null;
-    rev(); return { prospectId: r.prospect.id, contactId: r.contact.id, createdProspect: r.createdProspect, studio };
+    if (r.createdProspect) { const studio = await automate(c, (sys, ctx) => afterProspectCreated(sys, r.prospect, ctx)); rev(); return { ...out, won: null, studio }; }
+    // « Gagné » choisi pour quelqu'un qui a déjà une affaire en cours : c'est cette affaire qui est signée.
+    const won = (await crm.listStages(c.db)).find((s) => s.key === input.stage_key && s.kind === "gagne");
+    if (won) return { ...out, won: won.name, studio: (await saveProspect(c, r.prospect.id, { stage_id: won.id })).studio };
+    rev(); return { ...out, won: null, studio: null };
   });
 }
 async function saveProspect(c: Crm, id: string, patch: crm.ProspectPatch): Promise<{ id: string; studio: StudioNotice | null }> {
   // Attribuer un prospect est réservé à l'administrateur et aux membres agence. C'est l'application qui l'empêche :
   // la base ne bloque pas encore un commercial qui change setter_id ou closer_id sur ses propres prospects.
   if (salesRole(c.session)) { delete patch.setter_id; delete patch.closer_id; }
-  const { before, after } = await crm.updateProspect(c.db, id, patch, await memberNames());
-  const studio = await automate(c, (sys, ctx) => afterProspectChange(sys, before, after, ctx));
+  const team = await members(), { before, after } = await crm.updateProspect(c.db, id, patch, namesOf(team));
+  const studio = await automate(c, (sys, ctx) => afterProspectChange(sys, before, after, ctx), team);
   rev(); return { id: after.id, studio };
 }
 export async function updateProspectAction(id: string, patch: crm.ProspectPatch) {
@@ -113,7 +118,7 @@ export async function bulkUpdateProspectsAction(ids: string[], patch: { stage_id
     if (!Object.keys(clean).length) throw new Error("Choisis ce qu'il faut changer.");
     // Un lot de ventes signées crée des clients dans Studio pendant 20 secondes au plus : le reste attend, dans
     // Réglages › Intégrations › IconFlow Studio (« À rattraper »). Les prospects, eux, sont tous mis à jour.
-    const names = await memberNames(), sys = systemDb(), ctx = sys ? await automationContext(sys, { members: await members(), session: c.session, studioUntil: Date.now() + 20_000 }) : null;
+    const team = await members(), names = namesOf(team), sys = systemDb(), ctx = sys ? await automationContext(sys, { members: team, session: c.session, studioUntil: Date.now() + 20_000 }) : null;
     let done = 0, linked = 0, waiting = 0;
     for (const id of list) {
       const { before, after } = await crm.updateProspect(c.db, id, clean, names);

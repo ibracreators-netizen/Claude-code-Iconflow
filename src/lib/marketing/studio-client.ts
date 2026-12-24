@@ -115,7 +115,7 @@ function freeSlug(base: string, clients: StudioClient[]): string {
  * Décide sans rien écrire. Dans l'ordre : le client déjà relié à une autre affaire du même contact, puis le client au
  * même e-mail (le sien, puis celui d'un de ses contacts). Le même nom seul ne suffit pas : l'administrateur choisit.
  */
-export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email">; contact: Pick<Contact, "company" | "name" | "email"> | null; studio: StudioSnapshot; siblings?: string[]; choice?: StudioChoice | null }): StudioPlan {
+export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email" | "contact_id">; contact: Pick<Contact, "company" | "name" | "email"> | null; studio: StudioSnapshot; siblings?: string[]; choice?: StudioChoice | null }): StudioPlan {
   const { prospect, contact, studio, choice } = input, { clients, stages } = studio;
   const name = clientNameOf(prospect, contact), email = emailOf(prospect, contact);
   const link = (client: StudioClient): StudioPlan => ({ kind: "relier", client, restart: finished(client, stages) });
@@ -141,8 +141,9 @@ export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email
     if (twins.length) return { kind: "choix", why: "nom", candidates: twins };
   }
   if (!name) return { kind: "nom" };
-  // Un nom sans lettre latine ni chiffre ne donne aucun repère : on en tire un de l'identifiant, le nom affiché ne change pas.
-  return { kind: "creer", name, slug: freeSlug(slugify(name) || `client-${slugify(prospect.id).slice(0, 8)}`, clients) };
+  // Un nom sans lettre latine ni chiffre ne donne aucun repère : on en tire un du contact (le même pour toutes ses
+  // affaires, donc jamais deux clients pour deux signatures simultanées). Le nom affiché ne change pas.
+  return { kind: "creer", name, slug: freeSlug(slugify(name) || `client-${slugify(prospect.contact_id ?? prospect.id).slice(0, 8)}`, clients) };
 }
 /** Pourquoi rien n'est créé, en clair. `team` : pour l'équipe commerciale, sans rien dire des clients de Studio. */
 export function blockedText(plan: Extract<StudioPlan, { kind: "nom" | "choix" }>, team = false): string {
@@ -186,8 +187,11 @@ const plural = (n: number, one: string) => `${n} ${one}${n > 1 ? "s" : ""}`;
 
 /** Écrit un essai au journal des automatisations (carte « IconFlow Studio » des Réglages) et dans la chronologie. Au mieux. */
 async function trace(db: Db, prospectId: string, at: Date, entry: { ok: boolean; action: string; detail?: string | null; author?: string | null }) {
-  try { await db.insert("marketing_automation_runs", { rule: "signed", dedupe_key: `${RUN_KEY}${prospectId}:${at.toISOString()}`, prospect_id: prospectId, action: entry.action.slice(0, 300), ok: entry.ok, detail: entry.detail?.slice(0, 400) ?? null }); } catch { /* journal absent : la création compte plus que sa trace */ }
-  try { await db.insert("marketing_prospect_events", { prospect_id: prospectId, kind: "automatisation", data: { regle: "Client dans Studio", detail: entry.action }, created_by: entry.author ?? db.actor }); } catch { /* suite */ }
+  // Un journal absent n'arrête rien : la création compte plus que sa trace.
+  await Promise.allSettled([
+    db.insert("marketing_automation_runs", { rule: "signed", dedupe_key: `${RUN_KEY}${prospectId}:${at.toISOString()}`, prospect_id: prospectId, action: entry.action.slice(0, 300), ok: entry.ok, detail: entry.detail?.slice(0, 400) ?? null }),
+    db.insert("marketing_prospect_events", { prospect_id: prospectId, kind: "automatisation", data: { regle: "Client dans Studio", detail: entry.action }, created_by: entry.author ?? db.actor }),
+  ]);
 }
 /** Clients déjà reliés aux autres affaires du même contact. */
 async function siblingClients(db: Db, prospect: Pick<Prospect, "id" | "contact_id">): Promise<string[]> {
@@ -213,7 +217,6 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
   const prospect = await db.get<Prospect>("marketing_prospects", prospectId);
   if (!prospect) throw new Error("Prospect introuvable.");
   const contact = prospect.contact_id ? await db.get<Contact>("marketing_contacts", prospect.contact_id) : null;
-  const siblings = await siblingClients(db, prospect);
   const failed = async (e: unknown) => {
     const reason = messageOf(e) || "erreur inconnue";
     await trace(db, prospectId, now(), { ok: false, action: "Client pas créé dans Studio : une erreur est survenue", detail: reason, author });
@@ -221,8 +224,9 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
   };
 
   for (let turn = 0; turn < 5; turn++) {
-    // La proposition est relue à chaque tour, AVANT Studio : un client tout juste relié est alors forcément vu.
-    const row = await propose(db, prospectId);
+    // La proposition et les autres affaires du contact sont relues à chaque tour, AVANT Studio : un client tout juste
+    // relié est alors forcément vu.
+    const [row, siblings] = await Promise.all([propose(db, prospectId), siblingClients(db, prospect)]);
     let snap: StudioSnapshot;
     try { snap = await studio.snapshot(); } catch (e) { return failed(e); }
     const link = linkOf(row, snap.clients, now());
@@ -276,18 +280,26 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
   return studioResult("en_cours", { teamReason: "La création du client est en cours" });
 }
 
-/** Le client arrive prêt à démarrer. Au mieux : si l'une de ces écritures échoue, il reste créé et l'app dit ce qui manque. */
+/**
+ * Le client arrive prêt à démarrer. Au mieux : si l'une de ces écritures échoue, il reste créé et l'app dit ce qui manque.
+ * Elles ne dépendent pas l'une de l'autre et partent ensemble : la personne qui signe attend moins. Seules les tâches
+ * se suivent, pour garder leur ordre.
+ */
 async function welcome(studio: StudioPort, client: { id: string; name: string }, from: { start: StudioStage | null; prospect: Prospect; contact: Contact | null; now: Date }): Promise<{ missing: string[]; summary: string }> {
   const missing: string[] = [], { start, prospect, contact } = from;
   const attempt = async (write: () => Promise<void>) => { try { await write(); return true; } catch { return false; } };
-  if (start && !(await attempt(() => studio.startAt(client.id, start.key)))) missing.push(`l'étape « ${start.label} »`);
   const person = text(contact?.name) ?? text(prospect.name), email = emailOf(prospect, contact), phone = text(contact?.phone) ?? text(prospect.phone);
-  if ((person || email || phone) && !(await attempt(() => studio.addContact(client.id, { name: person ?? client.name, email, phone })))) missing.push("le contact principal");
   const day = (n: number) => new Date(from.now.getTime() + n * 86_400_000).toISOString().slice(0, 10);
-  let tasks = 0;
-  for (const [i, title] of ONBOARDING_TASKS.entries()) if (await attempt(() => studio.addTask(client.id, { title, due: day(2 + i * 2) }))) tasks++;
+  const addTasks = async () => { let done = 0; for (const [i, title] of ONBOARDING_TASKS.entries()) if (await attempt(() => studio.addTask(client.id, { title, due: day(2 + i * 2) }))) done++; return done; };
+  const [placed, reachable, tasks, brief] = await Promise.all([
+    !start || attempt(() => studio.startAt(client.id, start.key)),
+    !(person || email || phone) || attempt(() => studio.addContact(client.id, { name: person ?? client.name, email, phone })),
+    addTasks(),
+    attempt(() => studio.addBrief(client.id, { month: day(0).slice(0, 7), title: `Premier brief · ${client.name}` })),
+  ]);
+  if (start && !placed) missing.push(`l'étape « ${start.label} »`);
+  if (!reachable) missing.push("le contact principal");
   if (tasks < ONBOARDING_TASKS.length) missing.push(`${plural(ONBOARDING_TASKS.length - tasks, "tâche")} d'onboarding`);
-  const brief = await attempt(() => studio.addBrief(client.id, { month: day(0).slice(0, 7), title: `Premier brief · ${client.name}` }));
   if (!brief) missing.push("le premier brief");
   const summary = [`Client « ${client.name} » créé dans Studio`, tasks ? `${plural(tasks, "tâche")} d'onboarding` : null, brief ? "premier brief ouvert" : null, missing.length ? `il manque : ${missing.join(", ")}` : null];
   return { missing, summary: summary.filter(Boolean).join(" · ") };

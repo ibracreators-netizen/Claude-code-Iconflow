@@ -66,6 +66,7 @@ export function NewProspectForm({ stages, members, initialStage, salesRole }: { 
       refresh: false,
       onSuccess: (r) => {
         if (r.createdProspect) toastSaved("Prospect ajouté.", r.studio);
+        else if (r.won) toastSaved(`Ce contact avait déjà un prospect en cours : il est passé en « ${r.won} ».`, r.studio);
         else toast.info("Ce contact avait déjà un prospect en cours : il a été complété, rien n'a été écrasé.");
         router.push(`/marketing/crm/${r.prospectId}`);
       },
@@ -107,7 +108,7 @@ export function NewProspectForm({ stages, members, initialStage, salesRole }: { 
                 <button type="button" onClick={() => { setPicked(null); setMode("recherche"); }} aria-label="Changer de contact" className="inline-flex size-10 shrink-0 items-center justify-center rounded-full text-mk-icon transition hover:bg-mk-chip"><X className="size-5" /></button>
               </div>
               {picked.openDeal ? (
-                <p className={HINT}>Ce contact a déjà un prospect en cours{picked.openDeal.stage ? <> (« {picked.openDeal.stage} »)</> : null} : il sera complété, pas doublé. <Link href={`/marketing/crm/${picked.openDeal.id}`} className="font-medium text-accent-2 underline">L&apos;ouvrir</Link></p>
+                <p className={HINT}>Ce contact a déjà un prospect en cours{picked.openDeal.stage ? <> (« {picked.openDeal.stage} »)</> : null} : {current?.kind === "gagne" ? `il passera en « ${current.name} ».` : "il sera complété, pas doublé."} <Link href={`/marketing/crm/${picked.openDeal.id}`} className="font-medium text-accent-2 underline">L&apos;ouvrir</Link></p>
               ) : <p className={HINT}>Un nouveau prospect sera créé pour ce contact.</p>}
             </>
           ) : mode === "recherche" ? (

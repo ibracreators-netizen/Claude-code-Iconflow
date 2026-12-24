@@ -880,7 +880,8 @@ Non vérifié en production : rien de ce module n'a tourné sur la vraie base ni
 
 **Quand.** Dès l'issue « Signé » ou l'étape « Gagné », par tous les chemins : kanban, menu d'une carte, téléphone, liste,
 actions groupées, fiche, nouveau prospect, API du cockpit, résultat reçu d'iClosed. Poser l'une pose l'autre, avec sa
-trace dans l'historique. L'import GoHighLevel et la reprise d'historique d'iClosed ne créent rien dans Studio.
+trace dans l'historique. Un nouveau prospect saisi à « Gagné » pour quelqu'un qui a déjà une affaire en cours signe cette
+affaire : elle n'est pas doublée. L'import GoHighLevel et la reprise d'historique d'iClosed ne créent rien dans Studio.
 
 **Comment.** Le serveur écrit dans Studio avec la clé service, au nom de l'administrateur connecté, sinon du premier
 administrateur à accès complet. Un setter ou un closer qui signe ne reçoit aucun droit sur Studio. Le client arrive avec :
@@ -1070,7 +1071,7 @@ Hors migration, à la main : `supabase/ops/marketing_planificateur.sql`.
   désactivé ou renouvelé, totaux déclarés, jeton masqué dans le journal (52 vérifications).
 - `supabase/tests/marketing_automations.sql` : une action par clé, journal en lecture seule, propositions réservées à l'administrateur (5 blocs).
 - `pnpm dlx tsx scripts/automations-selfcheck.ts` : les six règles, tour de rôle, délais, rejouabilité, rien vers un prospect par défaut (45 vérifications).
-- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce que voit l'équipe commerciale (112 vérifications).
+- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce que voit l'équipe commerciale (115 vérifications).
 - `pnpm dlx tsx scripts/leads-inbox-selfcheck.ts` : traitement des leads et alertes regroupées, hors ligne (42 vérifications).
 
 Le code tolère un déploiement avant les migrations (page Réception : bandeau « migration 0017 non appliquée »,
