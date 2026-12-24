@@ -23,8 +23,8 @@ async function previewCounts(store: ClientStore): Promise<ShellCounts> {
 /** Bandeau d'aperçu : un membre de l'agence voit l'espace du client, sans pouvoir agir à sa place. */
 function PreviewNotice({ name }: { name: string }) {
   return (
-    <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-info/30 bg-info/10 px-4 py-2.5 text-[13.5px]" role="status">
-      <Eye className="size-4 shrink-0 text-info" />
+    <div className="mb-6 flex flex-wrap items-center gap-3 rounded-xl border border-accent/30 bg-accent-soft px-4 py-2.5 text-[13.5px]" role="status">
+      <Eye className="size-4 shrink-0 text-accent" />
       <p className="min-w-0 flex-1"><span className="font-semibold">Aperçu :</span> vous voyez l&apos;espace de <span className="font-semibold">{name}</span> comme le client. Les actions sont désactivées.</p>
       <form action={endClientPreview}><button type="submit" className={buttonVariants({ variant: "secondary", size: "sm" })}><Undo2 />Quitter l&apos;aperçu</button></form>
     </div>

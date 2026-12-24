@@ -10,6 +10,7 @@ import { classifyInfra } from "@/lib/infra-errors";
 import { canAccess, homeFor, type ModuleKey } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { demoLetterhead } from "./demo-store";
 import { DEFAULT_PREFS, EMPTY_ISSUER, type ClientBilling, type FinancePrefs, type Issuer } from "./types";
 
 /** Tout ce qu'il faut pour imprimer une pièce, une fois le droit de la lire vérifié. */
@@ -57,18 +58,12 @@ async function buyer(store: DataStore, id: string): Promise<Printable["client"]>
 /** `ready` : la base a de quoi enregistrer ces informations (migration 0030 appliquée). */
 type Head = Pick<Printable, "issuer" | "prefs" | "billing"> & { ready: boolean };
 type Json = Record<string, unknown>;
-/** Démo de Finance, posée en mémoire par son magasin (finance/demo-store.ts) ; absente tant que personne n'a ouvert Finance. */
-const demoHead = (globalThis as { __iconflowFinanceDemo?: { issuer?: Partial<Issuer>; prefs?: Partial<FinancePrefs>; billing?: ClientBilling[] } });
-
 /**
  * Émetteur, choix de TVA et coordonnées de facturation du client. La clé service passe outre les droits du compte : à n'appeler qu'après avoir
  * vérifié qu'il peut lire cette pièce. Sans la migration 0030, rien n'est rempli et la page s'imprime comme avant.
  */
 async function letterhead(store: DataStore, invoice: Invoice): Promise<Head> {
-  if (store.session.demo) {
-    const demo = demoHead.__iconflowFinanceDemo;
-    return { ready: !!demo, issuer: { ...EMPTY_ISSUER, ...demo?.issuer }, prefs: { ...DEFAULT_PREFS, ...demo?.prefs }, billing: demo?.billing?.find((b) => b.client_id === invoice.client_id) ?? null };
-  }
+  if (store.session.demo) return { ready: true, ...demoLetterhead(invoice.client_id) };
   const admin = createAdminClient(), db = admin ?? (await createClient());
   let ready = true;
   const rows = async (q: PromiseLike<{ data: unknown; error: { message: string; code?: string } | null }>): Promise<Json[]> => {

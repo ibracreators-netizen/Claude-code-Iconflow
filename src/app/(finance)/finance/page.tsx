@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/misc";
 import { allowedModules } from "@/lib/permissions";
 import { Shortcuts } from "./_components/shortcuts";
-import { financeSession } from "./_lib/guard";
+import { financeSession } from "@/lib/finance/session";
 
 // Titre complet : le modèle « … · IconFlow Finance » du cadre ne vaut que pour les pages en dessous.
 export const metadata: Metadata = { title: { absolute: "Tableau de bord · IconFlow Finance" } };

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import type { FinanceStore } from "@/lib/finance/store";
 import { allowedModules, canAccess } from "@/lib/permissions";
-import { financeSession } from "../_lib/guard";
+import { financeSession } from "@/lib/finance/session";
 import { searchFinance } from "../_lib/search";
 import { SearchView } from "./rechercher-client";
 

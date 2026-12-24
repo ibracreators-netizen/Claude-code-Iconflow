@@ -35,6 +35,11 @@ function demo(): FinanceDemo {
   }
   return g.__iconflowFinanceDemo!;
 }
+/** En-tête d'une pièce imprimée en démo : émetteur, choix de TVA et coordonnées du client. */
+export function demoLetterhead(clientId: string): { issuer: Issuer; prefs: FinancePrefs; billing: ClientBilling | null } {
+  const d = demo();
+  return structuredClone({ issuer: d.issuer, prefs: d.prefs, billing: d.billing.find((b) => b.client_id === clientId) ?? null });
+}
 function seedInvoices(s: FinanceSeed): void {
   const t = demoFinanceTables(), by = t.profiles.find((p) => p.role === "agency" && p.permissions === null)?.id ?? null;
   for (const x of s.invoices) {

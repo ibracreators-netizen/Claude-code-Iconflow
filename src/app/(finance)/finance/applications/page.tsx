@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { allowedModules } from "@/lib/permissions";
-import { financeSession } from "../_lib/guard";
+import { financeSession } from "@/lib/finance/session";
 import { FinanceApps } from "./apps-view";
 
 export const metadata: Metadata = { title: "Applications" };

@@ -3,7 +3,7 @@ import { PasswordForm } from "@/components/account/password-form";
 import { ProfileForm } from "@/components/marketing/profile-form";
 import { allowedModulesIn, hasFullAccess, moduleLabel } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { financeSession } from "../_lib/guard";
+import { financeSession } from "@/lib/finance/session";
 
 export const metadata: Metadata = { title: "Mon profil" };
 

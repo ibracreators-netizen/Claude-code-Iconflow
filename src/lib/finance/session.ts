@@ -2,7 +2,7 @@ import "server-only";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { getSession } from "@/lib/auth/session";
-import { StoreError } from "@/lib/data/store";
+import { StoreError, type Session } from "@/lib/data/store";
 import { demoTables } from "@/lib/marketing/demo-store";
 import { canAccess, canAccessSpace, homeFor, type ModuleKey } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
@@ -39,6 +39,10 @@ export async function requireFinance(module: ModuleKey): Promise<FinanceStore> {
   const store = await requireFinanceSpace(), { profile } = store.session;
   if (!canAccess(profile, module)) redirect(nextFinancePage(profile, module));
   return store;
+}
+/** La session seule, pour une page qui ne lit pas les comptes (profil, équipe, paramètres, recherche). `module` : le droit que demande la page. */
+export async function financeSession(module?: ModuleKey): Promise<Session> {
+  return (await (module ? requireFinance(module) : requireFinanceSpace())).session;
 }
 /** Magasin pour une server action ou un export : l'un des modules suffit. Sinon StoreError("forbidden_module"). */
 export async function getFinanceStoreFor(...modules: ModuleKey[]): Promise<FinanceStore> {

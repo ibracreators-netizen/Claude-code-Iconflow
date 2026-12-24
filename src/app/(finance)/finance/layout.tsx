@@ -6,7 +6,7 @@ import { FINANCE_MIGRATION } from "@/lib/finance/types";
 import { spaceLinks } from "@/lib/marketing/spaces";
 import { allowedModules } from "@/lib/permissions";
 import { isInfraError, setupChecks } from "@/lib/supabase/diagnostics";
-import { financeSession } from "./_lib/guard";
+import { financeSession } from "@/lib/finance/session";
 import { financeOutdated } from "./_lib/schema";
 
 /* Finance est une application à part : son nom, son icône et son fichier d'installation (téléphone). */

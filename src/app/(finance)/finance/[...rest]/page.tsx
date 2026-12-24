@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { financeSession } from "../_lib/guard";
+import { financeSession } from "@/lib/finance/session";
 
 export const metadata: Metadata = { title: "Page introuvable" };
 

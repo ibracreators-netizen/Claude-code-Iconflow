@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { financeTeam } from "@/lib/finance/team";
 import { fmt } from "@/lib/utils";
-import { financeSession } from "../_lib/guard";
+import { financeSession } from "@/lib/finance/session";
 import { TeamView, type TeamRow } from "./_components/team-view";
 
 export const metadata: Metadata = { title: "Équipe et accès" };

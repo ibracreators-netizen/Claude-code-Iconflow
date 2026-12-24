@@ -7,7 +7,7 @@ import { MkSettingsGroup, MkSettingsRow } from "@/components/marketing/ui";
 import { spaceLinks } from "@/lib/marketing/spaces";
 import { canAccess } from "@/lib/permissions";
 import pkg from "../../../../../package.json";
-import { financeSession } from "../_lib/guard";
+import { financeSession } from "@/lib/finance/session";
 
 export const metadata: Metadata = { title: "Paramètres" };
 
