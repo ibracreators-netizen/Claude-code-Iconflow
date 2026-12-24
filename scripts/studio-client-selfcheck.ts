@@ -68,6 +68,7 @@ type Fake = ReturnType<typeof fakeStudio>;
     const stageKey = async (id: string) => (await listStages(db, { includeInactive: true })).find((s) => s.id === tables.marketing_prospects.find((p) => p.id === id)!.stage_id)?.key ?? null;
     const auto = (id: string) => ensureStudioClient(db, fake.port, id, { by: "auto", now });
     const admin = (id: string, choice?: Parameters<typeof ensureStudioClient>[3]["choice"]) => ensureStudioClient(db, fake.port, id, { by: "admin", author: ADMIN, choice, now });
+    const dismiss = (id: string) => dismissStudioClient(db, id, { author: ADMIN, now: now(), exists: async (c) => fake.db.clients.some((x) => x.id === c) });
     const link = async (id: string) => linkOf(await proposalOf(db, id), fake.db.clients, now());
     const events = (id: string, kind?: string) => (tables.marketing_prospect_events ?? []).filter((e) => e.prospect_id === id && (!kind || e.kind === kind));
     /** Contenu de la carte, telle que la fiche la reçoit. */
@@ -76,7 +77,7 @@ type Fake = ReturnType<typeof fakeStudio>;
       const [last] = await studioRuns(db, { prospectId: id });
       return studioCard({ admin: isAdmin, signed: isSigned(p, stages), link: linkOf(row, snap.clients, now()), plan: await planOf(db, p, contact, snap), stages: snap.stages, lastError: last && !last.ok && row?.status === "en_attente" ? last.detail : null });
     };
-    return { db, tables, ctx, fake: fake.db, port: fake.port, now, wait: (ms: number) => { clock += ms; }, lead, change, stage, prospect, stageKey, auto, admin, link, events, card };
+    return { db, tables, ctx, fake: fake.db, port: fake.port, now, wait: (ms: number) => { clock += ms; }, lead, change, stage, prospect, stageKey, auto, admin, dismiss, link, events, card };
   };
 
   console.log("Création du client");
@@ -245,11 +246,20 @@ type Fake = ReturnType<typeof fakeStudio>;
 
   console.log("Écarter");
   { const w = await world(fakeStudio(), { create_client: false }), p = await w.lead({ name: "Non Merci", email: "non@x.fr" });
-    await w.change(p.id, { outcome: "signe" }); await dismissStudioClient(w.db, p.id, ADMIN, w.now());
+    await w.change(p.id, { outcome: "signe" }); await w.dismiss(p.id);
     const row = (await proposalOf(w.db, p.id)) as Proposal;
     ok("« Ignorer » : écarté, par qui et quand", row.status === "ignoree" && row.decided_by === ADMIN && !!row.decided_at);
     ok("plus rien ne le relance, sauf l'administrateur", (await w.auto(p.id)).status === "ecarte" && w.fake.clients.length === 0 && (await w.card(p.id))!.actions[0].do === "creer" && (await w.admin(p.id)).status === "cree");
-    ok("écarter deux fois : refusé en clair", await dismissStudioClient(w.db, p.id, ADMIN, w.now()).then(() => false, (e: Error) => e.message === "Cette proposition a déjà été traitée."));
+    ok("écarter deux fois : refusé en clair", await w.dismiss(p.id).then(() => false, (e: Error) => e.message === "Cette proposition a déjà été traitée."));
+  }
+  { const w = await world(), p = await w.lead({ name: "Parti Exprès", email: "expres@x.fr" });
+    await w.change(p.id, { outcome: "signe" });
+    ok("client bien présent dans Studio : « Ignorer » est refusé, le lien reste", await w.dismiss(p.id).then(() => false, () => true) && (await w.link(p.id)).kind === "relie");
+    w.fake.clients.length = 0; w.fake.contactEmails.length = 0;
+    ok("client supprimé dans Studio : la fiche propose de le recréer ou d'ignorer la vente", (await w.card(p.id))!.actions.map((a) => a.label).join() === "Recréer le client,Ignorer" && (await studioCatchUp(w.db, await w.port.snapshot(), w.now()))[0]?.action === "recreer");
+    await w.dismiss(p.id); const c = (await w.card(p.id))!, t = (await w.card(p.id, false))!;
+    ok("ignorée : elle quitte « À rattraper », et la fiche dit toujours « Client supprimé dans Studio »", !(await studioCatchUp(w.db, await w.port.snapshot(), w.now())).length && c.title === "Client supprimé dans Studio" && c.actions.map((a) => a.label).join() === "Recréer le client" && t.title === c.title && !t.actions.length);
+    ok("… et l'administrateur peut encore le recréer", (await w.auto(p.id)).status === "ecarte" && (await w.admin(p.id)).status === "cree" && w.fake.clients.length === 1);
   }
 
   console.log("Déclenchement : tous les chemins");

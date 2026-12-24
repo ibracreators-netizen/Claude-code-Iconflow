@@ -52,14 +52,16 @@ export const NAME_NEEDED = "Renseigne le nom ou l'entreprise du contact";
 const TABLE = "marketing_client_proposals";
 export interface Proposal { id: string; prospect_id: string; status: "en_attente" | "cree" | "ignoree"; client_id: string | null; decided_by: string | null; decided_at: string | null; created_at: string }
 export type StudioLink =
-  | { kind: "aucun" } | { kind: "attente" } | { kind: "ecarte" } | { kind: "supprime" }
+  | { kind: "aucun" } | { kind: "attente" } | { kind: "supprime" }
+  /** `deleted` : écarté après la suppression du client dans Studio. */
+  | { kind: "ecarte"; deleted: boolean }
   | { kind: "en_cours"; stuck: boolean }
   | { kind: "relie"; client: StudioClient };
 
 /** Où en est le lien, avec les clients de Studio qui existent maintenant (au moins celui de la proposition). */
 export function linkOf(row: Proposal | null | undefined, clients: StudioClient[], now: Date = new Date()): StudioLink {
   if (!row) return { kind: "aucun" };
-  if (row.status === "ignoree") return { kind: "ecarte" };
+  if (row.status === "ignoree") return { kind: "ecarte", deleted: !!row.client_id };
   if (row.status === "en_attente" && row.decided_at) return { kind: "en_cours", stuck: now.getTime() - Date.parse(row.decided_at) > STUCK_AFTER_MS };
   const client = row.client_id ? clients.find((c) => c.id === row.client_id) : undefined;
   if (row.status === "cree" && client) return { kind: "relie", client };
@@ -291,11 +293,15 @@ async function welcome(studio: StudioPort, client: { id: string; name: string },
   return { missing, summary: summary.filter(Boolean).join(" · ") };
 }
 
-/** Écarte la création pour ce prospect : plus rien ne la relance, sauf l'administrateur. */
-export async function dismissStudioClient(db: Db, prospectId: string, author: string | null, now: Date = new Date()): Promise<void> {
-  const row = await propose(db, prospectId), link = linkOf(row, [], now);
+/**
+ * Écarte la création pour ce prospect : plus rien ne la relance, sauf l'administrateur. Aussi pour une vente dont le
+ * client a été supprimé. `exists` : ce client est-il encore dans Studio ? (Demandé seulement si la vente en a déjà eu un.)
+ */
+export async function dismissStudioClient(db: Db, prospectId: string, opts: { author: string | null; exists: (clientId: string) => Promise<boolean>; now?: Date }): Promise<void> {
+  const { author, now = new Date() } = opts, row = await propose(db, prospectId), link = linkOf(row, [], now);
   if (link.kind === "en_cours" && !link.stuck) throw new Error("La création du client est en cours. Réessaie dans un instant.");
-  const done = row.status === "en_attente" ? await db.updateWhere<Proposal>(TABLE, unchanged(row), { status: "ignoree", decided_by: author, decided_at: now.toISOString() }) : [];
+  const over = row.status === "ignoree" || (row.status === "cree" && !!row.client_id && await opts.exists(row.client_id));
+  const done = over ? [] : await db.updateWhere<Proposal>(TABLE, unchanged(row), { status: "ignoree", decided_by: author, decided_at: now.toISOString() });
   if (!done.length) throw new Error("Cette proposition a déjà été traitée.");
   await trace(db, prospectId, now, { ok: true, action: "Création du client dans Studio écartée", author });
 }
@@ -347,7 +353,7 @@ export function studioCard(v: { admin: boolean; signed: boolean; link: StudioLin
     switch (link.kind) {
       case "relie": return card("fait", ["Client transmis à Studio", stage].filter(Boolean).join(" · "));
       case "supprime": return card("alerte", "Client supprimé dans Studio");
-      case "ecarte": return signed ? card("attente", "Création du client écartée") : null;
+      case "ecarte": return link.deleted ? card("attente", "Client supprimé dans Studio") : signed ? card("attente", "Création du client écartée") : null;
       case "en_cours": return card("attente", "Client en cours de transmission à Studio");
       default:
         if (!signed) return null;
@@ -359,17 +365,18 @@ export function studioCard(v: { admin: boolean; signed: boolean; link: StudioLin
 
   // Ce qui distingue deux clients : leur e-mail s'ils ont le même nom, leur nom et leur étape s'ils ont le même e-mail.
   const which = (c: StudioClient, why: "nom" | "email") => (why === "nom" && c.email ? c.email : [`« ${c.name} »`, stageLabelOf(c, v.stages)].filter(Boolean).join(" · "));
-  const verb = link.kind === "supprime" ? "Recréer le client" : v.lastError ? "Réessayer" : "Créer le client dans Studio";
+  const deleted = link.kind === "supprime" || (link.kind === "ecarte" && link.deleted), gone = "Client supprimé dans Studio";
+  const verb = deleted ? "Recréer le client" : v.lastError ? "Réessayer" : "Créer le client dans Studio";
   const next: Partial<StudioCard> = !plan || plan.kind === "creer" ? { actions: [{ do: "creer", label: verb, main: true }] }
     : plan.kind === "nom" ? { note: `${NAME_NEEDED}.`, completeContact: true }
     : plan.kind === "relier" ? { note: `Ce contact est déjà client : « ${plan.client.name} ».`, actions: [{ do: "relier", clientId: plan.client.id, label: "Relier à ce client", main: true }, { do: "autre", label: "Créer un autre client" }] }
     : { note: `${blockedText(plan)}.`, actions: [...plan.candidates.slice(0, 4).map((c, i): StudioCardAction => ({ do: "relier", clientId: c.id, label: plan.candidates.length === 1 ? "Relier à ce client" : `Relier à ${which(c, plan.why)}`, main: i === 0 })), { do: "autre", label: "Créer un autre client" }] };
   if (v.lastError && next.actions?.length && !next.note) next.note = `Dernier essai en échec : ${v.lastError}`;
-  if (link.kind === "supprime") return card("alerte", "Client supprimé dans Studio", next);
-  if (link.kind === "ecarte") return card("attente", "Création du client écartée", next);
+  if (link.kind === "ecarte") return card("attente", deleted ? gone : "Création du client écartée", next);
   if (!signed && link.kind === "aucun") return card("attente", "Pas encore signé", { ...next, early: true });
-  const blocked = plan?.kind === "nom" || plan?.kind === "choix" || !!v.lastError;
-  return card(blocked ? "alerte" : "attente", "Client pas encore créé", { ...next, actions: [...(next.actions ?? []), ...(signed ? [{ do: "ecarter", label: "Ignorer" } satisfies StudioCardAction] : [])] });
+  const blocked = deleted || plan?.kind === "nom" || plan?.kind === "choix" || !!v.lastError;
+  // « Ignorer » : cette vente n'a pas besoin de client, elle quitte aussi la liste « À rattraper » des Réglages.
+  return card(blocked ? "alerte" : "attente", deleted ? gone : "Client pas encore créé", { ...next, actions: [...(next.actions ?? []), ...(signed ? [{ do: "ecarter", label: "Ignorer" } satisfies StudioCardAction] : [])] });
 }
 
 /* ─────────────────────────── Lectures (contacts, dernier envoi, rattrapage, fiche client de Studio) ─────────────────────────── */

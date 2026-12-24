@@ -14,7 +14,7 @@ import { isAdmin, systemDb, type Crm } from "./crm-server";
 import { isSigned } from "./crm";
 import type { Db } from "./db";
 import { studioClientNow, studioPort, studioSnapshot } from "./studio-port";
-import { clientContacts, clientOrigins, ensureStudioClient, linkOf, planOf, proposalOf, studioCard, studioCatchUp, studioRuns, viaMarketing, type CatchUpItem, type EnsureOptions, type StudioCard, type StudioResult, type StudioRun } from "./studio-client";
+import { clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, planOf, proposalOf, studioCard, studioCatchUp, studioRuns, viaMarketing, type CatchUpItem, type EnsureOptions, type StudioCard, type StudioResult, type StudioRun } from "./studio-client";
 import { teamForSystem } from "./team-system";
 import type { Contact, Member, Prospect, Stage } from "./types";
 
@@ -59,6 +59,10 @@ export async function sendToStudio(db: Db, prospect: Pick<Prospect, "id" | "clos
   if (res.status === "erreur") { console.error("[studio] création du client :", res.reason); return { ...res, reason: humanError(res.reason) }; }
   return res;
 }
+
+/** « Ignorer » : cette vente n'a pas besoin de client. Studio n'est interrogé que si elle en a déjà eu un (supprimé depuis ?). */
+export const dismissFromStudio = (crm: Crm, db: Db, prospectId: string): Promise<void> =>
+  dismissStudioClient(db, prospectId, { author: crm.session.user.id, exists: async (id) => !!(await (await openStudio({ session: crm.session })).client(id)) });
 
 /* ─────────────────────────── Lire : fiche prospect, contacts, réglages, fiche client ─────────────────────────── */
 

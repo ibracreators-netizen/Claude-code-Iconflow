@@ -111,7 +111,9 @@ function CatchUpDialog({ todo, onClose }: { todo: MissingClient[]; onClose: () =
     if (done === chosen.length) { toast.success(`${plural(done, "client")} dans Studio.`); onClose(); }
     else toast.warning(`${plural(done, "client")} dans Studio sur ${chosen.length}.`);
   };
-  const ignore = () => exec(() => dismissMissingClientsAction(chosen.map((r) => r.prospectId)), { success: `${plural(chosen.length, "vente")} ${chosen.length > 1 ? "ignorées" : "ignorée"}.`, onSuccess: onClose });
+  const ignore = () => exec(() => dismissMissingClientsAction(chosen.map((r) => r.prospectId)), {
+    onSuccess: (n) => { const said = `${plural(n, "vente")} ${n > 1 ? "ignorées" : "ignorée"}`; if (n === chosen.length) toast.success(`${said}.`); else toast.warning(`${said} sur ${chosen.length}.`); onClose(); },
+  });
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !running && !ignoring) onClose(); }}>

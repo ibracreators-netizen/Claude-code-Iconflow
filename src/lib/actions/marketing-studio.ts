@@ -4,8 +4,8 @@ import { run } from "@/lib/actions/result";
 import { automationSettings } from "@/lib/marketing/automations";
 import { crmAction, isAdmin, systemDb, type Crm } from "@/lib/marketing/crm-server";
 import type { Db } from "@/lib/marketing/db";
-import { dismissStudioClient, isLinked, studioNotice, type StudioChoice, type StudioNotice } from "@/lib/marketing/studio-client";
-import { sendToStudio } from "@/lib/marketing/studio-client-server";
+import { isLinked, studioNotice, type StudioChoice, type StudioNotice } from "@/lib/marketing/studio-client";
+import { dismissFromStudio, sendToStudio } from "@/lib/marketing/studio-client-server";
 import type { Prospect } from "@/lib/marketing/types";
 import type { ModuleKey } from "@/lib/permissions";
 
@@ -44,7 +44,7 @@ export async function dismissStudioClientAction(prospectId: string) {
   return run(async () => {
     const { crm, db } = await adminCrm("marketing_prospects");
     if (!(await db.get<Prospect>("marketing_prospects", String(prospectId)))) throw new Error("Prospect introuvable.");
-    await dismissStudioClient(db, String(prospectId), crm.session.user.id);
+    await dismissFromStudio(crm, db, String(prospectId));
     refresh(false);
   });
 }
@@ -59,14 +59,22 @@ export async function catchUpClientAction(prospectId: string, last: boolean) {
     try { return (await send(crm, db, prospectId, null)).notice; } finally { if (last) refresh(true); }
   });
 }
-/** « Ignorer » plusieurs ventes à la fois (d'anciennes ventes importées, par exemple). Rien n'est touché dans Studio. */
+/**
+ * « Ignorer » plusieurs ventes à la fois (d'anciennes ventes importées, par exemple). Rien n'est touché dans Studio.
+ * Une vente reliée ou écartée entre-temps est laissée telle quelle. Rend le nombre de ventes écartées.
+ */
 export async function dismissMissingClientsAction(prospectIds: string[]) {
   return run(async () => {
     const { crm, db } = await adminCrm("marketing_reglages");
     const ids = [...new Set((Array.isArray(prospectIds) ? prospectIds : []).map(String))].slice(0, 500);
-    for (let i = 0; i < ids.length; i += 100)
-      for (const p of await db.list<Pick<Prospect, "id">>("marketing_prospects", { where: [["in", "id", ids.slice(i, i + 100)]], columns: "id" })) await dismissStudioClient(db, p.id, crm.session.user.id);
+    let done = 0;
+    for (let i = 0; i < ids.length; i += 20) {
+      const known = await db.list<Pick<Prospect, "id">>("marketing_prospects", { where: [["in", "id", ids.slice(i, i + 20)]], columns: "id" });
+      done += (await Promise.allSettled(known.map((p) => dismissFromStudio(crm, db, p.id)))).filter((r) => r.status === "fulfilled").length;
+    }
     refresh(false);
+    if (ids.length && !done) throw new Error("Rien n'a pu être ignoré. Recharge la page.");
+    return done;
   });
 }
 /** Création automatique allumée ou coupée. Coupée : chaque signature reste une proposition à valider sur la fiche du prospect. */
