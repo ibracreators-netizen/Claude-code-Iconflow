@@ -24,6 +24,6 @@ export async function exportResponse(key: string, periodKey: string | null): Pro
   } catch (e) {
     unstable_rethrow(e);
     const message = (financeError(e) as Error).message, forbidden = message === FINANCE_ERRORS.forbidden_module;
-    return refusal(message, forbidden ? 403 : (e as { code?: string }).code === "FINANCE" ? 404 : 502);
+    return refusal(message, forbidden ? 403 : (e as { code?: string }).code === "FINANCE" ? 404 : 500);
   }
 }
