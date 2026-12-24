@@ -1,9 +1,8 @@
 /**
  * Règles d'une facture, communes à Studio et à Finance (et à l'API du cockpit). Module pur.
  *  - brouillon : tout se modifie, se supprime ;
- *  - émise : le contenu est figé. On corrige par un avoir, ou on la repasse en brouillon tant que le client ne l'a pas reçue
- *    et qu'aucun paiement n'y est rattaché ;
- *  - payée ou annulée : plus rien ne se modifie.
+ *  - émise, payée ou annulée : le contenu est figé, seules les notes et l'échéance se modifient encore. On corrige par un avoir,
+ *    ou on repasse une pièce émise en brouillon tant que le client ne l'a pas reçue et que rien n'y est rattaché (paiement, avoir).
  */
 import type { Invoice } from "@/lib/data/types";
 import { amounts, cents } from "@/lib/data/money";
