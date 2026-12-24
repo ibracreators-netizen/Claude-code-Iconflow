@@ -16,7 +16,7 @@ import { useAction } from "@/lib/hooks/use-action";
 import { contactFacetsAction, deleteContactsAction, moreContactsAction, tagContactsAction } from "@/lib/actions/marketing-contacts";
 import type { ContactFacets, ContactListRow, ContactQuery, ContactSort } from "@/lib/marketing/contacts-server";
 import { cn } from "@/lib/utils";
-import { agoLabel, ContactAvatar, contactName, createdLabel, TagPill } from "./contact-ui";
+import { agoLabel, ClientPill, ContactAvatar, contactName, createdLabel, TagPill } from "./contact-ui";
 
 /* ─────────────────────────── Adresse de la page (filtres, tri, pagination) ─────────────────────────── */
 
@@ -197,6 +197,7 @@ function DesktopContacts(s: Shared) {
         <Link href={`/marketing/contacts/${c.id}`} className="group/name flex min-w-0 items-center gap-3">
           <ContactAvatar contact={c} seed={c.id} size={32} />
           <span title={name} className="truncate font-semibold text-mk-strong transition group-hover/name:text-accent-2">{name}</span>
+          {c.client ? <ClientPill /> : null}
         </Link>
       );
       case "telephone": return c.phone ? <a href={`tel:${c.phone.replace(/[^\d+]/g, "")}`} className="inline-flex max-w-full items-center gap-2 whitespace-nowrap hover:text-accent-2"><Phone className="size-4 shrink-0 text-mk-sub" strokeWidth={1.8} /><span className="truncate">{c.phone}</span></a> : null;
@@ -503,7 +504,7 @@ function PhoneContacts(s: Shared) {
                 {selecting ? <span className={cn("flex size-6 shrink-0 items-center justify-center rounded-full border-2 transition", on ? "border-accent bg-accent text-accent-fg" : "border-mk-input")}>{on ? <Check className="size-4" strokeWidth={3} /> : null}</span> : null}
                 <ContactAvatar contact={c} seed={c.id} size={44} className="text-[15px]" />
                 <span className="min-w-0 flex-1 border-b border-mk-line py-3 pr-1">
-                  <span className="block truncate text-[16px] font-semibold text-mk-strong">{name}</span>
+                  <span className="flex items-center gap-2"><span className="min-w-0 truncate text-[16px] font-semibold text-mk-strong">{name}</span>{c.client ? <ClientPill /> : null}</span>
                   {c.email && c.email !== name ? <span className="mt-0.5 block truncate text-[14px] text-mk-sub">{c.email}</span> : null}
                   {c.phone && c.phone !== name ? <span className="mt-0.5 block truncate text-[14px] text-mk-sub tabular">{c.phone}</span> : null}
                 </span>

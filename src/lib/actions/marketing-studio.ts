@@ -59,6 +59,16 @@ export async function catchUpClientAction(prospectId: string, last: boolean) {
     try { return (await send(crm, db, prospectId, null)).notice; } finally { if (last) refresh(true); }
   });
 }
+/** « Ignorer » plusieurs ventes à la fois (d'anciennes ventes importées, par exemple). Rien n'est touché dans Studio. */
+export async function dismissMissingClientsAction(prospectIds: string[]) {
+  return run(async () => {
+    const { crm, db } = await adminCrm("marketing_reglages");
+    const ids = [...new Set((Array.isArray(prospectIds) ? prospectIds : []).map(String))].slice(0, 500);
+    for (let i = 0; i < ids.length; i += 100)
+      for (const p of await db.list<Pick<Prospect, "id">>("marketing_prospects", { where: [["in", "id", ids.slice(i, i + 100)]], columns: "id" })) await dismissStudioClient(db, p.id, crm.session.user.id);
+    refresh(false);
+  });
+}
 /** Création automatique allumée ou coupée. Coupée : chaque signature reste une proposition à valider sur la fiche du prospect. */
 export async function saveStudioSettingAction(create: boolean) {
   return run(async () => {
