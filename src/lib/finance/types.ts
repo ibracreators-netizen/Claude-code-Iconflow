@@ -90,7 +90,9 @@ export const DEFAULT_PREFS: FinancePrefs = { vat_basis: "encaissements", vat_exe
 export type Numbering = Partial<Record<Invoice["type"], Record<string, number>>>;
 export interface FinanceSettings { issuer: Issuer; prefs: FinancePrefs; numbering: Numbering }
 
-export type InvoiceInput = Pick<Invoice, "client_id" | "type"> & Partial<Pick<FinanceInvoice, "lines" | "notes" | "issue_date" | "due_date" | "prospect_id" | "origin_id">>;
+/** `id` facultatif sur les créations : choisi par le formulaire ou calculé, il empêche deux envois de créer deux lignes. */
+export type InvoiceInput = Pick<Invoice, "client_id" | "type"> & Partial<Pick<FinanceInvoice, "id" | "lines" | "notes" | "issue_date" | "due_date" | "prospect_id" | "origin_id">>;
 export type InvoicePatch = Partial<Pick<FinanceInvoice, "client_id" | "lines" | "notes" | "issue_date" | "due_date" | "status" | "paid_at" | "prospect_id" | "origin_id">>;
-export type PaymentInput = Pick<Payment, "invoice_id" | "amount" | "paid_on" | "method"> & Partial<Pick<Payment, "reference" | "note">>;
+export type PaymentInput = Pick<Payment, "invoice_id" | "amount" | "paid_on" | "method"> & Partial<Pick<Payment, "id" | "reference" | "note">>;
+export type PaymentPatch = Partial<Omit<PaymentInput, "id" | "invoice_id">>;
 export type { InvoiceLine };

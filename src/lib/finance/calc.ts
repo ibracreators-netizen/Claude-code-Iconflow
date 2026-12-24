@@ -8,7 +8,8 @@
  *  - « encaissé » = paiements saisis, plus ce qui manque aux factures marquées payées à la main dans Studio, à leur date de paiement ;
  *  - « à encaisser » = total TTC − avoirs − encaissé.
  */
-import { cents, amounts, share, type VatGroup } from "@/lib/data/money";
+import { cents, amounts, share, splitAmount, type VatGroup } from "@/lib/data/money";
+import { fmt } from "@/lib/utils";
 import type { Expense, FinanceClient, FinanceInvoice, FinancePrefs, Payment, PaymentMethod, Recurrence, Sale } from "./types";
 
 /* ─── Jours et périodes (chaînes AAAA-MM-JJ, sans fuseau) ──────────────── */
@@ -216,11 +217,13 @@ export function vatReport(ledger: Ledger, expenses: readonly Expense[], r: Range
 /* ─── Ventes signées dans Marketing ────────────────────────────────────── */
 
 export type SaleState = "sans_montant" | "a_facturer" | "en_cours" | "facturee" | "encaissee";
-export const SALE_STATE: Record<SaleState, string> = { sans_montant: "Montant à saisir", a_facturer: "À facturer", en_cours: "Facturée en partie", facturee: "Facturée", encaissee: "Encaissée" };
+export const SALE_STATE: Record<SaleState, string> = { sans_montant: "Montant à saisir", a_facturer: "À facturer", en_cours: "En cours de facturation", facturee: "Facturée", encaissee: "Encaissée" };
 export interface SaleView {
   sale: Sale; state: SaleState; pieces: InvoiceView[];
   /** Facturé (émis, avoirs déduits), en préparation (brouillons), reste à préparer : HT. */
   invoicedHt: number; draftHt: number; leftHt: number;
+  /** Facturé ou préparé au-delà du montant signé, HT (0 : rien de trop, ou montant non saisi). À signaler sur la vente. */
+  overHt: number;
   /** Encaissé HT et TTC, reste à encaisser TTC. */
   collectedHt: number; collectedTtc: number; due: number;
 }
@@ -230,10 +233,129 @@ export function saleView(sale: Sale, ledger: Ledger): SaleView {
   const credits = ledger.views.filter((v) => v.invoice.type === "avoir" && isIssued(v.invoice) && !!v.invoice.origin_id && ids.has(v.invoice.origin_id));
   const issued = pieces.filter((v) => isIssued(v.invoice)), invoicedHt = sum([...issued.map((v) => v.ht), ...credits.map((v) => -v.ht)]), draftHt = sum(pieces.filter((v) => !isIssued(v.invoice)).map((v) => v.ht));
   const receipts = issued.flatMap((v) => v.receipts), collectedHt = sum(receipts.map((x) => x.ht)), due = sum(issued.map((v) => v.due));
-  const total = cents(sale.amount_ht ?? 0), leftHt = Math.max(0, total - cents(invoicedHt) - cents(draftHt)) / 100;
+  const total = cents(sale.amount_ht ?? 0), booked = cents(invoicedHt) + cents(draftHt), leftHt = Math.max(0, total - booked) / 100, overHt = total ? Math.max(0, booked - total) / 100 : 0;
   const state: SaleState = !total ? (pieces.length ? (due > 0 || draftHt > 0 ? "facturee" : "encaissee") : "sans_montant")
     : cents(invoicedHt) >= total ? (due > 0 ? "facturee" : "encaissee") : pieces.length ? "en_cours" : "a_facturer";
-  return { sale, state, pieces, invoicedHt, draftHt, leftHt, collectedHt, collectedTtc: sum(receipts.map((x) => x.amount)), due };
+  return { sale, state, pieces, invoicedHt, draftHt, leftHt, overHt, collectedHt, collectedTtc: sum(receipts.map((x) => x.amount)), due };
+}
+
+/** Totaux d'une liste de ventes (celle affichée, filtres compris). `withoutAmount` : ventes sans montant, absentes de `amountHt`. */
+export function salesTotals(views: readonly SaleView[]): { count: number; withoutAmount: number; amountHt: number; invoicedHt: number; draftHt: number; leftHt: number; collectedHt: number; collectedTtc: number; due: number } {
+  const known = views.filter((v) => v.sale.amount_ht !== null);
+  return {
+    count: views.length, withoutAmount: views.length - known.length, amountHt: sum(known.map((v) => v.sale.amount_ht!)), invoicedHt: sum(views.map((v) => v.invoicedHt)), draftHt: sum(views.map((v) => v.draftHt)),
+    leftHt: sum(views.map((v) => v.leftHt)), collectedHt: sum(views.map((v) => v.collectedHt)), collectedTtc: sum(views.map((v) => v.collectedTtc)), due: sum(views.map((v) => v.due)),
+  };
+}
+
+export interface CloserSales {
+  closer_id: string | null; name: string | null;
+  /** Ventes signées sur la période : combien, pour quel montant HT, et combien sans montant saisi. */
+  count: number; signedHt: number; withoutAmount: number;
+  /** Facturé HT (avoirs déduits) et encaissé sur la période, pour ses ventes de toutes dates : à leur propre date, comme partout. */
+  invoicedHt: number; collectedHt: number; collectedTtc: number;
+}
+/**
+ * Par closer, sur une période : signé à la date de signature, facturé à la date des factures, encaissé à la date des
+ * paiements. L'encaissé se compare donc jour pour jour au « cash collecté » déclaré dans les KPI de Marketing (declared.ts).
+ */
+export function salesByCloser(sales: readonly Sale[], ledger: Ledger, r: Range): CloserSales[] {
+  const by = new Map<string, Sale[]>();
+  for (const s of sales) { const k = s.closer_id ?? "", l = by.get(k); if (l) l.push(s); else by.set(k, [s]); }
+  return [...by.values()].map((mine) => {
+    const ids = new Set(mine.map((s) => s.prospect_id)), pieces = ledger.views.filter((v) => v.invoice.type === "facture" && !!v.invoice.prospect_id && ids.has(v.invoice.prospect_id)), own = new Set(pieces.map((v) => v.invoice.id));
+    const part = partOf(ledger, [...pieces, ...ledger.views.filter((v) => v.invoice.type === "avoir" && !!v.invoice.origin_id && own.has(v.invoice.origin_id))]);
+    const signed = mine.filter((s) => inRange(dayOf(s.signed_at), r)), cash = collected(part, r);
+    return {
+      closer_id: mine[0].closer_id, name: mine[0].closer_name, count: signed.length, signedHt: sum(signed.map((s) => s.amount_ht ?? 0)), withoutAmount: signed.filter((s) => s.amount_ht === null).length,
+      invoicedHt: invoiced(part, r).ht, collectedHt: cash.ht, collectedTtc: cash.ttc,
+    };
+  }).filter((c) => c.count || c.invoicedHt || c.collectedTtc).sort((a, b) => b.signedHt - a.signedHt || b.collectedTtc - a.collectedTtc || (a.name ?? "\uffff").localeCompare(b.name ?? "\uffff", "fr"));
+}
+
+/* ─── Par client, par ancienneté ───────────────────────────────────────── */
+
+/** Le même grand livre, réduit à quelques pièces : les totaux d'une période s'y calculent comme sur l'ensemble. */
+const partOf = (ledger: Ledger, views: InvoiceView[]): Ledger => ({ today: ledger.today, views, byId: new Map(views.map((v) => [v.invoice.id, v])), receipts: views.flatMap((v) => v.receipts) });
+
+export interface ClientTotals {
+  /** Sur la période. */
+  invoicedHt: number; collectedHt: number; collectedTtc: number;
+  /** À ce jour, TTC. */
+  due: number; late: number; refund: number;
+}
+export const NO_TOTALS: ClientTotals = { invoicedHt: 0, collectedHt: 0, collectedTtc: 0, due: 0, late: 0, refund: 0 };
+/** Totaux par client (clé : id du client). Un client sans aucune pièce n'y figure pas : lire `NO_TOTALS`. */
+export function clientTotals(ledger: Ledger, r: Range): Map<string, ClientTotals> {
+  const by = new Map<string, InvoiceView[]>();
+  for (const v of ledger.views) { const l = by.get(v.invoice.client_id); if (l) l.push(v); else by.set(v.invoice.client_id, [v]); }
+  return new Map([...by].map(([id, views]) => {
+    const part = partOf(ledger, views), cash = collected(part, r), now = outstanding(part);
+    return [id, { invoicedHt: invoiced(part, r).ht, collectedHt: cash.ht, collectedTtc: cash.ttc, due: now.due, late: now.late, refund: now.refund }];
+  }));
+}
+
+/** Reste à encaisser rangé par retard, du moins au plus ancien ; les cinq tranches sont toujours là. */
+export const AGES = [
+  { key: "a_venir", label: "Pas encore à échéance", max: 0 }, { key: "30", label: "1 à 30 jours de retard", max: 30 }, { key: "60", label: "31 à 60 jours", max: 60 },
+  { key: "90", label: "61 à 90 jours", max: 90 }, { key: "plus", label: "Plus de 90 jours", max: Infinity },
+] as const;
+export function aging(ledger: Ledger): { key: (typeof AGES)[number]["key"]; label: string; due: number; views: InvoiceView[] }[] {
+  const open = ledger.views.filter((v) => v.due > 0).sort((a, b) => b.lateDays - a.lateDays || a.invoice.due_date.localeCompare(b.invoice.due_date));
+  return AGES.map(({ key, label, max }, i) => {
+    const views = open.filter((v) => v.lateDays <= max && (i === 0 || v.lateDays > AGES[i - 1].max));
+    return { key, label, views, due: sum(views.map((v) => v.due)) };
+  });
+}
+
+/**
+ * Échéances d'une vente facturée en plusieurs fois : `total` HT partagé au centime près, une part par mois à partir de
+ * `first` (le 31 devient le dernier jour des mois plus courts).
+ */
+export function instalments(total: number, parts: number, first: string): { rank: number; amount: number; day: string }[] {
+  return splitAmount(total, parts).map((amount, i) => ({ rank: i + 1, amount, day: addMonths(first, i) }));
+}
+
+/* ─── Saisie d'un paiement ─────────────────────────────────────────────── */
+
+/**
+ * Un paiement est-il normal sur cette facture ? `view` : la facture calculée SANS ce paiement (utile quand on le modifie).
+ * `error` : refusé. `confirm` : possible, mais seulement après une confirmation explicite (trop-perçu, remboursement sans trop-perçu).
+ * Une facture marquée payée à la main accepte des paiements sans question jusqu'à son total : ils la détaillent.
+ */
+export function paymentCheck(view: Pick<InvoiceView, "due" | "undetailed" | "refund" | "paid">, amount: number): { error: string | null; confirm: string | null } {
+  const a = cents(amount), room = cents(view.due) + cents(view.undetailed), eur = (c: number) => fmt.eurCents(c / 100), none = { error: null, confirm: null };
+  if (a === 0) return { ...none, error: "Saisis le montant reçu." };
+  if (a > 0) {
+    if (a <= room) return none;
+    return { ...none, confirm: room > 0 ? `Il reste ${eur(room)} à recevoir sur cette facture : ce paiement dépasse de ${eur(a - room)}. Le trop-perçu sera à rembourser au client.` : `Cette facture est déjà soldée : ce paiement de ${eur(a)} serait un trop-perçu, à rembourser au client.` };
+  }
+  const paid = cents(view.paid), over = cents(view.refund);
+  if (-a > paid) return { ...none, error: paid > 0 ? `Le client a payé ${eur(paid)} sur cette facture : tu ne peux pas lui rembourser plus.` : "Rien n'a été reçu sur cette facture : il n'y a rien à rembourser." };
+  if (-a <= over) return none;
+  return { ...none, confirm: over > 0 ? `Le trop-perçu est de ${eur(over)} : ce remboursement dépasse de ${eur(-a - over)}, qui seront de nouveau à encaisser.` : `Il n'y a pas de trop-perçu sur cette facture : ${eur(-a)} seront de nouveau à encaisser. Pour annuler tout ou partie de la facture, fais d'abord un avoir.` };
+}
+
+/**
+ * Retirer ou baisser un paiement ne doit pas laisser plus de remboursé que de reçu. `view` : la facture calculée SANS ce
+ * paiement ; `amount` : son nouveau montant (0 : il est retiré). Rend la raison du refus, ou null.
+ */
+export function overRefunded(view: Pick<InvoiceView, "paid">, amount = 0): string | null {
+  const left = cents(view.paid) + cents(amount);
+  return left >= 0 ? null : `Un remboursement au client est saisi sur cette facture : il dépasserait de ${fmt.eurCents(-left / 100)} ce qui a été reçu. Corrige ou retire d'abord ce remboursement.`;
+}
+
+/* ─── Saisie d'une dépense ─────────────────────────────────────────────── */
+
+/** HT et TVA à partir du TTC payé (ce qu'on lit sur le relevé) et du taux : HT + TVA = TTC, toujours. */
+export function fromTtc(ttc: number, pct: number): { ht: number; tva: number; ttc: number } {
+  const T = cents(ttc), ht = share(T, 100, 100 + pct);
+  return { ht: ht / 100, tva: (T - ht) / 100, ttc: T / 100 };
+}
+/** TVA et TTC à partir du HT et du taux. */
+export function fromHt(ht: number, pct: number): { ht: number; tva: number; ttc: number } {
+  const H = cents(ht), tva = share(H, pct, 100);
+  return { ht: H / 100, tva: tva / 100, ttc: (H + tva) / 100 };
 }
 
 /* ─── À faire ──────────────────────────────────────────────────────────── */
@@ -245,6 +367,12 @@ export function retainersToInvoice(clients: readonly FinanceClient[], invoices: 
 }
 /** Brouillons dont la date prévue est arrivée (échéances d'une vente, forfaits préparés). */
 export const draftsToIssue = (ledger: Ledger): InvoiceView[] => ledger.views.filter((v) => v.invoice.type === "facture" && v.invoice.status === "brouillon" && v.ttc > 0 && v.invoice.issue_date <= ledger.today).sort((a, b) => a.invoice.issue_date.localeCompare(b.invoice.issue_date));
+
+/** Forfait d'un mois : la facture proposée est datée d'aujourd'hui pour le mois en cours, sinon du 1er (mois à venir) ou du dernier jour (mois passé). */
+export function retainerDay(month: string, today: string): string {
+  const p = period(month);
+  return !p || p.kind !== "mois" || today.startsWith(month) ? today : p.from > today ? p.from : p.to;
+}
 
 const STEP: Record<Exclude<Recurrence, "aucune">, number> = { mensuelle: 1, trimestrielle: 3, annuelle: 12 };
 /** Dépenses régulières dont la prochaine occurrence est arrivée et n'est pas encore saisie. */
