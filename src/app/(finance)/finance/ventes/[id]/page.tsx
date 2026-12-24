@@ -46,7 +46,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
 
   const facts: [string, React.ReactNode][] = [
     ["Signée le", dateFr(sale.signed_at)], ["Closer", sale.closer_name ?? NONE], ["Setter", sale.setter_name ?? NONE], ["Contact", sale.contact_name ?? NONE],
-    ["E-mail", sale.email ? <a key="mail" href={`mailto:${sale.email}`} className={cn(TEXT_LINK, "[overflow-wrap:anywhere]")}>{sale.email}</a> : NONE],
+    ["E-mail", sale.email ? <a key="mail" href={`mailto:${sale.email}`} className={cn(TEXT_LINK, "-my-2.5 inline-flex min-h-10 items-center [overflow-wrap:anywhere]")}>{sale.email}</a> : NONE],
   ];
   return (
     <>

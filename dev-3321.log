@@ -1,25 +1,24 @@
 ▲ Next.js 16.4.6 (Turbopack)
 - Local:         http://localhost:3321
 - Network:       http://192.0.2.2:3321
-✓ Ready in 581ms
-✓ Running next.config.ts took 69ms
+✓ Ready in 545ms
+✓ Running next.config.ts took 78ms
 - Experiments (use with caution):
   · optimizePackageImports
   · staleTimes
 
- GET /login 200 in 2.5s (next.js: 1827ms, proxy.ts: 120ms, application-code: 577ms)
- GET /finance/ventes/vente-oree 200 in 1498ms (next.js: 1046ms, proxy.ts: 15ms, application-code: 437ms)
- POST /finance/ventes/vente-oree 200 in 1022ms (next.js: 458ms, proxy.ts: 8ms, application-code: 556ms)
-  └─ ƒ createSaleInvoices({"client_id":"10000000-0000-4000-8000-000000000003","first_date":"2026-12-24","id":"c601ec32-2775-49df-ac4b-c7251e7adc89","...":"6 items not stringified"}) in 45ms src/lib/actions/finance.ts
- POST /finance/ventes/vente-oree 200 in 276ms (next.js: 32ms, proxy.ts: 15ms, application-code: 229ms)
-  └─ ƒ linkSale({"invoice_id":"2c196dc6-feee-89dc-8c1e-5cc8aa05c839","prospect_id":null}) in 16ms src/lib/actions/finance.ts
- GET /finance/ventes?etat=a_facturer&q=petit 200 in 337ms (next.js: 84ms, proxy.ts: 4ms, application-code: 248ms)
- GET /finance/ventes/pr-ex104 200 in 153ms (next.js: 41ms, proxy.ts: 7ms, application-code: 105ms)
- POST /finance/ventes/pr-ex104 200 in 153ms (next.js: 23ms, proxy.ts: 6ms, application-code: 123ms)
-  └─ ƒ sendToStudioAction("pr-ex104", null) in 16ms src/lib/actions/marketing-studio.ts
- GET /finance/ventes/pr-ex104 200 in 144ms (next.js: 24ms, proxy.ts: 14ms, application-code: 106ms)
- GET /finance/ventes/vente-oree 200 in 306ms (next.js: 33ms, proxy.ts: 7ms, application-code: 266ms)
- POST /finance/ventes/vente-oree 200 in 50ms (next.js: 22ms, proxy.ts: 8ms, application-code: 20ms)
-  └─ ƒ sendToStudioAction("vente-oree", null) in 3ms src/lib/actions/marketing-studio.ts
- GET /finance 200 in 403ms (next.js: 77ms, proxy.ts: 4ms, application-code: 322ms)
-✓ Compiled in 1607ms
+ GET /login 200 in 3.1s (next.js: 2.4s, proxy.ts: 216ms, application-code: 465ms)
+ GET /finance 200 in 1071ms (next.js: 249ms, proxy.ts: 13ms, application-code: 808ms)
+ GET /finance/ventes 200 in 467ms (next.js: 120ms, proxy.ts: 4ms, application-code: 343ms)
+ GET /finance/ventes/vente-sillage 200 in 925ms (next.js: 703ms, proxy.ts: 8ms, application-code: 214ms)
+ GET /finance?p=2026 200 in 285ms (next.js: 71ms, proxy.ts: 5ms, application-code: 210ms)
+ GET /finance/ventes?p=2026-12 200 in 222ms (next.js: 14ms, proxy.ts: 9ms, application-code: 200ms)
+ GET /finance/ventes/vente-lashea 200 in 378ms (next.js: 27ms, proxy.ts: 19ms, application-code: 331ms)
+ GET /finance?p=2024-T2 200 in 333ms (next.js: 12ms, proxy.ts: 15ms, application-code: 305ms)
+ GET /finance/ventes?p=2024 200 in 228ms (next.js: 16ms, proxy.ts: 25ms, application-code: 187ms)
+ GET /finance/ventes?q=zzz 200 in 212ms (next.js: 6ms, proxy.ts: 7ms, application-code: 198ms)
+✓ Compiled in 1299ms
+ GET /finance?p=2024-T2 200 in 569ms (next.js: 171ms, proxy.ts: 6ms, application-code: 392ms)
+ GET /finance/ventes/vente-lea 200 in 405ms (next.js: 73ms, proxy.ts: 5ms, application-code: 327ms)
+ GET /finance/factures 200 in 3.2s (next.js: 3.0s, proxy.ts: 6ms, application-code: 146ms)
+[?25h

@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Wallet } from "lucide-react";
+import { ChartLine, Wallet } from "lucide-react";
 import { EmptyBlock, Panel } from "@/components/marketing/kit";
 import { InfoTip } from "@/components/shared/info-tip";
 import { PageHeader } from "@/components/ui/misc";
-import { cashResult, collected, invoiced, monthlySeries, outstanding, shiftPeriod, spent, vatReport, type Ledger } from "@/lib/finance/calc";
+import { cashResult, collected, invoiced, monthLabel, monthlySeries, outstanding, shiftPeriod, spent, vatReport, type Ledger } from "@/lib/finance/calc";
 import { requireFinance } from "@/lib/finance/session";
 import type { Expense, FinanceSettings } from "@/lib/finance/types";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
@@ -59,8 +59,9 @@ export default async function FinanceHome({ searchParams }: { searchParams: Prom
         </StatGrid>
         <div className="grid min-w-0 gap-4 lg:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">
           <Panel title="À faire" flush className="xl:col-start-2 xl:row-span-2 xl:row-start-1"><TodoList list={todo} partial={[pieces, parts.sales, expenses, parts.clients, settings].some((x) => problem(x) !== null)} /></Panel>
-          <Panel title={<>Douze derniers mois<InfoTip label="Chaque mois : ce qui a été encaissé HT, les dépenses payées, et la différence entre les deux." className="text-mk-sub" /></>} className="xl:col-start-1 xl:row-start-1">
-            {months.ok ? <YearChart data={months.data} /> : <ReadError message={months.message} />}
+          <Panel title={<>{last === today.slice(0, 7) ? "Douze derniers mois" : `Douze mois jusqu'à ${monthLabel(last)}`}<InfoTip label="Chaque mois : ce qui a été encaissé HT, les dépenses payées, et la différence entre les deux." className="text-mk-sub" /></>} className="xl:col-start-1 xl:row-start-1">
+            {!months.ok ? <ReadError message={months.message} /> : months.data.some((m) => m.collected || m.spent) ? <YearChart data={months.data} />
+              : <EmptyBlock icon={ChartLine} title="Rien d'encaissé ni de payé sur ces douze mois" className="py-6" />}
           </Panel>
           <Panel title={<>Dépenses par catégorie<span className="text-[14px] font-normal text-mk-sub">{periodTitle(p)}</span></>} className="xl:col-start-1">
             {!out.ok ? <ReadError message={out.message} /> : out.data.byCategory.length ? <Categories rows={out.data.byCategory} href={can("finance_depenses") ? (c) => `/finance/depenses?p=${p.key}&categorie=${c}` : null} />

@@ -53,14 +53,14 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       <div className="space-y-4 lg:space-y-5">
         <PeriodNav period={p} today={today} all />
         <StatGrid>
-          <StatCard label="Signé HT" info="Montant signé des ventes affichées ci-dessous, hors taxes. Une vente sans montant n'est pas comptée." {...figure(total, (t) => t.amountHt)} detail={total.ok ? (total.data.withoutAmount ? `${plural(total.data.withoutAmount, "vente")} sans montant` : plural(total.data.count, "vente")) : undefined} />
+          <StatCard label="Signé HT" info="Montant signé des ventes affichées ci-dessous, hors taxes. Une vente sans montant n'est pas comptée." {...figure(total, (t) => t.amountHt)} detail={total.ok ? (total.data.withoutAmount ? `${plural(total.data.withoutAmount, "vente")} sans montant` : total.data.count ? plural(total.data.count, "vente") : undefined) : undefined} />
           <StatCard label="À facturer HT" info="Ce qui n'est ni facturé, ni préparé en brouillon, sur les ventes affichées." {...figure(total, (t) => t.leftHt)} detail={total.ok && total.data.draftHt ? `${euros(total.data.draftHt)} en brouillon` : undefined} />
           <StatCard label="Encaissé TTC" info="Paiements reçus à ce jour sur les factures de ces ventes." {...figure(total, (t) => t.collectedTtc)} />
           <StatCard label="À encaisser TTC" info="Reste dû aujourd'hui sur les factures déjà émises de ces ventes." {...figure(total, (t) => t.due)} />
         </StatGrid>
         <FilterBar>
           <SearchFilter placeholder="Client, contact, closer…" />
-          <SelectFilter param="closer" label="Closer" all="Tous les closers" options={[...closers].map(([value, label]) => ({ value, label }))} />
+          {closers.size ? <SelectFilter param="closer" label="Closer" all="Tous les closers" options={[...closers].map(([value, label]) => ({ value, label }))} /> : null}
           <ChipFilter param="etat" label="État" options={[{ value: "", label: "Toutes", count: views.ok ? views.data.length : undefined }, ...STATES.map((k) => ({ value: k, label: SALE_STATE[k], count: views.ok ? inState(k).length : undefined }))]} />
         </FilterBar>
         <DataList label="Ventes signées" rows={rows} rowKey={(v) => v.sale.prospect_id} href={(v) => `/finance/ventes/${v.sale.prospect_id}`} error={problem(both)} shown={readShown(params)}

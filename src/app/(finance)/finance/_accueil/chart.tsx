@@ -20,7 +20,7 @@ export function YearChart({ data }: { data: Month[] }) {
   return (
     <>
       <div className="mb-3 [&_ul]:text-[13px] [&_ul]:text-mk-text"><ChartLegend series={SERIES} /></div>
-      <div aria-hidden className="-ml-2 select-none">
+      <div className="-ml-2 select-none [&_.recharts-surface]:outline-none">
         <TrendChart kind="line" height={260} data={data as unknown as Record<string, string | number>[]} series={SERIES} format={(v, key) => (key ? euros(v) : `${compact.format(v)}\u00a0€`)} />
       </div>
       <details className="group mt-3 border-t border-mk-line pt-1">
