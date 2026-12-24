@@ -4,7 +4,7 @@
  * lit ensemble factures, avoirs et paiements, et on nomme les états. Module pur : le magasin est passé en argument.
  */
 import { INVOICE_STATE, QUOTE_STATE, buildLedger, dayOf, isIssued, quoteState, type InvoiceState, type InvoiceView, type Ledger, type QuoteState } from "@/lib/finance/calc";
-import { changedFields, datesError, deleteError, holeError, isProvisional, patchError, statusError } from "@/lib/finance/rules";
+import { changedFields, deleteError, holeError, isProvisional, patchError, statusError, yearError } from "@/lib/finance/rules";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import { StoreError, type DataStore } from "./store";
 import { INVOICE_STATUS, type ActivityKind, type Invoice, type InvoiceStatus, type InvoiceType, type Profile } from "./types";
@@ -123,10 +123,10 @@ export function invoiceChange(cur: Invoice, patch: Partial<Invoice>, links: { pa
   const keys = changedFields(cur, input);
   if (!keys.length) return null;
   const values: Partial<Invoice> = Object.fromEntries(keys.map((k) => [k, input[k]]));
-  // Dates vérifiées quand elles changent et quand la pièce s'émet, comme dans Finance : un numéro F-2026 garde une date de 2026.
+  // Quand la date change ou que la pièce s'émet, comme dans Finance : un numéro F-2026 garde une date de 2026.
   const issues = cur.status === "brouillon" && !!values.status && values.status !== "annulee";
-  const dates = financeBase(cur) && (issues || values.issue_date || values.due_date) ? datesError(cur, values.issue_date ?? cur.issue_date, values.due_date ?? cur.due_date) : null;
-  if (dates) throw new StoreError(dates);
+  const year = financeBase(cur) && (issues || values.issue_date) ? yearError(cur, values.issue_date ?? cur.issue_date) : null;
+  if (year) throw new StoreError(year);
   // Marquée payée à la main : la date du jour ; plus payée : plus de date.
   if (values.status) values.paid_at = values.status === "payee" ? new Date().toISOString() : null;
   return values;

@@ -104,12 +104,16 @@ export function numberParts(number: string): { series: string; year: string; ran
   const r = /^([FDA])-(\d{4})-(\d{1,8})$/.exec(number);
   return r ? { series: `${r[1]}-${r[2]}`, year: r[2], rank: Number(r[3]) } : null;
 }
-/** Pourquoi ces dates empêchent d'émettre ; null si elles vont. Une pièce déjà numérotée garde l'année de son numéro. */
+/** Une pièce déjà numérotée garde l'année de son numéro. */
+export function yearError(i: Pick<Invoice, "number">, issueDate: string): string | null {
+  const kept = numberParts(i.number);
+  return kept && kept.year !== issueDate.slice(0, 4) ? "invoice_year_locked" : null;
+}
+/** Pourquoi ces dates empêchent d'émettre ; null si elles vont. */
 export function datesError(i: Pick<Invoice, "number" | "type">, issueDate: string, dueDate: string): string | null {
   if (!isDay(issueDate) || !isDay(dueDate)) return "invoice_bad_date";
   if (dueDate < issueDate) return "invoice_bad_due";
-  const kept = numberParts(i.number);
-  return kept && kept.year !== issueDate.slice(0, 4) ? "invoice_year_locked" : null;
+  return yearError(i, issueDate);
 }
 const PIECE: Record<Invoice["type"], { last: string; none: string }> = { facture: { last: "La dernière facture émise", none: "facture" }, devis: { last: "Le dernier devis émis", none: "devis" }, avoir: { last: "Le dernier avoir émis", none: "avoir" } };
 const frDay = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
