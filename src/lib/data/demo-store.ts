@@ -3,6 +3,7 @@
  * Persisté dans globalThis le temps du processus (dev/preview). Reset au redémarrage.
  */
 import { FINANCE_DEFAULT_MODULES, isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
+import { accountApp, ONE_APP, takenIn } from "@/lib/marketing/invite-errors";
 import { slugify, uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
@@ -153,7 +154,8 @@ export class DemoStore implements DataStore {
   async inviteMember(input: Parameters<DataStore["inviteMember"]>[0]) {
     this.agencyOnly();
     const email = input.email.trim().toLowerCase();
-    if (db().profiles.some((p) => p.email?.toLowerCase() === email)) throw new StoreError("email_taken");
+    const held = db().profiles.find((p) => p.email?.toLowerCase() === email), app = held && accountApp(held);
+    if (held) throw new StoreError(app && app !== "Studio" ? `${takenIn(app, null)} ${ONE_APP}` : "email_taken");
     if (input.role === "client" && !input.client_id) throw new StoreError("Choisis l'espace client à rattacher.");
     const p: Profile = { id: uid("usr"), role: input.role, client_id: input.role === "client" ? input.client_id ?? null : null, display_name: input.full_name.trim() || email, email, avatar_url: null, title: input.title ?? null, permissions: input.role === "agency" ? (input.permissions ? input.permissions.filter((k) => !isMarketingModule(k as ModuleKey)) : null) : null, disabled_at: null, invited_by: this.session.user.id, created_at: now() };
     db().profiles.push(p);

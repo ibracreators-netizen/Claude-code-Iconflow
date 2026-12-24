@@ -1,5 +1,5 @@
 import "server-only";
-import { authUser, createdNow, dropAccount, redirectTo, serviceClient as admin } from "@/lib/auth/accounts";
+import { authUser, createdNow, dropAccount, forgetPassword, redirectTo, serviceClient as admin } from "@/lib/auth/accounts";
 import { APP_URL, isSupabaseConfigured } from "@/lib/supabase/env";
 import { isMailerConfigured, sendEmail } from "@/lib/email/mailer";
 import { marketingInviteEmail } from "@/lib/email/templates";
@@ -93,6 +93,8 @@ function profileFor(role: InviteRole, wanted: string[] | null | undefined) {
     : { role: "marketing", marketing_role: role, client_id: null, permissions, title: SALES_ROLE_LABEL[role] };
 }
 
+/** Lien d'un membre qui ne s'est jamais connecté : dans tous les cas, il commence par choisir son mot de passe. */
+const memberLink = (props: Parameters<typeof confirmLink>[1], confirmed: boolean) => (confirmed ? confirmLink(APP_URL, props, "magiclink", "/bienvenue?next=/marketing") : confirmLink(APP_URL, props, "invite"));
 const refusedRedirect = (): InviteProblem => ({ ...explainInviteError(new Error("redirect_to not allowed"), { redirect: redirectTo() }), technical: null });
 
 /**
@@ -124,20 +126,26 @@ export async function inviteSalesMember(inviter: Session, input: { email: string
     }
     // 1. Lien (et compte, s'il n'existe pas). Compte repris : invitation s'il n'a jamais été confirmé, sinon lien de connexion.
     const confirmed = reused ? !!(await authUser(a, reused))?.email_confirmed_at : false;
-    const gen = confirmed
-      ? await a.auth.admin.generateLink({ type: "magiclink", email, options: { redirectTo: ctx.redirect } })
-      : await a.auth.admin.generateLink({ type: "invite", email, options: { data: { full_name: name, invited_by: inviter.user.id }, redirectTo: ctx.redirect } });
+    const newLink = () => (confirmed
+      ? a.auth.admin.generateLink({ type: "magiclink", email, options: { redirectTo: ctx.redirect } })
+      : a.auth.admin.generateLink({ type: "invite", email, options: { data: { full_name: name, invited_by: inviter.user.id }, redirectTo: ctx.redirect } }));
+    // Compte créé d'avance par quelqu'un d'autre avec cette adresse : son mot de passe ne doit plus rien ouvrir.
+    if (reused) await forgetPassword(a, reused);
+    let gen = await newLink();
     if (gen.error) return { status: "erreur", problem: explainInviteError(gen.error, ctx) };
-    // Lien de l'app (/auth/confirm) : le jeton n'est utilisé qu'au clic, jamais par une messagerie qui contrôle le lien.
-    const user = gen.data.user, link = confirmLink(APP_URL, gen.data.properties, confirmed ? "magiclink" : "invite");
-    const fresh = !reused && createdNow(user);
+    const user = gen.data.user, fresh = !reused && createdNow(user);
     if (reused && user.id !== reused) return { status: "erreur", problem: { code: "email_autre_compte", title: "Cet e-mail est déjà utilisé par un autre compte de l'application.", help: "Utilise une autre adresse e-mail pour ce membre." } };
     if (!reused && !fresh) {
       // Compte de connexion antérieur (jamais confirmé) : on ne touche à sa fiche que si elle est vide.
       const { data: prior } = await a.from("profiles").select("id, role, client_id, permissions, disabled_at").eq("id", user.id).maybeSingle();
       const p = prior as Pick<Row, "id" | "role" | "client_id" | "permissions" | "disabled_at"> | null;
       if (p && !(p.role === "client" && !p.client_id && !p.disabled_at)) return { status: "erreur", problem: existingAccountProblem({ ...p, client_id: p.client_id ?? null, disabled: !!p.disabled_at, signedIn: false }) };
+      await forgetPassword(a, user.id);
+      gen = await newLink();
+      if (gen.error) return { status: "erreur", problem: explainInviteError(gen.error, ctx) };
     }
+    // Lien de l'app (/auth/confirm) : le jeton n'est utilisé qu'au clic, jamais par une messagerie qui contrôle le lien.
+    const link = memberLink(gen.data.properties, confirmed);
     // L'adresse de retour de Supabase ne compte que si l'on a dû garder son lien brut (sans empreinte de jeton).
     if (link === gen.data.properties.action_link && redirectRefused(ctx.redirect, gen.data.properties.redirect_to)) {
       if (fresh) await dropAccount(a, user.id);
@@ -177,11 +185,13 @@ export async function resendSalesInvite(inviter: Session, id: string): Promise<I
     if (u === undefined) throw new Error("Lecture du compte de connexion impossible.");
     if (!u) return { status: "erreur", problem: { code: "email_connexion", title: "Ce membre n'a plus de compte de connexion.", help: "Retire son accès, puis invite-le de nouveau." } };
     if (u.last_sign_in_at) return { status: "erreur", problem: { code: "deja_membre", memberId: id, fix: "fiche", title: "Cette personne s'est déjà connectée.", help: "Pas besoin de nouvelle invitation : sur la page de connexion, elle utilise son mot de passe, ou « Lien magique » pour recevoir un lien." } };
+    // Jamais connecté : aucun mot de passe n'est le sien (celui d'un compte créé d'avance avec son adresse tombe ici).
+    await forgetPassword(a, id);
     const gen = u.email_confirmed_at
       ? await a.auth.admin.generateLink({ type: "magiclink", email: row.email, options: { redirectTo: ctx.redirect } })
       : await a.auth.admin.generateLink({ type: "invite", email: row.email, options: { redirectTo: ctx.redirect } });
     if (gen.error) return { status: "erreur", problem: explainInviteError(gen.error, ctx) };
-    const link = confirmLink(APP_URL, gen.data.properties, u.email_confirmed_at ? "magiclink" : "invite");
+    const link = memberLink(gen.data.properties, !!u.email_confirmed_at);
     if (link === gen.data.properties.action_link && redirectRefused(ctx.redirect, gen.data.properties.redirect_to)) return { status: "erreur", problem: refusedRedirect() };
     const role = roleOf(row);
     await logTeam(id, inviter.user.id, "invitation", { role, renvoi: true });

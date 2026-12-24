@@ -16,7 +16,8 @@ const P = (id: string, over: Partial<FactProspect> = {}): FactProspect => ({ id,
 const A = (id: string, prospect: string, over: Partial<FactAppointment> = {}): FactAppointment => ({ id, prospect_id: prospect, starts_at: "2026-11-08T09:00:00Z", created_at: "2026-11-06T09:00:00Z", status: "confirme", result: "a_venir", source: "iclosed", setter_id: null, closer_id: null, ...over });
 const T = (id: string, prospect: string, by: string, over: Partial<FactTask> = {}): FactTask => ({ id, prospect_id: prospect, kind: "a_appeler", status: "faite", assignee_id: by, done_by: by, done_at: "2026-11-06T10:00:00Z", created_at: "2026-11-05T10:00:00Z", ...over });
 const members = [{ id: "s1", name: "Sam", marketing_role: "setter" }, { id: "s2", name: "Lina", marketing_role: "setter" }, { id: "c1", name: "Clara", marketing_role: "closer" }, { id: "c2", name: "Omar", marketing_role: "closer" }, { id: "adm", name: "Ibra", marketing_role: null }];
-const period = { from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" };
+const STAGES = [{ id: "st-gagne", kind: "gagne" as const }, { id: "st-perdu", kind: "perdu" as const }];
+const period = { stages: STAGES, from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" };
 
 (async () => {
   console.log("Classement");
@@ -40,6 +41,8 @@ const period = { from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" };
   ok("taux de signature et montant signé", clara.closeRate === 60 && clara.amount === 6000 && omar.closeRate === null && omar.amount === 9000, JSON.stringify([clara, omar]));
   ok("closers classés par montant signé", b.closers.ranked && b.closers.rows[0].id === "c2");
   ok("un membre sans rôle commercial et sans activité n'apparaît pas", !b.setters.rows.some((r) => r.id === "adm") && !b.closers.rows.some((r) => r.id === "adm"));
+  const mixed = buildLeaderboard({ prospects: [P("x", { closer_id: "c1", outcome: "signe", signed_amount: 4000, stage_id: "st-perdu" }), P("y", { closer_id: "c1", signed_amount: 700, stage_id: "st-gagne" })], appointments: ["x", "y"].map((p) => A(`r${p}`, p, { result: "present", closer_id: "c1" })), tasks: [], members, ...period }).closers.rows.find((r) => r.id === "c1")!;
+  ok("signé : la même règle que partout (étape « Gagné » comptée, étape « Perdu » jamais)", mixed.signed === 1 && mixed.amount === 700, JSON.stringify(mixed));
   const few = buildLeaderboard({ prospects: prospects.slice(0, 2), appointments: appointments.slice(0, 2), tasks: [], members, ...period });
   ok("trop peu de données : pas de classement, et on dit pourquoi", !few.setters.ranked && !few.closers.ranked && /Pas assez de données/.test(few.setters.reason ?? "") && new RegExp(String(MIN_SAMPLE)).test(few.closers.reason ?? ""));
   ok("un taux sur moins de cinq résultats n'est pas affiché", few.setters.rows.find((r) => r.id === "s1")!.showRate === null);

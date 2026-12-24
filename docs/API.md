@@ -269,6 +269,9 @@ du prospect le rend en lecture seule :
 "client_studio": { "id": "…", "nom": "Durand SAS", "etape": "onboarding" }
 ```
 
+Passer une affaire signée à une étape de type `perdu` change son `issue` en `non_signe`. `"etape": "perdu"` et
+`"issue": "signe"` dans la même demande : refusé (400).
+
 `etape` est la clé de l'étape actuelle dans Studio, comme dans `clients`. `client_studio` vaut `null` tant qu'aucun client
 n'est relié : pas encore signé, aucun nom connu, un client du même nom existe déjà (l'administrateur choisit dans l'app),
 création automatique coupée, client supprimé depuis dans Studio, ou Studio en erreur. Dans tous ces cas la signature est

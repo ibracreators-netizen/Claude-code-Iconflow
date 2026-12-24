@@ -40,6 +40,11 @@ do $$ declare cl uuid; ct uuid; pr uuid; pr2 uuid; f1 uuid; st uuid; begin
     values ('Signé','signe@exemple.fr', ct, 'fff00000-0000-4000-8000-000000000004','signe', 4000, st, '2026-12-10 10:00+00', 'note privée') returning id into pr;
   insert into marketing_client_proposals (prospect_id, status, client_id) values (pr, 'cree', cl);
   insert into marketing_prospects (name, email) values ('Pas signé','pas-signe@exemple.fr') returning id into pr2;
+  -- Signé puis perdu (anciennes fiches), et signé à une étape en cours : seule la seconde est une vente.
+  insert into marketing_prospects (name, email, outcome, signed_amount, stage_id) values
+    ('Signé puis perdu','perdu@exemple.fr','signe', 700, (select id from marketing_pipeline_stages where kind='perdu' order by position limit 1)),
+    ('Signé sans étape gagnée','encours@exemple.fr','signe', 800, (select id from marketing_pipeline_stages where kind='ouvert' order by position limit 1)),
+    ('Signé sans étape','sansetape@exemple.fr','signe', 900, null);
   -- Numérotation : provisoire tant que la pièce est un brouillon, définitive et sans trou à l'émission, par type et par an.
   insert into invoices (number, client_id, type, status, issue_date) values ('F-2026-0041', cl, 'facture', 'envoyee', '2026-03-01');
   insert into invoices (number, client_id, type, status, issue_date, prospect_id, lines) values (next_invoice_number('facture'), cl, 'facture', 'brouillon', '2026-12-10', pr, '[{"id":"a","label":"Sprint","qty":1,"unit_price":2000,"vat_pct":20}]') returning id into f1;
@@ -136,6 +141,8 @@ do $$ declare n int; f uuid; begin
   if (select count(*) from finance_clients() where name='Client Finance test' and retainer=1500) <> 1 then raise exception 'FAIL finance_clients'; end if;
   if (select count(*) from finance_sales() where company='Marque signée' and amount_ht=4000 and client_name='Client Finance test' and signed_at='2026-12-10 10:00+00' and closer_name='Closer') <> 1 then raise exception 'FAIL finance_sales'; end if;
   if exists (select 1 from finance_sales() where contact_name='Pas signé') then raise exception 'FAIL finance_sales rend un prospect non signé'; end if;
+  if exists (select 1 from finance_sales() where contact_name='Signé puis perdu') then raise exception 'FAIL finance_sales rend une affaire perdue'; end if;
+  if (select count(*) from finance_sales() where contact_name in ('Signé sans étape gagnée','Signé sans étape')) <> 2 then raise exception 'FAIL finance_sales oublie une vente signée hors étape gagnée'; end if;
   if (select count(*) from invoices) < 5 or (select count(*) from finance_payments) <> 1 or (select count(*) from finance_expenses) <> 1 or (select count(*) from finance_client_billing) <> 1 then raise exception 'FAIL comptable : lecture de Finance'; end if;
   if not exists (select 1 from finance_members() where display_name='Admin') then raise exception 'FAIL finance_members'; end if;
   -- Il travaille.
@@ -213,7 +220,7 @@ do $$ declare n int; u text; f uuid; c uuid; begin
   -- Les exports lisent les dépenses et leurs justificatifs, pas les ventes ; les ventes, l'inverse.
   if (select count(*) from finance_expenses) < 1 or (select count(*) from storage.objects where bucket_id='finance') <> 1 or (select count(*) from finance_sales()) <> 0 then raise exception 'FAIL exports seuls'; end if;
   perform set_config('request.jwt.claim.sub', 'fff00000-0000-4000-8000-00000000000a', true);
-  if (select count(*) from finance_expenses) + (select count(*) from storage.objects where bucket_id='finance') > 0 or (select count(*) from finance_sales()) <> 1 then raise exception 'FAIL ventes seules'; end if;
+  if (select count(*) from finance_expenses) + (select count(*) from storage.objects where bucket_id='finance') > 0 or (select count(*) from finance_sales()) <> 3 then raise exception 'FAIL ventes seules'; end if;
   raise notice 'PASS pages Ventes ou Exports seules : lecture de leur périmètre, aucune écriture';
 end $$;
 

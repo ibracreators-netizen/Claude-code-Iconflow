@@ -25,7 +25,8 @@ const A = (id: string, prospect: string, over: Partial<FactAppointment> = {}): F
     { day: "2026-11-06", campaign_id: "999", campaign_name: "Nom différent côté Meta", spend: 50, impressions: 100, clicks: 5 }, { day: "2026-11-07", campaign_id: "222", campaign_name: "Sans lead", spend: 80, impressions: 100, clicks: 1 },
     { day: "2026-09-01", campaign_id: "111", campaign_name: "Sprint", spend: 9999, impressions: 1, clicks: 1 },
   ];
-  const base = { prospects, appointments, insights, wonStages: ["st-gagne"], from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" };
+  const STAGES = [{ id: "st-gagne", kind: "gagne" as const }, { id: "st-perdu", kind: "perdu" as const }];
+  const base = { prospects, appointments, insights, stages: STAGES, from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" };
 
   console.log("Par campagne");
   const c = buildFunnel({ ...base, by: "campaign" });
@@ -41,6 +42,9 @@ const A = (id: string, prospect: string, over: Partial<FactAppointment> = {}): F
   ok("étape « Gagné » comptée comme signée", c.rows.find((r) => r.label === "Autre")!.signed === 1 && c.rows.find((r) => r.label === "Autre")!.amount === 1000);
   ok("lead sans campagne regroupé à part", c.rows.some((r) => r.label === "(sans campagne)" && r.leads === 1));
   ok("total : dépense de toutes les campagnes", c.total.spend === 530 && c.total.amount === 5000);
+
+  const lost = buildFunnel({ ...base, prospects: [P("x", { outcome: "signe", signed_amount: 4000, stage_id: "st-perdu" })], by: "campaign" });
+  ok("étape « Perdu » : jamais signée, même avec l'issue « signé »", lost.total.leads === 1 && lost.total.signed === 0 && lost.total.amount === 0);
 
   console.log("Par page d'entrée");
   const g = buildFunnel({ ...base, by: "landing_page" });

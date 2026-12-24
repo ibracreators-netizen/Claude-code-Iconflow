@@ -10,10 +10,12 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { monthRange } from "./month-range";
 import { allPages } from "./pages";
 import { APP_URL, SUPABASE_ANON_KEY, SUPABASE_URL } from "@/lib/supabase/env";
+import { authUser, createdNow, forgetPassword } from "@/lib/auth/accounts";
 import { confirmLink } from "@/lib/auth/confirm-link";
 import { isMailerConfigured, sendEmail } from "@/lib/email/mailer";
 import { clientInviteEmail, magicLinkEmail, teamInviteEmail } from "@/lib/email/templates";
-import { hasFullAccess, isMarketingModule, sanitizePermissions, type ModuleKey } from "@/lib/permissions";
+import { accountApp, ONE_APP, takenIn } from "@/lib/marketing/invite-errors";
+import { canManageAccount, hasFullAccess, isMarketingModule, sanitizePermissions, type ModuleKey } from "@/lib/permissions";
 import { buildLedger, dayOf } from "@/lib/finance/calc";
 import { deleteError, issueError } from "@/lib/finance/rules";
 import { invoiceChange, lateInvoices, leavesIssued, statusEvent, studioFields } from "./invoices";
@@ -94,16 +96,42 @@ export class SupabaseStore implements DataStore {
     const inviteError = (e: { message: string }) => new StoreError(/already|exists|registered/i.test(e.message) ? "email_taken" : e.message);
     // Avec Resend : Supabase crée le compte et le lien d'invitation sans envoyer d'email, le studio envoie le sien.
     // Sinon : email d'invitation envoyé par Supabase (service par défaut, limité, ou SMTP du projet).
-    let id: string; let link: string | null = null;
-    if (isMailerConfigured()) {
+    const invite = async () => {
+      if (!isMailerConfigured()) { const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: metadata, redirectTo }); if (error) throw inviteError(error); return { user: data.user, link: null }; }
       const { data, error } = await admin.auth.admin.generateLink({ type: "invite", email, options: { data: metadata, redirectTo } });
       if (error) throw inviteError(error);
-      id = data.user.id; link = confirmLink(APP_URL, data.properties, "invite");
-    } else {
-      const { data, error } = await admin.auth.admin.inviteUserByEmail(email, { data: metadata, redirectTo });
-      if (error) throw inviteError(error);
-      id = data.user.id;
+      return { user: data.user, link: confirmLink(APP_URL, data.properties, "invite") };
+    };
+    // Une adresse n'ouvre qu'une application. Lu avec la clé service : un membre limité ne voit pas tous les comptes.
+    const held = async (by: "id" | "email", value: string): Promise<Row | null> => {
+      const q = admin.from("profiles").select("id, role, client_id, permissions");
+      const { data, error } = await (by === "id" ? q.eq("id", value) : q.ilike("email", value.replace(/[\\%_]/g, "\\$&"))).limit(1);
+      if (error) throw new StoreError(error.message, error.code);
+      return data?.[0] ?? null;
+    };
+    const refuse = (p: Row, signedIn: boolean | null) => {
+      const app = accountApp(p as { role: string; permissions: unknown });
+      if (app && app !== "Studio") throw new StoreError(`${takenIn(app, signedIn)} ${ONE_APP}`);
+    };
+    const prior = await held("email", email);
+    if (prior) {
+      const account = await authUser(admin, prior.id);
+      refuse(prior, account === undefined ? null : !!account?.last_sign_in_at);
+      if (account?.email_confirmed_at) throw new StoreError("email_taken");
+      if (!canManageAccount(this.session.profile, prior as Profile)) throw new StoreError("admin_target");
+      if (account === undefined) throw new StoreError("Ce compte n'a pas pu être vérifié. Réessaie dans un instant.");
+      // Compte créé d'avance par quelqu'un d'autre avec cette adresse : son mot de passe ne doit plus rien ouvrir.
+      if (account) await forgetPassword(admin, account.id);
     }
+    let { user, link } = await invite();
+    if (!prior && !createdNow(user)) {
+      // Compte de connexion plus ancien, dont la fiche ne porte pas cette adresse (ou qui n'en a pas).
+      const p = await held("id", user.id);
+      if (p) refuse(p, false);
+      await forgetPassword(admin, user.id);
+      ({ user, link } = await invite());
+    }
+    const id = user.id;
     // Le trigger handle_new_user a créé le profil ; on complète droits, fonction et invitant.
     const patch: Row = { title: input.title ?? null, invited_by: this.session.user.id, display_name: metadata.full_name || email, email };
     // Une invitation de Studio ne donne que des pages de Studio : Marketing invite ses membres à part.
@@ -159,6 +187,8 @@ export class SupabaseStore implements DataStore {
     if (lookupError) throw new StoreError(lookupError.message);
     const redirectTo = `${APP_URL}/auth/callback`;
     const neverConfirmed = !!found.user && !found.user.email_confirmed_at; // invitation jamais acceptée
+    // Aucun mot de passe n'est encore le sien (celui d'un compte créé d'avance avec son adresse tombe ici).
+    if (neverConfirmed) await forgetPassword(admin, id);
     if (isMailerConfigured()) {
       // Supabase génère le lien (invitation si jamais acceptée, sinon lien magique) sans envoyer d'email ; le studio envoie le sien.
       const kind = neverConfirmed ? "invite" : "magiclink";

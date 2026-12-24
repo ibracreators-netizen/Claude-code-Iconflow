@@ -3,6 +3,8 @@
  * SANS coordonnées (ni nom, ni email, ni téléphone) et rendent des chiffres. Utilisées par Données marketing,
  * Publicité et le classement ; vérifiables hors ligne (scripts/funnel-selfcheck.ts).
  */
+import { isSigned, type StageRef } from "./crm";
+
 export interface FactProspect {
   id: string; created_at: string; opted_in_at: string | null; source: string | null; site: string | null; landing_page: string | null; utm: Record<string, string> | null;
   stage_id: string | null; stage_changed_at?: string | null; call_result: string | null; outcome: string | null; signed_amount: number | null; value: number | null; setter_id: string | null; closer_id: string | null;
@@ -22,7 +24,7 @@ export const FUNNEL_RULES = {
   leads: "Prospects dont l'opt-in (ou, à défaut, la création) tombe dans la période.",
   booked: "Parmi ces leads, ceux qui ont au moins un rendez-vous non annulé (ou un appel noté « présent »).",
   showed: "Parmi ces leads, ceux dont un rendez-vous, ou la fiche, a le résultat « présent ».", 
-  signed: "Parmi ces leads, ceux dont l'issue est « signé » ou qui sont à une étape « Gagné ».",
+  signed: "Parmi ces leads, ceux à une étape « Gagné », ou dont l'issue est « signé » sans être à une étape « Perdu ».",
   amount: "Somme des montants signés HT de ces leads.",
   spend: "Dépense Meta Ads des campagnes sur la période.",
   costPerLead: "Dépense divisée par le nombre de leads.",
@@ -39,11 +41,10 @@ const ratio = (a: number | null, b: number) => (a !== null && b > 0 ? Math.round
 function emptyRow(key: string, label = key): FunnelRow { return { key, label, leads: 0, booked: 0, showed: 0, signed: 0, amount: 0, spend: null, costPerLead: null, costPerBooking: null }; }
 
 /**
- * Entonnoir sur une période [from, to[ (dates ISO). `wonStages` : identifiants des étapes « Gagné ».
+ * Entonnoir sur une période [from, to[ (dates ISO). `stages` : étapes du pipeline, qui disent si un lead est signé (isSigned).
  * Cohorte : chaque lead est compté une fois, à sa date d'arrivée, et suivi jusqu'où il est allé depuis.
  */
-export function buildFunnel(input: { prospects: FactProspect[]; appointments: FactAppointment[]; insights?: AdInsight[]; wonStages?: string[]; from: string; to: string; by: "landing_page" | "campaign" }): Funnel {
-  const won = new Set(input.wonStages ?? []);
+export function buildFunnel(input: { prospects: FactProspect[]; appointments: FactAppointment[]; insights?: AdInsight[]; stages: StageRef[]; from: string; to: string; by: "landing_page" | "campaign" }): Funnel {
   const cohort = input.prospects.filter((p) => { const d = leadDate(p); return d >= input.from && d < input.to; });
   const appts = new Map<string, FactAppointment[]>();
   for (const a of input.appointments) { const list = appts.get(a.prospect_id) ?? []; list.push(a); appts.set(a.prospect_id, list); }
@@ -63,7 +64,7 @@ export function buildFunnel(input: { prospects: FactProspect[]; appointments: Fa
     const showed = mine.some((a) => a.result === "present") || p.call_result === "present";
     if (showed || mine.some((a) => a.status !== "annule")) row.booked++;
     if (showed) row.showed++;
-    if (p.outcome === "signe" || (p.stage_id && won.has(p.stage_id))) { row.signed++; row.amount += Number(p.signed_amount ?? 0) || 0; }
+    if (isSigned(p, input.stages)) { row.signed++; row.amount += Number(p.signed_amount ?? 0) || 0; }
     rows.set(key, row);
     const camp = norm(campaignOf(p)), page = pageOf(p);
     const pages = leadsByCampaignPage.get(camp) ?? new Map<string, number>(); pages.set(page, (pages.get(page) ?? 0) + 1); leadsByCampaignPage.set(camp, pages);

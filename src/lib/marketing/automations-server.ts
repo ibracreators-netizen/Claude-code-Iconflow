@@ -4,7 +4,7 @@ import type { Db } from "./db";
 import { automationSettings, runTimedRules, sendsProspectEmails, type AutomationContext, type TimedSummary } from "./automations";
 import { systemDb } from "./crm-server";
 import { sendInternalAlert } from "./inbox";
-import { studioResult } from "./studio-client";
+import { propose, studioResult } from "./studio-client";
 import { sendToStudio } from "./studio-client-server";
 import { teamForSystem } from "./team-system";
 import type { Member } from "./types";
@@ -25,7 +25,7 @@ export async function automationContext(db: Db, opts: ContextOptions = {}): Prom
     effects: {
       now: () => new Date(),
       notifyMember: async (member, subject, lines) => (member.email ? sendInternalAlert([member.email], `Iconflow Marketing : ${subject}`, lines, { key: `auto:${member.id}:${subject}:${new Date().toISOString().slice(0, 13)}` }) : { status: "aucun_destinataire" }),
-      studioClient: async (prospect) => (opts.studioUntil !== undefined && Date.now() > opts.studioUntil ? studioResult("propose") : sendToStudio(db, prospect, { by: "auto", session: opts.session, members })),
+      studioClient: async (prospect, how) => (opts.studioUntil !== undefined && Date.now() > opts.studioUntil ? propose(db, prospect.id).then(() => studioResult("propose")) : sendToStudio(db, prospect, { by: "auto", resigned: how?.resigned, session: opts.session, members })),
     },
   };
 }

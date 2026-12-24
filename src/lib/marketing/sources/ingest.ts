@@ -8,9 +8,9 @@
  *  Cas 2 — contact sans rendez-vous : prospect en « Nouveau lead », avec une tâche « À appeler ».
  */
 import type { Db } from "../db";
-import { ensureTask, listStages, logEvent, moveToStage, normalizeEmail, updateProspect, upsertLead, type LeadResult } from "../crm";
+import { ensureTask, isLost, listStages, logEvent, moveToStage, normalizeEmail, updateProspect, upsertLead, type LeadResult } from "../crm";
 import { afterBooking, afterLeadReceived, afterProspectChange, automationSettings, type AutomationContext } from "../automations";
-import type { Appointment, Member, Prospect, Stage } from "../types";
+import type { Appointment, Member, Prospect, ProspectEvent, Stage } from "../types";
 import type { SourceBooking, SourceContact, SourceLead } from "./types";
 
 interface Ref { id: string; entity_id: string }
@@ -100,7 +100,7 @@ export async function applyBooking(db: Db, ctx: IngestContext, b: SourceBooking,
   // L'outil de réservation est la source du résultat d'appel : ce qu'il dit remplace la saisie faite ici.
   if (result !== "a_venir" && prospect.call_result !== result) patch.call_result = result;
   if (result === "a_venir" && !prospect.call_result) patch.call_result = "a_venir";
-  if (b.outcome && prospect.outcome !== b.outcome) patch.outcome = b.outcome;
+  if (b.outcome && prospect.outcome !== b.outcome && !(b.outcome === "signe" && await lostAfterSigning(db, prospect))) patch.outcome = b.outcome;
   if (b.amount != null && b.outcome === "signe" && prospect.signed_amount == null) patch.signed_amount = b.amount;
   if (b.note && !prospect.call_note) patch.call_note = b.note;
   if (Object.keys(patch).length) {
@@ -114,6 +114,16 @@ export async function applyBooking(db: Db, ctx: IngestContext, b: SourceBooking,
     if (now === "audit_reserve" || now === "nouveau_lead" || now === null) await moveToStage(db, prospectId, "audit_effectue");
   }
   return stats;
+}
+
+/**
+ * Vente déjà notée « Signé », puis passée en « Perdu » ici : l'outil de réservation la redit signée à chaque passage.
+ * Ce n'est pas une nouvelle signature, elle ne ressort pas de « Perdu ».
+ */
+async function lostAfterSigning(db: Db, p: Prospect): Promise<boolean> {
+  if (!isLost(p, await listStages(db, { includeInactive: true }))) return false;
+  const calls = await db.list<ProspectEvent>("marketing_prospect_events", { where: [["eq", "prospect_id", p.id], ["eq", "kind", "appel"]], limit: 200 });
+  return calls.some((e) => e.data?.issue === "signe");
 }
 
 /** Cas 2 : un contact qui n'a pas pris de rendez-vous. */

@@ -349,6 +349,8 @@ async function main() {
     ok("… et le journal de Studio dit d'où il vient (closer, puis cockpit)", log.some((a) => a.resume === `Paul Durand créé · onboarding · via IconFlow Marketing (signé par Closer (essai)) · ${VIA}`), JSON.stringify(log.slice(0, 4)));
     await call("PATCH", `/api/v1/prospects/${pid}`, { issue: "non_signe" });
     r = await call("PATCH", `/api/v1/prospects/${pid}`, { issue: "signe" });
+    const both = await call("PATCH", `/api/v1/prospects/${pid}`, { etape: "perdu", issue: "signe" });
+    ok("« perdu » et « signe » ensemble : 400, une phrase simple", both.status === 400 && both.text.includes("perdue et signée"), both.text.slice(0, 200));
     ok("signer à nouveau : même client, rien de plus", r.json.data.client_studio.id === linked.id && await studioClients() === before + 1);
     r = await call("POST", "/api/v1/prospects", { nom: "Marie Martin", email: "PAUL@Exemple.fr", etape: "gagne" });
     const other = r.json?.data;

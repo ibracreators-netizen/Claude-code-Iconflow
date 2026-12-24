@@ -4,7 +4,7 @@
  * Lancer : pnpm dlx tsx scripts/sources-selfcheck.ts
  */
 import { MemoryDb, type MemoryTables } from "../src/lib/marketing/db";
-import { closeTask, ensureStages, upsertLead } from "../src/lib/marketing/crm";
+import { closeTask, ensureStages, updateProspect, upsertLead } from "../src/lib/marketing/crm";
 import { applyAll, applyBooking, applyLead } from "../src/lib/marketing/sources/ingest";
 import { iclosedAdapter, mapCall, mapContact } from "../src/lib/marketing/sources/iclosed";
 import type { Contact, MarketingTask, Member, Prospect } from "../src/lib/marketing/types";
@@ -80,6 +80,11 @@ const upcoming = (over: Record<string, unknown> = {}) => ({ ...CALL, id: 10, con
   ok("présent et signé : étape « Gagné », issue et montant reportés", key(p) === "gagne" && p.call_result === "present" && p.outcome === "signe" && p.signed_amount === 4000);
   await applyBooking(db, ctx, mapCall(upcoming({ dateTimeUTC: "2026-12-02T10:00:00.000Z", task: [{ completed: true, outcome: "WON" }], deals: [{ value: "4000", transactionType: "WON" }] }))!);
   ok("le même appel signé relu : il reste en « Gagné »", key(all<Prospect>("marketing_prospects")[0]) === "gagne");
+  const wonAgain = () => applyBooking(db, ctx, mapCall(upcoming({ dateTimeUTC: "2026-12-02T10:00:00.000Z", task: [{ completed: true, outcome: "WON" }], deals: [{ value: "4000", transactionType: "WON" }] }))!);
+  { const id = all<Prospect>("marketing_prospects")[0].id, stage = (k: string) => stages.find((s) => s.key === k)!.id;
+    await updateProspect(db, id, { stage_id: stage("perdu") }); await wonAgain(); p = all<Prospect>("marketing_prospects").find((x) => x.id === id)!;
+    ok("vente passée en « Perdu » ici : le même appel signé relu ne la ressort pas", key(p) === "perdu" && p.outcome === "non_signe", `${key(p)} ${p.outcome}`);
+    await updateProspect(db, id, { outcome: "signe" }); }
   await applyBooking(db, ctx, mapCall(upcoming({ id: 11, contactId: 21, inviteeEmail: "zoe@exemple.fr", inviteeName: "Zoé", phoneNumber: null, cancelledBy: "INVITEE" }))!);
   const zoe = all<Prospect>("marketing_prospects").find((x) => x.name === "Zoé")!;
   ok("rendez-vous annulé d'un nouveau contact : gardé, prospect resté en « Nouveau lead »", key(zoe) === "nouveau_lead" && all<typeof appt>("marketing_appointments").find((a) => a.external_id === "11")!.status === "annule");

@@ -3,6 +3,7 @@
  * (les mêmes que l'entonnoir), plus le suivi quotidien déclaré par chaque membre.
  * Chaque chiffre a sa règle (KPI_RULES), affichée dans l'app. Aucun chiffre inventé : un taux sans base est vide.
  */
+import { isSigned, type StageRef } from "./crm";
 import type { FactAppointment, FactProspect, FactTask } from "./funnel";
 import type { MarketingRole } from "./types";
 
@@ -57,14 +58,14 @@ export function buildKpi(input: {
   prospects: FactProspect[]; appointments: FactAppointment[]; tasks: FactTask[];
   entries: Array<{ profile_id: string; day: string; metrics: Record<string, number> }>;
   members: Array<{ id: string; name: string; marketing_role: string | null }>;
-  wonStages?: string[]; from: string; to: string; now?: string;
+  /** Étapes du pipeline : elles disent si une affaire est signée (isSigned). */
+  stages: StageRef[]; from: string; to: string; now?: string;
 }): Kpi {
   const { from, to } = input, now = input.now ?? new Date().toISOString();
   const within = (d: string | null | undefined) => !!d && d >= from && d < to;
   const prospect = new Map(input.prospects.map((p) => [p.id, p]));
   const name = new Map(input.members.map((m) => [m.id, m.name]));
-  const won = new Set(input.wonStages ?? []);
-  const isSigned = (p: FactProspect) => p.outcome === "signe" || (!!p.stage_id && won.has(p.stage_id));
+  const signedDeal = (p: FactProspect) => isSigned(p, input.stages);
   const withAppt = new Set(input.appointments.map((a) => a.prospect_id));
   const closerOf = (a: FactAppointment) => a.closer_id ?? prospect.get(a.prospect_id)?.closer_id ?? null;
   const setterOf = (a: FactAppointment) => a.setter_id ?? prospect.get(a.prospect_id)?.setter_id ?? null;
@@ -91,14 +92,15 @@ export function buildKpi(input: {
   const closingOf = (rows: Held[], scheduled: FactAppointment[], absentManual: number): ClosingKpi => {
     const shown = scheduled.filter((a) => a.result === "present").length + rows.filter((h) => !withAppt.has(h.prospect.id)).length;
     const noShow = scheduled.filter((a) => a.result === "absent").length + absentManual;
-    const signed = rows.filter((h) => isSigned(h.prospect));
+    const signed = rows.filter((h) => signedDeal(h.prospect));
     const amount = money(signed.reduce((s, h) => s + (Number(h.prospect.signed_amount) || 0), 0));
     return {
       scheduled: scheduled.length + rows.filter((h) => !withAppt.has(h.prospect.id)).length + absentManual,
       held: rows.length, noShow, pending: scheduled.filter((a) => a.result === "a_venir" && a.starts_at < now).length,
       showRate: pct(shown, shown + noShow), signed: signed.length,
-      thinking: rows.filter((h) => !isSigned(h.prospect) && h.prospect.outcome === "en_reflexion").length,
-      notSigned: rows.filter((h) => !isSigned(h.prospect) && h.prospect.outcome === "non_signe").length,
+      thinking: rows.filter((h) => !signedDeal(h.prospect) && h.prospect.outcome === "en_reflexion").length,
+      // « Signé » sur une affaire perdue depuis (anciennes fiches) : non signée.
+      notSigned: rows.filter((h) => !signedDeal(h.prospect) && (h.prospect.outcome === "non_signe" || h.prospect.outcome === "signe")).length,
       closeRate: pct(signed.length, rows.length), amount, average: signed.length ? money(amount / signed.length) : null,
     };
   };
@@ -112,7 +114,7 @@ export function buildKpi(input: {
   for (const h of all) weeks.get(weekOf(h.at))?.push(h);
   const fmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
   const weekly: WeekPoint[] = [...weeks.entries()].map(([week, rows]) => {
-    const signed = rows.filter((h) => isSigned(h.prospect));
+    const signed = rows.filter((h) => signedDeal(h.prospect));
     return { week, label: fmt.format(new Date(week)), held: rows.length, signed: signed.length, rate: pct(signed.length, rows.length), amount: money(signed.reduce((s, h) => s + (Number(h.prospect.signed_amount) || 0), 0)) };
   });
 
@@ -145,7 +147,7 @@ export function buildKpi(input: {
     const mine = input.prospects.filter((p) => p.setter_id === id && within(p.created_at));
     const booked = mine.filter((p) => bookedProspects.has(p.id) || p.call_result === "present").length;
     const myAppts = live.filter((a) => setterOf(a) === id), shown = myAppts.filter((a) => a.result === "present").length, noShow = myAppts.filter((a) => a.result === "absent").length;
-    const signed = all.filter((h) => h.setter === id && isSigned(h.prospect));
+    const signed = all.filter((h) => h.setter === id && signedDeal(h.prospect));
     return { id, name: name.get(id) ?? "Membre", assigned: mine.length, booked, bookingRate: pct(booked, mine.length), handled: handled.get(id)?.size ?? 0, shown, noShow, showRate: pct(shown, shown + noShow),
       signed: signed.length, amount: money(signed.reduce((s, h) => s + (Number(h.prospect.signed_amount) || 0), 0)), declared: declared.get(id) ?? {} };
   }).sort((a, b) => b.booked - a.booked || b.assigned - a.assigned || a.name.localeCompare(b.name, "fr"));
@@ -154,7 +156,7 @@ export function buildKpi(input: {
   const bySource = new Map<string, Held[]>();
   for (const h of all) { const k = (h.prospect.source ?? "").trim() || "(source inconnue)"; bySource.set(k, [...(bySource.get(k) ?? []), h]); }
   const sources: SourceKpi[] = [...bySource.entries()].map(([label, rows]) => {
-    const signed = rows.filter((h) => isSigned(h.prospect));
+    const signed = rows.filter((h) => signedDeal(h.prospect));
     return { label, held: rows.length, signed: signed.length, rate: pct(signed.length, rows.length), amount: money(signed.reduce((s, h) => s + (Number(h.prospect.signed_amount) || 0), 0)) };
   }).sort((a, b) => b.held - a.held || a.label.localeCompare(b.label, "fr"));
 

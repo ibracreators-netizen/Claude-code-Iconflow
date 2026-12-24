@@ -67,7 +67,7 @@ export default async function MembrePage({ params }: { params: Promise<{ id: str
   const leadIds = [...new Set(events.map((e) => e.prospect_id))];
   const leads = leadIds.length ? await crm.db.list<Prospect>("marketing_prospects", { where: [["in", "id", leadIds]] }).catch(() => [] as Prospect[]) : [];
   const leadName = new Map(leads.map((p) => [p.id, p.name ?? p.email ?? "lead"]));
-  const kpi = buildKpi({ prospects: f.prospects, appointments: f.appointments, tasks: f.tasks, entries, members: team.map((x) => ({ id: x.id, name: x.name, marketing_role: x.role })), wonStages: f.stages.filter((s) => s.kind === "gagne").map((s) => s.id), from, to });
+  const kpi = buildKpi({ prospects: f.prospects, appointments: f.appointments, tasks: f.tasks, entries, members: team.map((x) => ({ id: x.id, name: x.name, marketing_role: x.role })), stages: f.stages, from, to });
   const s = kpi.setters.find((x) => x.id === id), c = kpi.closers.find((x) => x.id === id);
   const closed = new Set(f.stages.filter((x) => x.kind !== "ouvert").map((x) => x.id));
   const openLeads = f.prospects.filter((p) => (p.setter_id === id || p.closer_id === id) && !(p.stage_id && closed.has(p.stage_id))).length;

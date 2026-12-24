@@ -11,10 +11,11 @@ import type { Profile } from "@/lib/data/types";
 import { canAccess, hasFullAccess } from "@/lib/permissions";
 import { automationSettings } from "./automations";
 import { isAdmin, systemDb, type Crm } from "./crm-server";
-import { isSigned } from "./crm";
+import { isLost, isSigned } from "./crm";
 import type { Db } from "./db";
+import { requireMarketingSpace } from "./session";
 import { studioClientNow, studioPort, studioSnapshot } from "./studio-port";
-import { clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, planOf, proposalOf, studioCard, studioCatchUp, studioRuns, viaMarketing, type CatchUpItem, type EnsureOptions, type StudioCard, type StudioResult, type StudioRun } from "./studio-client";
+import { clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, planOf, proposalOf, studioCard, studioCatchUp, studioRuns, viaMarketing, waitingSales, type CatchUpItem, type EnsureOptions, type StudioCard, type StudioResult, type StudioRun, type WaitingSale } from "./studio-client";
 import { teamForSystem } from "./team-system";
 import type { Contact, Member, Prospect, Stage } from "./types";
 
@@ -50,14 +51,14 @@ async function openStudio(opts: { session?: Session | null; via?: string } = {})
 
 /* ─────────────────────────── Écrire : créer ou relier ─────────────────────────── */
 
-export interface SendOptions extends Pick<EnsureOptions, "by" | "choice"> { session?: Session | null; members?: Member[] }
+export interface SendOptions extends Pick<EnsureOptions, "by" | "choice" | "resigned"> { session?: Session | null; members?: Member[] }
 /** Crée ou relie le client de ce prospect. Un échec est noté et rendu, jamais levé. */
 export async function sendToStudio(db: Db, prospect: Pick<Prospect, "id" | "closer_id">, opts: SendOptions): Promise<StudioResult> {
   const team = opts.members ?? await teamForSystem(), closer = team.find((m) => m.id === prospect.closer_id)?.name ?? null;
   // Ouvert tout de suite, pendant que la règle relit le prospect : la personne qui signe attend moins. S'il ne s'ouvre pas, c'est la règle qui le note.
   const studio = openStudio({ session: opts.session, via: viaMarketing(closer) }); studio.catch(() => undefined);
   const port = studioPort(() => studio);
-  const res = await ensureStudioClient(db, port, prospect.id, { by: opts.by, choice: opts.choice, author: opts.by === "admin" ? opts.session?.user.id : null });
+  const res = await ensureStudioClient(db, port, prospect.id, { by: opts.by, choice: opts.choice, resigned: opts.resigned, author: opts.by === "admin" ? opts.session?.user.id : null });
   if (res.status === "erreur") { console.error("[studio] création du client :", res.reason); return { ...res, reason: humanError(res.reason) }; }
   return res;
 }
@@ -73,18 +74,18 @@ const linkDb = (crm: Pick<Crm, "db" | "session">): Db | null => systemDb() ?? (i
 
 /** Carte « Client dans Studio » de la fiche prospect. null : rien à montrer. L'étape est lue en direct dans Studio. */
 export async function studioCardFor(crm: Crm, prospect: Prospect, contact: Contact | null, stages: Stage[]): Promise<StudioCard | null> {
-  const db = linkDb(crm), admin = isAdmin(crm.session), signed = isSigned(prospect, stages);
+  const db = linkDb(crm), admin = isAdmin(crm.session), signed = isSigned(prospect, stages), lost = isLost(prospect, stages);
   if (!db) return null;
   try {
     const row = await proposalOf(db, prospect.id);
-    if (!row && !signed) return studioCard({ admin, signed, link: { kind: "aucun" }, plan: null, stages: [] });
+    if (!row && !signed) return studioCard({ admin, signed, lost, link: { kind: "aucun" }, plan: null, stages: [] });
     const studio = await openStudio({ session: crm.session });
     if (row?.status === "cree" && row.client_id) {
       const now = await studioClientNow(studio, row.client_id);
-      if (now.client) return studioCard({ admin, signed, link: linkOf(row, [now.client]), plan: null, stages: now.stages });
+      if (now.client) return studioCard({ admin, signed, lost, link: linkOf(row, [now.client]), plan: null, stages: now.stages });
     }
     const snap = await studioSnapshot(studio), [last] = admin ? await studioRuns(db, { prospectId: prospect.id }) : [];
-    return studioCard({ admin, signed, link: linkOf(row, snap.clients), plan: await planOf(db, prospect, contact, snap), stages: snap.stages, lastError: last && !last.ok && last.detail && row?.status === "en_attente" ? humanError(last.detail) : null });
+    return studioCard({ admin, signed, lost, link: linkOf(row, snap.clients), plan: await planOf(db, prospect, contact, snap), stages: snap.stages, lastError: last && !last.ok && last.detail && row?.status === "en_attente" ? humanError(last.detail) : null });
   } catch (e) {
     // La fiche s'ouvre toujours : sans réponse de Studio, l'administrateur le voit, les autres ne voient rien.
     console.error("[studio] lecture du client :", e instanceof Error ? e.message : e);
@@ -98,6 +99,13 @@ export const studioContacts = cache(async (): Promise<Set<string>> => {
   if (!db) return new Set();
   try { return await clientContacts(db, async () => (await (await openStudio()).clients({ includeArchived: true })).map((c) => c.id)); }
   catch (e) { console.error("[studio] contacts clients :", e instanceof Error ? e.message : e); return new Set(); }
+});
+
+/** Ventes signées dont le client attend l'administrateur (accueil, cloche). Personne d'autre n'en voit rien. Best-effort. */
+export const studioWaiting = cache(async (): Promise<WaitingSale[]> => {
+  const { session } = await requireMarketingSpace(), db = isAdmin(session) ? systemDb() : null;
+  try { return db ? await waitingSales(db) : []; }
+  catch (e) { console.error("[studio] ventes en attente :", e instanceof Error ? e.message : e); return []; }
 });
 
 /** Carte « IconFlow Studio » des Réglages (administrateur seulement). */

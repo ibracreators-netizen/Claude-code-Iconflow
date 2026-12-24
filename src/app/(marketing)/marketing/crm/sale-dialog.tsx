@@ -7,7 +7,7 @@ import { toastSaved } from "@/components/marketing/studio-notice";
 import { useAction } from "@/lib/hooks/use-action";
 import type { ActionResult } from "@/lib/actions/result";
 import { signProspectAction, updateProspectAction } from "@/lib/actions/marketing-crm";
-import type { ProspectPatch } from "@/lib/marketing/crm";
+import { asksLostAndSigned, LOST_AND_SIGNED, type ProspectPatch } from "@/lib/marketing/crm";
 import type { StudioNotice } from "@/lib/marketing/studio-client";
 import type { Contact, Prospect, Stage } from "@/lib/marketing/types";
 import { cn } from "@/lib/utils";
@@ -39,22 +39,39 @@ export interface ProspectChange {
   /** Rien n'est enregistré : refusé par le serveur, ou fenêtre fermée. */
   onBack?: () => void;
 }
+/** Un changement en cours : `ask`, il attend la fenêtre de vente ; `saving`, il part au serveur. */
+interface Job { change: ProspectChange; ask: boolean; saving: boolean }
+/**
+ * Sur une connexion lente, plusieurs changements sont en cours à la fois : chacun a son propre état, et finir l'un ne
+ * ferme ni ne bloque la fenêtre de vente d'un autre. `busy` : les prospects concernés (leur carte garde sa nouvelle place).
+ */
 export function useProspectChange(stages: Stage[], opts: { refresh?: boolean } = {}) {
-  const { exec, pending } = useAction();
-  const [sale, setSale] = React.useState<ProspectChange | null>(null);
-  const write = (c: ProspectChange, done: string, action: () => Promise<ActionResult<{ studio: StudioNotice | null }>>) =>
-    exec(action, { refresh: opts.refresh, onSuccess: (r) => { toastSaved(done, r.studio); setSale(null); c.onSaved?.(); } });
-  const change = (c: ProspectChange) => {
-    if (signsWithoutAmount(c.prospect, c.patch, stages)) { setSale(c); return; }
-    void write(c, c.done, () => updateProspectAction(c.prospect.id, c.patch)).then((res) => { if (!res.ok) c.onBack?.(); });
+  const { exec } = useAction();
+  const [jobs, setJobs] = React.useState<Job[]>([]);
+  const busy = React.useMemo(() => new Set(jobs.map((j) => j.change.prospect.id)), [jobs]);
+  const leave = (c: ProspectChange) => setJobs((all) => all.filter((j) => j.change !== c));
+  const setSaving = (c: ProspectChange, saving: boolean) => setJobs((all) => all.map((j) => (j.change === c ? { ...j, saving } : j)));
+  const write = async (c: ProspectChange, done: string, action: () => Promise<ActionResult<{ studio: StudioNotice | null }>>) => {
+    setSaving(c, true);
+    try { return (await exec(action, { refresh: opts.refresh, onSuccess: (r) => { toastSaved(done, r.studio); leave(c); c.onSaved?.(); } })).ok; }
+    finally { setSaving(c, false); }
   };
-  const dialog = sale ? (
-    <SaleDialog key={sale.prospect.id} sale={sale} pending={pending}
+  const change = (c: ProspectChange) => {
+    // « Perdu » et « Signé » ensemble : refusé tout de suite, sans ouvrir la fenêtre de vente. La saisie reste en place.
+    if (asksLostAndSigned(c.patch, stages)) { toast.error(LOST_AND_SIGNED); c.onBack?.(); return; }
+    const ask = signsWithoutAmount(c.prospect, c.patch, stages);
+    setJobs((all) => [...all, { change: c, ask, saving: false }]);
+    if (!ask) void write(c, c.done, () => updateProspectAction(c.prospect.id, c.patch)).then((ok) => { if (!ok) { leave(c); c.onBack?.(); } });
+  };
+  // Une seule fenêtre à la fois : la vente suivante attend son tour.
+  const asked = jobs.find((j) => j.ask), sale = asked?.change;
+  const dialog = asked && sale ? (
+    <SaleDialog key={sale.prospect.id} sale={sale} pending={asked.saving}
       onSave={(v) => void write(sale, "Vente signée.", () => signProspectAction(sale.prospect.id, sale.patch, v))}
       onLater={() => void write(sale, "Vente signée.", () => updateProspectAction(sale.prospect.id, sale.patch))}
-      onClose={() => { setSale(null); toast.info("Rien n'a été enregistré."); sale.onBack?.(); }} />
+      onClose={() => { leave(sale); toast.info("Rien n'a été enregistré."); sale.onBack?.(); }} />
   ) : null;
-  return { change, pending, dialog };
+  return { change, pending: jobs.some((j) => j.saving), busy, dialog };
 }
 
 function SaleDialog({ sale, pending, onSave, onLater, onClose }: { sale: ProspectChange; pending: boolean; onSave: (v: { amount: number | null; company?: string; email?: string }) => void; onLater: () => void; onClose: () => void }) {
