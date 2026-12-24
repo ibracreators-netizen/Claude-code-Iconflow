@@ -71,6 +71,8 @@ const kind = z.enum(["facture", "devis", "avoir"], { error: "Choisis facture, de
 
 export const draftSchema = z.object({ id: newId, type: kind, client_id: ref, prospect_id: optionalRef, issue_date: day().optional(), due_date: day().optional(), lines: lines.optional(), notes });
 export const saveDraftSchema = z.object({ id: ref, updated_at: seen, client_id: ref.optional(), prospect_id: optionalRef, issue_date: day().optional(), due_date: day().optional(), lines: lines.optional(), notes });
+/** Pièce déjà émise : l'échéance et la note seulement, le reste est figé. */
+export const saveIssuedSchema = z.object({ id: ref, updated_at: seen, due_date: day("Choisis l'échéance.").optional(), notes });
 export const issueSchema = z.object({ id: ref, updated_at: seen, issue_date: day("Choisis la date d'émission."), due_date: day("Choisis l'échéance."), confirm: z.boolean().optional() });
 export const idSchema = z.object({ id: ref });
 export const duplicateSchema = z.object({ id: ref, new_id: newId });

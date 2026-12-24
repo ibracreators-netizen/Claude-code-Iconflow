@@ -44,6 +44,8 @@ const FACTURES: ModuleKey[] = ["finance_factures"], PAIEMENTS: ModuleKey[] = ["f
 export async function createDraft(input: In<typeof S.draftSchema>) { return act(FACTURES, S.draftSchema, input, op.createDraft, pieces); }
 /** Enregistre un brouillon (seulement les champs envoyés). `warnings` : phrases à montrer, sans rien bloquer. */
 export async function saveDraft(input: In<typeof S.saveDraftSchema>) { return act(FACTURES, S.saveDraftSchema, input, op.saveDraft, pieces); }
+/** Pièce déjà émise : repousse l'échéance ou change la note (rien d'autre ne se modifie). */
+export async function saveIssued(input: In<typeof S.saveIssuedSchema>) { return act(FACTURES, S.saveIssuedSchema, input, op.saveIssued, pieces); }
 /** Émet la pièce : numéro définitif, contenu figé. Demande confirmation si la date est à venir ou plus ancienne que la dernière émise. */
 export async function issueInvoice(input: In<typeof S.issueSchema>) { return act(FACTURES, S.issueSchema, input, op.issueInvoice, pieces); }
 /** Repasse en brouillon une pièce émise, sans paiement ni avoir. Elle garde son numéro. */

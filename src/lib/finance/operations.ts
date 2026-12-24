@@ -43,6 +43,8 @@ const pieceRef = (i: FinanceInvoice): PieceRef => ({ id: i.id, type: i.type, sta
 const eur = (n: number) => fmt.eurCents(n);
 /** Sans les clés absentes : un champ que le formulaire n'envoie pas n'est pas touché. */
 const defined = <T extends object>(o: T): Partial<T> => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+/** Rien à écrire : la base répondrait « aucune ligne modifiée », ce qui se lirait comme un changement fait par quelqu'un d'autre. */
+const nothing = (patch: object): boolean => Object.keys(patch).length === 0;
 const isCode = (e: unknown, code: string) => e instanceof StoreError && e.message === code;
 
 /** Identifiant calculé : les mêmes ingrédients donnent toujours le même UUID. */
@@ -137,7 +139,7 @@ export async function saveDraft(store: FinanceStore, v: In<typeof S.saveDraftSch
   if (patch.client_id && patch.client_id !== i.client_id) await clientOf(store, patch.client_id);
   if (sale && (client !== i.client_id || sale !== i.prospect_id)) { if (i.type === "avoir") throw refuse("Un avoir suit la vente de sa facture."); await saleFor(store, sale, client); }
   const dates = patch.issue_date || patch.due_date ? datesError(i, patch.issue_date ?? i.issue_date, patch.due_date ?? i.due_date) : null; if (dates) throw new StoreError(dates);
-  const saved = await store.updateInvoice(id, patch, { status: ["brouillon"], updated_at }), warnings: string[] = [];
+  const saved = nothing(patch) ? i : await store.updateInvoice(id, patch, { status: ["brouillon"], updated_at }), warnings: string[] = [];
   const credit = await creditProblem(store, saved); if (credit) warnings.push(INVOICE_ERRORS[credit] ?? credit);
   const over = await saleWarning(store, saved, ctx.today); if (over) warnings.push(over);
   return { piece: pieceRef(saved), warnings };
@@ -147,6 +149,14 @@ async function creditProblem(store: FinanceStore, credit: FinanceInvoice): Promi
   if (credit.type !== "avoir" || !credit.origin_id) return null;
   const [origin, siblings] = await Promise.all([store.invoice(credit.origin_id), store.invoices({ originId: credit.origin_id })]);
   return creditError(credit, origin, siblings.filter((c) => c.type === "avoir" && c.id !== credit.id));
+}
+
+/** Pièce déjà émise, même payée : l'échéance et la note se modifient encore, comme dans Studio. Le reste est figé. */
+export async function saveIssued(store: FinanceStore, v: In<typeof S.saveIssuedSchema>): Promise<{ piece: PieceRef }> {
+  const { id, updated_at, ...fields } = v, i = await piece(store, id), patch = defined(fields);
+  if (i.status === "brouillon" || i.updated_at !== updated_at) throw new StoreError("changed"); // reprise en brouillon entre-temps : la page est à recharger
+  if (patch.due_date && patch.due_date < i.issue_date) throw new StoreError("invoice_bad_due");
+  return { piece: pieceRef(nothing(patch) ? i : await store.updateInvoice(id, patch, { updated_at })) };
 }
 
 /** Émet un brouillon : la pièce reçoit son numéro définitif et ne se modifie plus. */
@@ -368,7 +378,8 @@ export async function updatePayment(store: FinanceStore, v: In<typeof S.updatePa
     const rest = await paidView(store, p.invoice_id, ctx.today, p.id), check = paymentCheck(rest, v.amount), error = check.error ?? overRefunded(rest, v.amount); if (error) throw refuse(error);
     if (check.confirm && !v.confirm) return { done: false, confirm: [check.confirm] };
   }
-  await store.updatePayment(p.id, defined({ amount: v.amount, paid_on: v.paid_on, method: v.method, reference: v.reference, note: v.note }), { amount: p.amount, paid_on: p.paid_on });
+  const patch = defined({ amount: v.amount, paid_on: v.paid_on, method: v.method, reference: v.reference, note: v.note });
+  if (!nothing(patch)) await store.updatePayment(p.id, patch, { amount: p.amount, paid_on: p.paid_on });
   return { done: true, payment_id: p.id, invoice: await settle(store, before.status, p.invoice_id, ctx) };
 }
 
@@ -421,7 +432,7 @@ export async function updateExpense(store: FinanceStore, v: In<typeof S.updateEx
   const patch = defined(fields), next = { ...e, ...patch };
   if (next.status === "a_payer") { next.paid_on = null; patch.paid_on = null; }
   expenseRules(next, ctx.today);
-  const saved = await store.updateExpense(id, patch, { updated_at });
+  const saved = nothing(patch) ? e : await store.updateExpense(id, patch, { updated_at });
   return { expense: saved, warnings: expenseWarnings(saved) };
 }
 
