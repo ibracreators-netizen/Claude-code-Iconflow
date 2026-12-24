@@ -53,13 +53,6 @@ export const deleteError = (i: Piece, hasPayments: boolean): string | null => (i
 /** Retour en brouillon : seulement une pièce envoyée, sans paiement ni avoir. */
 export const reopenError = (i: Piece, hasPayments: boolean, hasCredits: boolean): string | null =>
   i.status !== "envoyee" && i.status !== "en_retard" ? "invoice_locked" : hasPayments ? "invoice_has_payments" : hasCredits ? "invoice_has_credits" : null;
-/** Une pièce s'émet avec au moins une ligne nommée et un total différent de zéro. */
-export function issueError(i: Piece): string | null {
-  if (i.status !== "brouillon") return "invoice_locked";
-  if (!i.lines.some((l) => l.label.trim())) return "invoice_no_line";
-  return amounts(i.lines).ttc === 0 ? "invoice_zero" : null;
-}
-
 /**
  * Pourquoi un changement de statut est refusé ; null s'il est permis. Commun à Studio, à Finance et à l'API.
  *  - brouillon : s'émet s'il est complet, ou s'abandonne ;
@@ -91,6 +84,13 @@ export function patchError(i: Invoice, patch: Partial<Invoice>, hasPayments: boo
   if (refused || i.status === "brouillon" || to === "brouillon") return refused;
   const closed = i.status === "payee" || i.status === "annulee", frozen: readonly string[] = closed ? [...FROZEN_FIELDS, "notes", "due_date"] : FROZEN_FIELDS;
   return changedFields(i, patch).some((k) => frozen.includes(k)) ? "invoice_locked" : null;
+}
+
+/** Une pièce s'émet avec au moins une ligne nommée et un total différent de zéro. */
+export function issueError(i: Piece): string | null {
+  if (i.status !== "brouillon") return "invoice_locked";
+  if (!i.lines.some((l) => l.label.trim())) return "invoice_no_line";
+  return amounts(i.lines).ttc === 0 ? "invoice_zero" : null;
 }
 
 /** Messages lisibles (aussi affichés par Studio et rendus par l'API). */
