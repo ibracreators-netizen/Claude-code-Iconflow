@@ -217,7 +217,7 @@ export function vatReport(ledger: Ledger, expenses: readonly Expense[], r: Range
 /* ─── Ventes signées dans Marketing ────────────────────────────────────── */
 
 export type SaleState = "sans_montant" | "a_facturer" | "en_cours" | "facturee" | "encaissee";
-export const SALE_STATE: Record<SaleState, string> = { sans_montant: "Montant à saisir", a_facturer: "À facturer", en_cours: "Facturée en partie", facturee: "Facturée", encaissee: "Encaissée" };
+export const SALE_STATE: Record<SaleState, string> = { sans_montant: "Montant à saisir", a_facturer: "À facturer", en_cours: "En cours de facturation", facturee: "Facturée", encaissee: "Encaissée" };
 export interface SaleView {
   sale: Sale; state: SaleState; pieces: InvoiceView[];
   /** Facturé (émis, avoirs déduits), en préparation (brouillons), reste à préparer : HT. */

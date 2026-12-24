@@ -10,6 +10,7 @@ Trois fichiers, chacun dans une transaction annulée à la fin (`rollback`) :
 - `share.sql` — migration 0007 : jeton de partage unique, aucune lecture anonyme/client d'un brief par le jeton (la page publique lit par la clé service) ;
 - `marketing.sql` — migration 0008 : indépendance des droits Marketing (un membre sans module ne lit/écrit rien, même par requête directe), anti-double-réservation par la base.
 - `storage.sql` — migration 0013 : un compte client lit les fichiers partagés de son dossier du bucket `studio`, ni les non partagés ni ceux d'un autre client.
+- `finance.sql` — migration 0030 : un comptable n'ouvre que ses pages de Finance (un compte par page), ne lit rien de Studio ni de Marketing ; numérotation sans trou, identifiant déjà pris refusé, statut « payée » tenu par les paiements et les avoirs.
 
 `rls.sql` vérifie :
 
@@ -33,6 +34,7 @@ psql -d iconflow -v ON_ERROR_STOP=1 -f supabase/tests/product.sql  # idem (il re
 psql -d iconflow -v ON_ERROR_STOP=1 -f supabase/tests/share.sql
 psql -d iconflow -v ON_ERROR_STOP=1 -f supabase/tests/marketing.sql
 psql -d iconflow -v ON_ERROR_STOP=1 -f supabase/tests/storage.sql
+psql -d iconflow -v ON_ERROR_STOP=1 -f supabase/tests/finance.sql   # après les migrations 0014 à 0030, sur une base sans données
 ```
 
 `local-shim.sql` imite le strict nécessaire de Supabase (`auth.users`, `auth.uid()`, `storage.*`, rôles). Sur un vrai projet Supabase, `rls.sql` et `team.sql` se lancent tels quels dans le SQL Editor : ils se terminent par `rollback`, aucune donnée n'est conservée (`access.sql` inclut la migration par `\i`, réservé à psql).

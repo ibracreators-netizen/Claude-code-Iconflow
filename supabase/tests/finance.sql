@@ -14,10 +14,16 @@ insert into auth.users (id, email) values
   ('fff00000-0000-4000-8000-000000000005','studio@icon-flow.test'),
   ('fff00000-0000-4000-8000-000000000006','client@icon-flow.test'),
   ('fff00000-0000-4000-8000-000000000007','facturation@icon-flow.test'),
-  ('fff00000-0000-4000-8000-000000000008','equipe@icon-flow.test');
+  ('fff00000-0000-4000-8000-000000000008','equipe@icon-flow.test'),
+  ('fff00000-0000-4000-8000-000000000009','encaissements@icon-flow.test'),
+  ('fff00000-0000-4000-8000-00000000000a','ventes@icon-flow.test'),
+  ('fff00000-0000-4000-8000-00000000000b','exports@icon-flow.test');
 update profiles set role='agency', permissions=null, display_name='Admin' where id='fff00000-0000-4000-8000-000000000001';
 update profiles set role='finance', client_id=null, display_name='Comptable', permissions='["finance_accueil","finance_ventes","finance_factures","finance_encaissements","finance_depenses","finance_clients","finance_exports"]'::jsonb where id='fff00000-0000-4000-8000-000000000002';
 update profiles set role='finance', client_id=null, display_name='Saisie dépenses', permissions='["finance_depenses","clients","factures","marketing_prospects"]'::jsonb where id='fff00000-0000-4000-8000-000000000003';
+update profiles set role='finance', client_id=null, display_name='Saisie paiements', permissions='["finance_encaissements"]'::jsonb where id='fff00000-0000-4000-8000-000000000009';
+update profiles set role='finance', client_id=null, display_name='Lecture ventes', permissions='["finance_ventes"]'::jsonb where id='fff00000-0000-4000-8000-00000000000a';
+update profiles set role='finance', client_id=null, display_name='Lecture exports', permissions='["finance_exports"]'::jsonb where id='fff00000-0000-4000-8000-00000000000b';
 update profiles set role='marketing', marketing_role='closer', client_id=null, display_name='Closer', permissions='["marketing_prospects","marketing_contacts","finance_factures"]'::jsonb where id='fff00000-0000-4000-8000-000000000004';
 update profiles set role='agency', client_id=null, display_name='Monteur', permissions='["dashboard","parametres","briefs","finance_factures","finance_depenses"]'::jsonb where id='fff00000-0000-4000-8000-000000000005';
 update profiles set role='agency', client_id=null, display_name='Facturation Studio', permissions='["dashboard","parametres","factures"]'::jsonb where id='fff00000-0000-4000-8000-000000000007';
@@ -83,6 +89,17 @@ do $$ declare cl uuid; ct uuid; pr uuid; pr2 uuid; f1 uuid; st uuid; begin
   if (select paid_from_payments::text || (paid_at at time zone 'Europe/Paris')::date from invoices where id=st) <> 'true2026-12-13' then raise exception 'FAIL détail complet non pris en compte'; end if;
   delete from finance_payments where invoice_id=st;
   if (select status || paid_from_payments::text from invoices where id=st) <> 'envoyeefalse' then raise exception 'FAIL paiement complet retiré : la facture reste payée'; end if;
+  -- Repassée en brouillon puis émise de nouveau : elle garde son numéro, même avec une autre date.
+  update invoices set status='brouillon' where id=st;
+  update invoices set status='envoyee', issue_date='2026-12-20' where id=st;
+  if (select number from invoices where id=st) <> 'F-2026-0043' then raise exception 'FAIL une facture reprise a changé de numéro : %', (select number from invoices where id=st); end if;
+  -- Le même envoi répété (même identifiant) ne crée pas une deuxième pièce ; en lot, tout passe ou rien.
+  begin insert into invoices (id, number, client_id, type, status) values (gen_random_uuid(), '', cl, 'facture', 'brouillon'), (st, '', cl, 'facture', 'brouillon'); raise exception 'FAIL identifiant déjà pris accepté';
+  exception when unique_violation then null; end;
+  if exists (select 1 from invoices where client_id=cl and status='brouillon') then raise exception 'FAIL un lot refusé a laissé un brouillon'; end if;
+  insert into invoices (number, client_id, type, status, prospect_id) select '', cl, 'facture', 'brouillon', pr from generate_series(1, 12);
+  if (select count(distinct number) from invoices where client_id=cl and status='brouillon' and number like 'Brouillon-%') <> 12 then raise exception 'FAIL numéros provisoires des brouillons créés en lot'; end if;
+  delete from invoices where client_id=cl and status='brouillon';
   insert into finance_expenses (supplier, category, amount_ht, vat_amount, paid_on) values ('Fournisseur test','logiciels', 100, 20, '2026-12-05');
   if (select amount_ttc from finance_expenses where supplier='Fournisseur test') <> 120 then raise exception 'FAIL TTC de la dépense'; end if;
   begin insert into finance_expenses (supplier, amount_ht, status) values ('Incohérent', 10, 'payee'); raise exception 'FAIL dépense payée sans date'; exception when check_violation then null; end;
@@ -135,6 +152,44 @@ do $$ begin
   if (select count(*) from invoices) + (select count(*) from finance_payments) + (select count(*) from finance_client_billing) + (select count(*) from finance_sales()) > 0 then raise exception 'FAIL dépenses seules : lit les factures, les paiements ou les ventes'; end if;
   if (select count(*) from finance_expenses) < 1 then raise exception 'FAIL dépenses seules : ne lit pas les dépenses'; end if;
   raise notice 'PASS page Dépenses seule : ni factures, ni paiements, ni ventes';
+end $$;
+
+-- ── Compte limité à « Encaissements » : il solde une facture sans avoir le droit de la modifier ──
+select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000009',true);
+do $$ declare n int; f uuid; p uuid; begin
+  if (select count(*) from finance_expenses) + (select count(*) from finance_client_billing) + (select count(*) from finance_sales()) + (select count(*) from storage.objects where bucket_id='finance') > 0 then raise exception 'FAIL encaissements seuls : lit dépenses, coordonnées, ventes ou justificatifs'; end if;
+  select id into f from invoices where number='F-2026-0043';
+  update invoices set status='payee' where id=f; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL encaissements seuls : modifie une facture'; end if;
+  begin insert into invoices (number, client_id, type, status, created_by) select '', client_id, 'facture', 'brouillon', auth.uid() from invoices where id=f; raise exception 'FAIL encaissements seuls : crée une facture'; exception when insufficient_privilege then null; end;
+  insert into finance_payments (invoice_id, amount, paid_on, created_by) values (f, 100, '2026-12-20', auth.uid()) returning id into p;
+  if (select status || paid_from_payments::text from invoices where id=f) <> 'payeetrue' then raise exception 'FAIL encaissements seuls : la facture soldée n''est pas passée payée'; end if;
+  update finance_payments set amount=60 where id=p;
+  if (select status from invoices where id=f) <> 'envoyee' then raise exception 'FAIL encaissements seuls : paiement corrigé, la facture reste payée'; end if;
+  delete from finance_payments where id=p; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL encaissements seuls : ne retire pas un paiement'; end if;
+  raise notice 'PASS page Encaissements seule : saisit les paiements, la base tient le statut, aucune facture modifiable';
+end $$;
+
+-- ── Comptes limités à « Ventes signées » ou à « TVA et exports » : ils lisent, ils n'écrivent rien ──
+do $$ declare n int; u text; f uuid; c uuid; begin
+  foreach u in array array['fff00000-0000-4000-8000-00000000000a','fff00000-0000-4000-8000-00000000000b'] loop
+    perform set_config('request.jwt.claim.sub', u, true);
+    select id, client_id into f, c from invoices where number='F-2026-0043';
+    if f is null or (select count(*) from finance_payments) < 1 or (select count(*) from finance_client_billing) <> 1 then raise exception 'FAIL % : ne lit pas ses pages', u; end if;
+    begin insert into invoices (number, client_id, type, status, created_by) values ('', c, 'facture', 'brouillon', auth.uid()); raise exception 'FAIL % : crée une facture', u; exception when insufficient_privilege then null; end;
+    begin insert into finance_payments (invoice_id, amount, created_by) values (f, 1, auth.uid()); raise exception 'FAIL % : saisit un paiement', u; exception when insufficient_privilege then null; end;
+    begin insert into finance_expenses (supplier, amount_ht, paid_on, created_by) values ('X', 1, current_date, auth.uid()); raise exception 'FAIL % : saisit une dépense', u; exception when insufficient_privilege then null; end;
+    begin insert into storage.objects (bucket_id, name) values ('finance', 'receipts/x.pdf'); raise exception 'FAIL % : dépose un justificatif', u; exception when insufficient_privilege then null; end;
+    update invoices set notes='x'; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL % : modifie une facture', u; end if;
+    delete from finance_payments; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL % : retire un paiement', u; end if;
+    update finance_client_billing set note='x'; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL % : modifie des coordonnées', u; end if;
+    delete from finance_expenses; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL % : supprime une dépense', u; end if;
+    begin delete from storage.objects where bucket_id='finance'; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL % : supprime un justificatif', u; end if; exception when insufficient_privilege then null; end;
+  end loop;
+  -- Les exports lisent les dépenses et leurs justificatifs, pas les ventes ; les ventes, l'inverse.
+  if (select count(*) from finance_expenses) < 1 or (select count(*) from storage.objects where bucket_id='finance') <> 1 or (select count(*) from finance_sales()) <> 0 then raise exception 'FAIL exports seuls'; end if;
+  perform set_config('request.jwt.claim.sub', 'fff00000-0000-4000-8000-00000000000a', true);
+  if (select count(*) from finance_expenses) + (select count(*) from storage.objects where bucket_id='finance') > 0 or (select count(*) from finance_sales()) <> 1 then raise exception 'FAIL ventes seules'; end if;
+  raise notice 'PASS pages Ventes ou Exports seules : lecture de leur périmètre, aucune écriture';
 end $$;
 
 -- ── Closer, monteur (membre limité de Studio) : des clés finance_… dans leur liste n'ouvrent rien ──
