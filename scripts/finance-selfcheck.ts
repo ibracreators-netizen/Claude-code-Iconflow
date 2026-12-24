@@ -25,6 +25,7 @@ import { crc32, safeName, uniqueName, zip } from "../src/lib/finance/zip";
 import { MemoryDb } from "../src/lib/marketing/db";
 import type { Member } from "../src/lib/marketing/types";
 import { canAccess, canAccessSpace, canManageAccount, FINANCE_ASSIGNABLE_MODULES, homeFor, normalizePermissions, sanitizeFinancePermissions } from "../src/lib/permissions";
+import { fmt } from "../src/lib/utils";
 
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean, extra: unknown = "") => { if (cond) pass++; else { fail++; console.log(`ÉCHEC ${name} ${typeof extra === "string" ? extra : JSON.stringify(extra)}`); } };
@@ -111,6 +112,7 @@ const s1 = saleView(sale, buildLedger([inSale("1"), inSale("2", { status: "broui
 eq("vente en cours", [s1.state, s1.invoicedHt, s1.draftHt, s1.leftHt, s1.collectedHt, s1.due], ["en_cours", 1000, 1000, 1000, 500, 600]);
 const s2 = saleView(sale, buildLedger([inSale("1", { lines: [line(3000)], status: "payee", paid_at: "2026-12-10T10:00:00Z" })], [], today));
 eq("vente encaissée", [s2.state, s2.leftHt, s2.due], ["encaissee", 0, 0]);
+eq("vente facturée au-delà de son montant : l'écart se voit", [s1.overHt, s2.overHt, saleView(sale, buildLedger([inSale("1", { lines: [line(3000)] }), inSale("2", { status: "brouillon", lines: [line(200.5)] })], [], today)).overHt, saleView({ ...sale, amount_ht: null }, buildLedger([inSale("1")], [], today)).overHt], [0, 0, 200.5, 0]);
 eq("montant absent", saleView({ ...sale, amount_ht: null }, buildLedger([], [], today)).state, "sans_montant");
 eq("un avoir rouvre la vente", saleView(sale, buildLedger([inSale("1", { lines: [line(3000)] }), I("a", { type: "avoir", origin_id: "1", lines: [line(3000)] })], [], today)).leftHt, 3000);
 
@@ -372,16 +374,16 @@ async function flows() {
   eq("brouillon : numéro provisoire, délai du client (15 jours)", [made.piece.number, made.piece.status, made.piece.due_date, made.existing], ["Brouillon", "brouillon", addDays(now, 15), false]);
   eq("double clic : le même brouillon", [again.piece.id, again.existing, (await admin.invoices()).length], [id, true, seedInvoices.length + 1]);
   eq("vide : pas d'émission", await refusal(() => op.issueInvoice(admin, { id, updated_at: made.piece.updated_at, issue_date: now, due_date: now }, ctx)), "invoice_no_line");
-  const saved = await op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: made.piece.updated_at, lines: [{ label: "Sprint", qty: 2, unit_price: "500", vat_pct: 20 }], notes: " Merci. " }));
+  const saved = await op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: made.piece.updated_at, lines: [{ label: "Sprint", qty: 2, unit_price: "500", vat_pct: 20 }], notes: " Merci. " }), ctx);
   eq("brouillon enregistré", [(await admin.invoice(id))!.lines.length, (await admin.invoice(id))!.notes], [1, "Merci."]);
-  eq("fiche périmée : rien n'est écrit", [await refusal(() => op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: made.piece.updated_at, notes: "x" }))), (await admin.invoice(id))!.notes], ["changed", "Merci."]);
+  eq("fiche périmée : rien n'est écrit", [await refusal(() => op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: made.piece.updated_at, notes: "x" }), ctx)), (await admin.invoice(id))!.notes], ["changed", "Merci."]);
   const late = await op.issueInvoice(admin, { id, updated_at: saved.piece.updated_at, issue_date: addDays(now, -60), due_date: now }, ctx);
   ok("date plus ancienne que la dernière émise : question, rien n'est fait", !late.done && late.confirm.length === 1 && (await admin.invoice(id))!.status === "brouillon", late);
   const sent = await op.issueInvoice(admin, { id, updated_at: saved.piece.updated_at, issue_date: now, due_date: addDays(now, 10) }, ctx);
   if (!sent.done) throw new Error("émission non faite");
   eq("émise : numéro à la suite, journal de Studio", [sent.piece.number, sent.piece.status, log.at(-1)], [definitiveNumber("facture", now, names), "envoyee", `invoice.sent ${sent.piece.number}`]);
   eq("émise deux fois : la même", [(await op.issueInvoice(admin, { id, updated_at: saved.piece.updated_at, issue_date: now, due_date: addDays(now, 10) }, ctx)).done, log.length], [true, 1]);
-  eq("émise : contenu figé", [await refusal(() => op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: sent.piece.updated_at, notes: "x" }))), await refusal(() => op.deleteDraft(admin, { id }))], ["invoice_locked", "invoice_locked"]);
+  eq("émise : contenu figé", [await refusal(() => op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: sent.piece.updated_at, notes: "x" }), ctx)), await refusal(() => op.deleteDraft(admin, { id }))], ["invoice_locked", "invoice_locked"]);
   const pay = (amount: number, over: Record<string, unknown> = {}) => op.addPayment(admin, S.parse(S.paymentSchema, { id: uuid(), invoice_id: id, amount, paid_on: now, method: "virement", ...over }), ctx);
   const first = await pay(400); if (!first.done) throw new Error("acompte non saisi");
   eq("acompte", [first.invoice.state, first.invoice.paid, first.invoice.due, (await admin.invoice(id))!.status], ["partielle", 400, 800, "envoyee"]);
@@ -408,6 +410,9 @@ async function flows() {
   const after = invoiceView((await admin.invoice(id))!, await admin.payments({ invoiceId: id }), await admin.invoices({ originId: id }), now);
   eq("avoir du solde : annulée par avoir, reçu à rembourser", [totalSent.done, after.state, after.due, after.refund], [true, "creditee", 0, 500]);
   eq("remboursement : tout est soldé", await (async () => { const r = await pay(-500); return r.done ? [r.invoice.state, r.invoice.paid, r.invoice.refund] : r; })(), ["creditee", 0, 0]);
+  ok("un paiement remboursé ne se retire pas, ni ne se baisse, avant le remboursement", (await refusal(() => op.removePayment(admin, { id: first.payment_id }, ctx))).includes("dépasserait de 500,00") && (await refusal(() => op.updatePayment(admin, S.parse(S.updatePaymentSchema, { id: first.payment_id, seen: { amount: 500, paid_on: now }, amount: 450 }), ctx))).includes("dépasserait de 50,00"));
+  const refund = (await admin.payments({ invoiceId: id })).find((p) => p.amount < 0)!;
+  eq("remboursement retiré, puis le paiement : dans cet ordre, tout passe", [(await op.removePayment(admin, { id: refund.id }, ctx)).invoice?.refund, (await op.removePayment(admin, { id: first.payment_id }, ctx)).invoice?.paid, (await admin.payments({ invoiceId: id })).length], [500, 0, 0]);
   ok("plus rien à annuler", (await refusal(() => op.createCreditNote(admin, { invoice_id: id, notes: undefined }, ctx))).includes("entièrement annulée"));
 
   /* Retour en brouillon, suppression, copie */
@@ -457,6 +462,16 @@ async function flows() {
   ok("devis facturé : il ne se refuse plus", (await refusal(() => op.refuseQuote(admin, { id: "i-6" }, ctx))).includes("déjà sa facture"));
   await op.deleteDraft(admin, { id: born.piece.id });
   eq("facture supprimée : le devis se facture de nouveau", (await op.quoteToInvoice(admin, { id: "i-6" }, ctx)).existing, false);
+
+  /* Vente facturée au-delà de son montant signé : permis, mais dit à chaque fois */
+  resetDemoDb();
+  const [part] = (await bill({ id: uuid(), parts: 1 })).pieces, bigger = (unit_price: number) => async () => op.saveDraft(admin, S.parse(S.saveDraftSchema, { id: part.id, updated_at: (await admin.invoice(part.id))!.updated_at, lines: [{ label: "Sprint", qty: 1, unit_price, vat_pct: 20 }] }), ctx);
+  const exact = await bigger(left)(), above = await bigger(left + 250)();
+  ok("brouillon d'une vente gonflé : une phrase, avec les deux montants", exact.warnings.length === 0 && above.warnings.length === 1 && above.warnings[0].includes(fmt.eurCents(left)) && above.warnings[0].includes(fmt.eurCents(left + 250)), [exact.warnings, above.warnings]);
+  const quoteId = uuid(), drafted = await op.createDraft(admin, S.parse(S.draftSchema, { id: quoteId, type: "devis", client_id: target.client_id, prospect_id: target.prospect_id, lines: [{ label: "Option", qty: 1, unit_price: 100, vat_pct: 20 }] }), ctx);
+  eq("devis relié à la vente : il ne compte pas", (await op.issueInvoice(admin, { id: quoteId, updated_at: drafted.piece.updated_at, issue_date: now, due_date: now }, ctx)).done && saleView(target, buildLedger(await admin.invoices(), [], now)).overHt, 250);
+  const extra = await op.quoteToInvoice(admin, { id: quoteId }, ctx);
+  ok("transformé en facture : la vente est dépassée de 350", !!extra.warning?.includes(fmt.eurCents(left + 350)) && saleView(target, buildLedger(await admin.invoices(), [], now)).overHt === 350, extra);
 
   /* Forfait mensuel */
   const month = addMonths(`${now.slice(0, 7)}-01`, 1).slice(0, 7), retainer = { id: uuid(), client_id: DEMO_IDS.nova, month }, r1 = await op.createRetainerInvoice(admin, retainer, ctx), r2 = await op.createRetainerInvoice(admin, retainer, ctx);

@@ -222,6 +222,8 @@ export interface SaleView {
   sale: Sale; state: SaleState; pieces: InvoiceView[];
   /** Facturé (émis, avoirs déduits), en préparation (brouillons), reste à préparer : HT. */
   invoicedHt: number; draftHt: number; leftHt: number;
+  /** Facturé ou préparé au-delà du montant signé, HT (0 : rien de trop, ou montant non saisi). À signaler sur la vente. */
+  overHt: number;
   /** Encaissé HT et TTC, reste à encaisser TTC. */
   collectedHt: number; collectedTtc: number; due: number;
 }
@@ -231,10 +233,10 @@ export function saleView(sale: Sale, ledger: Ledger): SaleView {
   const credits = ledger.views.filter((v) => v.invoice.type === "avoir" && isIssued(v.invoice) && !!v.invoice.origin_id && ids.has(v.invoice.origin_id));
   const issued = pieces.filter((v) => isIssued(v.invoice)), invoicedHt = sum([...issued.map((v) => v.ht), ...credits.map((v) => -v.ht)]), draftHt = sum(pieces.filter((v) => !isIssued(v.invoice)).map((v) => v.ht));
   const receipts = issued.flatMap((v) => v.receipts), collectedHt = sum(receipts.map((x) => x.ht)), due = sum(issued.map((v) => v.due));
-  const total = cents(sale.amount_ht ?? 0), leftHt = Math.max(0, total - cents(invoicedHt) - cents(draftHt)) / 100;
+  const total = cents(sale.amount_ht ?? 0), booked = cents(invoicedHt) + cents(draftHt), leftHt = Math.max(0, total - booked) / 100, overHt = total ? Math.max(0, booked - total) / 100 : 0;
   const state: SaleState = !total ? (pieces.length ? (due > 0 || draftHt > 0 ? "facturee" : "encaissee") : "sans_montant")
     : cents(invoicedHt) >= total ? (due > 0 ? "facturee" : "encaissee") : pieces.length ? "en_cours" : "a_facturer";
-  return { sale, state, pieces, invoicedHt, draftHt, leftHt, collectedHt, collectedTtc: sum(receipts.map((x) => x.amount)), due };
+  return { sale, state, pieces, invoicedHt, draftHt, leftHt, overHt, collectedHt, collectedTtc: sum(receipts.map((x) => x.amount)), due };
 }
 
 /** Totaux d'une liste de ventes (celle affichée, filtres compris). `withoutAmount` : ventes sans montant, absentes de `amountHt`. */
@@ -332,6 +334,15 @@ export function paymentCheck(view: Pick<InvoiceView, "due" | "undetailed" | "ref
   if (-a > paid) return { ...none, error: paid > 0 ? `Le client a payé ${eur(paid)} sur cette facture : tu ne peux pas lui rembourser plus.` : "Rien n'a été reçu sur cette facture : il n'y a rien à rembourser." };
   if (-a <= over) return none;
   return { ...none, confirm: over > 0 ? `Le trop-perçu est de ${eur(over)} : ce remboursement dépasse de ${eur(-a - over)}, qui seront de nouveau à encaisser.` : `Il n'y a pas de trop-perçu sur cette facture : ${eur(-a)} seront de nouveau à encaisser. Pour annuler tout ou partie de la facture, fais d'abord un avoir.` };
+}
+
+/**
+ * Retirer ou baisser un paiement ne doit pas laisser plus de remboursé que de reçu. `view` : la facture calculée SANS ce
+ * paiement ; `amount` : son nouveau montant (0 : il est retiré). Rend la raison du refus, ou null.
+ */
+export function overRefunded(view: Pick<InvoiceView, "paid">, amount = 0): string | null {
+  const left = cents(view.paid) + cents(amount);
+  return left >= 0 ? null : `Un remboursement au client est saisi sur cette facture : il dépasserait de ${fmt.eurCents(-left / 100)} ce qui a été reçu. Corrige ou retire d'abord ce remboursement.`;
 }
 
 /* ─── Saisie d'une dépense ─────────────────────────────────────────────── */

@@ -42,7 +42,7 @@ const FACTURES: ModuleKey[] = ["finance_factures"], PAIEMENTS: ModuleKey[] = ["f
 
 /** Nouveau brouillon. Dates absentes : aujourd'hui, et l'échéance du client ou des réglages. */
 export async function createDraft(input: In<typeof S.draftSchema>) { return act(FACTURES, S.draftSchema, input, op.createDraft, pieces); }
-/** Enregistre un brouillon (seulement les champs envoyés). `warnings` : ce qui empêchera de l'émettre tel quel. */
+/** Enregistre un brouillon (seulement les champs envoyés). `warnings` : phrases à montrer, sans rien bloquer. */
 export async function saveDraft(input: In<typeof S.saveDraftSchema>) { return act(FACTURES, S.saveDraftSchema, input, op.saveDraft, pieces); }
 /** Émet la pièce : numéro définitif, contenu figé. Demande confirmation si la date est à venir ou plus ancienne que la dernière émise. */
 export async function issueInvoice(input: In<typeof S.issueSchema>) { return act(FACTURES, S.issueSchema, input, op.issueInvoice, pieces); }
@@ -60,7 +60,7 @@ export async function acceptQuote(input: In<typeof S.idSchema>) { return act(FAC
 export async function refuseQuote(input: In<typeof S.idSchema>) { return act(FACTURES, S.idSchema, input, op.refuseQuote, pieces); }
 /** Remet en attente un devis accepté ou refusé par erreur. */
 export async function reopenQuote(input: In<typeof S.idSchema>) { return act(FACTURES, S.idSchema, input, op.reopenQuote, pieces); }
-/** Facture (brouillon) d'un devis envoyé ou accepté. `existing` : elle était déjà faite. */
+/** Facture (brouillon) d'un devis envoyé ou accepté. `existing` : elle était déjà faite. `warning` : phrase à montrer, ou null. */
 export async function quoteToInvoice(input: In<typeof S.idSchema>) { return act(FACTURES, S.idSchema, input, op.quoteToInvoice, pieces); }
 
 /* ─── Ventes signées et forfaits ───────────────────────────────────────── */

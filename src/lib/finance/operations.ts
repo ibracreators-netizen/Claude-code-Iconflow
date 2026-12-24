@@ -19,7 +19,7 @@ import type { Invoice, InvoiceLine } from "@/lib/data/types";
 import { hasFullAccess } from "@/lib/permissions";
 import { fmt } from "@/lib/utils";
 import { canRead } from "./access";
-import { addDays, buildLedger, daysBetween, instalments, invoiceView, isIssued, monthLabel, paymentCheck, recurringDue, retainerDay, retainersToInvoice, saleView, type InvoiceState, type InvoiceView } from "./calc";
+import { addDays, buildLedger, daysBetween, instalments, invoiceView, isIssued, monthLabel, overRefunded, paymentCheck, recurringDue, retainerDay, retainersToInvoice, saleView, type InvoiceState, type InvoiceView } from "./calc";
 import { refuse } from "./errors";
 import { checkVat } from "./identifiers";
 import { cleanReceiptName, pathExt, RECEIPT_MAX_BYTES, RECEIPT_REFUSED, RECEIPT_TOO_BIG, sameKind, sniffReceipt } from "./receipts";
@@ -96,6 +96,14 @@ async function saleFor(store: FinanceStore, prospectId: string, clientId: string
   if (sale.client_id && sale.client_id !== clientId) throw refuse(`Cette vente est celle de « ${sale.client_name} » : la pièce doit être au nom de ce client.`);
   return sale;
 }
+/** Les factures d'une vente dépassent son montant signé : la phrase à montrer, sans rien bloquer. null si tout va bien. */
+async function saleWarning(store: FinanceStore, i: FinanceInvoice, today: string): Promise<string | null> {
+  if (i.type !== "facture" || !i.prospect_id) return null;
+  const [sales, invoices] = await Promise.all([store.sales(), store.invoices()]), sale = sales.find((s) => s.prospect_id === i.prospect_id);
+  if (!sale?.amount_ht) return null;
+  const { overHt } = saleView(sale, buildLedger(invoices, [], today));
+  return overHt > 0 ? `Cette vente est signée à ${eur(sale.amount_ht)} HT, et ses factures font maintenant ${eur((cents(sale.amount_ht) + cents(overHt)) / 100)} HT : vérifie les montants.` : null;
+}
 /** Facture, ses paiements et ses avoirs, tels que la base les a maintenant. `without` : un paiement laissé de côté. */
 async function paidView(store: FinanceStore, invoiceId: string, today: string, without?: string): Promise<InvoiceView> {
   const [i, payments, children] = await Promise.all([piece(store, invoiceId), store.payments({ invoiceId }), store.invoices({ originId: invoiceId })]);
@@ -119,8 +127,8 @@ export async function createDraft(store: FinanceStore, v: In<typeof S.draftSchem
   return existing ? same(row) : { piece: pieceRef(row), existing };
 }
 
-/** Enregistre un brouillon. `warnings` : ce qui empêchera de l'émettre tel quel, à montrer sans bloquer la saisie. */
-export async function saveDraft(store: FinanceStore, v: In<typeof S.saveDraftSchema>): Promise<{ piece: PieceRef; warnings: string[] }> {
+/** Enregistre un brouillon. `warnings` : à montrer sans bloquer la saisie (avoir trop grand pour être émis, vente facturée au-delà de son montant). */
+export async function saveDraft(store: FinanceStore, v: In<typeof S.saveDraftSchema>, ctx: Ctx): Promise<{ piece: PieceRef; warnings: string[] }> {
   const { id, updated_at, ...fields } = v, i = await piece(store, id), patch = defined(fields);
   const locked = editError(i); if (locked) throw new StoreError(locked);
   if (i.updated_at !== updated_at) throw new StoreError("changed");
@@ -131,6 +139,7 @@ export async function saveDraft(store: FinanceStore, v: In<typeof S.saveDraftSch
   const dates = patch.issue_date || patch.due_date ? datesError(i, patch.issue_date ?? i.issue_date, patch.due_date ?? i.due_date) : null; if (dates) throw new StoreError(dates);
   const saved = await store.updateInvoice(id, patch, { status: ["brouillon"], updated_at }), warnings: string[] = [];
   const credit = await creditProblem(store, saved); if (credit) warnings.push(INVOICE_ERRORS[credit] ?? credit);
+  const over = await saleWarning(store, saved, ctx.today); if (over) warnings.push(over);
   return { piece: pieceRef(saved), warnings };
 }
 /** Un avoir relié à sa facture : code d'erreur s'il ne peut pas être émis tel quel. */
@@ -241,16 +250,16 @@ export const refuseQuote = (store: FinanceStore, v: In<typeof S.idSchema>, ctx: 
 /** Réponse saisie par erreur : le devis est de nouveau en attente. */
 export const reopenQuote = (store: FinanceStore, v: In<typeof S.idSchema>, ctx: Ctx) => answer(store, v.id, "envoyee", ctx);
 
-/** Transforme un devis en facture (brouillon) : mêmes lignes, même vente. Le devis est accepté du même coup. */
-export async function quoteToInvoice(store: FinanceStore, v: In<typeof S.idSchema>, ctx: Ctx): Promise<{ piece: PieceRef; existing: boolean }> {
+/** Transforme un devis en facture (brouillon) : mêmes lignes, même vente. Le devis est accepté du même coup. `warning` : la vente est alors plus que facturée. */
+export async function quoteToInvoice(store: FinanceStore, v: In<typeof S.idSchema>, ctx: Ctx): Promise<{ piece: PieceRef; existing: boolean; warning: string | null }> {
   const q = await quote(store, v.id);
   if (q.status === "annulee") throw refuse("Ce devis est refusé : remets-le en attente avant de le facturer.");
   const born = (await store.invoices({ originId: q.id })).filter((c) => c.type === "facture"), live = born.find((c) => c.status !== "annulee");
-  if (live) return { piece: pieceRef(live), existing: true };
+  if (live) return { piece: pieceRef(live), existing: true, warning: null };
   const id = freeId(born, "devis", q.id), { terms } = await defaultsFor(store, q.client_id);
   const { row, existing } = await once(() => store.createInvoice({ id, type: "facture", client_id: q.client_id, origin_id: q.id, prospect_id: q.prospect_id, issue_date: ctx.today, due_date: addDays(ctx.today, terms), lines: freshLines(q.lines, id), notes: `Selon le devis ${q.number}.` }), () => store.invoice(id));
   if (q.status !== "payee") await answer(store, q.id, "payee", ctx).catch((e) => { if (!isCode(e, "changed")) throw e; });
-  return { piece: pieceRef(row), existing };
+  return { piece: pieceRef(row), existing, warning: await saleWarning(store, row, ctx.today) };
 }
 
 /* ─── Ventes signées et forfaits ───────────────────────────────────────── */
@@ -261,11 +270,9 @@ export async function linkSale(store: FinanceStore, v: In<typeof S.linkSaleSchem
   if (i.type === "avoir") throw refuse("Un avoir suit la vente de sa facture : relie la facture.");
   if (i.status === "annulee") throw refuse("Cette pièce est annulée.");
   if (i.prospect_id === v.prospect_id) return { piece: pieceRef(i), warning: null };
-  const sale = v.prospect_id ? await saleFor(store, v.prospect_id, i.client_id) : null;
+  if (v.prospect_id) await saleFor(store, v.prospect_id, i.client_id);
   const out = await store.updateInvoice(i.id, { prospect_id: v.prospect_id }, { updated_at: i.updated_at });
-  if (!sale?.amount_ht || i.type !== "facture") return { piece: pieceRef(out), warning: null };
-  const s = saleView(sale, buildLedger(await store.invoices(), [], ctx.today)), linked = (cents(s.invoicedHt) + cents(s.draftHt)) / 100;
-  return { piece: pieceRef(out), warning: cents(linked) > cents(sale.amount_ht) ? `Cette vente de ${eur(sale.amount_ht)} HT a maintenant ${eur(linked)} HT de factures : vérifie son montant.` : null };
+  return { piece: pieceRef(out), warning: await saleWarning(store, out, ctx.today) };
 }
 
 /**
@@ -358,17 +365,18 @@ export async function updatePayment(store: FinanceStore, v: In<typeof S.updatePa
   if (v.paid_on && v.paid_on !== p.paid_on && v.paid_on > ctx.today) throw refuse(FUTURE);
   const before = await piece(store, p.invoice_id);
   if (v.amount !== undefined && cents(v.amount) !== cents(p.amount)) {
-    const { error, confirm } = paymentCheck(await paidView(store, p.invoice_id, ctx.today, p.id), v.amount); if (error) throw refuse(error);
-    if (confirm && !v.confirm) return { done: false, confirm: [confirm] };
+    const rest = await paidView(store, p.invoice_id, ctx.today, p.id), check = paymentCheck(rest, v.amount), error = check.error ?? overRefunded(rest, v.amount); if (error) throw refuse(error);
+    if (check.confirm && !v.confirm) return { done: false, confirm: [check.confirm] };
   }
   await store.updatePayment(p.id, defined({ amount: v.amount, paid_on: v.paid_on, method: v.method, reference: v.reference, note: v.note }), { amount: p.amount, paid_on: p.paid_on });
   return { done: true, payment_id: p.id, invoice: await settle(store, before.status, p.invoice_id, ctx) };
 }
 
-/** Retire un paiement saisi par erreur : la facture se rouvre toute seule. `invoice` null : il était déjà retiré. */
+/** Retire un paiement saisi par erreur : la facture se rouvre toute seule. Refusé si un remboursement en dépend. `invoice` null : il était déjà retiré. */
 export async function removePayment(store: FinanceStore, v: In<typeof S.idSchema>, ctx: Ctx): Promise<{ invoice: PaidState | null }> {
   if (v.id.endsWith(":payee")) throw refuse("Cette facture a été marquée payée dans Studio, sans paiement saisi : utilise « Annuler payée » sur la facture.");
   const p = await store.payment(v.id); if (!p) return { invoice: null };
+  const error = p.amount > 0 ? overRefunded(await paidView(store, p.invoice_id, ctx.today, p.id)) : null; if (error) throw refuse(error);
   await store.deletePayment(p.id).catch((e) => { if (!isCode(e, "payment_not_found")) throw e; });
   return { invoice: paidState(await paidView(store, p.invoice_id, ctx.today)) };
 }
