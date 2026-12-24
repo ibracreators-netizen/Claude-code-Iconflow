@@ -2,12 +2,12 @@
 import * as React from "react";
 import { Camera, CircleCheck, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
-import { MkFieldLabel, MkPrimaryButton } from "@/components/marketing/ui";
 import { saveMarketingAvatar, saveMarketingProfile } from "@/lib/actions/marketing-profile";
 import { useAction } from "@/lib/hooks/use-action";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { cn } from "@/lib/utils";
 import { ProfilePhoto } from "./profile-photo";
+import { MkFieldLabel, MkPrimaryButton } from "./ui";
 
 /** Champ LeadConnector : libellé au-dessus, 48 px de haut sur téléphone (16 px : iOS ne zoome pas), 40 px sur ordinateur. */
 const FIELD = "h-12 w-full rounded-[10px] border border-mk-input bg-surface px-3.5 text-[16px] text-mk-strong outline-none transition placeholder:text-mk-sub focus:border-accent focus:ring-2 focus:ring-accent/20 lg:h-10 lg:rounded-lg lg:text-[14px]";
@@ -41,7 +41,10 @@ async function uploadPhoto(userId: string, file: File): Promise<string> {
   return sb.storage.from("avatars").getPublicUrl(path).data.publicUrl;
 }
 
-export function ProfileForm({ userId, email, displayName, title, avatarUrl, role }: { userId: string; email: string; displayName: string; title: string; avatarUrl: string | null; role: string | null }) {
+/** Nom, fonction et photo du compte. `role` : rôle donné par l'administrateur (lecture seule) ; `roleLabel` et `titleHint` changent d'une application à l'autre. */
+export function ProfileForm({ userId, email, displayName, title, avatarUrl, role, roleLabel = "Rôle commercial", titleHint = "Ex. Setter, Closer, Fondateur" }: {
+  userId: string; email: string; displayName: string; title: string; avatarUrl: string | null; role: string | null; roleLabel?: string; titleHint?: string;
+}) {
   const [name, setName] = React.useState(displayName);
   const [fn, setFn] = React.useState(title);
   const [saved, setSaved] = React.useState({ name: displayName.trim(), title: title.trim() });
@@ -109,7 +112,7 @@ export function ProfileForm({ userId, email, displayName, title, avatarUrl, role
         </div>
         <div>
           <MkFieldLabel htmlFor="mk-profile-title">Fonction</MkFieldLabel>
-          <input id="mk-profile-title" className={FIELD} value={fn} onChange={edit(setFn)} maxLength={80} autoComplete="organization-title" placeholder="Ex. Setter, Closer, Fondateur" />
+          <input id="mk-profile-title" className={FIELD} value={fn} onChange={edit(setFn)} maxLength={80} autoComplete="organization-title" placeholder={titleHint} />
         </div>
         <div>
           <MkFieldLabel htmlFor="mk-profile-email">E-mail</MkFieldLabel>
@@ -118,7 +121,7 @@ export function ProfileForm({ userId, email, displayName, title, avatarUrl, role
         </div>
         {role ? (
           <div>
-            <MkFieldLabel htmlFor="mk-profile-role">Rôle commercial</MkFieldLabel>
+            <MkFieldLabel htmlFor="mk-profile-role">{roleLabel}</MkFieldLabel>
             <input id="mk-profile-role" className={cn(FIELD, LOCKED)} value={role} readOnly tabIndex={-1} />
             <p className="mt-1.5 text-[13px] text-mk-sub">Donné par un administrateur.</p>
           </div>

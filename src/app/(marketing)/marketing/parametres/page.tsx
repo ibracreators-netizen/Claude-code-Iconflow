@@ -5,8 +5,8 @@ import { requireMarketingSpace } from "@/lib/marketing/session";
 import { canAccess } from "@/lib/permissions";
 import { MARKETING_ROLE } from "@/lib/marketing/types";
 import { MkSettingsGroup, MkSettingsRow } from "@/components/marketing/ui";
-import { ProfilePhoto } from "../compte/profile-photo";
-import { AppearanceRow, InstallRow, SettingsBackdrop } from "./settings-rows";
+import { ProfilePhoto } from "@/components/marketing/profile-photo";
+import { AppearanceRow, InstallRow, SettingsBackdrop } from "@/components/marketing/settings-rows";
 import pkg from "../../../../../package.json";
 
 export const metadata: Metadata = { title: "Paramètres" };

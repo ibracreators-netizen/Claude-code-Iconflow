@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { crmPage } from "@/lib/marketing/crm-server";
 import { MkSettingsGroup, MkSettingsRow } from "@/components/marketing/ui";
-import { SettingsBackdrop } from "../parametres/settings-rows";
+import { SettingsBackdrop } from "@/components/marketing/settings-rows";
 import { GeneralSection } from "./general-section";
 import { HashRedirect } from "./hash-redirect";
 import { reglagesSections, SECTION_GROUPS } from "./sections";

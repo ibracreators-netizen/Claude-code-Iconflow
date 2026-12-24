@@ -1,4 +1,4 @@
-import { MkInitials } from "@/components/marketing/ui";
+import { MkInitials } from "./ui";
 
 /** Initiales lisibles : « Setter (essai) » donne « SE », pas « S( ». */
 const cleanName = (name: string) => name.replace(/[^\p{L}\p{N}\s]/gu, " ").trim() || name;

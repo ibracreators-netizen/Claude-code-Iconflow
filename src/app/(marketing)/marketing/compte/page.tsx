@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireMarketingSpace } from "@/lib/marketing/session";
 import { allowedModulesIn, canAccess, hasFullAccess, moduleLabel } from "@/lib/permissions";
 import { MARKETING_ROLE } from "@/lib/marketing/types";
-import { ProfileForm } from "./profile-form";
+import { ProfileForm } from "@/components/marketing/profile-form";
 
 export const metadata: Metadata = { title: "Mon profil" };
 

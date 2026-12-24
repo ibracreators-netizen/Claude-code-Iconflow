@@ -3,7 +3,7 @@ import * as React from "react";
 import Image from "next/image";
 import * as D from "@radix-ui/react-dialog";
 import { Check, ChevronRight, EllipsisVertical, MonitorSmartphone, Moon, Palette, Share, Smartphone, Sun, X, type LucideIcon } from "lucide-react";
-import { MkSettingsRow } from "@/components/marketing/ui";
+import { MkSettingsRow } from "./ui";
 import { useThemeMode, type ThemeMode } from "@/lib/hooks/use-local-pref";
 import { cn } from "@/lib/utils";
 
@@ -98,8 +98,8 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
 }
 const Key = ({ children }: { children: React.ReactNode }) => <span className="inline-flex items-center gap-1 rounded-md border border-mk-line bg-mk-chip px-1.5 py-px align-middle text-[14px] font-medium text-mk-strong [&_svg]:size-4">{children}</span>;
 
-/** « Installer l'application » : comment la mettre sur l'écran d'accueil (iPhone, Android, ordinateur). */
-export function InstallRow() {
+/** « Installer l'application » : comment la mettre sur l'écran d'accueil (iPhone, Android, ordinateur). `app` et `icon` : ceux de l'application ouverte. */
+export function InstallRow({ app = "IconFlow Marketing", icon = "/brand/marketing-icon-192.png" }: { app?: string; icon?: string }) {
   const [open, setOpen] = React.useState(false);
   const installed = React.useSyncExternalStore(noSubscribe, isStandalone, () => false);
   return (
@@ -108,9 +108,9 @@ export function InstallRow() {
       <Sheet open={open} onOpenChange={setOpen} title="Installer l'application">
         <div className="space-y-5 px-5 pb-3 pt-2">
           <div className="flex items-center gap-3 rounded-xl bg-mk-chip p-3">
-            <Image src="/brand/marketing-icon-192.png" alt="" width={48} height={48} className="size-12 rounded-[12px]" />
+            <Image src={icon} alt="" width={48} height={48} className="size-12 rounded-[12px]" />
             <span className="min-w-0">
-              <span className="block text-[16px] font-semibold text-mk-strong">IconFlow Marketing</span>
+              <span className="block text-[16px] font-semibold text-mk-strong">{app}</span>
               <span className="block text-[13px] text-mk-sub">{installed ? "C'est fait : tu utilises l'application installée." : "Elle s'ouvre en plein écran, comme une app."}</span>
             </span>
           </div>
