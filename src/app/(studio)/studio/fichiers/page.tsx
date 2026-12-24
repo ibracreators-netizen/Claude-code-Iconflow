@@ -14,7 +14,7 @@ export default async function FilesPage({ searchParams }: { searchParams: Promis
   const files = all.filter((f) => f.client_id === scope.id);
   const usage: Record<string, number> = {};
   all.forEach((f) => { const k = f.client_id ?? "agence"; usage[k] = (usage[k] ?? 0) + f.size; });
-  const uploaders = Object.fromEntries(profiles.map((p) => [p.id, p.display_name ?? p.email ?? "—"]));
+  const uploaders = Object.fromEntries(profiles.filter((p) => p.role !== "finance").map((p) => [p.id, p.display_name ?? p.email ?? "—"]));
   return (
     <>
       <PageHeader eyebrow="Connaissance" title="Fichiers" description="Rushs, exports, brand kits et contrats, rangés par client. Le remplaçant de Drive, avec partage client maîtrisé." />

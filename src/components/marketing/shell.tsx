@@ -163,7 +163,7 @@ export function MarketingShell({ app = "marketing", user, accountHref, spaces, a
             return (
               <li key={t.href} className={cn("min-w-0", c.fluidTabs ? "flex-auto" : "flex-1")}>
                 <Link href={t.href} aria-current={active ? "page" : undefined} className={cn("flex flex-col items-center gap-1 pb-0.5 text-[12px] transition", active ? "font-semibold text-mk-ink" : "font-medium text-mk-text")}>
-                  <span className={cn("flex h-8 w-16 items-center justify-center rounded-full transition", active ? "bg-mk-pill" : "active:bg-mk-chip")}><t.icon className="size-6" strokeWidth={1.7} /></span>
+                  <span className={cn("flex h-8 w-16 items-center justify-center rounded-full transition", c.fluidTabs && "max-[343px]:w-12", active ? "bg-mk-pill" : "active:bg-mk-chip")}><t.icon className="size-6" strokeWidth={1.7} /></span>
                   <span className="max-w-full truncate max-[359px]:text-[10px] max-[359px]:tracking-[-0.01em]">{t.label}</span>
                 </Link>
               </li>
