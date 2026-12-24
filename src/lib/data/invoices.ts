@@ -5,13 +5,19 @@
  */
 import { INVOICE_STATE, QUOTE_STATE, buildLedger, dayOf, isIssued, quoteState, type InvoiceState, type InvoiceView, type Ledger, type QuoteState } from "@/lib/finance/calc";
 import { changedFields, deleteError, isProvisional, patchError, statusError } from "@/lib/finance/rules";
+import { canAccess, type ModuleKey } from "@/lib/permissions";
 import { StoreError, type DataStore } from "./store";
-import { INVOICE_STATUS, type ActivityKind, type Invoice, type InvoiceStatus, type InvoiceType } from "./types";
+import { INVOICE_STATUS, type ActivityKind, type Invoice, type InvoiceStatus, type InvoiceType, type Profile } from "./types";
 
 export type InvoiceLedger = Ledger<Invoice>;
 export type PieceView = InvoiceView<Invoice>;
 
 /* ─── Lire ─────────────────────────────────────────────────────────────── */
+
+/** Pages de Finance qui montrent des factures : comme en base (0030), l'une d'elles ouvre toutes les pièces et le détail des paiements. */
+const BOOK_PAGES: ModuleKey[] = ["finance_accueil", "finance_ventes", "finance_factures", "finance_encaissements", "finance_clients", "finance_exports"];
+/** L'agence et un comptable lisent toutes les pièces, brouillons compris ; un client, les siennes une fois émises. */
+export const readsAllPieces = (p: Pick<Profile, "role" | "permissions">): boolean => p.role === "agency" || BOOK_PAGES.some((m) => canAccess(p, m));
 
 /**
  * Toutes les pièces calculées (reste dû, « payée en partie », « en retard », avoirs déduits), ou celles d'un client.

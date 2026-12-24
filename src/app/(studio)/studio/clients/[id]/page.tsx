@@ -44,7 +44,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const client = await store.client(id);
   if (!client) notFound();
   const only = <T,>(ok: boolean, load: () => Promise<T[]>) => (ok ? load() : Promise.resolve([] as T[]));
-  const [management, contacts, briefs, livrables, documents, files, ledger, activity, messages, metrics, profiles, stages, avatars, shares] = await Promise.all([
+  const [management, contacts, briefs, livrables, documents, files, invoices, activity, messages, metrics, profiles, stages, avatars, shares] = await Promise.all([
     store.management(), store.contacts(id), only(can("briefs"), () => store.briefs({ clientId: id, includeArchived: true })), only(can("livrables"), () => store.livrables({ clientId: id })),
     only(can("documents"), () => store.documents({ clientId: id })), only(can("fichiers"), () => store.files({ clientId: id })), can("factures") ? invoiceLedger(store, { clientId: id }) : emptyLedger(),
     store.activity({ clientId: id, limit: 30 }), only(can("messages"), () => store.messages(id, 5)), only(can("performance"), () => store.metrics({ clientId: id, from: daysAgoIso(90) })), store.profiles(),
@@ -59,7 +59,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const who = (pid: string | null) => profiles.find((p) => p.id === pid)?.display_name ?? "—";
   const activeCasting = shares.find((s) => s.kind === "casting" && !s.revoked_at);
   const castingLink = activeCasting ? { id: activeCasting.id, token: activeCasting.token } : null;
-  const counts: Record<Tab, number | null> = { apercu: null, contacts: contacts.length, avatars: avatars.length, briefs: briefs.filter((b) => b.status !== "archived").length, livrables: livrables.length, documents: documents.length, fichiers: files.length, factures: ledger.views.length, partages: shares.filter((s) => !s.revoked_at).length, activite: null };
+  const counts: Record<Tab, number | null> = { apercu: null, contacts: contacts.length, avatars: avatars.length, briefs: briefs.filter((b) => b.status !== "archived").length, livrables: livrables.length, documents: documents.length, fichiers: files.length, factures: invoices.views.length, partages: shares.filter((s) => !s.revoked_at).length, activite: null };
   const href = (t: Tab) => `/studio/clients/${id}${t === "apercu" ? "" : `?tab=${t}`}`;
   const site = client.website ? client.website.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
 
@@ -193,9 +193,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       {tab === "factures" ? (
         <Card className="overflow-hidden">
-          <CardHeader title="Facturation" description={`Encaissé : ${fmt.eur(collected(ledger, { from: "0000-01-01", to: "9999-12-31" }).ttc)} TTC · Reste dû : ${fmt.eur(outstanding(ledger).due)}`} action={<Link href={`/studio/factures?new=1&client=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-fg"><Plus className="size-3.5" />Facture</Link>} />
-          {ledger.views.length ? <div className="overflow-x-auto"><table className="w-full text-[13.5px]"><thead><tr><Th>Numéro</Th><Th className="hidden sm:table-cell">Type</Th><Th className="hidden sm:table-cell">Émise</Th><Th className="hidden sm:table-cell">Échéance</Th><Th className="text-right">TTC</Th><Th className="hidden text-right sm:table-cell">Reste dû</Th><Th>État</Th></tr></thead><tbody>
-            {ledger.views.map((v) => { const i = v.invoice; return <Tr key={i.id}><Td className="whitespace-nowrap"><Link href={`/studio/factures/${i.id}`} className="font-mono text-[12.5px] font-medium hover:text-accent-2">{displayNumber(i)}</Link></Td><Td className="hidden text-fg-2 sm:table-cell">{INVOICE_TYPE[i.type]}</Td><Td className="hidden text-fg-2 sm:table-cell">{fmt.date(i.issue_date)}</Td><Td className="hidden text-fg-2 sm:table-cell">{i.type === "avoir" ? "—" : fmt.date(i.due_date)}</Td><Td className="whitespace-nowrap text-right tabular font-medium">{fmt.eurCents(i.type === "avoir" ? -v.ttc : v.ttc)}</Td><Td className="hidden whitespace-nowrap text-right tabular sm:table-cell">{v.due ? fmt.eurCents(v.due) : <span className="text-muted-2">—</span>}</Td><Td><InvoiceState state={pieceState(v, ledger)} /></Td></Tr>; })}
+          <CardHeader title="Facturation" description={`Encaissé : ${fmt.eur(collected(invoices, { from: "0000-01-01", to: "9999-12-31" }).ttc)} TTC · Reste dû : ${fmt.eur(outstanding(invoices).due)}`} action={<Link href={`/studio/factures?new=1&client=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-fg"><Plus className="size-3.5" />Facture</Link>} />
+          {invoices.views.length ? <div className="overflow-x-auto"><table className="w-full text-[13.5px]"><thead><tr><Th>Numéro</Th><Th className="hidden sm:table-cell">Type</Th><Th className="hidden sm:table-cell">Émise</Th><Th className="hidden sm:table-cell">Échéance</Th><Th className="text-right">TTC</Th><Th className="hidden text-right sm:table-cell">Reste dû</Th><Th>État</Th></tr></thead><tbody>
+            {invoices.views.map((v) => { const i = v.invoice; return <Tr key={i.id}><Td className="whitespace-nowrap"><Link href={`/studio/factures/${i.id}`} className="font-mono text-[12.5px] font-medium hover:text-accent-2">{displayNumber(i)}</Link></Td><Td className="hidden text-fg-2 sm:table-cell">{INVOICE_TYPE[i.type]}</Td><Td className="hidden text-fg-2 sm:table-cell">{fmt.date(i.issue_date)}</Td><Td className="hidden text-fg-2 sm:table-cell">{i.type === "avoir" ? "—" : fmt.date(i.due_date)}</Td><Td className="whitespace-nowrap text-right tabular font-medium">{fmt.eurCents(i.type === "avoir" ? -v.ttc : v.ttc)}</Td><Td className="hidden whitespace-nowrap text-right tabular sm:table-cell">{v.due ? fmt.eurCents(v.due) : <span className="text-muted-2">—</span>}</Td><Td><InvoiceState state={pieceState(v, invoices)} /></Td></Tr>; })}
           </tbody></table></div> : <EmptyState icon={Receipt} title="Aucune facture" />}
         </Card>
       ) : null}

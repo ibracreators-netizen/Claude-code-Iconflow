@@ -2,14 +2,14 @@
  * DemoStore — implémentation en mémoire du DataStore.
  * Persisté dans globalThis le temps du processus (dev/preview). Reset au redémarrage.
  */
-import { canAccess, isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
+import { isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
 import { uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
 import { buildLedger, dayOf } from "@/lib/finance/calc";
 import { deleteError, issueError, numberFor, paidPatch } from "@/lib/finance/rules";
 import type { Numbering, Payment } from "@/lib/finance/types";
-import { invoiceChange, lateInvoices, statusEvent, studioFields } from "./invoices";
+import { invoiceChange, lateInvoices, readsAllPieces, statusEvent, studioFields } from "./invoices";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
 import type {
   Activity, Avatar, BrainEntry, BrainImport, BrandDossier, BrandDossierData, Brief, BriefConcept, BriefStatus, CalendarEvent, Client, ClientManagement, Contact,
@@ -555,8 +555,7 @@ export class DemoStore implements DataStore {
   async fileUrl() { return null; }
 
   // Facturation
-  /** Comme en base (0030) : l'agence et les pages de Finance qui montrent des factures lisent toutes les pièces ; un client, les siennes une fois émises. */
-  private get books() { return this.isAgency || (["finance_accueil", "finance_ventes", "finance_factures", "finance_encaissements", "finance_clients", "finance_exports"] as const).some((m) => canAccess(this.session.profile, m)); }
+  private get books() { return readsAllPieces(this.session.profile); }
   async invoices(opts?: { clientId?: string }) {
     let rows = this.books ? db().invoices.filter((i) => !opts?.clientId || i.client_id === opts.clientId) : this.visible(db().invoices as Array<Invoice & { client_id: string }>, opts?.clientId);
     if (!this.books) rows = rows.filter((i) => i.status !== "brouillon");
