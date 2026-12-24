@@ -3,7 +3,7 @@ import * as React from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { Bell, LogOut, Menu, Plus, Search, Sparkles, X, LayoutGrid } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, Plus, Search, Sparkles, X, LayoutGrid } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { filterNav, isNavActive, portalNav, studioNav, type NavGroup, type NavItem, studioTabs, STUDIO_APPS_HREF } from "./nav";
 import { useNavCollapsed } from "@/lib/hooks/use-local-pref";
@@ -15,7 +15,7 @@ import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparat
 import { ThemeToggle } from "@/components/providers/theme-toggle";
 import { CommandPalette, type PaletteItem } from "./command-palette";
 import { Sidebar } from "./sidebar";
-import type { SpaceLink } from "./space-switcher";
+import { SpaceSwitcher, type SpaceLink } from "./space-switcher";
 import { loadPalette } from "@/lib/actions/palette";
 
 export interface ShellUser { name: string; email: string; title?: string | null; avatar?: string | null }
@@ -91,6 +91,10 @@ export function AppShell({ variant, user, children, workspaceLabel, badges = {},
   const can = (m: string) => !allowedModules || allowedModules.includes(m);
   const fab = variant === "studio" && can("clients") ? { href: "/studio/clients?new=1", label: "Nouveau client" } : null;
 
+  const title = current?.label ?? (pathname === appsHref ? "Applications" : "Studio");
+  // Téléphone : le même volet « changer d'espace » que dans Marketing et Finance, quand le compte a plusieurs applications.
+  const switchable = tabs.length && spaces && spaces.length > 1 ? spaces : null;
+
   const sidebarProps = { nav: mainNav, pinned, badges, home, accountHref, appName, spaces,
     user: { name: user.name, email: user.email, avatar: user.avatar } };
 
@@ -109,11 +113,21 @@ export function AppShell({ variant, user, children, workspaceLabel, badges = {},
       <div className="flex min-w-0 flex-1 flex-col lg:p-3">
         <div className="flex min-h-full flex-1 flex-col overflow-clip bg-surface lg:rounded-[22px] lg:border lg:border-border lg:shadow-soft">
           <header className="no-print sticky top-0 z-30 flex h-[60px] items-center gap-2 border-b border-border bg-surface/85 px-3 backdrop-blur-xl sm:px-6">
-            {tabs.length ? <Link href={home} className="rounded-[12px] bg-[#1b261a] p-1 ring-1 ring-white/10 lg:hidden" aria-label="Accueil"><Image src="/brand/iconflow-logo-96.png" alt="" width={26} height={26} className="rounded-[8px]" /></Link> : <Button variant="ghost" size="icon-sm" className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Ouvrir le menu"><Menu /></Button>}
-            <div className="flex min-w-0 items-center gap-2 text-[13px]">
+            {switchable ? (
+              <SpaceSwitcher spaces={switchable}>
+                <button type="button" aria-label={`Changer d'espace (${title}, IconFlow Studio)`} className="-ml-1 flex h-12 min-w-0 items-center gap-2.5 rounded-xl px-1 text-left transition active:bg-surface-2 lg:hidden">
+                  <span className="shrink-0 rounded-[12px] bg-[#1b261a] p-1 ring-1 ring-white/10"><Image src="/brand/iconflow-logo-96.png" alt="" width={26} height={26} className="rounded-[8px]" /></span>
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1 text-[14px] font-medium leading-tight text-fg"><span className="truncate">{title}</span><ChevronDown className="size-4 shrink-0 text-muted" strokeWidth={2} /></span>
+                    <span className="block truncate text-[12px] leading-tight text-muted">IconFlow Studio</span>
+                  </span>
+                </button>
+              </SpaceSwitcher>
+            ) : tabs.length ? <Link href={home} className="rounded-[12px] bg-[#1b261a] p-1 ring-1 ring-white/10 lg:hidden" aria-label="Accueil"><Image src="/brand/iconflow-logo-96.png" alt="" width={26} height={26} className="rounded-[8px]" /></Link> : <Button variant="ghost" size="icon-sm" className="lg:hidden" onClick={() => setMobileOpen(true)} aria-label="Ouvrir le menu"><Menu /></Button>}
+            <div className={cn("flex min-w-0 items-center gap-2 text-[13px]", switchable && "max-lg:hidden")}>
               <span className="hidden text-muted sm:inline">{workspaceLabel}</span>
               <span className="hidden text-muted-2 sm:inline">/</span>
-              <span className="truncate font-medium text-fg">{current?.label ?? (pathname === appsHref ? "Applications" : "Studio")}</span>
+              <span className="truncate font-medium text-fg">{title}</span>
             </div>
             {demo ? <span className="ml-3 hidden items-center gap-1.5 text-[11.5px] text-muted md:inline-flex"><Sparkles className="size-3 text-accent-2" />Projet de démonstration · données fictives</span> : null}
             <div className="ml-auto flex items-center gap-1.5">
