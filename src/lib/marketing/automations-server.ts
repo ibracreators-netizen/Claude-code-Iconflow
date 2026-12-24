@@ -1,18 +1,31 @@
 import "server-only";
+import type { Session } from "@/lib/data/store";
 import type { Db } from "./db";
 import { automationSettings, runTimedRules, sendsProspectEmails, type AutomationContext, type TimedSummary } from "./automations";
 import { systemDb } from "./crm-server";
 import { sendInternalAlert } from "./inbox";
+import { studioResult } from "./studio-client";
+import { sendToStudio } from "./studio-client-server";
 import { teamForSystem } from "./team-system";
 import type { Member } from "./types";
 
-/** Contexte réel des automatisations : réglages, équipe, et l'envoi d'email interne (simulé sans service d'envoi). */
-export async function automationContext(db: Db, members?: Member[]): Promise<AutomationContext> {
+export interface ContextOptions {
+  /** Équipe déjà lue (noms du setter et du closer). */
+  members?: Member[];
+  /** Session à l'origine du geste : si c'est un administrateur, c'est lui qui agit dans Studio. */
+  session?: Session;
+  /** Heure limite (ms) pour créer des clients dans Studio : passé ce délai, le reste d'un lot attend dans « À rattraper ». */
+  studioUntil?: number;
+}
+/** Contexte réel des automatisations : réglages, équipe, envoi d'email interne (simulé sans service d'envoi) et client dans Studio. */
+export async function automationContext(db: Db, opts: ContextOptions = {}): Promise<AutomationContext> {
+  const members = opts.members ?? await teamForSystem();
   return {
-    settings: await automationSettings(db), members: members ?? await teamForSystem(),
+    settings: await automationSettings(db), members,
     effects: {
       now: () => new Date(),
       notifyMember: async (member, subject, lines) => (member.email ? sendInternalAlert([member.email], `Iconflow Marketing : ${subject}`, lines, { key: `auto:${member.id}:${subject}:${new Date().toISOString().slice(0, 13)}` }) : { status: "aucun_destinataire" }),
+      studioClient: async (prospect) => (opts.studioUntil !== undefined && Date.now() > opts.studioUntil ? studioResult("propose") : sendToStudio(db, prospect, { by: "auto", session: opts.session, members })),
     },
   };
 }

@@ -30,7 +30,9 @@ import {
 import { recurringRevenue } from "@/lib/data/recurring";
 import type { Db, Filter } from "@/lib/marketing/db";
 import * as crm from "@/lib/marketing/crm";
-import { afterProspectChange, automationSettings } from "@/lib/marketing/automations";
+import { afterContactChange, afterProspectChange, afterProspectCreated, automationSettings, type AutomationContext } from "@/lib/marketing/automations";
+import { ensureStudioClient, proposalOf, viaMarketing } from "@/lib/marketing/studio-client";
+import { studioClientNow, studioPort } from "@/lib/marketing/studio-port";
 import { closerPeople, closerReport, hasSetterFigures, type CloserReport } from "@/lib/marketing/closer-report";
 import { ENTRIES_TABLE, PEOPLE_TABLE, isMissingTable, shiftDay, todayIn } from "@/lib/marketing/kpi-links";
 import { formatDateTimeInZone, zonedTimeToUtc } from "@/lib/marketing/slots";
@@ -55,6 +57,8 @@ export interface ApiContext {
   now: () => Date;
   /** Studio, au nom du compte ; le journal d'activité porte « via le cockpit (API) ». */
   store: DataStore;
+  /** Le même magasin avec une autre mention au journal (client créé par une signature : « via IconFlow Marketing (signé par …) »). Absent : `store`. */
+  studioStore?: (via: string) => DataStore;
   /** Marketing, au nom du compte (auteur dans la chronologie, mention du cockpit). */
   db: Db;
   /** Marketing, au nom du système : les automatisations tournent comme dans l'app. */
@@ -74,7 +78,7 @@ export function withVia(db: Db, via = "cockpit (API)"): Db {
     actor: db.actor,
     list: (t, o) => db.list(t, o), count: (t, w) => db.count(t, w), get: (t, id) => db.get(t, id),
     insert: (t, row) => db.insert(t, t === "marketing_prospect_events" ? { ...row, data: { ...((row.data as Record<string, unknown> | undefined) ?? {}), via } } : row),
-    update: (t, id, p) => db.update(t, id, p), remove: (t, id) => db.remove(t, id), removeWhere: (t, w) => db.removeWhere(t, w),
+    update: (t, id, p) => db.update(t, id, p), updateWhere: (t, w, p) => db.updateWhere(t, w, p), remove: (t, id) => db.remove(t, id), removeWhere: (t, w) => db.removeWhere(t, w),
     setting: (k) => db.setting(k), saveSetting: (k, v) => db.saveSetting(k, v),
   };
 }
@@ -989,22 +993,47 @@ async function stageRef(ctx: ApiContext, ref: string): Promise<Stage> {
   return s;
 }
 async function oneProspect(ctx: ApiContext, pid: string) { const p = idOk(ctx, pid) ? await ctx.db.get<Prospect>("marketing_prospects", pid) : null; if (!p) throw notFound("Prospect introuvable."); return p; }
-/** Les automatisations internes (tâche de relance, passage en « Gagné ») tournent au nom du système, comme dans l'app. Aucun e-mail ici. */
-async function automations(ctx: ApiContext, before: Prospect, after: Prospect): Promise<void> {
+/**
+ * Les automatisations internes (tâche de relance, signature : « Gagné » et client dans Studio) tournent au nom du
+ * système, comme dans l'app. Aucun e-mail ici. Dans Studio, c'est le compte du jeton qui agit. Au mieux : une erreur
+ * n'annule jamais ce qui vient d'être enregistré ; elle est notée, et visible dans l'app (Réglages › Intégrations).
+ */
+async function automate(ctx: ApiContext, fn: (a: AutomationContext) => Promise<unknown>): Promise<void> {
   try {
     const members = await ctx.members();
-    await afterProspectChange(ctx.systemDb, before, after, { settings: await automationSettings(ctx.systemDb), members, effects: { now: ctx.now, notifyMember: async () => ({ status: "desactivee" }) } });
-  } catch { /* best-effort, comme dans l'app */ }
+    await fn({
+      settings: await automationSettings(ctx.systemDb), members,
+      effects: {
+        now: ctx.now, notifyMember: async () => ({ status: "desactivee" }),
+        studioClient: async (p) => {
+          const via = `${viaMarketing(members.find((m) => m.id === p.closer_id)?.name)} · ${VIA}`;
+          const res = await ensureStudioClient(ctx.systemDb, studioPort(() => ctx.studioStore?.(via) ?? ctx.store), p.id, { by: "auto", now: ctx.now });
+          if (res.status === "erreur") ctx.logError?.(`[api] client dans Studio : ${res.reason}`);
+          return res;
+        },
+      },
+    });
+  } catch { /* au mieux, comme dans l'app */ }
+}
+const automations = (ctx: ApiContext, before: Prospect, after: Prospect) => automate(ctx, (a) => afterProspectChange(ctx.systemDb, before, after, a));
+/** Client de Studio relié à ce prospect, avec sa clé d'étape actuelle (comme `etape` dans `clients`). null : aucun, ou supprimé depuis. */
+async function studioClientOf(ctx: ApiContext, pid: string): Promise<{ id: string; nom: string; etape: string | null } | null> {
+  const link = await proposalOf(ctx.systemDb, pid);
+  if (link?.status !== "cree" || !link.client_id) return null;
+  const { client } = await studioClientNow(ctx.store, link.client_id);
+  return client && { id: client.id, nom: client.name, etape: client.stage };
 }
 async function prospectFull(ctx: ApiContext, pid: string) {
   const p = await oneProspect(ctx, pid);
-  const [stages, names, events, tasks] = await Promise.all([
+  const [stages, names, events, tasks, client] = await Promise.all([
     mkStages(ctx), memberNames(ctx),
     ctx.db.list<ProspectEvent>("marketing_prospect_events", { where: [["eq", "prospect_id", pid]], order: ["created_at", "desc"], limit: 100 }),
     ctx.db.list<MarketingTask>("marketing_tasks", { where: [["eq", "prospect_id", pid]], order: ["created_at", "desc"], limit: 100 }),
+    studioClientOf(ctx, pid),
   ]);
   return {
     ...prospectView(ctx, p, new Map(stages.map((s) => [s.id, s])), names),
+    client_studio: client,
     taches: tasks.map((t) => mkTaskView(ctx, t, names)),
     chronologie: events.map((e) => ({ type: e.kind, libelle: PROSPECT_EVENT[e.kind as keyof typeof PROSPECT_EVENT] ?? e.kind, donnees: e.data ?? {}, auteur_id: e.created_by, auteur: e.created_by ? names[e.created_by] ?? null : null, cree_le: e.created_at })),
   };
@@ -1035,7 +1064,11 @@ const prospects: Resource = {
       name: d.nom, email: d.email ?? null, phone: d.telephone, company: d.entreprise, marque: d.entreprise, source: d.source || "manuel", stage_key: stage?.key ?? null,
       title: d.titre, value: d.valeur ?? null, setter_id: setter, closer_id: closer, notes: d.notes, keepDeal: true,
     }, { kind: "cree", label: "Cockpit (API)" });
-    if (r.createdProspect) return { ...(await prospectFull(ctx, r.prospect.id)), cree: true, contact_cree: r.createdContact };
+    if (r.createdProspect) {
+      // Créé directement à l'étape « Gagné » : signé comme les autres.
+      await automate(ctx, (a) => afterProspectCreated(ctx.systemDb, r.prospect, a));
+      return { ...(await prospectFull(ctx, r.prospect.id)), cree: true, contact_cree: r.createdContact };
+    }
 
     const pid = r.prospect.id, patch: crm.ProspectPatch = {};
     if (stage) patch.stage_id = stage.id;
@@ -1103,7 +1136,7 @@ const contacts: Resource = {
     return r.created ? out : found(out);
   }),
   update: patcher(contactUpdate, async (ctx, cid, d) => {
-    await oneContact(ctx, cid);
+    const before = await oneContact(ctx, cid);
     const patch: crm.ContactInput = {};
     if (d.nom !== undefined) patch.name = d.nom;
     if (d.email !== undefined) patch.email = d.email;
@@ -1111,7 +1144,8 @@ const contacts: Resource = {
     if (d.entreprise !== undefined) patch.company = d.entreprise;
     if (d.etiquettes !== undefined) patch.tags = d.etiquettes;
     if (d.source !== undefined) patch.source = d.source;
-    await crm.updateContact(ctx.db, cid, patch);
+    const after = await crm.updateContact(ctx.db, cid, patch);
+    await automate(ctx, (a) => afterContactChange(ctx.systemDb, before, after, a));
     return contactFull(ctx, cid);
   }),
 };

@@ -94,13 +94,14 @@ function contextFor(p: Profile, sys: Db, origin: string | null): ApiContext {
   const admin = demo ? null : createAdminClient();
   if (!demo && !admin) throw new Error("SUPABASE_SERVICE_ROLE_KEY manquante.");
   const base: Db = demo ? new MemoryDb(demoTables(), p.id, demoBag()) : new SupabaseDb(admin!, p.id);
+  const studioStore = (via: string) => (demo ? new DemoStore(session, { via }) : new CockpitStore(admin!, session, via));
   const members = once(async () => (demo ? demoMembers(p) : teamOf(admin!)));
   const timezone = once(async () => (await publicMarketingSettings().catch(() => null))?.timezone || "Europe/Paris");
   return {
     account: { id: p.id, name: p.display_name?.trim() || p.email || "Administrateur" },
     // Liens vers l'app : l'adresse publique configurée (NEXT_PUBLIC_APP_URL), sinon celle de la requête.
     demo, appUrl: process.env.NEXT_PUBLIC_APP_URL?.trim() ? APP_URL.replace(/\/+$/, "") : origin ?? APP_URL, now: () => new Date(),
-    store: demo ? new DemoStore(session, { via: VIA }) : new CockpitStore(admin!, session, VIA),
+    store: studioStore(VIA), studioStore,
     db: withVia(base), systemDb: sys, members, timezone,
     logError: (line) => console.error(tk.redactTokens(line)),
     upcomingCalls: async (from, until): Promise<CallView[]> => {

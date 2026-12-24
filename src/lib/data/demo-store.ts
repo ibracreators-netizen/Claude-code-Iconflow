@@ -3,7 +3,7 @@
  * Persisté dans globalThis le temps du processus (dev/preview). Reset au redémarrage.
  */
 import { isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
-import { uid } from "@/lib/utils";
+import { slugify, uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
@@ -184,7 +184,7 @@ export class DemoStore implements DataStore {
   async client(id: string) { this.scope(id); return db().clients.find((c) => c.id === id) ?? null; }
   async createClient(input: Parameters<DataStore["createClient"]>[0]) {
     this.agencyOnly();
-    const slug = input.name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+    const slug = slugify(input.slug ?? input.name);
     if (!slug) throw new StoreError("Le nom doit contenir au moins une lettre ou un chiffre.");
     if (db().clients.some((c) => c.slug === slug)) throw new StoreError("23505");
     const c: Client = {
@@ -225,6 +225,7 @@ export class DemoStore implements DataStore {
     return m;
   }
   async contacts(clientId: string) { this.scope(clientId); return db().contacts.filter((c) => c.client_id === clientId); }
+  async contactEmails() { this.agencyOnly(); return db().contacts.flatMap((c) => (c.email ? [{ client_id: c.client_id, email: c.email }] : [])); }
   async upsertContact(input: Parameters<DataStore["upsertContact"]>[0]) {
     this.agencyOnly();
     if ("id" in input && input.id) { const c = db().contacts.find((x) => x.id === input.id)!; Object.assign(c, input); return c; }

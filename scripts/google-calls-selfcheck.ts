@@ -220,7 +220,7 @@ function ev(acc: Account, id: string, startMs: number, guests: Array<{ email: st
   ok("propriétaire dont l'accès est retiré : rien de créé", apptOf("evt-parti").length === 0 && res.stats.created === 0);
 
   console.log("Erreurs et limites");
-  const failing: Db = { ...db, actor: null, list: db.list.bind(db), count: db.count.bind(db), get: db.get.bind(db), update: db.update.bind(db), remove: db.remove.bind(db), removeWhere: db.removeWhere.bind(db), setting: db.setting.bind(db), saveSetting: db.saveSetting.bind(db),
+  const failing: Db = { ...db, actor: null, list: db.list.bind(db), count: db.count.bind(db), get: db.get.bind(db), update: db.update.bind(db), updateWhere: db.updateWhere.bind(db), remove: db.remove.bind(db), removeWhere: db.removeWhere.bind(db), setting: db.setting.bind(db), saveSetting: db.saveSetting.bind(db),
     insert: async <T>(t: string, row: Record<string, unknown>) => { if (t === "marketing_appointments" && row.external_id === "evt-boom") throw new Error("panne simulée"); return db.insert<T>(t, row); } };
   const boom = ev(ACC.closer, "evt-boom", 16 * DAY, [{ email: "boom@client.fr" }]), fine = ev(ACC.closer, "evt-ok", 17 * DAY, [{ email: "ok@client.fr" }]);
   res = await sync(ACC.closer, [boom, fine], {}, failing);
@@ -250,7 +250,7 @@ function ev(acc: Account, id: string, startMs: number, guests: Array<{ email: st
   console.log("Deux lectures du même compte en même temps");
   // La lecture A importe l'événement juste avant l'insertion du rendez-vous de B (son prospect à elle, sans email).
   let raced = false;
-  const racing: Db = { ...db, actor: null, list: db.list.bind(db), count: db.count.bind(db), get: db.get.bind(db), update: db.update.bind(db), remove: db.remove.bind(db), removeWhere: db.removeWhere.bind(db), setting: db.setting.bind(db), saveSetting: db.saveSetting.bind(db),
+  const racing: Db = { ...db, actor: null, list: db.list.bind(db), count: db.count.bind(db), get: db.get.bind(db), update: db.update.bind(db), updateWhere: db.updateWhere.bind(db), remove: db.remove.bind(db), removeWhere: db.removeWhere.bind(db), setting: db.setting.bind(db), saveSetting: db.saveSetting.bind(db),
     insert: async <T>(t: string, row: Record<string, unknown>) => {
       if (t === "marketing_appointments" && row.external_id === "evt-course" && !raced) {
         raced = true;

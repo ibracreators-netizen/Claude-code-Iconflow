@@ -77,7 +77,9 @@ const upcoming = (over: Record<string, unknown> = {}) => ({ ...CALL, id: 10, con
   ok("absent : résultat reporté sur le rendez-vous et le prospect", all<typeof appt>("marketing_appointments")[0].result === "absent" && p.call_result === "absent" && key(p) === "audit_reserve");
   await applyBooking(db, ctx, mapCall(upcoming({ dateTimeUTC: "2026-12-02T10:00:00.000Z", task: [{ completed: true, outcome: "WON" }], deals: [{ value: "4000", transactionType: "WON" }] }))!);
   p = all<Prospect>("marketing_prospects")[0];
-  ok("présent et signé : étape « Audit effectué », issue et montant reportés", key(p) === "audit_effectue" && p.call_result === "present" && p.outcome === "signe" && p.signed_amount === 4000);
+  ok("présent et signé : étape « Gagné », issue et montant reportés", key(p) === "gagne" && p.call_result === "present" && p.outcome === "signe" && p.signed_amount === 4000);
+  await applyBooking(db, ctx, mapCall(upcoming({ dateTimeUTC: "2026-12-02T10:00:00.000Z", task: [{ completed: true, outcome: "WON" }], deals: [{ value: "4000", transactionType: "WON" }] }))!);
+  ok("le même appel signé relu : il reste en « Gagné »", key(all<Prospect>("marketing_prospects")[0]) === "gagne");
   await applyBooking(db, ctx, mapCall(upcoming({ id: 11, contactId: 21, inviteeEmail: "zoe@exemple.fr", inviteeName: "Zoé", phoneNumber: null, cancelledBy: "INVITEE" }))!);
   const zoe = all<Prospect>("marketing_prospects").find((x) => x.name === "Zoé")!;
   ok("rendez-vous annulé d'un nouveau contact : gardé, prospect resté en « Nouveau lead »", key(zoe) === "nouveau_lead" && all<typeof appt>("marketing_appointments").find((a) => a.external_id === "11")!.status === "annule");

@@ -1,14 +1,15 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { run } from "@/lib/actions/result";
-import { crmAction, memberNames, salesRole, taskAssignee, type Crm } from "@/lib/marketing/crm-server";
+import { crmAction, isAdmin, memberNames, members, salesRole, systemDb, taskAssignee, type Crm } from "@/lib/marketing/crm-server";
 import * as crm from "@/lib/marketing/crm";
-import { afterProspectChange } from "@/lib/marketing/automations";
+import { afterContactChange, afterProspectChange, afterProspectCreated, type AutomationContext } from "@/lib/marketing/automations";
 import { automationContext } from "@/lib/marketing/automations-server";
-import { isAdmin, systemDb } from "@/lib/marketing/crm-server";
+import type { Db } from "@/lib/marketing/db";
+import { isLinked, studioNotice, type StudioNotice, type StudioResult } from "@/lib/marketing/studio-client";
 import { sendLeadEmail } from "@/lib/marketing/lead-email";
 import { googleCallsOfProspect, ignoreGoogleCalls } from "@/lib/marketing/google/calls-to-prospects";
-import { KPI_FIELDS, kpiValueError, mergeKpiMetrics, type EmailTemplate, type KpiEntry, type StageKind, type TaskKind } from "@/lib/marketing/types";
+import { KPI_FIELDS, kpiValueError, mergeKpiMetrics, type Contact, type EmailTemplate, type KpiEntry, type Prospect, type StageKind, type TaskKind } from "@/lib/marketing/types";
 
 const rev = () => { revalidatePath("/marketing", "layout"); };
 /** Un setter ou un closer ne crée un prospect que pour lui-même. */
@@ -21,6 +22,22 @@ const owned = <T extends object>(c: Crm, input: T): T & { setter_id?: string | n
 /** Doublon refusé par la base alors que la fiche n'est pas visible : elle appartient à un autre membre. */
 const friendly = (e: unknown): never => { const m = String((e as { message?: string })?.message ?? e); if (/23505|duplicate key/i.test(m)) throw new Error("Ce contact existe déjà et ne t'est pas attribué. Demande à un administrateur de te l'attribuer."); throw e; };
 
+/**
+ * Automatisations après un geste. Elles s'exécutent au nom du système (journal, client dans Studio), pas du membre
+ * connecté : un closer qui signe déclenche la création du client sans recevoir aucun droit sur Studio. Une erreur ici
+ * n'annule jamais ce qui vient d'être enregistré.
+ */
+async function automate(c: Crm, fn: (sys: Db, ctx: AutomationContext) => Promise<StudioResult | null>): Promise<StudioNotice | null> {
+  const sys = systemDb();
+  if (!sys) return null;
+  try {
+    const res = await fn(sys, await automationContext(sys, { members: await members(), session: c.session }));
+    if (res && isLinked(res)) revalidatePath("/studio", "layout");
+    return studioNotice(res, !isAdmin(c.session));
+  }
+  catch (e) { console.error("[automatisations]", e instanceof Error ? e.message : e); return null; }
+}
+
 /* ─── Contacts ─── */
 export async function createContactAction(input: crm.ContactInput & { withProspect?: boolean }) {
   return run(async () => {
@@ -30,7 +47,13 @@ export async function createContactAction(input: crm.ContactInput & { withProspe
   });
 }
 export async function updateContactAction(id: string, patch: crm.ContactInput) {
-  return run(async () => { const c = await crmAction("marketing_contacts"); const out = await crm.updateContact(c.db, id, patch); rev(); return out; });
+  return run(async () => {
+    const c = await crmAction("marketing_contacts");
+    const before = await c.db.get<Contact>("marketing_contacts", id), out = await crm.updateContact(c.db, id, patch);
+    // Une vente signée attendait un nom ou un e-mail pour créer son client dans Studio : elle est reprise.
+    if (before) await automate(c, (sys, ctx) => afterContactChange(sys, before, out, ctx));
+    rev(); return out;
+  });
 }
 
 /* ─── Prospects ─── */
@@ -38,20 +61,41 @@ export async function createProspectAction(input: crm.LeadInput) {
   return run(async () => {
     const c = await crmAction("marketing_prospects");
     const r = await crm.upsertLead(c.db, { ...owned(c, input), source: input.source ?? "manuel" }, { kind: "cree", label: "Saisie à la main" }).catch(friendly);
-    rev(); return { prospectId: r.prospect.id, contactId: r.contact.id, createdProspect: r.createdProspect };
+    // Créé directement à l'étape « Gagné » : signé comme les autres.
+    const studio = r.createdProspect ? await automate(c, (sys, ctx) => afterProspectCreated(sys, r.prospect, ctx)) : null;
+    rev(); return { prospectId: r.prospect.id, contactId: r.contact.id, createdProspect: r.createdProspect, studio };
   });
 }
+async function saveProspect(c: Crm, id: string, patch: crm.ProspectPatch): Promise<{ id: string; studio: StudioNotice | null }> {
+  // Attribuer un prospect est réservé à l'administrateur et aux membres agence. C'est l'application qui l'empêche :
+  // la base ne bloque pas encore un commercial qui change setter_id ou closer_id sur ses propres prospects.
+  if (salesRole(c.session)) { delete patch.setter_id; delete patch.closer_id; }
+  const { before, after } = await crm.updateProspect(c.db, id, patch, await memberNames());
+  const studio = await automate(c, (sys, ctx) => afterProspectChange(sys, before, after, ctx));
+  rev(); return { id: after.id, studio };
+}
 export async function updateProspectAction(id: string, patch: crm.ProspectPatch) {
+  return run(async () => saveProspect(await crmAction("marketing_prospects"), id, { ...patch }));
+}
+/**
+ * « Vente signée » : la signature avec son montant et ce qui manquait à la fiche contact (entreprise ou nom, e-mail).
+ * La fiche contact est complétée AVANT la signature : le client créé dans Studio prend ce nom et cet e-mail. Une valeur
+ * déjà connue n'est jamais écrasée. Si la saisie est refusée, rien n'est enregistré : la fenêtre reste ouverte.
+ */
+export async function signProspectAction(id: string, patch: crm.ProspectPatch, sale: { amount: number | null; company?: string; email?: string }) {
   return run(async () => {
     const c = await crmAction("marketing_prospects");
-    // Attribuer un prospect est réservé à l'administrateur et aux membres agence. C'est l'application qui l'empêche :
-    // la base ne bloque pas encore un commercial qui change setter_id ou closer_id sur ses propres prospects.
-    if (salesRole(c.session)) { delete patch.setter_id; delete patch.closer_id; }
-    const { before, after } = await crm.updateProspect(c.db, id, patch, await memberNames());
-    // Les automatisations s'exécutent au nom du système (journal, proposition de client), pas du membre connecté.
-    const sys = systemDb();
-    if (sys) await afterProspectChange(sys, before, after, await automationContext(sys)).catch((e) => console.error("[automatisations]", e instanceof Error ? e.message : e));
-    rev(); return after;
+    const prospect = await c.db.get<Prospect>("marketing_prospects", id);
+    if (!prospect) throw new Error("Prospect introuvable.");
+    const signed_amount = crm.amount(sale.amount), company = sale.company?.trim(), email = sale.email?.trim();
+    if (email && !crm.normalizeEmail(email)) throw new Error("Cet e-mail n'est pas valide.");
+    const contact = prospect.contact_id ? await c.db.get<Contact>("marketing_contacts", prospect.contact_id) : null;
+    const fill = { ...(company && !contact?.company && !contact?.name ? { company } : {}), ...(email && !contact?.email ? { email } : {}) };
+    if (Object.keys(fill).length) {
+      const write = contact ? crm.updateContact(c.db, contact.id, fill) : c.db.update("marketing_prospects", id, { ...(fill.company && !prospect.name ? { name: fill.company } : {}), ...(fill.email && !prospect.email ? { email: fill.email } : {}) });
+      await write.catch((e: unknown) => { throw /23505|duplicate key/i.test(String((e as { message?: string })?.message ?? e)) ? new Error("Un autre contact porte déjà cet e-mail.") : e; });
+    }
+    return saveProspect(c, id, { ...patch, ...(signed_amount === null ? {} : { signed_amount }) });
   });
 }
 
@@ -67,14 +111,17 @@ export async function bulkUpdateProspectsAction(ids: string[], patch: { stage_id
     if (patch.setter_id !== undefined) clean.setter_id = patch.setter_id;
     if (patch.closer_id !== undefined) clean.closer_id = patch.closer_id;
     if (!Object.keys(clean).length) throw new Error("Choisis ce qu'il faut changer.");
-    const names = await memberNames(), sys = systemDb(), ctx = sys ? await automationContext(sys) : null;
-    let done = 0;
+    // Un lot de ventes signées crée des clients dans Studio pendant 20 secondes au plus : le reste attend, dans
+    // Réglages › Intégrations › IconFlow Studio (« À rattraper »). Les prospects, eux, sont tous mis à jour.
+    const names = await memberNames(), sys = systemDb(), ctx = sys ? await automationContext(sys, { members: await members(), session: c.session, studioUntil: Date.now() + 20_000 }) : null;
+    let done = 0, linked = 0, waiting = 0;
     for (const id of list) {
       const { before, after } = await crm.updateProspect(c.db, id, clean, names);
-      if (sys && ctx) await afterProspectChange(sys, before, after, ctx).catch(() => undefined);
+      const studio = sys && ctx ? await afterProspectChange(sys, before, after, ctx).catch(() => null) : null;
+      if (studio) { if (isLinked(studio)) linked++; else waiting++; }
       done++;
     }
-    rev(); return { done };
+    rev(); return { done, linked, waiting };
   });
 }
 /**
