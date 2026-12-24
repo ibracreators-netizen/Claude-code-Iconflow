@@ -48,7 +48,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   );
 
   if (vue === "attente") {
-    const ages = pieces.ok ? aging(pieces.data).reverse().map((a) => ({ ...a, views: a.views.filter(found) })).filter((a) => a.views.length) : [];
+    const ages = pieces.ok ? aging(pieces.data).reverse().map((a) => ({ ...a, label: a.key === "a_venir" || a.key === "30" ? a.label : `${a.label} de retard`, views: a.views.filter(found) })).filter((a) => a.views.length) : [];
     const issuer = settings.ok ? settings.data.issuer : null, email = (v: InvoiceView) => (billing.ok && billing.data.find((b) => b.client_id === v.invoice.client_id)?.email) || people.get(v.invoice.client_id)?.contact_email || null;
     return (
       <>

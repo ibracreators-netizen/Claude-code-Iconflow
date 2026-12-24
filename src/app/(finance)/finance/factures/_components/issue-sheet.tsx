@@ -35,7 +35,7 @@ function Form({ id, info, open, onOpenChange, prepare, onDone }: React.Component
         {info.type === "avoir" ? null : <DateField label={info.type === "devis" ? "Valable jusqu'au" : "À payer avant le"} value={due} min={day} onChange={moveDue} />}
       </div>
       <p className="text-[14px] leading-relaxed text-mk-text">{info.number ? `Cette pièce garde son numéro, ${info.number}.` : "Son numéro définitif lui sera donné maintenant."} Une fois émise, son contenu ne change plus.</p>
-      {info.missing.length ? <p className="rounded-[10px] bg-mk-warn-soft px-3.5 py-3 text-[14px] leading-relaxed text-mk-warn-strong">Il manque encore : {info.missing.join(", ")}. Tu peux émettre, mais le document sera incomplet.</p> : null}
+      {info.missing.length ? <p className="rounded-[10px] bg-mk-warn-soft px-3.5 py-3 text-[14px] leading-relaxed text-mk-warn-strong">Il manque encore : {info.missing.join(" ; ")}. Tu peux émettre, mais le document sera incomplet.</p> : null}
     </FormSheet>
   );
 }

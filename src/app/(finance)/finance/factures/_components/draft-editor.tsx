@@ -114,13 +114,13 @@ export function DraftEditor({ piece, clients, sales, rates, issue, removable }: 
     <form noValidate className="min-w-0" onSubmit={(e) => { e.preventDefault(); if (!busy && dirty) send(); }}>
       <MkHeaderActions>{dirty ? <Button type="button" className={cn(BTN, "h-10")} loading={busy} disabled={conflict} onClick={send}>Enregistrer</Button> : <span className="pr-1 text-[14px] text-mk-sub">Enregistré</span>}</MkHeaderActions>
       {conflict ? (
-        <Notice tone="warn" icon={TriangleAlert} role="alert" className="mb-4" title={<span className="text-mk-strong">Cette fiche a changé ailleurs</span>}>
+        <div ref={(el) => el?.scrollIntoView({ block: "center" })}><Notice tone="warn" icon={TriangleAlert} role="alert" className="mb-4" title={<span className="text-mk-strong">Cette fiche a changé ailleurs</span>}>
           <p className="text-mk-text">Elle a été enregistrée dans un autre onglet ou par quelqu&apos;un d&apos;autre pendant ta saisie. Rien n&apos;est perdu : choisis la version à garder.</p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button type="button" variant="outline" className={BTN_LIGHT} onClick={takeStored}>Voir la version enregistrée</Button>
             <Button type="button" variant="outline" className={BTN_LIGHT} onClick={keepMine}>Garder ma saisie</Button>
           </div>
-        </Notice>
+        </Notice></div>
       ) : back && dirty ? (
         <Notice className="mb-4" title="Ta saisie a été reprise">
           Tu avais quitté cette fiche sans l&apos;enregistrer.
@@ -175,7 +175,7 @@ export function DraftEditor({ piece, clients, sales, rates, issue, removable }: 
       </fieldset>
 
       <div className="mt-4 lg:mt-5">
-        <ActionMessage action={a} className="mb-3" />
+        {conflict ? <p className="mb-3 text-[14px] text-mk-text">Choisis d&apos;abord la version à garder, en haut de la fiche.</p> : <ActionMessage action={a} className="mb-3" />}
         <div className="flex gap-3 lg:justify-end">
           <Button type="submit" variant="outline" className={FORM_BTN_LIGHT} loading={busy} disabled={!dirty || conflict}>Enregistrer</Button>
           <Button type="button" className={FORM_BTN} disabled={busy || conflict} onClick={() => { const p = draftPayload(draft); if (p.error !== null) a.fail(p.error); else setIssuing(true); }}>Émettre</Button>
