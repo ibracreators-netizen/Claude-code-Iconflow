@@ -52,16 +52,17 @@ export function Board({ rows, stages, upcoming, memberName, prefs, savePrefs, ca
   rows: ProspectRow[]; stages: Stage[]; upcoming: Set<string>; memberName: Record<string, string>; prefs: Prefs; savePrefs: (p: Prefs) => void;
   canManage: boolean; actions: CardActions; today: string; onMoved: () => void;
 }) {
-  // Déplacement affiché tout de suite ; annulé si l'enregistrement échoue, oublié quand les données reviennent du serveur.
+  const { change, busy, dialog: saleDialog } = useProspectChange(stages, { refresh: false });
+  // Déplacement affiché tout de suite ; annulé si l'enregistrement échoue, oublié quand les données reviennent du serveur
+  // (sauf pour une carte dont le changement est encore en cours).
   const [moved, setMoved] = React.useState<Record<string, string>>({});
   const [seen, setSeen] = React.useState(rows);
-  if (seen !== rows) { setSeen(rows); setMoved({}); }
+  if (seen !== rows) { setSeen(rows); setMoved((m) => Object.fromEntries(Object.entries(m).filter(([id]) => busy.has(id)))); }
   const [active, setActive] = React.useState<ProspectRow | null>(null);
   const [renaming, setRenaming] = React.useState<Stage | null>(null);
   const [adding, setAdding] = React.useState<string | null>(null);
   const [limits, setLimits] = React.useState<Record<string, number>>({});
   const { exec, pending } = useAction();
-  const { change, dialog: saleDialog } = useProspectChange(stages, { refresh: false });
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
