@@ -67,10 +67,8 @@ export function pieceLinks(v: PieceView, ledger: InvoiceLedger): PieceLinks {
 }
 
 export interface PieceActions {
-  /** Contenu modifiable (brouillon). */
+  /** Contenu modifiable (brouillon). Les notes et l'échéance le restent toujours. */
   edit: boolean;
-  /** Notes et échéance modifiables (brouillon, ou émise et pas encore réglée). */
-  notes: boolean;
   /** Marquer payée, acceptée, réglée. */
   settle: boolean;
   /** Statut d'avant, quand on peut y revenir (« payée » posée à la main, devis refusé, brouillon abandonné). */
@@ -84,7 +82,7 @@ export function pieceActions(v: PieceView, ledger: InvoiceLedger): PieceActions 
   const payments = v.receipts.some((r) => !r.implicit), credits = pieceLinks(v, ledger).credits.length > 0;
   const may = (to: InvoiceStatus) => !statusError(i, to, payments, credits);
   return {
-    edit: draft, notes: draft || open, settle: open && may("payee") && (i.type !== "facture" || v.due > 0),
+    edit: draft, settle: open && may("payee") && (i.type !== "facture" || v.due > 0),
     back: draft || open ? null : may("envoyee") ? "envoyee" : i.status === "annulee" && may("brouillon") ? "brouillon" : null,
     reopen: open && may("brouillon"), cancel: open && may("annulee"), remove: draft && !deleteError(i, payments), payments, credits,
   };

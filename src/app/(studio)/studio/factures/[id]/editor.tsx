@@ -37,7 +37,7 @@ export function InvoiceEditor({ invoice, client, state, can, money, links, finan
   const totals = invoiceTotals({ lines }), quote = invoice.type === "devis", provisional = isProvisional(invoice.number);
   // Une pièce émise n'envoie que ce qui se modifie encore : les notes et l'échéance.
   const free = { due_date: due, notes: notes.trim() ? notes : null }, patch = can.edit ? { ...free, lines: lines.filter(filled), issue_date: issue } : free;
-  const dirty = can.notes && changedFields({ ...invoice, lines: invoice.lines.filter(filled) }, patch).length > 0;
+  const dirty = changedFields({ ...invoice, lines: invoice.lines.filter(filled) }, patch).length > 0;
   const ready = () => {
     const missing = !issue || !due ? "Choisis une date d'émission et une échéance." : lines.some((l) => filled(l) && !l.label.trim()) ? "Donne une désignation à chaque ligne qui a un montant." : null;
     if (missing) toast.error(missing);
@@ -101,7 +101,7 @@ export function InvoiceEditor({ invoice, client, state, can, money, links, finan
               </div>
             </CardBody>
           </Card>
-          <Card><CardHeader title="Notes" description={can.notes ? "Conditions de paiement, mentions, remerciements." : undefined} /><CardBody>{can.notes ? <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Paiement à 30 jours par virement. Merci pour votre confiance." aria-label="Notes" /> : <p className="whitespace-pre-line text-[13.5px] text-fg-2">{invoice.notes || "—"}</p>}</CardBody></Card>
+          <Card><CardHeader title="Notes" description="Conditions de paiement, mentions, remerciements." /><CardBody><Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Paiement à 30 jours par virement. Merci pour votre confiance." aria-label="Notes" /></CardBody></Card>
         </div>
         <div className="space-y-5">
           {money ? <MoneyCard money={money} finance={finance} /> : null}
@@ -116,7 +116,7 @@ export function InvoiceEditor({ invoice, client, state, can, money, links, finan
             <CardBody className="grid gap-3">
               {can.edit ? <Field label="Émission"><Input className={TOUCH} type="date" value={issue} onChange={(e) => setIssue(e.target.value)} /></Field> : <Fact label="Émission">{day(invoice.issue_date)}</Fact>}
               {/* Un avoir n'a pas d'échéance : il se déduit. */}
-              {invoice.type === "avoir" ? null : can.notes ? <Field label={quote ? "Valable jusqu'au" : "Échéance"}><Input className={TOUCH} type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field> : <Fact label={quote ? "Valable jusqu'au" : "Échéance"}>{day(invoice.due_date)}</Fact>}
+              {invoice.type === "avoir" ? null : <Field label={quote ? "Valable jusqu'au" : "Échéance"}><Input className={TOUCH} type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
             </CardBody>
           </Card>
           {links.length ? (
@@ -160,7 +160,7 @@ const NOUN: Record<InvoiceType, { piece: string; sent: string; settled: string; 
 /** Pourquoi le contenu ne se modifie plus, et quoi faire à la place. */
 function LockNote({ invoice, can, finance, onReopen, busy }: { invoice: Invoice; can: PieceActions; finance: boolean; onReopen: () => void; busy: boolean }) {
   const { type, status } = invoice, w = NOUN[type], open = status === "envoyee" || status === "en_retard";
-  const why = `${w.piece} ${open ? w.sent : status === "payee" ? w.settled : w.off} : ${open ? "ses lignes et sa date ne changent plus" : "plus rien ne se modifie"}.`;
+  const why = `${w.piece} ${open ? w.sent : status === "payee" ? w.settled : w.off} : ses lignes et sa date ne changent plus.`;
   const next = can.reopen ? `Une erreur ? Repasse-${w.le} en brouillon tant que ton client ne l'a pas : ${w.it} garde son numéro et disparaît de son espace le temps de la correction. Sinon, ${otherwise(type)}.`
     : open && can.payments ? "Un paiement y est rattaché : pour la corriger, fais un avoir."
     : open && can.credits ? "Un avoir a déjà été fait dessus : elle ne repasse plus en brouillon."

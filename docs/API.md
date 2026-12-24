@@ -129,6 +129,10 @@ ouvertes et en retard, prospects ouverts par étape, KPI déclarés des 30 derni
 taux de closing), appels des 7 prochains jours. Chaque bloc indique sa **période**. Sans donnée : 0, une liste vide, ou
 `null` pour un taux qui n'a pas de base.
 
+Côté facturation : l'encaissé compte les paiements à leur date (une facture marquée payée à la main compte à sa date de
+paiement) ; « à encaisser » est le **reste dû** des factures émises, paiements et avoirs déduits, retards compris ;
+« en retard » est la part dont l'échéance est passée.
+
 ```bash
 curl -s "$ICONFLOW_URL/api/v1/resume" -H "Authorization: Bearer $COCKPIT_TOKEN"
 ```
@@ -142,7 +146,7 @@ curl -s "$ICONFLOW_URL/api/v1/resume" -H "Authorization: Bearer $COCKPIT_TOKEN"
 | `briefs` | liste (`client_id`, `mois`, `statut`, `corbeille`), fiche avec ses concepts | oui, avec concepts (naît en rédaction) | `titre`, `mois`, `echeance`, `assigne_id`, `concepts` (renommer un concept ne change pas le statut ; changer son texte remet le brief en rédaction, comme dans Studio), `nouveaux_concepts` | `transition` |
 | `livrables` | liste (`client_id`, `mois`, `statut`), fiche | oui | oui | `transition` (vers `attente_client`) |
 | `taches` | liste (`client_id`, `assigne_id`, `statut`, `priorite`, `ouvertes`, `en_retard`), fiche | oui | oui | `deplacer` |
-| `factures` | liste (`client_id`, `statut`, `type`), fiche avec totaux | oui (toujours en brouillon ; émise aujourd'hui sauf `emise_le`, et `echeance` jamais avant l'émission) | oui, dont `statut` (les dates ne sont contrôlées que si l'appel en change une) | |
+| `factures` | liste (`client_id`, `statut`, `type`, `state`), fiche avec totaux et reste dû (voir plus bas) | oui (toujours en brouillon ; datée d'aujourd'hui sauf `emise_le`, et `echeance` jamais avant l'émission) | un brouillon : tout ; une pièce émise : `notes`, `echeance` et `statut` | |
 | `documents` | liste (`client_id` ou `interne`, `type`, `q`, `archives`), fiche (texte et HTML) | oui (contenu en texte simple) | oui | `archiver`, `desarchiver` |
 | `connaissances` | liste (`categorie`, `segment`, `q`, `epingle`), fiche | oui | oui | |
 | `planning` | événements (`from`, `to`, `client_id`, `type` ; par défaut aujourd'hui → +60 jours ; un jour se lit de 00:00 à 23:59 dans le fuseau de l'espace, la réponse donne `fenetre`), fiche | oui | | |
@@ -185,6 +189,35 @@ curl -s -X POST "$ICONFLOW_URL/api/v1/factures" -H "Authorization: Bearer $COCKP
 
 # Planning de la semaine
 curl -s "$ICONFLOW_URL/api/v1/planning?from=2026-12-07&to=2026-12-13" -H "Authorization: Bearer $COCKPIT_TOKEN"
+```
+
+#### Factures, devis et avoirs
+
+`statut` est ce qui est enregistré ; `state` est l'état **calculé** à partir des paiements et des avoirs, le même que dans
+Studio et Finance. C'est lui qu'il faut afficher.
+
+| Champ | Contenu |
+|---|---|
+| `state`, `state_libelle` | facture : `brouillon`, `envoyee` (à encaisser), `partielle`, `en_retard` (échéance passée et reste dû), `payee`, `creditee` (couverte par des avoirs), `annulee` ; devis : `envoye`, `accepte`, `facture`, `expire`, `refuse` ; avoir : `emis`, `regle` |
+| `paid`, `credited`, `due` | déjà payé, avoirs déduits, reste dû (TTC, en euros) |
+| `numero` | « Brouillon » tant que la pièce n'est pas émise : le numéro définitif est donné à l'émission |
+
+Mêmes règles que dans Studio, avec les mêmes messages :
+
+- une pièce émise ne change plus : lignes et date d'émission sont refusées (409), `notes` et `echeance` restent
+  modifiables. Pour corriger : un avoir, ou `"statut":"brouillon"` tant qu'il n'y a ni paiement ni avoir (la pièce garde
+  son numéro) ;
+- `"statut":"envoyee"` émet la pièce : il faut au moins une ligne et un total différent de zéro (400 sinon) ;
+- une facture avec un paiement ou un avoir ne s'annule pas (409) ; « en retard » se calcule, inutile de le poser ;
+- les acomptes et les paiements en plusieurs fois se saisissent dans Finance, pas par l'API.
+
+```bash
+# Les factures en retard, avec leur reste dû
+curl -s "$ICONFLOW_URL/api/v1/factures?type=facture&state=en_retard" -H "Authorization: Bearer $COCKPIT_TOKEN"
+
+# Émettre un brouillon (il prend son numéro et devient visible dans l'espace du client)
+curl -s -X PATCH "$ICONFLOW_URL/api/v1/factures/{id}" -H "Authorization: Bearer $COCKPIT_TOKEN" \
+  -H "Content-Type: application/json" -d '{"statut":"envoyee"}'
 ```
 
 ### Marketing
@@ -238,7 +271,7 @@ créé par l'API avec un e-mail et sans étape peut recevoir cette relance, comm
 | 403 | `acces_refuse` | action refusée par l'app pour ce compte |
 | 404 | `introuvable` | ressource, élément ou action inconnus (dont un identifiant qui ne peut pas exister) |
 | 405 | `methode_non_permise` | `DELETE` (aucune suppression), `PUT`, ou méthode non prévue à cette adresse |
-| 409 | `conflit` | doublon, ou transition impossible depuis l'état actuel (le message dit ce qui est possible) |
+| 409 | `conflit` | doublon, transition impossible depuis l'état actuel, ou facture déjà émise, payée ou avec un avoir (le message dit ce qui est possible) |
 | 413 / 415 | `trop_volumineux` / `type_non_supporte` | corps de plus de 256 Ko, ou pas du JSON |
 | 429 | `trop_de_requetes` | plus de **120 requêtes par minute** pour ce jeton, par instance du serveur (en-tête `Retry-After: 60`) ; ou plus de 30 requêtes refusées (jeton absent, faux ou révoqué) par minute depuis la même adresse IP |
 | 500 | `erreur_interne` | erreur inattendue (base, réseau) : « Une erreur est survenue. Réessaie dans un instant. » Jamais de détail technique ni de texte de la base dans la réponse (il est dans le journal du serveur, sans le jeton) |
@@ -306,7 +339,9 @@ curl -s "$ICONFLOW_URL/api/mcp" -H "Authorization: Bearer $COCKPIT_TOKEN" -H "Co
 ## 8. Ce qui n'est pas possible
 
 - **Supprimer définitivement** quoi que ce soit (pas de `DELETE`) : archive le client ou le document, passe la tâche
-  en « Terminé », ou supprime dans Studio.
+  en « Terminé », ou supprime dans Studio. Une facture émise ne se supprime nulle part : elle s'annule ou se corrige par
+  un avoir.
+- **Saisir un paiement ou relier un avoir à sa facture** : dans Finance.
 - **Envoyer un message ou un e-mail** à un client ou à un prospect. Un brief créé reste en rédaction, une facture en
   brouillon ; passer un brief en « attente client » ou un livrable en validation le rend visible dans l'espace du client
   (comme dans Studio), sans rien lui envoyer.

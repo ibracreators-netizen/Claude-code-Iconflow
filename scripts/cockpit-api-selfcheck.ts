@@ -259,17 +259,18 @@ async function main() {
   ok("POST /taches", r.status === 201 && r.json.data.statut === "a_faire");
   r = await call("PATCH", `/api/v1/taches/${tid}`, { statut: "termine" });
   ok("PATCH /taches/{id} (terminée)", r.status === 200 && r.json.data.statut === "termine");
-  r = await call("POST", "/api/v1/factures", { client_id: cid, lignes: [{ libelle: "Retainer", quantite: 1, prix_unitaire_ht: 2500, tva_pct: 20 }], echeance: "2026-12-31" });
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10); // dates relatives : ce contrôle passe encore l'an prochain
+  r = await call("POST", "/api/v1/factures", { client_id: cid, lignes: [{ libelle: "Retainer", quantite: 1, prix_unitaire_ht: 2500, tva_pct: 20 }], echeance: inDays(30) });
   const fid = r.json?.data?.id;
   ok("POST /factures : toujours en brouillon, totaux calculés, numéro provisoire jamais montré", r.status === 201 && r.json.data.statut === "brouillon" && r.json.data.total_ttc === 3000 && r.json.data.numero === "Brouillon" && r.json.data.state === "brouillon" && r.json.data.due === 0);
   r = await call("PATCH", `/api/v1/factures/${fid}`, { statut: "envoyee" });
-  ok("PATCH /factures/{id} (statut) : numéro définitif, tout reste dû", r.status === 200 && r.json.data.statut === "envoyee" && /^F-2026-\d{4}$/.test(r.json.data.numero) && r.json.data.state === "envoyee" && r.json.data.due === 3000 && r.json.data.paid === 0 && r.json.data.credited === 0, r.text.slice(0, 300));
+  ok("PATCH /factures/{id} (statut) : numéro définitif, tout reste dû", r.status === 200 && r.json.data.statut === "envoyee" && /^F-\d{4}-\d{4}$/.test(r.json.data.numero) && r.json.data.state === "envoyee" && r.json.data.due === 3000 && r.json.data.paid === 0 && r.json.data.credited === 0, r.text.slice(0, 300));
   // Mêmes règles et mêmes messages que Studio : contenu figé une fois émise, notes et échéance modifiables.
   r = await call("PATCH", `/api/v1/factures/${fid}`, { lignes: [{ libelle: "Autre", quantite: 1, prix_unitaire_ht: 1, tva_pct: 20 }] });
   ok("facture émise : contenu figé, 409 avec le message de Studio", r.status === 409 && r.json.error.message === INVOICE_ERRORS.invoice_locked, r.text);
-  r = await call("PATCH", `/api/v1/factures/${fid}`, { notes: "Virement sous 30 jours", echeance: "2027-01-31" });
-  ok("facture émise : notes et échéance restent modifiables", r.status === 200 && r.json.data.notes === "Virement sous 30 jours" && r.json.data.echeance === "2027-01-31");
-  demoFinanceTables().payments.push({ id: "pay-api", invoice_id: fid, amount: 1000, paid_on: "2026-12-20", method: "virement", reference: null, note: null, created_by: null, created_at: "2026-12-20T10:00:00Z" });
+  r = await call("PATCH", `/api/v1/factures/${fid}`, { notes: "Virement sous 30 jours", echeance: inDays(60) });
+  ok("facture émise : notes et échéance restent modifiables", r.status === 200 && r.json.data.notes === "Virement sous 30 jours" && r.json.data.echeance === inDays(60));
+  demoFinanceTables().payments.push({ id: "pay-api", invoice_id: fid, amount: 1000, paid_on: inDays(0), method: "virement", reference: null, note: null, created_by: null, created_at: `${inDays(0)}T10:00:00Z` });
   r = await call("GET", `/api/v1/factures/${fid}`);
   ok("acompte saisi dans Finance : state, paid, due", r.json.data.state === "partielle" && r.json.data.state_libelle === "Payée en partie" && r.json.data.paid === 1000 && r.json.data.due === 2000, r.text.slice(0, 300));
   r = await call("GET", "/api/v1/factures?state=partielle");

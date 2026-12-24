@@ -75,15 +75,14 @@ export const changedFields = (i: Invoice, patch: Partial<Invoice>): (keyof Invoi
   (Object.keys(patch) as (keyof Invoice)[]).filter((k) => patch[k] !== undefined && (k === "lines" ? content(patch.lines!) !== content(i.lines) : patch[k] !== (i[k] ?? null)));
 /**
  * Pourquoi une modification (champs, statut, ou les deux) est refusée ; null si elle est permise.
- * Une pièce émise garde ses notes et son échéance modifiables ; payée ou annulée, plus rien ne bouge.
+ * Une pièce émise garde ses notes et son échéance modifiables ; le reste ne bouge plus.
  */
 export function patchError(i: Invoice, patch: Partial<Invoice>, hasPayments: boolean, hasCredits: boolean): string | null {
   const to = patch.status ?? i.status;
   // Émettre en même temps qu'on enregistre : c'est le contenu envoyé qui doit être complet.
   const refused = statusError({ ...i, type: patch.type ?? i.type, lines: patch.lines ?? i.lines }, to, hasPayments, hasCredits);
   if (refused || i.status === "brouillon" || to === "brouillon") return refused;
-  const closed = i.status === "payee" || i.status === "annulee", frozen: readonly string[] = closed ? [...FROZEN_FIELDS, "notes", "due_date"] : FROZEN_FIELDS;
-  return changedFields(i, patch).some((k) => frozen.includes(k)) ? "invoice_locked" : null;
+  return changedFields(i, patch).some((k) => (FROZEN_FIELDS as readonly string[]).includes(k)) ? "invoice_locked" : null;
 }
 
 /** Une pièce s'émet avec au moins une ligne nommée et un total différent de zéro. */
