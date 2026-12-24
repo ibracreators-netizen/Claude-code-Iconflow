@@ -237,6 +237,75 @@ export function saleView(sale: Sale, ledger: Ledger): SaleView {
   return { sale, state, pieces, invoicedHt, draftHt, leftHt, collectedHt, collectedTtc: sum(receipts.map((x) => x.amount)), due };
 }
 
+/** Totaux d'une liste de ventes (celle affichée, filtres compris). `withoutAmount` : ventes sans montant, absentes de `amountHt`. */
+export function salesTotals(views: readonly SaleView[]): { count: number; withoutAmount: number; amountHt: number; invoicedHt: number; draftHt: number; leftHt: number; collectedHt: number; collectedTtc: number; due: number } {
+  const known = views.filter((v) => v.sale.amount_ht !== null);
+  return {
+    count: views.length, withoutAmount: views.length - known.length, amountHt: sum(known.map((v) => v.sale.amount_ht!)), invoicedHt: sum(views.map((v) => v.invoicedHt)), draftHt: sum(views.map((v) => v.draftHt)),
+    leftHt: sum(views.map((v) => v.leftHt)), collectedHt: sum(views.map((v) => v.collectedHt)), collectedTtc: sum(views.map((v) => v.collectedTtc)), due: sum(views.map((v) => v.due)),
+  };
+}
+
+export interface CloserSales {
+  closer_id: string | null; name: string | null;
+  /** Ventes signées sur la période : combien, pour quel montant HT, et combien sans montant saisi. */
+  count: number; signedHt: number; withoutAmount: number;
+  /** Facturé HT (avoirs déduits) et encaissé sur la période, pour ses ventes de toutes dates : à leur propre date, comme partout. */
+  invoicedHt: number; collectedHt: number; collectedTtc: number;
+}
+/**
+ * Par closer, sur une période : signé à la date de signature, facturé à la date des factures, encaissé à la date des
+ * paiements. L'encaissé se compare donc jour pour jour au « cash collecté » déclaré dans les KPI de Marketing (declared.ts).
+ */
+export function salesByCloser(sales: readonly Sale[], ledger: Ledger, r: Range): CloserSales[] {
+  const by = new Map<string, Sale[]>();
+  for (const s of sales) { const k = s.closer_id ?? "", l = by.get(k); if (l) l.push(s); else by.set(k, [s]); }
+  return [...by.values()].map((mine) => {
+    const ids = new Set(mine.map((s) => s.prospect_id)), pieces = ledger.views.filter((v) => v.invoice.type === "facture" && !!v.invoice.prospect_id && ids.has(v.invoice.prospect_id)), own = new Set(pieces.map((v) => v.invoice.id));
+    const part = partOf(ledger, [...pieces, ...ledger.views.filter((v) => v.invoice.type === "avoir" && !!v.invoice.origin_id && own.has(v.invoice.origin_id))]);
+    const signed = mine.filter((s) => inRange(dayOf(s.signed_at), r)), cash = collected(part, r);
+    return {
+      closer_id: mine[0].closer_id, name: mine[0].closer_name, count: signed.length, signedHt: sum(signed.map((s) => s.amount_ht ?? 0)), withoutAmount: signed.filter((s) => s.amount_ht === null).length,
+      invoicedHt: invoiced(part, r).ht, collectedHt: cash.ht, collectedTtc: cash.ttc,
+    };
+  }).filter((c) => c.count || c.invoicedHt || c.collectedTtc).sort((a, b) => b.signedHt - a.signedHt || b.collectedTtc - a.collectedTtc || (a.name ?? "\uffff").localeCompare(b.name ?? "\uffff", "fr"));
+}
+
+/* ─── Par client, par ancienneté ───────────────────────────────────────── */
+
+/** Le même grand livre, réduit à quelques pièces : les totaux d'une période s'y calculent comme sur l'ensemble. */
+const partOf = (ledger: Ledger, views: InvoiceView[]): Ledger => ({ today: ledger.today, views, byId: new Map(views.map((v) => [v.invoice.id, v])), receipts: views.flatMap((v) => v.receipts) });
+
+export interface ClientTotals {
+  /** Sur la période. */
+  invoicedHt: number; collectedHt: number; collectedTtc: number;
+  /** À ce jour, TTC. */
+  due: number; late: number; refund: number;
+}
+export const NO_TOTALS: ClientTotals = { invoicedHt: 0, collectedHt: 0, collectedTtc: 0, due: 0, late: 0, refund: 0 };
+/** Totaux par client (clé : id du client). Un client sans aucune pièce n'y figure pas : lire `NO_TOTALS`. */
+export function clientTotals(ledger: Ledger, r: Range): Map<string, ClientTotals> {
+  const by = new Map<string, InvoiceView[]>();
+  for (const v of ledger.views) { const l = by.get(v.invoice.client_id); if (l) l.push(v); else by.set(v.invoice.client_id, [v]); }
+  return new Map([...by].map(([id, views]) => {
+    const part = partOf(ledger, views), cash = collected(part, r), now = outstanding(part);
+    return [id, { invoicedHt: invoiced(part, r).ht, collectedHt: cash.ht, collectedTtc: cash.ttc, due: now.due, late: now.late, refund: now.refund }];
+  }));
+}
+
+/** Reste à encaisser rangé par retard, du moins au plus ancien ; les cinq tranches sont toujours là. */
+export const AGES = [
+  { key: "a_venir", label: "Pas encore à échéance", max: 0 }, { key: "30", label: "1 à 30 jours de retard", max: 30 }, { key: "60", label: "31 à 60 jours", max: 60 },
+  { key: "90", label: "61 à 90 jours", max: 90 }, { key: "plus", label: "Plus de 90 jours", max: Infinity },
+] as const;
+export function aging(ledger: Ledger): { key: (typeof AGES)[number]["key"]; label: string; due: number; views: InvoiceView[] }[] {
+  const open = ledger.views.filter((v) => v.due > 0).sort((a, b) => b.lateDays - a.lateDays || a.invoice.due_date.localeCompare(b.invoice.due_date));
+  return AGES.map(({ key, label, max }, i) => {
+    const views = open.filter((v) => v.lateDays <= max && (i === 0 || v.lateDays > AGES[i - 1].max));
+    return { key, label, views, due: sum(views.map((v) => v.due)) };
+  });
+}
+
 /**
  * Échéances d'une vente facturée en plusieurs fois : `total` HT partagé au centime près, une part par mois à partir de
  * `first` (le 31 devient le dernier jour des mois plus courts).

@@ -6,7 +6,7 @@
  * droit afficherait donc « 0 € » au lieu d'une erreur. Le magasin vérifie d'abord, et refuse clairement.
  */
 import { StoreError } from "@/lib/data/store";
-import { canAccess, canAccessSpace, hasFullAccess, type ModuleKey } from "@/lib/permissions";
+import { allowedModulesIn, canAccess, canAccessSpace, hasFullAccess, type ModuleKey } from "@/lib/permissions";
 import type { Profile } from "@/lib/data/types";
 
 type Rights = Pick<Profile, "role" | "permissions">;
@@ -39,3 +39,11 @@ export function assertWrite(p: Rights, what: keyof typeof FINANCE_WRITE): void {
 export function assertFinance(p: Rights): void { if (!canAccessSpace(p, "finance")) throw refused(); }
 /** Relier une vente à un client de Studio : réservé à l'administrateur, comme dans Marketing. */
 export function assertAdmin(p: Rights): void { if (!hasFullAccess(p)) throw new StoreError("admin_only"); }
+
+/** Page d'un module : « finance_accueil » → /finance, « finance_ventes » → /finance/ventes. */
+export const financeHome = (module: ModuleKey): string => (module === "finance_accueil" ? "/finance" : `/finance/${module.replace(/^finance_/, "")}`);
+/** Première page permise, jamais celle qui vient d'être refusée (pas de boucle) ; « Mon profil », toujours ouvert, à défaut. */
+export function nextFinancePage(profile: Rights, refusedModule: ModuleKey): string {
+  const here = financeHome(refusedModule);
+  return allowedModulesIn(profile, "finance").map(financeHome).find((page) => page !== here) ?? "/finance/compte";
+}

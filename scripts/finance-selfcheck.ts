@@ -3,11 +3,14 @@
  * d'émission et d'avoir, puis des parcours complets sur la démo (les mêmes opérations que celles des actions).
  * Lancer : pnpm dlx tsx scripts/finance-selfcheck.ts
  */
+import { kpiReport, type ApiContext } from "../src/lib/api/resources";
 import { DEMO_IDS } from "../src/lib/data/demo-data";
 import { demoFinanceTables, resetDemoDb } from "../src/lib/data/demo-store";
 import { amounts, cents, round2, splitAmount } from "../src/lib/data/money";
 import type { Session } from "../src/lib/data/store";
-import { addDays, addMonths, buildLedger, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, saleView, shiftPeriod, spent, vatReport } from "../src/lib/finance/calc";
+import { financeHome, nextFinancePage } from "../src/lib/finance/access";
+import { addDays, addMonths, aging, buildLedger, clientTotals, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, salesByCloser, salesTotals, saleView, shiftPeriod, spent, vatReport } from "../src/lib/finance/calc";
+import { readDeclared } from "../src/lib/finance/declared";
 import { samplePdf } from "../src/lib/finance/demo-seed";
 import { DemoFinance } from "../src/lib/finance/demo-store";
 import { FINANCE_ERRORS, financeError } from "../src/lib/finance/errors";
@@ -17,7 +20,9 @@ import { cleanReceiptName, isReceiptPath, receiptExt, receiptProblem, sniffRecei
 import { creditError, creditLines, creditRoom, datesError, definitiveNumber, deleteError, displayNumber, editError, holeError, issueError, issueWarnings, lastNumber, numberFor, paidPatch, reopenError } from "../src/lib/finance/rules";
 import * as S from "../src/lib/finance/schemas";
 import { DEFAULT_PREFS, type Expense, type FinanceClient, type FinanceInvoice, type Payment, type Sale } from "../src/lib/finance/types";
-import { canAccess, canAccessSpace, canManageAccount, homeFor, normalizePermissions, sanitizeFinancePermissions } from "../src/lib/permissions";
+import { MemoryDb } from "../src/lib/marketing/db";
+import type { Member } from "../src/lib/marketing/types";
+import { canAccess, canAccessSpace, canManageAccount, FINANCE_ASSIGNABLE_MODULES, homeFor, normalizePermissions, sanitizeFinancePermissions } from "../src/lib/permissions";
 
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean, extra: unknown = "") => { if (cond) pass++; else { fail++; console.log(`ÉCHEC ${name} ${typeof extra === "string" ? extra : JSON.stringify(extra)}`); } };
@@ -172,6 +177,19 @@ eq("marquée payée à la main : ses paiements la détaillent sans question", [c
 eq("TTC vers HT, HT vers TTC", [fromTtc(100, 20), fromHt(83.33, 20), fromTtc(-12, 20)], [{ ht: 83.33, tva: 16.67, ttc: 100 }, { ht: 83.33, tva: 16.67, ttc: 100 }, { ht: -10, tva: -2, ttc: -12 }]);
 eq("date d'un forfait", [retainerDay("2026-12", today), retainerDay("2027-01", today), retainerDay("2026-11", today)], [today, "2027-01-01", "2026-11-30"]);
 
+/* Totaux par client, par closer, par ancienneté : les mêmes sommes que l'ensemble */
+const all26 = period("2026")!, byClient = clientTotals(ledger, all26), total26 = [...byClient.values()];
+eq("par client : la somme fait le total", [round2(total26.reduce((a, c) => a + c.invoicedHt, 0)), round2(total26.reduce((a, c) => a + c.collectedTtc, 0)), round2(total26.reduce((a, c) => a + c.due, 0)), round2(total26.reduce((a, c) => a + c.late, 0))], [invoiced(ledger, all26).ht, collected(ledger, all26).ttc, outstanding(ledger).due, outstanding(ledger).late]);
+const ages = aging(ledger);
+eq("par ancienneté : la somme fait le reste à encaisser", [round2(ages.reduce((a, x) => a + x.due, 0)), ages.reduce((a, x) => a + x.views.length, 0)], [outstanding(ledger).due, outstanding(ledger).dueCount]);
+const lateBy = (days: number) => buildLedger([I("L", { issue_date: "2026-01-01", due_date: addDays(today, -days) })], [], today);
+eq("tranches de retard", [0, 1, 30, 31, 60, 61, 90, 91].map((d) => aging(lateBy(d)).find((x) => x.views.length)!.key), ["a_venir", "30", "30", "60", "60", "90", "90", "plus"]);
+const signedBy = [{ ...sale, prospect_id: "p1", closer_id: "k1", closer_name: "Ana", amount_ht: 1000, signed_at: "2026-12-05T10:00:00Z" }, { ...sale, prospect_id: "p2", closer_id: "k1", closer_name: "Ana", amount_ht: null, signed_at: "2026-12-06T10:00:00Z" }, { ...sale, prospect_id: "p3", closer_id: null, closer_name: null, amount_ht: 500, signed_at: "2026-11-05T10:00:00Z" }];
+const closerLedger = buildLedger([I("a", { prospect_id: "p1", issue_date: "2026-12-06" }), I("b", { prospect_id: "p3", issue_date: "2026-11-06", lines: [line(500)] }), I("c", { type: "avoir", origin_id: "a", issue_date: "2026-12-20", lines: [line(200)] })], [P("a", 600, "2026-12-10"), P("b", 600, "2026-12-11")], today);
+eq("par closer : signé, facturé et encaissé à leurs dates", salesByCloser(signedBy, closerLedger, period("2026-12")!).map((c) => [c.name, c.count, c.signedHt, c.withoutAmount, c.invoicedHt, c.collectedHt, c.collectedTtc]), [["Ana", 2, 1000, 1, 800, 500, 600], [null, 0, 0, 0, 0, 500, 600]]);
+const shownSales = salesTotals(signedBy.map((x) => saleView(x, closerLedger)));
+eq("total des ventes affichées", [shownSales.count, shownSales.withoutAmount, shownSales.amountHt, shownSales.invoicedHt, shownSales.leftHt, shownSales.collectedTtc], [3, 1, 1500, 1300, 200, 1200]);
+
 /* Identifiants d'entreprise : seuls des numéros publics ou d'exemple */
 const value = (c: Check) => (c.ok ? c.value : null);
 eq("SIREN", [value(checkSiren("732 829 320")), value(checkSiren("732829321")), value(checkSiren("73282932")), value(checkSiren(""))], ["732829320", null, null, ""]);
@@ -202,6 +220,43 @@ eq("messages de saisie", [says(() => S.parse(S.paymentSchema, pay0)), says(() =>
 ok("la ligne en cause est nommée", says(() => S.parse(S.draftSchema, { id: pay0.id, type: "facture", client_id: "c", lines: [{ label: "A", qty: 1, unit_price: 1, vat_pct: 20 }, { label: "B", qty: 1, unit_price: "x", vat_pct: 20 }] })).startsWith("Ligne 2 : "));
 ok("un message technique n'arrive jamais à l'écran", String((financeError({ message: 'new row violates row-level security policy for table "invoices"', code: "42501" }) as Error).message) === "Ton compte n'a pas le droit de faire cette modification.");
 ok("chaque code a son message", ["changed", "invoice_locked", "forbidden_module", "sale_not_found", "credit_too_big"].every((c) => FINANCE_ERRORS[c]?.length > 10));
+
+/* Chiffres déclarés dans Marketing : la même agrégation que KPI › Closers */
+async function declaredChecks() {
+  const day = (n: number) => addDays(today, -n), e = (who: string, n: number, metrics: Record<string, number>) => ({ id: `${who}${n}`, profile_id: who, person_id: who, day: day(n), metrics, created_at: "", updated_at: "" });
+  const member = (id: string, name: string, marketing_role: Member["marketing_role"], admin = false): Member => ({ id, name, email: null, marketing_role, admin, sales: !admin });
+  const team = [member("k1", "Ana", "closer"), member("k2", "Zoé", "closer"), member("s1", "Sam", "setter"), member("a1", "Admin", null, true)];
+  const tables = {
+    marketing_kpi_entries: [
+      e("k1", 0, { closes: 2, cash: 1500, ca_signe: 6000 }), e("k1", 29, { closes: 1, cash: 100, ca_signe: 1000 }), e("k1", 30, { closes: 9, cash: 999, ca_signe: 9999 }), // le 30e jour est hors période
+      e("s1", 1, { appels: 40 }), e("s1", 2, { appels: 5, cash: 70 }), e("a1", 3, { cash: 30, ca_signe: 300 }), e("parti", 4, { closes: 1, cash: 10 }), e("parti2", 40, { cash: 5 }), e("k2", 45, { cash: 1 }),
+      e("k1", 5, { cash: -50, ca_signe: Number.NaN }), // valeurs illisibles : ignorées
+    ],
+    marketing_kpi_person_entries: [e("l1", 0, { closes: 1, cash: 200, ca_signe: 2000 }), e("l2", 6, { closes: 1, cash: 20 }), e("efface", 7, { cash: 7 })],
+    marketing_kpi_people: [{ id: "l1", name: "Lou", role: "closer", active: true, token: "secret", created_at: "2026-01-01" }, { id: "l2", name: "Max", role: "closer", active: false, token: "secret", created_at: "2026-01-02" }, { id: "l3", name: "Eva", role: "closer", active: false, token: "secret", created_at: "2026-01-03" }, { id: "l4", name: "Noa", role: "setter", active: true, token: "secret", created_at: "2026-01-04" }],
+  };
+  const db = new MemoryDb(tables), range = { from: day(29), to: today }, mine = await readDeclared(db, team, range);
+  eq("déclaré : totaux", mine.total, { closes: 6, cash: 1937, signed: 9300, days: 9 });
+  eq("déclaré : par closer, dans l'ordre de Marketing", mine.closers.map((c) => [c.name, c.profile_id, c.via_link, c.closes, c.cash, c.signed]), [["Ana", "k1", false, 3, 1600, 7000], ["Lou", null, true, 1, 200, 2000], ["Max", null, true, 1, 20, 0], ["Ancien membre", "parti", false, 1, 10, 0], ["Sam", "s1", false, 0, 70, 0], ["Admin", "a1", false, 0, 30, 300], ["Personne supprimée", null, true, 0, 7, 0], ["Zoé", "k2", false, 0, 0, 0]]);
+  ok("déclaré : aucun jeton de lien ne sort", !JSON.stringify(mine).includes("secret"));
+  // L'API du cockpit rend le rapport de KPI › Closers : mêmes personnes, mêmes totaux.
+  const report = await kpiReport({ db, members: async () => team, timezone: async () => "Europe/Paris", now: () => new Date(`${today}T10:00:00Z`) } as unknown as ApiContext, 30);
+  const theirs = report.closers as unknown as { total: Record<string, number>; par_closer: Record<string, number | string>[] };
+  eq("déclaré : total identique à KPI › Closers", [mine.total.closes, mine.total.cash, mine.total.signed, mine.total.days], [theirs.total.closes, theirs.total.cash_collecte, theirs.total.ca_signe, theirs.total.jours_saisis]);
+  const key = (l: (string | number)[][]) => l.map((x) => x.join("|")).sort();
+  eq("déclaré : chaque closer identique à KPI › Closers", key(mine.closers.map((c) => [c.name, c.closes, c.cash, c.signed, c.days])), key(theirs.par_closer.map((c) => [c.nom, c.closes, c.cash_collecte, c.ca_signe, c.jours_saisis])));
+  const noLinks = new MemoryDb({ marketing_kpi_entries: tables.marketing_kpi_entries }); // liens pas encore en place
+  noLinks.list = (async (table: string, opts: never) => { if (table !== "marketing_kpi_entries") throw Object.assign(new Error("absente"), { code: "42P01" }); return new MemoryDb(tables).list(table, opts); }) as typeof noLinks.list;
+  const partial = await readDeclared(noLinks, team, range);
+  ok("déclaré : ce qui manque est dit", partial.warning !== null && partial.total.cash === 1710, partial.total);
+  const broken = new MemoryDb({}); broken.list = async () => { throw Object.assign(new Error("panne"), { code: "57014" }); };
+  eq("déclaré : une panne n'est pas un zéro", await readDeclared(broken, team, range).then(() => "lu", (x: Error) => x.message), "panne");
+}
+
+/* Un compte limité à une page n'est jamais renvoyé en boucle */
+const oneProfile = (...m: string[]) => ({ role: "finance" as const, permissions: m });
+eq("page refusée : première page permise", [nextFinancePage(oneProfile("finance_ventes"), "finance_accueil"), nextFinancePage(oneProfile("finance_exports"), "finance_factures"), nextFinancePage(oneProfile("finance_ventes"), "finance_ventes")], ["/finance/ventes", "/finance/exports", "/finance/compte"]);
+ok("aucune page refusée ne renvoie vers elle-même, ni vers une page refusée", FINANCE_ASSIGNABLE_MODULES.every((mine) => FINANCE_ASSIGNABLE_MODULES.filter((m) => m !== mine).every((asked) => nextFinancePage(oneProfile(mine), asked) === financeHome(mine))));
 
 /* ─── Parcours complets sur la démo ─── */
 const now = dayOf(new Date()), uuid = () => globalThis.crypto.randomUUID();
@@ -370,7 +425,7 @@ async function flows() {
   eq("membre limité de Studio : rien, même avec la clé", await Promise.all([refusal(() => member.invoices()), refusal(() => member.clients()), refusal(() => member.settings()), refusal(() => member.expenses())]), ["forbidden_module", "forbidden_module", "forbidden_module", "forbidden_module"]);
 }
 
-flows().catch((e) => { fail++; console.log("ÉCHEC parcours interrompu", e); }).then(() => {
+declaredChecks().then(flows).catch((e) => { fail++; console.log("ÉCHEC parcours interrompu", e); }).then(() => {
   console.log(`\n${pass} vérifications réussies, ${fail} échec${fail > 1 ? "s" : ""}.`);
   if (fail) process.exit(1);
 });
