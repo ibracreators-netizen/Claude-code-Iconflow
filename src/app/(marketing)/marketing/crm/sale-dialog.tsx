@@ -58,7 +58,7 @@ export function useProspectChange(stages: Stage[], opts: { refresh?: boolean } =
 }
 
 function SaleDialog({ sale, pending, onSave, onLater, onClose }: { sale: ProspectChange; pending: boolean; onSave: (v: { amount: number | null; company?: string; email?: string }) => void; onLater: () => void; onClose: () => void }) {
-  const { prospect: p, contact, patch } = sale, id = React.useId();
+  const { prospect: p, contact, patch } = sale, id = React.useId(), first = React.useRef<HTMLInputElement>(null);
   const value = patch.value ?? p.value;
   const [f, setF] = React.useState({ amount: value ? String(value).replace(".", ",") : "", company: "", email: "" });
   const nameless = !contact?.company && !contact?.name && !p.name, mailless = !contact?.email && !p.email;
@@ -67,18 +67,23 @@ function SaleDialog({ sale, pending, onSave, onLater, onClose }: { sale: Prospec
   const who = p.title?.trim() || contact?.name || p.name || contact?.company || contact?.email || p.email || undefined;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF((v) => ({ ...v, [k]: e.target.value }));
   const submit = (e: React.FormEvent) => { e.preventDefault(); if (pending || amount === undefined || badEmail || empty) return; onSave({ amount, company: f.company.trim() || undefined, email: email || undefined }); };
+  /** Le curseur va droit au montant, prêt à être remplacé. Redit juste après : un glisser-déposer qui se termine efface la sélection. */
+  const toAmount = (e: Event) => {
+    e.preventDefault(); const el = first.current, start = el?.value; el?.focus();
+    window.setTimeout(() => { if (el && document.activeElement === el && el.value === start) el.select(); }, 80);
+  };
   const label = "mb-1.5 block text-[14px] font-medium text-mk-text", wrong = "mt-1.5 text-[13px] text-mk-danger", bad = "border-mk-danger focus:border-mk-danger focus:ring-mk-danger/20";
   const big = "h-12 text-[16px] lg:h-10 lg:text-[14px]";
   return (
     <Dialog open onOpenChange={(o) => { if (!o && !pending) onClose(); }}>
       {/* Toucher à côté ne ferme pas : une vente ne se perd pas sur un geste involontaire. */}
-      <DialogContent title="Vente signée" description={who} onPointerDownOutside={(e) => e.preventDefault()}
+      <DialogContent title="Vente signée" description={who} onPointerDownOutside={(e) => e.preventDefault()} onOpenAutoFocus={toAmount}
         className="max-w-md max-lg:inset-x-0 max-lg:bottom-0 max-lg:left-0 max-lg:top-auto max-lg:w-full max-lg:max-w-none max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-2xl max-lg:pb-[env(safe-area-inset-bottom)]">
         <form onSubmit={submit} noValidate className="space-y-4">
           <div>
             <label htmlFor={`${id}-montant`} className={label}>Montant signé HT</label>
             <span className="relative block">
-              <input id={`${id}-montant`} autoFocus onFocus={(e) => e.target.select()} inputMode="decimal" autoComplete="off" value={f.amount} onChange={set("amount")} maxLength={16} placeholder="Ex. 4000" aria-invalid={amount === undefined || undefined} className={cn(INPUT, "pr-9 tabular", amount === undefined && bad)} />
+              <input ref={first} id={`${id}-montant`} onFocus={(e) => e.target.select()} inputMode="decimal" autoComplete="off" value={f.amount} onChange={set("amount")} maxLength={16} placeholder="Ex. 4000" aria-invalid={amount === undefined || undefined} className={cn(INPUT, "pr-9 tabular", amount === undefined && bad)} />
               <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[15px] text-mk-sub" aria-hidden>€</span>
             </span>
             {amount === undefined ? <p className={wrong}>Écris un montant, par exemple 4000.</p> : null}
