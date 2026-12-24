@@ -17,6 +17,7 @@ export default async function FinanceHome() {
     <>
       <PageHeader title="Tableau de bord" className="mk-keep-title" />
       <Shortcuts allowed={allowedModules(profile)} />
+      <p className="mt-4 text-[15px] text-mk-sub">Finance est en cours d&apos;installation : les chiffres et les écrans arrivent ici au fur et à mesure.</p>
     </>
   );
 }
