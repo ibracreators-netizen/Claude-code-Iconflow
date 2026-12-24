@@ -118,6 +118,9 @@ const ITEM = "min-h-10 sm:min-h-0"; // cible assez haute au doigt
 
 export function InvoiceMenu({ invoice, can, finance }: { invoice: Invoice; can: PieceActions; finance?: boolean }) {
   const { move, setAsk, dialog, exec, router } = usePiece(invoice), words = ACTION_WORDS[invoice.type], { back } = can;
+  // Finance est une autre application : un vrai chargement de page.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  const toFinance = () => window.location.assign(`/finance/factures/${invoice.id}`);
   const dup = () => exec(() => createInvoice({ type: invoice.type, client_id: invoice.client_id, lines: invoice.lines.map((l) => ({ ...l, id: uid("il") })), notes: invoice.notes }), { success: "Pièce dupliquée en brouillon", refresh: false, onSuccess: (i) => router.push(`/studio/factures/${i.id}`) });
   return (
     <>
@@ -130,7 +133,7 @@ export function InvoiceMenu({ invoice, can, finance }: { invoice: Invoice; can: 
           {back ? <DropdownItem className={ITEM} onSelect={() => move(back)}><Undo2 />{back === "brouillon" ? "Reprendre le brouillon" : words.back}</DropdownItem> : null}
           {can.reopen ? <DropdownItem className={ITEM} onSelect={() => setAsk("reopen")}><PencilLine />Repasser en brouillon</DropdownItem> : null}
           <DropdownItem className={ITEM} onSelect={() => window.open(`/print/factures/${invoice.id}`, "_blank")}><Printer />Aperçu PDF</DropdownItem>
-          {finance ? <DropdownItem className={ITEM} onSelect={() => window.location.assign(`/finance/factures/${invoice.id}`)}><ArrowUpRight />Ouvrir dans Finance</DropdownItem> : null}
+          {finance ? <DropdownItem className={ITEM} onSelect={toFinance}><ArrowUpRight />Ouvrir dans Finance</DropdownItem> : null}
           <DropdownItem className={ITEM} onSelect={dup}><Copy />Dupliquer</DropdownItem>
           {can.remove || (can.cancel && invoice.type !== "devis") ? <DropdownSeparator /> : null}
           {can.remove ? <DropdownItem className={ITEM} danger onSelect={() => setAsk("remove")}><Trash2 />Supprimer le brouillon</DropdownItem> : null}

@@ -213,7 +213,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       {tab === "factures" ? (
         <Card className="overflow-hidden">
-          <CardHeader title="Facturation" description={`Encaissé : ${fmt.eurCents(paid)} TTC · Reste dû : ${fmt.eurCents(open.due)}`} action={<div className="flex flex-wrap justify-end gap-2">
+          <CardHeader className="flex-wrap" title="Facturation" description={`Encaissé : ${fmt.eurCents(paid)} TTC · Reste dû : ${fmt.eurCents(open.due)}`} action={<div className="flex flex-wrap justify-end gap-2">
             {finance.clients ? <a href={`/finance/clients/${id}`} className="inline-flex h-10 items-center gap-1.5 rounded-sm bg-surface-2 px-3 text-[13px] font-medium hairline sm:h-8">Finance<ArrowUpRight className="size-3.5" /></a> : null}
             <Link href={`/studio/factures?new=1&client=${id}`} className="inline-flex h-10 items-center gap-1.5 rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-fg sm:h-8"><Plus className="size-3.5" />Facture</Link>
           </div>} />

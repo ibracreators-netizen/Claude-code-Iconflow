@@ -355,7 +355,8 @@ curl -s "$ICONFLOW_URL/api/mcp" -H "Authorization: Bearer $COCKPIT_TOKEN" -H "Co
 - **Supprimer définitivement** quoi que ce soit (pas de `DELETE`) : archive le client ou le document, passe la tâche
   en « Terminé », ou supprime dans Studio. Une facture émise ne se supprime pas : elle s'annule ou se corrige par un
   avoir. (Supprimer définitivement un client, dans Studio, efface aussi ses factures.)
-- **Saisir un paiement ou relier un avoir à sa facture** : dans Finance.
+- **Saisir un paiement ou relier un avoir à sa facture** : dans Finance ([docs/features/finance.md](features/finance.md)). L'API lit
+  le résultat : `paid`, `due` et `state` de chaque facture. Dépenses, TVA et coordonnées de facturation n'y sont pas.
 - **Envoyer un message ou un e-mail** à un client ou à un prospect. Un brief créé reste en rédaction, une facture en
   brouillon ; passer un brief en « attente client » ou un livrable en validation le rend visible dans l'espace du client
   (comme dans Studio), sans rien lui envoyer.

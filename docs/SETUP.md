@@ -33,6 +33,12 @@ Sur le projet existant, **commence à 0002** : `0001_baseline.sql` ne fait rien 
 
 **Correctif de sécurité `supabase/migrations/0013_storage_client_read.sql`** (à lancer dès que possible, une fois, rejouable) : la politique de lecture client du bucket `studio` (0002) comparait le chemin du fichier à son nom affiché au lieu du fichier demandé. En temps normal un compte client ne pouvait ouvrir aucun fichier partagé ; mais en enregistrant dans son dépôt une ligne dont le nom vaut le chemin, il pouvait lire tous les fichiers de son dossier, y compris ceux qui ne lui sont pas partagés. 0013 corrige la comparaison et limite l'enregistrement client à son dossier de dépôt (testé par `supabase/tests/storage.sql`). Contrôle conseillé après coup : `select id, client_id, name, path from public.files where path = name;` (doit être vide).
 
+Les migrations 0014 à 0029 (avatars, Marketing, fin de contrat) s'appliquent ensuite dans l'ordre de leur numéro ; celles de Marketing sont décrites dans [docs/features/marketing.md](features/marketing.md).
+
+### IconFlow Finance
+
+`supabase/migrations/0030_finance.sql`, après toutes les autres — paiements, dépenses, coordonnées de facturation, réglages, compte « Comptable », numérotation des factures à l'émission, stockage privé `finance` pour les justificatifs. Rejouable ; elle ne modifie et ne supprime aucune ligne existante, et les numéros déjà donnés ne changent pas. Sans elle, Studio, Marketing et l'espace client marchent comme avant ; Finance dit que la base n'est pas à jour. Aucune variable d'environnement à ajouter. Retour arrière : `supabase/rollbacks/0030_finance.down.sql` (exporter d'abord les paiements et les dépenses). Test : `supabase/tests/finance.sql`. Contrôle après coup, qui doit rendre 30 : `select value->>'version' from public.finance_settings where key = 'schema';`. Voir [docs/features/finance.md](features/finance.md).
+
 Vérification rapide :
 
 ```sql

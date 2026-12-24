@@ -37,7 +37,8 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   return (
     <>
       <PageHeader eyebrow="Gestion" title="Facturation" description="Factures, devis et avoirs. Retainers, commissions performance : tout est suivi ici." actions={<>
-        {/* Finance est une autre application : un vrai chargement de page. */}
+        {/* Finance est une autre application : un vrai chargement de page, pas <Link>. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
         {links.factures ? <a href="/finance/factures" className={cn(buttonVariants({ variant: "secondary" }), "h-11 sm:h-9")}><ArrowUpRight />Ouvrir dans Finance</a> : null}
         <CreateInvoiceDialog clients={active} autoOpen={sp.new === "1"} defaultClient={sp.client} finance={links.factures} />
       </>} />

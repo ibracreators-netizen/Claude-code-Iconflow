@@ -23,7 +23,7 @@ export function BillingCard({ billing }: { billing: SaleBilling }) {
             {billing.pieces ? <>
               <Row label="Facturé HT" info="Factures émises pour cette vente, avoirs déduits. Un brouillon ne compte pas encore.">{fmt.eurCents(billing.invoicedHt)}</Row>
               <Row label="Encaissé TTC" info="Paiements reçus sur les factures de cette vente, remboursements déduits.">{fmt.eurCents(billing.collectedTtc)}</Row>
-              <Row label="Reste dû TTC" info="Ce que le client doit encore sur les factures émises. Paiements et avoirs sont déduits." strong>{fmt.eurCents(billing.due)}</Row>
+              <Row label="À encaisser TTC" info="Reste dû sur les factures émises. Paiements et avoirs sont déduits." strong>{fmt.eurCents(billing.due)}</Row>
               <Row label="Prochaine échéance" note={billing.next ? `${fmt.eurCents(billing.next.amount)} TTC, ${NEXT[billing.next.kind]}` : undefined} late={billing.next?.kind === "late"}>{billing.next ? day(billing.next.day) : "—"}</Row>
               {billing.leftHt > 0 ? <Row label="Reste à facturer HT" info="Montant signé, moins les factures émises et les brouillons déjà préparés.">{fmt.eurCents(billing.leftHt)}</Row> : null}
             </> : <>
