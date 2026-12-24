@@ -96,8 +96,6 @@ const finance: ShellConfig = {
     { prefix: "/finance/ventes/", title: "Vente", back: "/finance/ventes" },
     { prefix: "/finance/factures/nouvelle", title: "Nouvelle facture", back: "/finance/factures" },
     { prefix: "/finance/factures/", title: "Facture", back: "/finance/factures" },
-    { prefix: "/finance/encaissements/nouveau", title: "Enregistrer un paiement", back: "/finance/encaissements" },
-    { prefix: "/finance/encaissements/", title: "Paiement", back: "/finance/encaissements" },
     { prefix: "/finance/depenses/nouvelle", title: "Ajouter une dépense", back: "/finance/depenses" },
     { prefix: "/finance/depenses/", title: "Dépense", back: "/finance/depenses" },
     { prefix: "/finance/clients/", title: "Client", back: "/finance/clients" },

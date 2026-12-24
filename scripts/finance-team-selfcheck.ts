@@ -60,8 +60,8 @@ const greedy: Who = { role: "finance", permissions: rights.ALL_MODULE_KEYS };
   ok("onglets : Accueil, Factures, Encaissements, Dépenses", tabs(admin) === "/ /factures /encaissements /depenses" && tabs(accountant) === tabs(admin), tabs(admin));
   ok("onglets selon les droits : une page fermée laisse sa place", !tabs({ role: "finance", permissions: ["finance_depenses", "finance_clients"] }).includes("factures") && tabs({ role: "finance", permissions: ["finance_depenses", "finance_clients"] }).startsWith("/depenses"), tabs({ role: "finance", permissions: ["finance_depenses", "finance_clients"] }));
   ok("chaque page de la barre a son titre sur téléphone", pages.filter((p) => p.href !== "/finance").every((p) => title(p.href)?.title === p.label), pages.map((p) => [p.label, title(p.href)?.title]));
-  ok("fiches et formulaires : titre et retour vers leur liste", same(["ventes/a", "factures/a", "factures/nouvelle", "encaissements/nouveau", "depenses/a", "depenses/nouvelle", "clients/a"].map((p) => { const t = title(`/finance/${p}`)!; return `${t.title} ← ${t.back.split("/")[2]}`; }),
-    ["Vente ← ventes", "Facture ← factures", "Nouvelle facture ← factures", "Enregistrer un paiement ← encaissements", "Dépense ← depenses", "Ajouter une dépense ← depenses", "Client ← clients"]));
+  ok("fiches et formulaires : titre et retour vers leur liste", same(["ventes/a", "factures/a", "factures/nouvelle", "depenses/a", "depenses/nouvelle", "clients/a"].map((p) => { const t = title(`/finance/${p}`)!; return `${t.title} ← ${t.back.split("/")[2]}`; }),
+    ["Vente ← ventes", "Facture ← factures", "Nouvelle facture ← factures", "Dépense ← depenses", "Ajouter une dépense ← depenses", "Client ← clients"]));
   ok("chaque retour mène à une page connue", c.subPages.every((s) => s.back === "/finance" || s.back === c.appsHref || !!title(s.back)));
   ok("pas de cloche tant que Finance n'a rien à compter ; Marketing garde la sienne", c.notificationsHref === null && SHELLS.marketing.notificationsHref === "/marketing/notifications");
   const apps = (w: Who) => financeApps(rights.allowedModules(w)).map((g) => `${g.key}:${g.apps.length}`).join(" ");
