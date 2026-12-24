@@ -5,6 +5,7 @@ import { crmPage, facts, salesRole, type Crm } from "./crm-server";
 import { requireMarketingSpace } from "./session";
 import { listStages } from "./crm";
 import { buildFunnel } from "./funnel";
+import { studioWaiting } from "./studio-client-server";
 import { calendar, dayRange, todoSummary, type TodoSummary } from "./todo-server";
 import { euro } from "./ui";
 import type { Db } from "./db";
@@ -129,16 +130,26 @@ async function prospectNames(crm: Crm, ids: string[]): Promise<Map<string, strin
 
 /* ─────────────────────────── Notifications ─────────────────────────── */
 
-export type NoticeKind = "tache" | "rdv" | "rdv_plus" | "actions" | "taches";
+export type NoticeKind = "studio" | "tache" | "rdv" | "rdv_plus" | "actions" | "taches";
 /** Ce qui demande une action. `when` : le moment affiché à droite (« il y a 3 h ») ; `href` absent : ligne sans lien. */
 export interface Notice { key: string; kind: NoticeKind; title: string; subtitle: string; when: string | null; href?: string }
+
+/** Pour l'administrateur : une seule ligne pour toutes les ventes signées dont le client attend dans Studio. Elle mène à la vente, ou à la liste s'il y en a plusieurs. */
+export async function studioNotices(): Promise<{ notice: Notice | null; count: number }> {
+  const waiting = await studioWaiting(), n = waiting.length, [one] = waiting;
+  if (!n) return { notice: null, count: 0 };
+  return { count: n, notice: { key: "studio", kind: "studio", when: null, title: `${n} ${plural(n, "client")} à finir dans Studio`, ...(n === 1
+    ? { subtitle: `Vente signée : ${one.name}`, href: `/marketing/crm/${one.prospectId}` }
+    : { subtitle: `${n} ventes signées attendent leur client.`, href: "/marketing/reglages/integrations" }) } };
+}
 
 const MAX_ROWS = 10;
 const plural = (n: number, one: string, many = `${one}s`) => (n > 1 ? many : one);
 
 /**
  * Notifications : exactement ce qui attend le membre dans Tâches › Éléments à faire (`myTodoSummary`) : tâches,
- * prochaines actions, résultats d'appel à saisir. La cloche du cadre compte les mêmes éléments.
+ * prochaines actions, résultats d'appel à saisir ; avant eux, pour l'administrateur, les clients à finir dans Studio.
+ * La cloche du cadre compte les mêmes éléments.
  * Plus de « leads reçus à vérifier » ni de « planificateur arrêté » : les leads arrivent maintenant dans GoHighLevel.
  */
 export async function noticesFor({ store, crm, can }: MemberCrm, tz: string): Promise<Notice[]> {
@@ -148,13 +159,14 @@ export async function noticesFor({ store, crm, can }: MemberCrm, tz: string): Pr
   const since = (iso: string | null | undefined) => (iso ? ago(iso, tz, now.getTime()) : null);
   const at = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: tz });
 
-  const [todo, late] = await Promise.all([
+  const [todo, studio, late] = await Promise.all([
     crm ? myTodoSummary(tz).catch(() => null) : Promise.resolve(null),
+    studioNotices(),
     // Les tâches en retard affichées une par une (les plus anciennes) ; leur nombre total vient du résumé.
     crm && can("marketing_taches") ? crm.db.list<MarketingTask>("marketing_tasks", { where: [["eq", "status", "ouverte"], ["eq", "assignee_id", me], ["lt", "due_at", start]], order: ["due_at", "asc"], limit: MAX_ROWS }).catch(() => [] as MarketingTask[]) : Promise.resolve([] as MarketingTask[]),
   ]);
 
-  const out: Notice[] = [];
+  const out: Notice[] = studio.notice ? [studio.notice] : [];
   if (!todo) return out;
 
   const results = todo.results.slice(0, MAX_ROWS);

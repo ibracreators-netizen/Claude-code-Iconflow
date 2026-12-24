@@ -924,6 +924,11 @@ enregistrée quand même ; l'erreur s'affiche pour l'administrateur, qui réessa
 - Contacts : pastille « Client ». Studio, fiche client : carte « Vient de Marketing » (date, closer, setter ; montant
   signé HT avec le droit Facturation ; lien vers le prospect avec le droit Prospects).
 
+**Ce qui attend l'administrateur.** Une vente signée dont le client n'a pas pu être créé (nom à compléter, client du même
+nom à choisir, erreur, validation) ajoute une ligne « 1 client à finir dans Studio » sur l'Accueil et dans les
+Notifications ; la cloche la compte. Elle mène à la fiche, ou à la carte IconFlow Studio s'il y en a plusieurs. Un setter
+ou un closer n'en voit rien. Les anciennes ventes importées de GoHighLevel n'y sont pas : elles restent dans « À rattraper ».
+
 **Réglage et rattrapage.** *Marketing › Réglages › Intégrations › IconFlow Studio*, administrateur seulement :
 l'interrupteur « Créer le client dans Studio dès qu'un prospect est signé » (allumé au départ ; coupé, l'app n'écrit plus
 rien d'elle-même dans Studio : chaque client attend une validation sur la fiche du prospect, et un client fini dont

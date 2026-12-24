@@ -8,7 +8,7 @@ import { MemoryDb, scopeDb, type MemoryTables } from "../src/lib/marketing/db";
 import { createStage, deleteProspect, ensureStages, isLost, isSigned, listStages, updateContact, updateProspect, upsertLead, type LeadInput, type ProspectPatch } from "../src/lib/marketing/crm";
 import { afterContactChange, afterProspectChange, afterProspectCreated, mergeAutomations, type AutomationContext, type AutomationSettings } from "../src/lib/marketing/automations";
 import {
-  clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, NAME_NEEDED, ONBOARDING_TASKS, planOf, proposalOf, propose, resultText, STUCK_AFTER_MS, studioCard, studioCatchUp, studioNotice, studioRuns, viaMarketing,
+  clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, NAME_NEEDED, ONBOARDING_TASKS, planOf, proposalOf, propose, resultText, STUCK_AFTER_MS, studioCard, studioCatchUp, studioNotice, studioRuns, viaMarketing, waitingSales,
   type Proposal, type StudioClient, type StudioPort, type StudioSnapshot,
 } from "../src/lib/marketing/studio-client";
 import { studioClientNow, studioPort, studioSnapshot } from "../src/lib/marketing/studio-port";
@@ -294,6 +294,22 @@ type Fake = ReturnType<typeof fakeStudio>;
     ok("client déjà créé, puis affaire perdue : il reste, et la carte le dit", signed?.status === "cree" && w.fake.clients.length === 1 && c.title === "Cette affaire est perdue" && c.note === "Le client « Ancienne Fiche » existe toujours dans Studio." && !!c.href && !c.actions.length && t.note === "Son client existe toujours dans Studio." && !t.href, c);
     const again = await w.change(old.id, { outcome: "signe" });
     ok("« Signé » sur une affaire perdue : « Gagné », et le même client", await w.stageKey(old.id) === "gagne" && again?.status === "deja" && w.fake.clients.length === 1);
+  }
+
+  console.log("Ce qui attend l'administrateur (accueil et cloche)");
+  { const fake = fakeStudio([{ name: "Maison Rose", slug: "maison-rose", email: "contact@maisonrose.fr" }]), w = await world(fake), names = async () => (await waitingSales(w.db, w.now())).map((x) => x.name);
+    const done = await w.lead({ name: "Tout Bon", email: "bon@x.fr", closer_id: "c-1" }); await w.change(done.id, { outcome: "signe" }); await w.lead({ name: "Pas Signé", email: "pas@x.fr" });
+    ok("client créé, prospect pas signé : rien à signaler", !(await names()).length);
+    const twin = await w.lead({ name: "Maison Rose", email: "rose@autre.fr", closer_id: "c-1" }); await w.change(twin.id, { outcome: "signe" });
+    ok("homonyme à choisir : la vente du closer est signalée, avec son nom et sa fiche", JSON.stringify(await waitingSales(w.db, w.now())) === JSON.stringify([{ prospectId: twin.id, name: "Maison Rose" }]), await names());
+    const nameless = await w.lead({ email: "sansnom@x.fr" }); await w.change(nameless.id, { outcome: "signe" });
+    w.fake.broken.createClient = "réseau coupé"; const broken = await w.lead({ name: "Panne", email: "panne@x.fr" }); await w.change(broken.id, { outcome: "signe" }); delete w.fake.broken.createClient;
+    ok("nom à compléter et erreur : signalés aussi", (await names()).length === 3);
+    await w.change(nameless.id, { stage_id: await w.stage("perdu") }); await w.admin(broken.id); await w.dismiss(twin.id);
+    ok("affaire perdue, client créé ou vente ignorée : plus rien à signaler", !(await names()).length);
+    const cut = await w.lead({ name: "Coupure", email: "coupure@x.fr", stage_key: "gagne" }), row = await propose(w.db, cut.id); await w.db.update("marketing_client_proposals", row.id, { decided_at: w.now().toISOString() });
+    const during = (await names()).length; w.wait(STUCK_AFTER_MS + 1000);
+    ok("création en cours : rien ; restée bloquée : signalée", during === 0 && (await names()).join() === "Coupure");
   }
 
   console.log("Écarter");

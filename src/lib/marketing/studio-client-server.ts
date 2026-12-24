@@ -13,8 +13,9 @@ import { automationSettings } from "./automations";
 import { isAdmin, systemDb, type Crm } from "./crm-server";
 import { isLost, isSigned } from "./crm";
 import type { Db } from "./db";
+import { requireMarketingSpace } from "./session";
 import { studioClientNow, studioPort, studioSnapshot } from "./studio-port";
-import { clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, planOf, proposalOf, studioCard, studioCatchUp, studioRuns, viaMarketing, type CatchUpItem, type EnsureOptions, type StudioCard, type StudioResult, type StudioRun } from "./studio-client";
+import { clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, planOf, proposalOf, studioCard, studioCatchUp, studioRuns, viaMarketing, waitingSales, type CatchUpItem, type EnsureOptions, type StudioCard, type StudioResult, type StudioRun, type WaitingSale } from "./studio-client";
 import { teamForSystem } from "./team-system";
 import type { Contact, Member, Prospect, Stage } from "./types";
 
@@ -98,6 +99,13 @@ export const studioContacts = cache(async (): Promise<Set<string>> => {
   if (!db) return new Set();
   try { return await clientContacts(db, async () => (await (await openStudio()).clients({ includeArchived: true })).map((c) => c.id)); }
   catch (e) { console.error("[studio] contacts clients :", e instanceof Error ? e.message : e); return new Set(); }
+});
+
+/** Ventes signées dont le client attend l'administrateur (accueil, cloche). Personne d'autre n'en voit rien. Best-effort. */
+export const studioWaiting = cache(async (): Promise<WaitingSale[]> => {
+  const { session } = await requireMarketingSpace(), db = isAdmin(session) ? systemDb() : null;
+  try { return db ? await waitingSales(db) : []; }
+  catch (e) { console.error("[studio] ventes en attente :", e instanceof Error ? e.message : e); return []; }
 });
 
 /** Carte « IconFlow Studio » des Réglages (administrateur seulement). */

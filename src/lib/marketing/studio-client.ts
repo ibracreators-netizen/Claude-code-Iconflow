@@ -60,11 +60,12 @@ export type StudioLink =
   | { kind: "en_cours"; stuck: boolean }
   | { kind: "relie"; client: StudioClient };
 
+const isStuck = (row: Proposal, now: Date) => !!row.decided_at && now.getTime() - Date.parse(row.decided_at) > STUCK_AFTER_MS;
 /** Où en est le lien, avec les clients de Studio qui existent maintenant (au moins celui de la proposition). */
 export function linkOf(row: Proposal | null | undefined, clients: StudioClient[], now: Date = new Date()): StudioLink {
   if (!row) return { kind: "aucun" };
   if (row.status === "ignoree") return { kind: "ecarte", deleted: !!row.client_id };
-  if (row.status === "en_attente" && row.decided_at) return { kind: "en_cours", stuck: now.getTime() - Date.parse(row.decided_at) > STUCK_AFTER_MS };
+  if (row.status === "en_attente" && row.decided_at) return { kind: "en_cours", stuck: isStuck(row, now) };
   const client = row.client_id ? clients.find((c) => c.id === row.client_id) : undefined;
   if (row.status === "cree" && client) return { kind: "relie", client };
   // Déjà relié un jour, client supprimé depuis dans Studio : il n'est jamais recréé tout seul.
@@ -456,6 +457,22 @@ export async function clientOrigins(db: Db, clientId: string): Promise<ClientOri
   const contacts = new Map((await byLot(deals.flatMap((p) => (p.contact_id ? [p.contact_id] : [])), (lot) => db.list<Contact>("marketing_contacts", { where: [["in", "id", lot]] }))).map((c) => [c.id, c]));
   return deals.map((p) => ({ prospectId: p.id, name: dealNameOf(p, contacts.get(p.contact_id ?? "") ?? null), signed: isSigned(p, stages), signedAt: signedAtOf(p, won), closerId: p.closer_id ?? null, setterId: p.setter_id ?? null, amount: p.signed_amount ?? null }))
     .sort((a, b) => (b.signedAt ?? "").localeCompare(a.signedAt ?? ""));
+}
+
+/** Une vente signée qui attend l'administrateur : un nom à compléter, un client à choisir ou à valider, une erreur, une création bloquée. */
+export interface WaitingSale { prospectId: string; name: string }
+/**
+ * Ces ventes, sans interroger Studio (accueil et cloche). Les ventes jamais tentées (import GoHighLevel) n'en sont pas :
+ * elles restent dans « À rattraper ».
+ */
+export async function waitingSales(db: Db, now: Date = new Date()): Promise<WaitingSale[]> {
+  const rows = (await db.list<Proposal>(TABLE, { where: [["eq", "status", "en_attente"]], order: ["created_at", "desc"] })).filter((r) => !r.decided_at || isStuck(r, now));
+  if (!rows.length) return [];
+  const [stages, deals] = await Promise.all([listStages(db, { includeInactive: true }), byLot(rows.map((r) => r.prospect_id), (lot) => db.list<Prospect>("marketing_prospects", { where: [["in", "id", lot]] }))]);
+  const byId = new Map(deals.map((p) => [p.id, p])), waiting = rows.flatMap((r) => byId.get(r.prospect_id) ?? []).filter((p) => isSigned(p, stages));
+  // Un seul nom est affiché : la fiche contact n'est lue que s'il n'y a qu'une vente.
+  const contact = waiting.length === 1 && waiting[0].contact_id ? await db.get<Contact>("marketing_contacts", waiting[0].contact_id) : null;
+  return waiting.map((p) => ({ prospectId: p.id, name: dealNameOf(p, contact) }));
 }
 
 export interface CatchUpItem {

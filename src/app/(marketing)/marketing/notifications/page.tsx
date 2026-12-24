@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CalendarClock, ChevronRight, ClipboardCheck, Flag, ListTodo, type LucideIcon } from "lucide-react";
+import { CalendarClock, ChevronRight, CircleAlert, ClipboardCheck, Flag, ListTodo, type LucideIcon } from "lucide-react";
 import { memberCrm, noticesFor, type NoticeKind } from "@/lib/marketing/home-server";
 import { cn } from "@/lib/utils";
 import { MkEmpty, MkRow } from "@/components/marketing/ui";
@@ -8,6 +8,7 @@ export const metadata: Metadata = { title: "Notifications" };
 
 const LINK = "bg-[color-mix(in_oklab,var(--mk-link)_14%,transparent)] text-mk-link";
 const KIND: Record<NoticeKind, { icon: LucideIcon; tone: string }> = {
+  studio: { icon: CircleAlert, tone: "bg-mk-warn-soft text-mk-warn" },
   tache: { icon: ClipboardCheck, tone: "bg-mk-warn-soft text-mk-warn" },
   rdv: { icon: CalendarClock, tone: LINK },
   rdv_plus: { icon: CalendarClock, tone: LINK },
