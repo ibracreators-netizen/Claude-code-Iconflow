@@ -61,9 +61,13 @@ export async function createProspectAction(input: crm.LeadInput) {
   return run(async () => {
     const c = await crmAction("marketing_prospects");
     const r = await crm.upsertLead(c.db, { ...owned(c, input), source: input.source ?? "manuel" }, { kind: "cree", label: "Saisie à la main" }).catch(friendly);
+    const out = { prospectId: r.prospect.id, contactId: r.contact.id, createdProspect: r.createdProspect };
     // Créé directement à l'étape « Gagné » : signé comme les autres.
-    const studio = r.createdProspect ? await automate(c, (sys, ctx) => afterProspectCreated(sys, r.prospect, ctx)) : null;
-    rev(); return { prospectId: r.prospect.id, contactId: r.contact.id, createdProspect: r.createdProspect, studio };
+    if (r.createdProspect) { const studio = await automate(c, (sys, ctx) => afterProspectCreated(sys, r.prospect, ctx)); rev(); return { ...out, won: null, studio }; }
+    // « Gagné » choisi pour quelqu'un qui a déjà une affaire en cours : c'est cette affaire qui est signée.
+    const won = (await crm.listStages(c.db)).find((s) => s.key === input.stage_key && s.kind === "gagne");
+    if (won) return { ...out, won: won.name, studio: (await saveProspect(c, r.prospect.id, { stage_id: won.id })).studio };
+    rev(); return { ...out, won: null, studio: null };
   });
 }
 async function saveProspect(c: Crm, id: string, patch: crm.ProspectPatch): Promise<{ id: string; studio: StudioNotice | null }> {

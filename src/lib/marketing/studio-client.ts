@@ -115,7 +115,7 @@ function freeSlug(base: string, clients: StudioClient[]): string {
  * Décide sans rien écrire. Dans l'ordre : le client déjà relié à une autre affaire du même contact, puis le client au
  * même e-mail (le sien, puis celui d'un de ses contacts). Le même nom seul ne suffit pas : l'administrateur choisit.
  */
-export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email">; contact: Pick<Contact, "company" | "name" | "email"> | null; studio: StudioSnapshot; siblings?: string[]; choice?: StudioChoice | null }): StudioPlan {
+export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email" | "contact_id">; contact: Pick<Contact, "company" | "name" | "email"> | null; studio: StudioSnapshot; siblings?: string[]; choice?: StudioChoice | null }): StudioPlan {
   const { prospect, contact, studio, choice } = input, { clients, stages } = studio;
   const name = clientNameOf(prospect, contact), email = emailOf(prospect, contact);
   const link = (client: StudioClient): StudioPlan => ({ kind: "relier", client, restart: finished(client, stages) });
@@ -141,8 +141,9 @@ export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email
     if (twins.length) return { kind: "choix", why: "nom", candidates: twins };
   }
   if (!name) return { kind: "nom" };
-  // Un nom sans lettre latine ni chiffre ne donne aucun repère : on en tire un de l'identifiant, le nom affiché ne change pas.
-  return { kind: "creer", name, slug: freeSlug(slugify(name) || `client-${slugify(prospect.id).slice(0, 8)}`, clients) };
+  // Un nom sans lettre latine ni chiffre ne donne aucun repère : on en tire un du contact (le même pour toutes ses
+  // affaires, donc jamais deux clients pour deux signatures simultanées). Le nom affiché ne change pas.
+  return { kind: "creer", name, slug: freeSlug(slugify(name) || `client-${slugify(prospect.contact_id ?? prospect.id).slice(0, 8)}`, clients) };
 }
 /** Pourquoi rien n'est créé, en clair. `team` : pour l'équipe commerciale, sans rien dire des clients de Studio. */
 export function blockedText(plan: Extract<StudioPlan, { kind: "nom" | "choix" }>, team = false): string {
@@ -213,7 +214,6 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
   const prospect = await db.get<Prospect>("marketing_prospects", prospectId);
   if (!prospect) throw new Error("Prospect introuvable.");
   const contact = prospect.contact_id ? await db.get<Contact>("marketing_contacts", prospect.contact_id) : null;
-  const siblings = await siblingClients(db, prospect);
   const failed = async (e: unknown) => {
     const reason = messageOf(e) || "erreur inconnue";
     await trace(db, prospectId, now(), { ok: false, action: "Client pas créé dans Studio : une erreur est survenue", detail: reason, author });
@@ -221,8 +221,9 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
   };
 
   for (let turn = 0; turn < 5; turn++) {
-    // La proposition est relue à chaque tour, AVANT Studio : un client tout juste relié est alors forcément vu.
-    const row = await propose(db, prospectId);
+    // La proposition et les autres affaires du contact sont relues à chaque tour, AVANT Studio : un client tout juste
+    // relié est alors forcément vu.
+    const row = await propose(db, prospectId), siblings = await siblingClients(db, prospect);
     let snap: StudioSnapshot;
     try { snap = await studio.snapshot(); } catch (e) { return failed(e); }
     const link = linkOf(row, snap.clients, now());
