@@ -2,11 +2,12 @@
 import * as React from "react";
 import { Command } from "cmdk";
 import { Check, ChevronDown, ChevronsUpDown, Search } from "lucide-react";
-import { INPUT, SELECT } from "@/components/marketing/kit";
+import { INPUT, SELECT, SHADOW } from "@/components/marketing/kit";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { PAYMENT_METHODS, saleName, type PaymentMethod, type Sale } from "@/lib/finance/types";
 import { cn } from "@/lib/utils";
-import { amountText, rateText, readAmount, readRate, UNREADABLE } from "../_lib/amount";
+import { amountText, rateText, readAmount, readQuantity, readRate, UNREADABLE } from "../_lib/amount";
 import { dateFr, euros, plural } from "../_lib/format";
 import { plain } from "../_lib/params";
 import type { Payable } from "../_lib/payable";
@@ -14,29 +15,32 @@ import type { Payable } from "../_lib/payable";
 /*
  * Champs des formulaires de Finance. Tous contrôlés : `value` et `onChange(valeur)`, la valeur directement, pas l'événement. Montants
  * et taux restent du TEXTE (« 1 234,50 ») : les actions l'acceptent tel quel, et `readAmount` le lit pour un aperçu.
- * Propriétés communes : `label`, `optional` (écrit « facultatif »), `hint` (aide grise), `error` (en rouge, à la place de l'aide).
+ * Propriétés communes : `label`, `optional` (écrit « facultatif »), `hint` (aide grise), `error` (en rouge, à la place de l'aide),
+ * `hideLabel` (libellé lu par un lecteur d'écran, pas affiché ; "lg" : caché sur ordinateur seulement, sous un titre de colonne).
  */
-export interface FieldProps { label: string; optional?: boolean; hint?: React.ReactNode; error?: string | null; className?: string }
+export interface FieldProps { label: string; hideLabel?: boolean | "lg"; optional?: boolean; hint?: React.ReactNode; error?: string | null; className?: string }
 
 /** Libellé, champ, aide ou erreur dessous. `group` : plusieurs contrôles sous un même libellé (un <label> n'en vise qu'un). */
-export function FormField({ label, optional, hint, error, group, className, children }: FieldProps & { group?: boolean; children: React.ReactNode }) {
+export function FormField({ label, hideLabel, optional, hint, error, group, className, children }: FieldProps & { group?: boolean; children: React.ReactNode }) {
   const id = React.useId(), Tag = group ? "div" : "label";
   return (
     <Tag className={cn("flex min-w-0 flex-col gap-1.5", className)} {...(group ? { role: "group", "aria-labelledby": id } : {})}>
-      <span id={id} className="text-[14px] font-medium text-mk-text">{label}{optional ? <span className="font-normal text-mk-sub"> (facultatif)</span> : null}</span>
+      <span id={id} className={cn("text-[14px] font-medium text-mk-text", hideLabel === true ? "sr-only" : hideLabel && "lg:sr-only")}>{label}{optional ? <span className="font-normal text-mk-sub"> (facultatif)</span> : null}</span>
       {children}
       {error ? <span role="alert" className="text-[13px] leading-snug text-mk-logout">{error}</span> : hint ? <span className="text-[13px] leading-snug text-mk-sub">{hint}</span> : null}
     </Tag>
   );
 }
+/** Un choix fait avec un bouton compte comme une saisie : la fenêtre ne se ferme plus d'un appui à côté (onTouch d'ActionForm). */
+const touch = (from: Element | null) => from?.dispatchEvent(new Event("input", { bubbles: true }));
 const bad = (error?: string | null) => (error ? "border-mk-danger focus:border-mk-danger focus:ring-mk-danger/20" : "");
 
 type Native = Pick<React.InputHTMLAttributes<HTMLInputElement>, "placeholder" | "autoComplete" | "inputMode" | "maxLength" | "type" | "enterKeyHint" | "list" | "disabled" | "autoCapitalize">;
-export function TextField({ value, onChange, label, optional, hint, error, className, ...native }: FieldProps & Native & { value: string; onChange: (value: string) => void }) {
-  return <FormField {...{ label, optional, hint, error, className }}><Input value={value} aria-invalid={!!error || undefined} onChange={(e) => onChange(e.target.value)} className={cn(INPUT, bad(error))} {...native} /></FormField>;
+export function TextField({ value, onChange, label, hideLabel, optional, hint, error, className, ...native }: FieldProps & Native & { value: string; onChange: (value: string) => void }) {
+  return <FormField {...{ label, hideLabel, optional, hint, error, className }}><Input value={value} aria-invalid={!!error || undefined} onChange={(e) => onChange(e.target.value)} className={cn(INPUT, bad(error))} {...native} /></FormField>;
 }
-export function NoteField({ value, onChange, label = "Note", optional = true, hint, error, className, placeholder, rows = 2, disabled }: Partial<FieldProps> & { value: string; onChange: (value: string) => void; placeholder?: string; rows?: number; disabled?: boolean }) {
-  return <FormField {...{ label, optional, hint, error, className }}><Textarea rows={rows} value={value} placeholder={placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(INPUT, "h-auto min-h-[76px] py-3 lg:h-auto lg:py-2.5", bad(error))} /></FormField>;
+export function NoteField({ value, onChange, label = "Note", hideLabel, optional = true, hint, error, className, placeholder, rows = 2, disabled }: Partial<FieldProps> & { value: string; onChange: (value: string) => void; placeholder?: string; rows?: number; disabled?: boolean }) {
+  return <FormField {...{ label, hideLabel, optional, hint, error, className }}><Textarea rows={rows} value={value} placeholder={placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(INPUT, "h-auto min-h-[76px] py-3 lg:h-auto lg:py-2.5", bad(error))} /></FormField>;
 }
 /** Liste du système, avec sa flèche (celle de NativeSelect ne se dessine pas : son image a des espaces, qu'une classe ne peut pas porter). */
 function Select({ className, ...props }: React.ComponentProps<typeof NativeSelect>) {
@@ -48,9 +52,9 @@ function Select({ className, ...props }: React.ComponentProps<typeof NativeSelec
   );
 }
 /** Liste courte (catégorie, fréquence…) : la roue du système sur téléphone. `empty` : libellé du choix vide. */
-export function SelectField<K extends string>({ value, onChange, options, empty, label, optional, hint, error, className, disabled }: FieldProps & { value: K | ""; onChange: (value: K | "") => void; options: readonly { value: K; label: string }[]; empty?: string; disabled?: boolean }) {
+export function SelectField<K extends string>({ value, onChange, options, empty, label, hideLabel, optional, hint, error, className, disabled }: FieldProps & { value: K | ""; onChange: (value: K | "") => void; options: readonly { value: K; label: string }[]; empty?: string; disabled?: boolean }) {
   return (
-    <FormField {...{ label, optional, hint, error, className }}>
+    <FormField {...{ label, hideLabel, optional, hint, error, className }}>
       <Select value={value} disabled={disabled} aria-invalid={!!error || undefined} onChange={(e) => onChange(e.target.value as K | "")} className={bad(error)}>
         {empty !== undefined ? <option value="">{empty}</option> : null}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
@@ -59,15 +63,38 @@ export function SelectField<K extends string>({ value, onChange, options, empty,
   );
 }
 
+/** Deux ou trois choix côte à côte : « Paiement reçu / Remboursement », « Payée / À payer », « En une fois / En plusieurs fois », « HT / TTC ». */
+export function SegmentField<K extends string>({ value, onChange, options, disabled, ...field }: FieldProps & { value: K; onChange: (value: K) => void; options: readonly { value: K; label: string }[]; disabled?: boolean }) {
+  return (
+    <FormField {...field} group>
+      <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-[10px] bg-mk-chip p-1">
+        {options.map((o) => (
+          <button key={o.value} type="button" aria-pressed={value === o.value} disabled={disabled} onClick={(e) => { onChange(o.value); touch(e.currentTarget); }}
+            className={cn("inline-flex min-h-10 min-w-0 items-center justify-center rounded-[8px] px-2 py-1.5 text-center text-[14px] font-medium leading-tight transition focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-60 lg:min-h-8", value === o.value ? cn("bg-surface text-mk-strong", SHADOW) : "text-mk-sub hover:text-mk-strong")}>{o.label}</button>
+        ))}
+      </div>
+    </FormField>
+  );
+}
+/** Oui ou non : autoliquidation, dépense régulière… Toute la ligne s'actionne. */
+export function SwitchField({ label, hint, value, onChange, disabled, className }: Pick<FieldProps, "label" | "hint" | "className"> & { value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  return (
+    <label className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-4", className)}>
+      <span className="min-w-0"><span className="block text-[14px] font-medium text-mk-text">{label}</span>{hint ? <span className="block text-[13px] leading-snug text-mk-sub">{hint}</span> : null}</span>
+      <Switch checked={value} onCheckedChange={onChange} disabled={disabled} />
+    </label>
+  );
+}
+
 /**
  * Montant en euros : « 1234,5 », « 1234.50 », « 1 234,50 € » s'écrivent « 1 234,50 » en quittant le champ. Clavier à chiffres et
  * virgule sur téléphone. Une écriture illisible est signalée ici ; le serveur la refuserait de toute façon.
  */
-export function AmountField({ value, onChange, label, optional, hint, error, className, placeholder = "0,00", disabled }: FieldProps & { value: string; onChange: (value: string) => void; placeholder?: string; disabled?: boolean }) {
+export function AmountField({ value, onChange, label, hideLabel, optional, hint, error, className, placeholder = "0,00", disabled }: FieldProps & { value: string; onChange: (value: string) => void; placeholder?: string; disabled?: boolean }) {
   const [left, setLeft] = React.useState(false);
   const shown = error ?? (left && value.trim() && readAmount(value) === null ? UNREADABLE : null);
   return (
-    <FormField {...{ label, optional, hint, className }} error={shown}>
+    <FormField {...{ label, hideLabel, optional, hint, className }} error={shown}>
       <span className="relative block">
         <Input inputMode="decimal" autoComplete="off" value={value} placeholder={placeholder} disabled={disabled} aria-invalid={!!shown || undefined}
           onFocus={(e) => e.target.select()} onChange={(e) => { setLeft(false); onChange(e.target.value); }}
@@ -79,10 +106,16 @@ export function AmountField({ value, onChange, label, optional, hint, error, cla
   );
 }
 
+/** Quantité d'une ligne : « 1 », « 1,5 ». `readQuantity` la lit pour un aperçu. */
+export function QuantityField({ value, onChange, label = "Quantité", error, disabled, ...field }: Partial<FieldProps> & { value: string; onChange: (value: string) => void; disabled?: boolean }) {
+  const shown = error ?? (value.trim() && readQuantity(value) === null ? "Écris un nombre, par exemple 1 ou 1,5." : null);
+  return <FormField label={label} error={shown} {...field}><Input inputMode="decimal" autoComplete="off" value={value} placeholder="1" disabled={disabled} aria-invalid={!!shown || undefined} onFocus={(e) => e.target.select()} onChange={(e) => onChange(e.target.value)} className={cn(INPUT, "tabular-nums", bad(shown))} /></FormField>;
+}
+
 /** Jour (AAAA-MM-JJ). `max={today}` interdit une date à venir dans le calendrier du système ; l'action revérifie. */
-export function DateField({ value, onChange, min, max, label, optional, hint, error, className, disabled }: FieldProps & { value: string; onChange: (value: string) => void; min?: string; max?: string; disabled?: boolean }) {
+export function DateField({ value, onChange, min, max, label, hideLabel, optional, hint, error, className, disabled }: FieldProps & { value: string; onChange: (value: string) => void; min?: string; max?: string; disabled?: boolean }) {
   return (
-    <FormField {...{ label, optional, hint, error, className }}>
+    <FormField {...{ label, hideLabel, optional, hint, error, className }}>
       {/* min-w-0 et appearance-none : sur iPhone, un champ de date déborde de sa colonne et centre son texte. */}
       <Input type="date" value={value} min={min} max={max} disabled={disabled} aria-invalid={!!error || undefined} onChange={(e) => onChange(e.target.value)} className={cn(INPUT, "min-w-0 appearance-none text-left [&::-webkit-date-and-time-value]:text-left", bad(error))} />
     </FormField>
@@ -91,12 +124,13 @@ export function DateField({ value, onChange, min, max, label, optional, hint, er
 
 const RATES = ["20", "10", "5,5", "2,1", "0"];
 /** Taux de TVA, en texte (« 5,5 ») : les taux français, ou « Autre taux » qui ouvre une case. `readRate` le lit pour un aperçu. */
-export function VatField({ value, onChange, label = "TVA", optional, hint, error, className, disabled }: Partial<FieldProps> & { value: string; onChange: (value: string) => void; disabled?: boolean }) {
+export function VatField({ value, onChange, label = "TVA", hideLabel, optional, hint, error, className, disabled }: Partial<FieldProps> & { value: string; onChange: (value: string) => void; disabled?: boolean }) {
   const known = RATES.find((r) => readRate(r) === readRate(value)), [picked, setOther] = React.useState(false), other = picked || (value.trim() !== "" && !known);
   const shown = error ?? (other && value.trim() && readRate(value) === null ? "Le taux de TVA est entre 0 et 100 %." : null);
   return (
-    <FormField {...{ label, optional, hint, className }} error={shown} group>
-      <div className={cn("grid gap-2", other && "grid-cols-[minmax(0,1fr)_88px]")}>
+    <FormField {...{ label, hideLabel, optional, hint, className }} error={shown} group>
+      {/* Dans une colonne étroite (ligne de facture sur téléphone), la case du taux passe dessous. */}
+      <div className="@container"><div className={cn("grid gap-2", other && "@[190px]:grid-cols-[minmax(0,1fr)_88px]")}>
         <Select aria-label={label} disabled={disabled} value={other ? "autre" : known ?? ""} className={bad(shown)}
           onChange={(e) => { const v = e.target.value; setOther(v === "autre"); onChange(v === "autre" ? "" : v); }}>
           {!known && !other ? <option value="">Choisir…</option> : null}
@@ -109,7 +143,7 @@ export function VatField({ value, onChange, label = "TVA", optional, hint, error
             <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[15px] text-mk-sub" aria-hidden>%</span>
           </span>
         ) : null}
-      </div>
+      </div></div>
     </FormField>
   );
 }
@@ -127,12 +161,12 @@ export interface PickItem { id: string; label: string; sub?: string; meta?: stri
  * Choix avec recherche : client, vente, facture… La liste s'ouvre à la place du champ, dans la fenêtre, sans rien recouvrir : elle
  * reste au-dessus du clavier du téléphone. Flèches et Entrée au clavier. Les accents ne comptent pas. `none` : libellé du choix vide.
  */
-export function PickField({ items, value, onChange, placeholder = "Choisir…", search = "Rechercher…", none, nothing = "Rien à choisir pour l'instant.", label, optional, hint, error, className, disabled }: FieldProps & {
+export function PickField({ items, value, onChange, placeholder = "Choisir…", search = "Rechercher…", none, nothing = "Rien à choisir pour l'instant.", label, hideLabel, optional, hint, error, className, disabled }: FieldProps & {
   items: readonly PickItem[]; value: string | null; onChange: (id: string | null) => void; placeholder?: string; search?: string; none?: string; nothing?: string; disabled?: boolean;
 }) {
   const [open, setOpen] = React.useState(false), [back, setBack] = React.useState(false), box = React.useRef<HTMLDivElement>(null);
   const chosen = items.find((i) => i.id === value) ?? null, many = items.length > 8;
-  const pick = (id: string | null) => { setOpen(false); setBack(true); if (id !== value) onChange(id); };
+  const pick = (id: string | null) => { setOpen(false); setBack(true); if (id !== value) { onChange(id); touch(box.current); } };
   // Au doigt, une liste courte s'ouvre sans clavier : on choisit directement. Elle reste en vue quand le clavier réduit la place.
   React.useEffect(() => {
     if (!open) return;
@@ -149,7 +183,7 @@ export function PickField({ items, value, onChange, placeholder = "Choisir…", 
   };
   const line = "flex min-h-12 cursor-pointer items-center gap-3 rounded-[8px] px-3 py-2 text-[15px] text-mk-strong data-[selected=true]:bg-mk-chip lg:min-h-10 lg:text-[14px]";
   return (
-    <FormField {...{ label, optional, hint, error, className }} group>
+    <FormField {...{ label, hideLabel, optional, hint, error, className }} group>
       {open ? (
         <div ref={box} data-picker="" className="scroll-mb-24 scroll-mt-2" onBlur={leave}>
           <Command label={label} loop filter={(_, q, words) => (plain(q).split(/\s+/).every((w) => plain((words ?? []).join(" ")).includes(w)) ? 1 : 0)}

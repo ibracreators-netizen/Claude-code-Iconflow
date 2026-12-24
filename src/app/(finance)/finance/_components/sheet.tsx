@@ -1,12 +1,10 @@
 "use client";
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
-import { BTN, BTN_LIGHT } from "@/components/marketing/kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import type { FinanceAction } from "./use-action";
+import { ActionForm, FORM_BTN_LIGHT, type ActionFormProps } from "./action-form";
 
 /** Feuille collée en bas sur téléphone (au-dessus du clavier : --kb, --vvh), fenêtre centrée sur ordinateur. Poignée dessinée en haut. */
 const SHEET = "max-lg:inset-x-0 max-lg:bottom-[var(--kb,0px)] max-lg:top-auto max-lg:mx-auto max-lg:max-h-[min(92dvh,calc(var(--vvh,100dvh)-10px))] max-lg:w-full max-lg:max-w-[640px] max-lg:translate-x-0 max-lg:translate-y-0 max-lg:rounded-b-none max-lg:rounded-t-2xl max-lg:border-x-0 max-lg:border-b-0 max-lg:before:absolute max-lg:before:left-1/2 max-lg:before:top-2 max-lg:before:h-1 max-lg:before:w-10 max-lg:before:-translate-x-1/2 max-lg:before:rounded-full max-lg:before:bg-mk-input max-lg:before:content-['']";
@@ -64,31 +62,18 @@ export function Sheet({ open, onOpenChange, title, description, children, wide, 
 export function SheetFooter({ children, className }: { children: React.ReactNode; className?: string }) {
   return <div className={cn(FOOT, "flex flex-wrap items-center justify-end gap-3", className)}>{children}</div>;
 }
-/** Bouton principal d'une feuille : large et haut au doigt, normal sur ordinateur. */
-export const SHEET_BTN = cn(BTN, "h-12 flex-1 text-[16px] font-semibold lg:h-10 lg:flex-none lg:text-[14px] lg:font-medium");
-const SHEET_LIGHT = cn(BTN_LIGHT, "h-12 flex-1 text-[16px] lg:h-10 lg:flex-none lg:text-[14px]");
-
-/** L'erreur telle quelle, ou les phrases du serveur qui demande confirmation, au-dessus des boutons. */
-export function ActionMessage({ action, className }: { action: Pick<FinanceAction, "error" | "question">; className?: string }) {
-  if (action.error) return <p role="alert" className={cn("flex items-start gap-2 text-[14px] leading-relaxed text-mk-logout", className)}><TriangleAlert className="mt-[3px] size-4 shrink-0" aria-hidden />{action.error}</p>;
-  if (!action.question) return null;
-  return <div role="alert" className={cn("space-y-1.5 text-[14px] leading-relaxed text-mk-strong", className)}>{action.question.map((phrase) => <p key={phrase} className="flex items-start gap-2"><TriangleAlert className="mt-[3px] size-4 shrink-0 text-mk-warn" aria-hidden />{phrase}</p>)}</div>;
-}
-
 /**
- * Fenêtre de formulaire. `action` vient de useFinanceAction() : l'attente, l'erreur et la question du serveur s'affichent ici, au-dessus
- * des boutons, toujours visibles. Pendant l'envoi et pendant la question, la saisie est figée : on confirme bien ce qu'on voit.
+ * Formulaire dans une fenêtre : <ActionForm> dans une <Sheet>, boutons toujours visibles au-dessus du clavier. Une saisie commencée ne se
+ * perd pas d'un appui à côté. `action` vient de useFinanceAction().
  *   <FormSheet open={open} onOpenChange={setOpen} title="Nouvelle dépense" action={a} submitLabel="Enregistrer"
  *     onSubmit={() => a.run(() => createExpense({ id: a.id, … }), { success: "Dépense enregistrée", onDone: () => setOpen(false) })}>
  *     <AmountField … />
  *   </FormSheet>
- * `confirmLabel` : « Continuer » par défaut. `aside` : bouton discret à gauche des autres (supprimer, retirer…).
  */
-export function FormSheet({ open, onOpenChange, title, description, action, onSubmit, submitLabel, confirmLabel = "Continuer", danger, aside, wide, children }: {
-  open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; action: FinanceAction; onSubmit: () => void;
-  submitLabel: string; confirmLabel?: string; danger?: boolean; aside?: React.ReactNode; wide?: boolean; children: React.ReactNode;
+export function FormSheet({ open, onOpenChange, title, description, wide, action, ...form }: ActionFormProps & {
+  open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; wide?: boolean;
 }) {
-  const router = useRouter(), touched = React.useRef(false), locked = action.pending || !!action.question;
+  const router = useRouter(), touched = React.useRef(false);
   React.useEffect(() => { if (open) touched.current = false; }, [open]);
   const change = (o: boolean) => {
     if (action.pending) return; // la réponse arrive : fermer maintenant ferait manquer une erreur
@@ -98,27 +83,8 @@ export function FormSheet({ open, onOpenChange, title, description, action, onSu
   };
   return (
     <Sheet open={open} onOpenChange={change} title={title} description={description} wide={wide} keep={() => touched.current || action.pending}>
-      {/* stopPropagation : un formulaire ouvert depuis un autre (la fiche d'un brouillon) n'envoie pas l'autre avec lui. */}
-      <form noValidate onChange={() => { touched.current = true; }} onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (!locked) onSubmit(); }}>
-        <fieldset disabled={locked} className="flex min-w-0 flex-col gap-4">{children}</fieldset>
-        <div className={FOOT}>
-          <ActionMessage action={action} className="mb-3" />
-          <div className="flex items-center justify-end gap-3">
-            {action.question ? (
-              <>
-                <Button type="button" autoFocus variant="outline" className={SHEET_LIGHT} disabled={action.pending} onClick={action.clear}>Revenir</Button>
-                <Button type="button" variant={danger ? "danger" : "primary"} className={SHEET_BTN} loading={action.pending} onClick={action.confirm}>{confirmLabel}</Button>
-              </>
-            ) : (
-              <>
-                {aside ? <div className="mr-auto">{aside}</div> : null}
-                <DialogClose asChild><Button type="button" variant="outline" className={cn(SHEET_LIGHT, "hidden lg:inline-flex")} disabled={action.pending}>Annuler</Button></DialogClose>
-                <Button type="submit" variant={danger ? "danger" : "primary"} className={SHEET_BTN} loading={action.pending}>{submitLabel}</Button>
-              </>
-            )}
-          </div>
-        </div>
-      </form>
+      <ActionForm action={action} foot={FOOT} onTouch={() => { touched.current = true; }} {...form}
+        cancel={<DialogClose asChild><Button type="button" variant="outline" className={cn(FORM_BTN_LIGHT, "hidden lg:inline-flex")} disabled={action.pending}>Annuler</Button></DialogClose>} />
     </Sheet>
   );
 }

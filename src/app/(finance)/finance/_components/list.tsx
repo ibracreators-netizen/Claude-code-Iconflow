@@ -58,7 +58,7 @@ export function DataList<T>({ label, rows, columns, rowKey, href, phone, action,
               return (
                 <ClickRow key={rowKey(row)} href={to}>
                   {columns.map((c, i) => <td key={c.key} className={cell(c, i === 0)}>{to && i === 0 ? <Link href={to} prefetch={false} className="rounded-[4px] hover:underline">{c.cell(row)}</Link> : c.cell(row)}</td>)}
-                  {action ? <td className={cn(TD, "whitespace-nowrap text-right")}><div className="inline-flex items-center justify-end gap-2">{action(row)}</div></td> : null}
+                  {action ? <td data-actions="" className={cn(TD, "cursor-default whitespace-nowrap text-right")}><div className="inline-flex items-center justify-end gap-2">{action(row)}</div></td> : null}
                 </ClickRow>
               );
             })}

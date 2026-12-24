@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { addPayment, removePayment, updatePayment } from "@/lib/actions/finance";
-import { BTN, BTN_GHOST, BTN_LIGHT, SHADOW } from "@/components/marketing/kit";
+import { BTN, BTN_GHOST, BTN_LIGHT } from "@/components/marketing/kit";
 import { Button, type ButtonProps } from "@/components/ui/button";
 import { INVOICE_STATE, paymentCheck } from "@/lib/finance/calc";
 import type { PaidState } from "@/lib/finance/operations";
@@ -11,7 +11,7 @@ import { amountText, readAmount, UNREADABLE } from "../_lib/amount";
 import { dateFr, euros, plural } from "../_lib/format";
 import type { EditablePayment, Payable } from "../_lib/payable";
 import { ActionButton } from "./action-button";
-import { AmountField, DateField, InvoiceField, MethodField, NoteField, TextField } from "./fields";
+import { AmountField, DateField, InvoiceField, MethodField, NoteField, SegmentField, TextField } from "./fields";
 import { FormSheet } from "./sheet";
 import { useFinanceAction, type FinanceAction } from "./use-action";
 
@@ -58,7 +58,7 @@ function PaymentForm({ open, onOpenChange, invoice, invoices = [], payment, toda
   const typed = readAmount(amount), signed = typed === null ? null : refund ? -Math.abs(typed) : typed;
   // Averti pendant la saisie d'un nouveau paiement. Pour une correction, seul le serveur connaît la facture sans ce paiement.
   const check = !payment && target && signed ? paymentCheck(target, signed) : null;
-  const canRefund = !!payment ? payment.amount < 0 || (target?.paid ?? 0) > 0 : (target?.paid ?? 0) > 0 || (target?.refund ?? 0) > 0;
+  const canRefund = (payment?.amount ?? 0) < 0 || (target?.paid ?? 0) > 0;
 
   const choose = (id: string | null) => { setChosenId(id); const next = proposed(invoices.find((i) => i.id === id) ?? null); setRefund(next.refund); setAmount(next.amount); action.clear(); };
   const send = () => {
@@ -72,19 +72,13 @@ function PaymentForm({ open, onOpenChange, invoice, invoices = [], payment, toda
     else action.run((confirm) => addPayment({ id: action.id, invoice_id: target.id, ...values, confirm }), { success: (d) => said(refund ? "Remboursement enregistré" : "Paiement enregistré", d.invoice), onDone: done });
   };
 
-  const kind = (on: boolean) => cn("inline-flex h-10 flex-1 items-center justify-center rounded-[8px] px-3 text-[14px] font-medium transition lg:h-8", on ? cn("bg-surface text-mk-strong", SHADOW) : "text-mk-sub hover:text-mk-strong");
   return (
     <FormSheet open={open} onOpenChange={onOpenChange} action={action} onSubmit={send} submitLabel="Enregistrer"
       title={payment ? (payment.amount < 0 ? "Modifier le remboursement" : "Modifier le paiement") : refund ? "Enregistrer un remboursement" : "Enregistrer un paiement"}
       description={invoice ? [invoice.number, invoice.client].filter(Boolean).join(" · ") : undefined}>
       {invoice ? null : <InvoiceField invoices={invoices} value={chosenId} onChange={choose} />}
       {target ? <Summary invoice={target} /> : null}
-      {canRefund ? (
-        <div role="group" aria-label="Sens" className="flex gap-1 rounded-[10px] bg-mk-chip p-1">
-          <button type="button" aria-pressed={!refund} onClick={() => setRefund(false)} className={kind(!refund)}>Paiement reçu</button>
-          <button type="button" aria-pressed={refund} onClick={() => setRefund(true)} className={kind(refund)}>Remboursement</button>
-        </div>
-      ) : null}
+      {canRefund ? <SegmentField label="Sens" hideLabel value={refund ? "sorti" : "recu"} onChange={(v) => setRefund(v === "sorti")} options={[{ value: "recu", label: "Paiement reçu" }, { value: "sorti", label: "Remboursement" }]} /> : null}
       <AmountField label={refund ? "Montant remboursé (TTC)" : "Montant reçu (TTC)"} value={amount} onChange={setAmount} error={check?.error} hint={action.question ? undefined : check?.confirm} />
       <div className="grid grid-cols-2 gap-3">
         <DateField label="Date" value={day} max={today} onChange={setDay} />

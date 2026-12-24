@@ -17,10 +17,15 @@ export function readAmount(text: string): number | null {
 export const amountText = (n: number | null | undefined): string => (n === null || n === undefined || !Number.isFinite(n) ? "" : fr.format(n));
 export const UNREADABLE = "Ce montant n'est pas lisible : écris par exemple 1500 ou 1 500,50.";
 
+/** « 1,5 », « 2 » → nombre, comme le lit le serveur ; null si ce n'est pas une quantité. */
+export function readQuantity(text: string): number | null {
+  const s = text.replace(/[\s\u00A0\u202F]/g, "").replace(",", "."), n = Number(s);
+  return s && Number.isFinite(n) ? n : null;
+}
 /** « 5,5 », « 5.5 % » → 5.5 ; null si ce n'est pas un taux entre 0 et 100. */
 export function readRate(text: string): number | null {
   const s = text.replace(/[\s\u00A0\u202F%]/g, "").replace(",", ".");
   return /^\d{1,3}(\.\d{1,2})?$/.test(s) && Number(s) <= 100 ? Number(s) : null;
 }
-/** Nombre → texte d'un champ de taux : « 5,5 » ; "" s'il manque. */
+/** Nombre → texte d'un champ de taux ou de quantité : « 5,5 » ; "" s'il manque. */
 export const rateText = (n: number | null | undefined): string => (n === null || n === undefined ? "" : String(n).replace(".", ","));
