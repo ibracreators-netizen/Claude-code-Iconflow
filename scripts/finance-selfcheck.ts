@@ -14,12 +14,14 @@ import { readDeclared } from "../src/lib/finance/declared";
 import { samplePdf } from "../src/lib/finance/demo-seed";
 import { DemoFinance } from "../src/lib/finance/demo-store";
 import { FINANCE_ERRORS, financeError } from "../src/lib/finance/errors";
+import { canExport, exportFile, EXPORTS, expensesTable, invoicesTable, isExportKey, receiptNames, receiptsTable, vatTable, type ExportKey, type Table } from "../src/lib/finance/exports";
 import { checkBic, checkCompany, checkIban, checkSiren, checkSiret, checkVat, formatCompany, formatIban, frenchVat, type Check } from "../src/lib/finance/identifiers";
 import * as op from "../src/lib/finance/operations";
 import { cleanReceiptName, isReceiptPath, receiptExt, receiptProblem, sniffReceipt } from "../src/lib/finance/receipts";
 import { creditError, creditLines, creditRoom, datesError, definitiveNumber, deleteError, displayNumber, editError, holeError, issueError, issueWarnings, lastNumber, numberFor, paidPatch, reopenError } from "../src/lib/finance/rules";
 import * as S from "../src/lib/finance/schemas";
 import { DEFAULT_PREFS, type Expense, type FinanceClient, type FinanceInvoice, type Payment, type Sale } from "../src/lib/finance/types";
+import { crc32, safeName, uniqueName, zip } from "../src/lib/finance/zip";
 import { MemoryDb } from "../src/lib/marketing/db";
 import type { Member } from "../src/lib/marketing/types";
 import { canAccess, canAccessSpace, canManageAccount, FINANCE_ASSIGNABLE_MODULES, homeFor, normalizePermissions, sanitizeFinancePermissions } from "../src/lib/permissions";
@@ -253,6 +255,87 @@ async function declaredChecks() {
   eq("déclaré : une panne n'est pas un zéro", await readDeclared(broken, team, range).then(() => "lu", (x: Error) => x.message), "panne");
 }
 
+/* Archives ZIP : relues octet par octet, sans se fier à ce qui les a écrites */
+const utf8 = (b: Uint8Array) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(b);
+/** Lecteur indépendant : part de la fin du fichier, comme le font les logiciels, et vérifie chaque en-tête. */
+function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), end = bytes.length - 22, out = new Map<string, Uint8Array>(), must = (c: boolean, why: string) => { if (!c) throw new Error(`ZIP illisible : ${why}`); };
+  must(v.getUint32(end, true) === 0x06054b50, "fin"); const count = v.getUint16(end + 10, true); let at = v.getUint32(end + 16, true);
+  must(at + v.getUint32(end + 12, true) === end, "table des fichiers");
+  for (let i = 0; i < count; i++) {
+    must(v.getUint32(at, true) === 0x02014b50, "table"); const crc = v.getUint32(at + 16, true), size = v.getUint32(at + 24, true), n = v.getUint16(at + 28, true), local = v.getUint32(at + 42, true), name = utf8(bytes.subarray(at + 46, at + 46 + n));
+    must(v.getUint32(local, true) === 0x04034b50 && v.getUint32(local + 14, true) === crc && v.getUint32(local + 22, true) === size && v.getUint16(local + 8, true) === 0, "en-tête"); must(utf8(bytes.subarray(local + 30, local + 30 + n)) === name, "nom");
+    const data = bytes.subarray(local + 30 + n, local + 30 + n + size); must(crc32(data) === crc, "contrôle"); must(!out.has(name), "doublon"); out.set(name, data); at += 46 + n;
+  }
+  return out;
+}
+const bodyBytes = async (body: string | ReadableStream<Uint8Array>) => new Uint8Array(await new Response(body).arrayBuffer());
+/** Relit un CSV comme Excel en français : « ; », guillemets, virgule décimale. */
+function readCsv(text: string): string[][] {
+  const rows: string[][] = [[]]; let cell = "", quoted = false;
+  for (let i = text.startsWith("\uFEFF") ? 1 : 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) { if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
+    else if (c === '"') quoted = true; else if (c === ";") { rows.at(-1)!.push(cell); cell = ""; } else if (c === "\r" && text[i + 1] === "\n") { rows.at(-1)!.push(cell); cell = ""; rows.push([]); i++; } else cell += c;
+  }
+  return rows.slice(0, -1);
+}
+/** Total d'une colonne, lu dans les cellules du fichier. */
+const column = (rows: readonly (readonly (string | number | null)[])[], head: string, where: (r: readonly (string | number | null)[]) => boolean = () => true): number => { const n = rows[0].indexOf(head); if (n < 0) throw new Error(`colonne absente : ${head}`); return round2(rows.slice(1).filter(where).reduce((a, r) => a + Number(String(r[n] ?? "0").replace(",", ".") || 0), 0)); };
+const everyRow = (t: Table) => t.every((r) => r.length === t[0].length);
+
+async function zipChecks() {
+  eq("CRC32 (valeur de référence)", [crc32(new TextEncoder().encode("123456789")).toString(16), crc32(new Uint8Array())], ["cbf43926", 0]);
+  eq("noms sûrs", ["Café & Cie / Été.pdf", "../../etc/passwd", "C:\\x\\y.pdf", "nul.txt", "...", "œuvre\u202Efdp.exe", "a".repeat(300)].map((x) => safeName(x)), ["Cafe-Cie-Ete.pdf", "etc-passwd", "C-x-y.pdf", "_nul.txt", "fichier", "oeuvre-fdp.exe", "a".repeat(100)]);
+  const taken = new Set<string>(); eq("noms uniques, sans tenir compte des majuscules", ["a.pdf", "A.pdf", "a.pdf", "a-2.pdf", "b"].map((x) => uniqueName(x, taken)), ["a.pdf", "A-2.pdf", "a-3.pdf", "a-2-2.pdf", "b"]);
+  const text = new TextEncoder().encode("bonjour é"), files = unzip(await zip([{ name: "Été.txt", data: text, day: "2026-12-24" }, { name: "ete.txt", data: new Uint8Array() }, { name: "../ete.txt", data: text }]));
+  eq("ZIP relu", [[...files.keys()], [...files.values()].map(utf8)], [["Ete.txt", "ete-2.txt", "ete-3.txt"], ["bonjour é", "", "bonjour é"]]);
+  eq("ZIP vide", unzip(await zip([])).size, 0);
+}
+
+/** Les exports, sur la démo comme sur les cas du haut de ce fichier : chaque total est celui de l'écran. */
+async function exportChecks() {
+  resetDemoDb();
+  const today = dayOf(new Date()), store = new DemoFinance(account(null, "agency", DEMO_IDS.ibra)), year = period(today.slice(0, 4))!, read = async (key: ExportKey, p = year, from = store) => { const f = await exportFile(from, key, p, today); return { ...f, rows: typeof f.body === "string" ? readCsv(f.body) : [] }; };
+  const [invoices, payments, expenses, clients, billing, { prefs }] = await Promise.all([store.invoices(), store.payments(), store.expenses(), store.clients(), store.billing(), store.settings()]), books = buildLedger(invoices, payments, today), names = { clients, billing };
+  // Toutes les périodes de l'année : chaque mois, chaque trimestre, l'année.
+  const spans = [year, ...[1, 2, 3, 4].map((q) => period(`${year.key}-T${q}`)!), ...Array.from({ length: 12 }, (_, m) => period(`${year.key}-${String(m + 1).padStart(2, "0")}`)!)];
+  ok("factures : totaux de chaque période", spans.every((p) => { const t = invoicesTable(books, names, p), x = invoiced(books, p); return everyRow(t) && column(t, "Total HT") === x.ht && column(t, "TVA") === x.tva && column(t, "Total TTC") === x.ttc && x.groups.every((g) => column(t, `Base HT ${String(g.pct).replace(".", ",")} %`) === g.ht && column(t, `TVA ${String(g.pct).replace(".", ",")} %`) === g.tva); }));
+  ok("encaissements : totaux de chaque période", spans.every((p) => { const t = receiptsTable(books, names, p), x = collected(books, p); return everyRow(t) && t.length - 1 === x.count && column(t, "Montant TTC") === x.ttc && column(t, "Dont HT") === x.ht && column(t, "Dont TVA") === x.tva; }));
+  ok("dépenses : totaux de chaque période", spans.every((p) => { const t = expensesTable(expenses, { clients }, p); return everyRow(t) && column(t, "Montant TTC") === spent(expenses, p, { vat_exempt: false }).ttc && column(t, "Montant HT") === spent(expenses, p, { vat_exempt: false }).cost; }));
+  ok("détail de la TVA : le calcul de l'écran", spans.every((p) => ([["encaissements", false], ["debits", false], ["encaissements", true]] as const).every(([vat_basis, vat_exempt]) => { const o = { ...prefs, vat_basis, vat_exempt }, t = vatTable(books, expenses, { clients }, p, o), x = vatReport(books, expenses, p, o), is = (word: string) => (r: readonly (string | number | null)[]) => String(r[0]).startsWith(word); return everyRow(t) && column(t, "TVA", is("Collectée")) === x.salesVat && column(t, "TVA", is("Récupérable")) === x.purchasesVat && (vat_exempt || round2(column(t, "Base HT", is("Récupérable")) + column(t, "Base HT", is("Achat sans TVA"))) === x.purchasesHt) && column(t, "Base HT", is("Autoliquidée")) === x.reverseHt; })));
+  const ventes = await read("ventes"), sold = salesTotals((await store.sales()).map((x) => saleView(x, books)));
+  eq("ventes : fichier relu", [ventes.filename, ventes.rows.length - 1, column(ventes.rows, "Montant HT"), column(ventes.rows, "Facturé HT"), column(ventes.rows, "Encaissé TTC"), column(ventes.rows, "Reste à encaisser TTC")], [`ventes-${year.key}.csv`, sold.count, sold.amountHt, sold.invoicedHt, sold.collectedTtc, sold.due]);
+  ok("vente sans montant : vide, jamais 0", ventes.rows.some((r) => r[ventes.rows[0].indexOf("Montant HT")] === "" && r[ventes.rows[0].indexOf("Reste à facturer HT")] === ""));
+  const people = await read("clients");
+  eq("clients : tous, avec les totaux", [people.rows.length - 1, column(people.rows, "Facturé HT"), column(people.rows, "Encaissé TTC"), column(people.rows, "À encaisser TTC à ce jour"), column(people.rows, "Dont en retard")], [clients.length, invoiced(books, year).ht, collected(books, year).ttc, outstanding(books).due, outstanding(books).late]);
+  const back = I("B", { number: "F-2026-0050", status: "brouillon", client_id: "c1", issue_date: "2026-12-20" }), cancelled = I("X", { number: "F-2026-0051", status: "annulee", issue_date: "2026-12-21" }), plain = I("Y", { number: "Brouillon-aaaa1111", status: "brouillon", issue_date: "2026-12-21" });
+  const holes = invoicesTable(buildLedger([back, cancelled, plain], [], today), { clients: [], billing: [] }, period("2026-12")!);
+  eq("numéro sans pièce qui compte : listé sans montant ; brouillon ordinaire : absent", holes.slice(1).map((r) => [r[2], r[9], r.at(-1)]), [["F-2026-0050", null, "Reprise en brouillon : le numéro est gardé"], ["F-2026-0051", null, "Annulée"]]);
+  const nasty = expensesTable([E("n1", { supplier: '=HYPERLINK("http://x")', label: 'Dit "le grand" ; suite\nligne 2', expense_date: "2026-12-02", amount_ttc: -12.5, amount_ht: -12.5, vat_amount: 0 })], { clients: [] }, period("2026-12")!), again = readCsv(csv(nasty));
+  eq("CSV : formule neutralisée, texte et négatif relus tels quels", [again[1][1], again[1][2], again[1][6]], ['\'=HYPERLINK("http://x")', 'Dit "le grand" ; suite\nligne 2', "-12,5"]);
+
+  /* Justificatifs */
+  const month = period(today.slice(0, 7))!, wide = receiptNames(expenses, year).size ? year : month, archive = await exportFile(store, "justificatifs", wide, today), files = unzip(await bodyBytes(archive.body)), wanted = [...receiptNames(expenses, wide).values()];
+  eq("justificatifs : la liste puis chaque fichier, sous le nom écrit dans la liste", [archive.type, [...files.keys()]], ["application/zip", [`depenses-${wide.key}.csv`, ...wanted]]);
+  const listed = readCsv(utf8(files.get(`depenses-${wide.key}.csv`)!)), col = listed[0].indexOf("Justificatif");
+  eq("justificatifs : noms de la liste", listed.slice(1).map((r) => r[col]).filter(Boolean), wanted);
+  ok("justificatifs : contenus intacts", expenses.filter((e) => e.receipt_path && receiptNames(expenses, wide).has(e.id)).length === wanted.length && [...files].slice(1).every(([, data]) => sniffReceipt(data) !== null));
+  const lost = expenses.find((e) => e.receipt_path && receiptNames(expenses, wide).has(e.id))!;
+  await store.removeReceipt(lost.receipt_path!).catch(() => {});
+  const broken = new DemoFinance(account(null, "agency", DEMO_IDS.ibra)); broken.receiptBytes = async (path) => { if (path === lost.receipt_path) throw Object.assign(new Error("Object not found"), { code: "404" }); return store.receiptBytes(path); };
+  const holed = unzip(await bodyBytes((await exportFile(broken, "justificatifs", wide, today)).body)), note = holed.get("A-LIRE-justificatifs-manquants.txt");
+  ok("justificatif introuvable : nommé dans l'archive", !!note && utf8(note).includes(lost.supplier) && holed.size === files.size, [...holed.keys()]);
+  ok("aucun justificatif : refus clair, pas une archive vide", (await refusal(() => exportFile(store, "justificatifs", period("2001-01")!, today))).startsWith("Aucun justificatif"));
+
+  /* Droits */
+  const only = (...m: string[]) => new DemoFinance(account(m)), exporter = only("finance_exports");
+  eq("exports seuls : tout sauf les ventes", (Object.keys(EXPORTS) as ExportKey[]).filter((k) => !canExport(exporter.session.profile, k)), ["ventes"]);
+  eq("exports seuls : le serveur suit", await Promise.all((Object.keys(EXPORTS) as ExportKey[]).map((k) => refusal(() => exportFile(exporter, k, wide, today)).then((x) => x === "accepté"))), [true, true, true, false, true, true, true]);
+  ok("sans le droit d'export : aucun fichier", (await Promise.all((Object.keys(EXPORTS) as ExportKey[]).map((k) => refusal(() => exportFile(only("finance_accueil", "finance_factures", "finance_depenses"), k, wide, today))))).every((x) => x === FINANCE_ERRORS.forbidden_module));
+  eq("clé d'export", [isExportKey("factures"), isExportKey("constructor"), isExportKey("")], [true, false, false]);
+}
+
 /* Un compte limité à une page n'est jamais renvoyé en boucle */
 const oneProfile = (...m: string[]) => ({ role: "finance" as const, permissions: m });
 eq("page refusée : première page permise", [nextFinancePage(oneProfile("finance_ventes"), "finance_accueil"), nextFinancePage(oneProfile("finance_exports"), "finance_factures"), nextFinancePage(oneProfile("finance_ventes"), "finance_ventes")], ["/finance/ventes", "/finance/exports", "/finance/compte"]);
@@ -425,7 +508,7 @@ async function flows() {
   eq("membre limité de Studio : rien, même avec la clé", await Promise.all([refusal(() => member.invoices()), refusal(() => member.clients()), refusal(() => member.settings()), refusal(() => member.expenses())]), ["forbidden_module", "forbidden_module", "forbidden_module", "forbidden_module"]);
 }
 
-declaredChecks().then(flows).catch((e) => { fail++; console.log("ÉCHEC parcours interrompu", e); }).then(() => {
+declaredChecks().then(zipChecks).then(exportChecks).then(flows).catch((e) => { fail++; console.log("ÉCHEC parcours interrompu", e); }).then(() => {
   console.log(`\n${pass} vérifications réussies, ${fail} échec${fail > 1 ? "s" : ""}.`);
   if (fail) process.exit(1);
 });
