@@ -2,7 +2,7 @@
  * DemoStore — implémentation en mémoire du DataStore.
  * Persisté dans globalThis le temps du processus (dev/preview). Reset au redémarrage.
  */
-import { isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
+import { FINANCE_DEFAULT_MODULES, isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
 import { uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
@@ -41,11 +41,21 @@ const DEMO_FOLDERS: DocumentFolder[] = [
 ];
 const FOLDER_BY_KIND: Record<string, string> = { strategie: "fo-strat", compte_rendu: "fo-cr", brief: "fo-prod-briefs", sop: "fo-sop", template: "fo-sop" };
 
+/**
+ * Compte Comptable d'essai (persona « finance » de la page de connexion). Il vit dans la base démo comme les autres :
+ * Finance › Équipe et accès peut changer ses pages ou couper son accès, et on le voit aussitôt en se connectant avec lui.
+ */
+const DEMO_ACCOUNTANT_ID = "00000000-0000-4000-8000-0000000000f1";
+const demoAccountant = (): Profile => ({
+  id: DEMO_ACCOUNTANT_ID, role: "finance", client_id: null, display_name: "Comptable (essai)", email: "comptable@demo.invalid", avatar_url: null, title: null,
+  permissions: [...FINANCE_DEFAULT_MODULES], disabled_at: null, invited_by: seed.DEMO_IDS.ibra, created_at: new Date(Date.now() - 20 * 86_400_000).toISOString(),
+});
+
 const g = globalThis as unknown as { __iconflowDemoDb?: DB };
 function db(): DB {
   if (!g.__iconflowDemoDb) {
     g.__iconflowDemoDb = {
-      profiles: structuredClone(seed.demoProfiles), clients: structuredClone(seed.demoClients), management: structuredClone(seed.demoManagement),
+      profiles: [...structuredClone(seed.demoProfiles), demoAccountant()], clients: structuredClone(seed.demoClients), management: structuredClone(seed.demoManagement),
       contacts: structuredClone(seed.demoContacts), briefs: structuredClone(seed.demoBriefs), livrables: structuredClone(seed.demoLivrables),
       comments: structuredClone(seed.demoComments), validations: structuredClone(seed.demoValidations), avatars: structuredClone(seed.demoAvatars),
       dossiers: structuredClone(seed.demoDossiers), brainEntries: structuredClone(seed.demoBrainEntries), knowledge: structuredClone(seed.demoKnowledge),
@@ -103,7 +113,7 @@ const byDateDesc = <T extends { created_at: string }>(a: T, b: T) => b.created_a
 
 export function demoSession(persona: string): Session | null {
   // Lit le profil dans la base démo vivante (et non la graine) pour refléter nom, fonction, photo et droits.
-  // persona : "agency" | "client" | "member:<id>" (aperçu du studio avec les droits d'un membre).
+  // persona : "agency" | "client" | "finance" (comptable) | "member:<id>" (aperçu du studio avec les droits d'un membre).
   const sales = /^marketing:(setter|closer|media_buyer)$/.exec(persona);
   if (sales) {
     const role = sales[1] as "setter" | "closer" | "media_buyer";
@@ -111,7 +121,7 @@ export function demoSession(persona: string): Session | null {
     return { user: { id: `demo-${role}`, email: `${role}@demo.invalid` }, demo: true,
       profile: { id: `demo-${role}`, role: "marketing", client_id: null, display_name: `${label} (essai)`, email: `${role}@demo.invalid`, avatar_url: null, title: label, permissions: [...SALES_ROLE_MODULES[role]], disabled_at: null, invited_by: null, marketing_role: role, created_at: new Date(0).toISOString() } };
   }
-  const id = persona === "agency" ? seed.DEMO_IDS.ibra : persona === "client" ? seed.DEMO_IDS.clientUser : persona.startsWith("member:") ? persona.slice(7) : null;
+  const id = persona === "agency" ? seed.DEMO_IDS.ibra : persona === "client" ? seed.DEMO_IDS.clientUser : persona === "finance" ? DEMO_ACCOUNTANT_ID : persona.startsWith("member:") ? persona.slice(7) : null;
   if (!id) return null;
   const profile = db().profiles.find((p) => p.id === id);
   if (!profile || profile.disabled_at) return null;

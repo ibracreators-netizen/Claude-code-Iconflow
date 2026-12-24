@@ -169,10 +169,25 @@ export function clientInviteEmail(i: { name: string | null; clientName: string |
   };
 }
 
-/** Lien de connexion (lien magique) pour un compte existant. */
-export function magicLinkEmail(i: { name: string | null; link: string; tone: Tone }): EmailContent {
+/** Lien de connexion (lien magique) pour un compte existant. `app` : l'application de la personne, si ce n'est pas le studio (« IconFlow Finance »). */
+export function magicLinkEmail(i: { name: string | null; link: string; tone: Tone; app?: string }): EmailContent {
   const first = firstName(i.name);
   const tu = i.tone === "tu";
+  if (i.app) {
+    return {
+      subject: `Ton lien de connexion à ${i.app}`,
+      ...render({
+        badge: i.app.replace(/^IconFlow /, ""),
+        signature: null,
+        preheader: `Ton lien pour ouvrir ${i.app}, valable une heure.`,
+        title: first ? `Bonjour ${first},` : `Connexion à ${i.app}`,
+        paragraphs: [`Voici ton lien pour ouvrir ${i.app}. Il est valable une heure et ne sert qu'une fois.`],
+        cta: { label: "Me connecter", url: i.link },
+        note: "Tu n'as rien demandé ? Ignore simplement cet email : personne ne peut se connecter sans ce lien.",
+        footer: `Email envoyé parce qu'une connexion par lien a été demandée pour ton adresse sur ${i.app}.`,
+      }),
+    };
+  }
   return {
     subject: tu ? "Ton lien de connexion — Iconflow Studio" : "Votre lien de connexion — Iconflow",
     ...render({
