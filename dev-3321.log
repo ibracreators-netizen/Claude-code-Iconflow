@@ -1,0 +1,13 @@
+▲ Next.js 16.4.6 (Turbopack)
+- Local:         http://localhost:3321
+- Network:       http://192.0.2.2:3321
+✓ Ready in 367ms
+✓ Running next.config.ts took 64ms
+- Experiments (use with caution):
+  · optimizePackageImports
+  · staleTimes
+
+ GET /login 200 in 1428ms (next.js: 717ms, proxy.ts: 116ms, application-code: 595ms)
+ GET /finance 200 in 1512ms (next.js: 679ms, proxy.ts: 22ms, application-code: 812ms)
+ GET /finance 200 in 541ms (next.js: 274ms, proxy.ts: 9ms, application-code: 258ms)
+✓ Compiled in 966ms

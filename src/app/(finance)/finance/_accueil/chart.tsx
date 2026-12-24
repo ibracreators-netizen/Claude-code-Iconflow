@@ -21,7 +21,7 @@ export function YearChart({ data }: { data: Month[] }) {
     <>
       <div className="mb-3 [&_ul]:text-[13px] [&_ul]:text-mk-text"><ChartLegend series={SERIES} /></div>
       <div aria-hidden className="-ml-2 select-none">
-        <TrendChart kind="line" height={260} data={data as unknown as Record<string, string | number>[]} series={SERIES} format={(v, key) => (key ? euros(v) : `${compact.format(v)} €`)} />
+        <TrendChart kind="line" height={260} data={data as unknown as Record<string, string | number>[]} series={SERIES} format={(v, key) => (key ? euros(v) : `${compact.format(v)}\u00a0€`)} />
       </div>
       <details className="group mt-3 border-t border-mk-line pt-1">
         <summary className="flex h-11 list-none items-center gap-1.5 text-[14px] font-medium text-accent-2 [&::-webkit-details-marker]:hidden">Voir les chiffres mois par mois<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary>
