@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Repeat, Wallet } from "lucide-react";
+import { Plus, Repeat, Wallet } from "lucide-react";
 import { MkFab } from "@/components/marketing/chrome";
 import { BTN, Panel, Pill } from "@/components/marketing/kit";
 import { buttonVariants } from "@/components/ui/button";
@@ -36,15 +36,15 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   // Les plus récentes d'abord ; ce qui reste à payer se lit par échéance, la plus proche en tête.
   const rows = found.filter((e) => !etat || isIn(e, etat)).sort((a, b) => (etat === "a_payer" ? (a.due_date ?? "9999").localeCompare(b.due_date ?? "9999") : 0) || b.expense_date.localeCompare(a.expense_date) || b.created_at.localeCompare(a.created_at));
   const total = settings.ok ? spent(rows, ALWAYS, settings.data.prefs) : null, due = recurringDue(list, today), missing = inTime.filter((e) => !e.receipt_path).length, before = p ? shiftPeriod(p, -1) : null;
-  const add = <Link href="/finance/depenses/nouvelle" className={cn(buttonVariants(), BTN, "hidden lg:inline-flex")}>Ajouter une dépense</Link>;
+  const add = <Link href="/finance/depenses/nouvelle" className={cn(buttonVariants(), BTN, "hidden lg:inline-flex")}><Plus aria-hidden />Ajouter une dépense</Link>;
   return (
     <>
-      <PageHeader title="Dépenses" actions={add} />
+      <PageHeader title="Dépenses" className="max-lg:!mb-0" actions={add} />
       <div className="space-y-4 lg:space-y-5">
         <PeriodNav period={p} today={today} all />
         <StatGrid cols={3}>
           <StatCard label={exempt ? "Dépenses" : "Dépenses HT"} info={exempt ? "Dépenses datées de la période, payées ou non. En franchise de TVA, elles comptent pour leur montant TTC." : "Dépenses datées de la période, payées ou non, hors TVA."}
-            {...figure(books, ([l, s]) => spent(l, p ?? ALWAYS, s.prefs).cost)} change={before && expenses.ok && settings.ok ? { before: spent(list, before, settings.data.prefs).cost, than: sinceName(before) } : undefined} />
+            {...figure(books, ([l, s]) => spent(l, p ?? ALWAYS, s.prefs).cost)} change={before && expenses.ok && settings.ok ? { before: spent(list, before, settings.data.prefs).cost, than: sinceName(before), good: "down" } : undefined} />
           <StatCard label="À payer" info="Tout ce qui reste à payer aujourd'hui, TTC, quelle que soit la date de la dépense." href="/finance/depenses?p=tout&etat=a_payer" {...figure(expenses, (l) => expensesDue(l, today).due)}
             detail={expenses.ok && expensesDue(list, today).late > 0 ? `dont ${euros(expensesDue(list, today).late)} en retard` : undefined} />
           <StatCard label="Sans justificatif" className="col-span-2 lg:col-span-1" info="Dépenses de la période sans photo ni PDF. Ton comptable en a besoin pour chaque achat." {...(expenses.ok ? { value: String(missing), href: missing ? `/finance/depenses?${new URLSearchParams({ ...(param(params, "p") ? { p: param(params, "p") } : {}), etat: "sans_justificatif" })}` : undefined } : { error: expenses.message })} />

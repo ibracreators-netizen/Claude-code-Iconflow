@@ -43,13 +43,13 @@ export default async function FinanceHome({ searchParams }: { searchParams: Prom
         <PeriodNav period={p} today={today} />
         <ReadErrors parts={[pieces, parts.sales, expenses, parts.clients, settings]} />
         <StatGrid>
-          <StatCard className="col-span-2" label="Encaissé" info="L'argent reçu pendant la période, TTC, à la date de chaque paiement." href={to("finance_encaissements", `/finance/encaissements?p=${p.key}`)} {...figure(cash, (c) => c.ttc)}
+          <StatCard className="col-span-2" label="Encaissé TTC" info="L'argent reçu pendant la période, à la date de chaque paiement." href={to("finance_encaissements", `/finance/encaissements?p=${p.key}`)} {...figure(cash, (c) => c.ttc)}
             change={pieces.ok ? { before: collected(pieces.data, before).ttc, than, good: "up" } : undefined} detail={cash.ok && cash.data.count ? `${plural(cash.data.count, "paiement")} · ${euros(cash.data.ht)} HT` : undefined} />
           <StatCard label="Facturé HT" info="Factures émises pendant la période, avoirs déduits, hors taxes. Les brouillons et les devis ne comptent pas." href={to("finance_factures", `/finance/factures?p=${p.key}`)} {...figure(pieces, (l) => invoiced(l, p).ht)}
             change={pieces.ok ? { before: invoiced(pieces.data, before).ht, than, good: "up" } : undefined} />
-          <StatCard label="Dépenses" info="Dépenses datées de la période, payées ou non : hors taxes si tu récupères la TVA, TTC sinon." href={to("finance_depenses", `/finance/depenses?p=${p.key}`)} {...figure(out, (s) => s.cost)}
+          <StatCard label={settings.ok && settings.data.prefs.vat_exempt ? "Dépenses" : "Dépenses HT"} info="Dépenses datées de la période, payées ou non : hors taxes si tu récupères la TVA, TTC sinon." href={to("finance_depenses", `/finance/depenses?p=${p.key}`)} {...figure(out, (s) => s.cost)}
             change={costs.ok ? { before: spent(costs.data[0], before, costs.data[1].prefs).cost, than, good: "down" } : undefined} />
-          <StatCard label="À encaisser" info="Tout ce qui reste dû aujourd'hui sur les factures émises, TTC, quelle que soit la période choisie." href={to("finance_encaissements", "/finance/encaissements")} {...figure(due, (d) => d.due)}
+          <StatCard label="À encaisser TTC" info="Tout ce qui reste dû aujourd'hui sur les factures émises, quelle que soit la période choisie." href={to("finance_encaissements", "/finance/encaissements?vue=attente")} {...figure(due, (d) => d.due)}
             detail={due.ok && due.data.dueCount ? plural(due.data.dueCount, "facture") : undefined} />
           <StatCard label="En retard" info="La part de ce qui reste à encaisser dont l'échéance est dépassée aujourd'hui, TTC." href={to("finance_factures", "/finance/factures?etat=en_retard")} tone={due.ok && due.data.late > 0 ? "danger" : undefined} {...figure(due, (d) => d.late)}
             detail={due.ok && due.data.lateCount ? plural(due.data.lateCount, "facture") : undefined} />

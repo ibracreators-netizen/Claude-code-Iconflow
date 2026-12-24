@@ -52,7 +52,7 @@ function Vat({ vat }: { vat: VatReport }) {
   return (
     <>
       <div className="rounded-xl bg-mk-chip px-4 py-3.5">
-        <p className="flex items-center gap-1.5 text-[14px] font-medium text-mk-sub">{credit ? "Crédit de TVA" : "TVA à payer"}<InfoTip label={credit ? "Tu as payé plus de TVA à tes fournisseurs que tu n'en as reçu de tes clients : la différence est en ta faveur." : "La TVA reçue de tes clients, moins celle payée à tes fournisseurs."} /></p>
+        <p className="flex items-center gap-1.5 text-[14px] font-medium text-mk-sub">{credit ? "Crédit de TVA" : "TVA à prévoir"}<InfoTip label={credit ? "Tu as payé plus de TVA à tes fournisseurs que tu n'en as reçu de tes clients : la différence est en ta faveur." : "La TVA reçue de tes clients, moins celle payée à tes fournisseurs."} /></p>
         <p className="mt-0.5 text-[28px] font-semibold leading-9 text-mk-strong tabular-nums">{euros(Math.abs(vat.net))}</p>
       </div>
       {vat.exempt ? <Notice tone="warn" icon={Info} className="mt-3 text-mk-warn-strong">Ton agence est réglée en franchise de TVA, mais des factures de cette période portent de la TVA : vois avec ton comptable.</Notice> : null}

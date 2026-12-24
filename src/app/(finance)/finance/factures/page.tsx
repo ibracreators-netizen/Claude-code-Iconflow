@@ -57,7 +57,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
 
   return (
     <>
-      <PageHeader title="Factures et devis" actions={write ? <div className="hidden gap-2 lg:flex"><ButtonLink href="/finance/factures/nouvelle?type=devis">Nouveau devis</ButtonLink><ButtonLink primary href="/finance/factures/nouvelle"><Plus aria-hidden />Nouvelle facture</ButtonLink></div> : null} />
+      <PageHeader title="Factures et devis" className="max-lg:!mb-0" actions={write ? <div className="hidden gap-2 lg:flex"><ButtonLink href="/finance/factures/nouvelle?type=devis">Nouveau devis</ButtonLink><ButtonLink primary href="/finance/factures/nouvelle"><Plus aria-hidden />Nouvelle facture</ButtonLink></div> : null} />
       <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
         <TabFilter param="type" label="Type de pièce" reset={["etat"]} options={TABS.map((x) => ({ value: x.value === "facture" ? "" : x.value, label: x.label }))} />
         <PeriodNav period={p} today={today} all />
@@ -67,8 +67,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       {type === "facture" ? (
         <StatGrid className="mb-4 lg:mb-5">
           <StatCard label="Facturé TTC" info="Factures émises de la liste ci-dessous. Les brouillons et les factures annulées ne comptent pas, et les avoirs ne sont pas déduits." {...shown(t.ttc)} />
-          <StatCard label="Encaissé" info="Ce que tes clients ont déjà payé sur ces factures." {...shown(t.paid)} />
-          <StatCard label="Reste dû" info="Ce qu'il reste à recevoir sur ces factures, avoirs déduits." {...shown(t.due)} />
+          <StatCard label="Encaissé TTC" info="Ce que tes clients ont déjà payé sur ces factures." {...shown(t.paid)} />
+          <StatCard label="À encaisser TTC" info="Ce qu'il reste à recevoir sur ces factures, avoirs déduits." {...shown(t.due)} />
           <StatCard label="En retard" info="La part du reste dû dont l'échéance est dépassée." tone={t.late > 0 ? "danger" : undefined} {...shown(t.late)} detail={t.lateCount ? plural(t.lateCount, "facture") : undefined} />
         </StatGrid>
       ) : null}

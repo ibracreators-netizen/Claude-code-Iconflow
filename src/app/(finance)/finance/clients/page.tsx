@@ -39,7 +39,7 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
         <StatGrid>
           <StatCard label="Facturé HT" info="Factures émises pendant la période, moins les avoirs, hors TVA." {...figure(pieces, (l) => invoiced(l, p).ht)} change={pieces.ok ? { before: invoiced(pieces.data, before).ht, than: sinceName(before), good: "up" } : undefined} />
           <StatCard label="Encaissé HT" info="Paiements reçus pendant la période, hors TVA." {...figure(pieces, (l) => collected(l, p).ht)} change={pieces.ok ? { before: collected(pieces.data, before).ht, than: sinceName(before), good: "up" } : undefined} />
-          <StatCard label="À encaisser" info="Ce que tes clients te doivent aujourd'hui, TTC, quelle que soit la période." href="/finance/clients?etat=a_encaisser" {...figure(pieces, (l) => outstanding(l).due)} />
+          <StatCard label="À encaisser TTC" info="Ce que tes clients te doivent aujourd'hui, quelle que soit la période." href="/finance/clients?etat=a_encaisser" {...figure(pieces, (l) => outstanding(l).due)} />
           <StatCard label="En retard" info="La part dont l'échéance est passée, TTC, à ce jour." href="/finance/clients?etat=en_retard" {...figure(pieces, (l) => outstanding(l).late)} tone={pieces.ok && outstanding(pieces.data).late > 0 ? "danger" : undefined} />
         </StatGrid>
         <FilterBar>

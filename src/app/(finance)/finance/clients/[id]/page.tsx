@@ -52,7 +52,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
         <StatGrid>
           <StatCard label="Facturé HT" info="Toutes ses factures émises depuis le début, moins les avoirs, hors TVA." {...figure(pieces, () => total.invoicedHt)} />
           <StatCard label="Encaissé HT" info="Tous ses paiements depuis le début, hors TVA." {...figure(pieces, () => total.collectedHt)} />
-          <StatCard label="À encaisser" info="Ce qu'il te doit aujourd'hui, TTC." {...figure(pieces, () => total.due)} detail={total.refund > 0 ? `${euros(total.refund)} à lui rembourser` : undefined} />
+          <StatCard label="À encaisser TTC" info="Ce qu'il te doit aujourd'hui." {...figure(pieces, () => total.due)} detail={total.refund > 0 ? `${euros(total.refund)} à lui rembourser` : undefined} />
           <StatCard label="En retard" info="La part dont l'échéance est passée, TTC." {...figure(pieces, () => total.late)} tone={total.late > 0 ? "danger" : undefined} />
         </StatGrid>
         <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-5">

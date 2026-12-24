@@ -63,7 +63,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       </div>
       <ReadErrors parts={[clients, sales, settings, billing]} className="mb-4" />
       {missingIssuer.length && open ? (
-        <Notice icon={TriangleAlert} className="mb-4 [&>svg]:text-mk-warn" title="Tes informations d&apos;émetteur sont incomplètes">
+        <Notice tone="warn" icon={TriangleAlert} className="mb-4" title="Tes informations d&apos;émetteur sont incomplètes">
           <p className="text-mk-text">À compléter : {missingIssuer.join(", ")}.</p>
           {canWrite(me, "reglages") ? <Link href="/finance/reglages" className="mt-1 inline-flex min-h-10 items-center font-medium text-accent-2 underline-offset-4 hover:underline lg:min-h-0">Compléter dans Réglages</Link> : <p className="mt-0.5 text-mk-text">Un administrateur peut les compléter dans Réglages.</p>}
         </Notice>

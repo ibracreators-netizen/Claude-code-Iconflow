@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Banknote, CircleCheck } from "lucide-react";
+import { Banknote, CircleCheck, Plus } from "lucide-react";
 import { EmptyBlock, CARD } from "@/components/marketing/kit";
 import { PageHeader } from "@/components/ui/misc";
 import { pieceState } from "@/lib/data/invoices";
@@ -41,7 +41,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const tabs = <TabFilter param="vue" label="Encaissements" reset={["q", "moyen", "p"]} options={[{ value: "", label: "Reçus" }, { value: "attente", label: "À encaisser", count: now.ok ? now.data.dueCount : undefined }, { value: "verifier", label: "À vérifier", count: pieces.ok ? vague.length + over.length : undefined }]} />;
   const top = (nav?: React.ReactNode) => (
     <>
-      <PageHeader title="Encaissements" actions={pay && open.length ? <PaymentButton variant="primary" className="hidden lg:inline-flex" invoices={open} today={today} /> : null} />
+      <PageHeader title="Encaissements" className="max-lg:!mb-0" actions={pay && open.length ? <PaymentButton variant="primary" className="hidden lg:inline-flex" invoices={open} today={today}><Plus aria-hidden />Enregistrer un paiement</PaymentButton> : null} />
       <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">{tabs}{nav}</div>
       <ReadErrors parts={[clients]} className="mb-4" />
     </>
@@ -57,7 +57,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
         {now.ok && now.data.dueCount ? (
           <>
             <StatGrid cols={2} className="mb-4 lg:mb-5">
-              <StatCard label="À encaisser" amount={now.data.due} detail={plural(now.data.dueCount, "facture")} info="Reste dû sur toutes les factures émises, à ce jour, TTC, avoirs déduits." />
+              <StatCard label="À encaisser TTC" amount={now.data.due} detail={plural(now.data.dueCount, "facture")} info="Reste dû sur toutes les factures émises, à ce jour, avoirs déduits." />
               <StatCard label="En retard" amount={now.data.late} tone={now.data.late > 0 ? "danger" : undefined} detail={now.data.lateCount ? plural(now.data.lateCount, "facture") : undefined} info="La part dont l'échéance est dépassée." />
             </StatGrid>
             <FilterBar className="mb-4"><SearchFilter placeholder="Numéro, client, montant…" /></FilterBar>
