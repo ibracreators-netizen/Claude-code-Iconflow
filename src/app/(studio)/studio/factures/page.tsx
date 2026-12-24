@@ -1,6 +1,7 @@
 import Link from "next/link";
-import { Receipt, TrendingUp, Clock, AlertTriangle, Wallet } from "lucide-react";
+import { Receipt, TrendingUp, Clock, AlertTriangle, ArrowUpRight, Wallet } from "lucide-react";
 import { requireAgency } from "@/lib/auth/session";
+import { buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, PageHeader, Stat, Table, Td, Th, Tr } from "@/components/ui/misc";
 import { ClientChip } from "@/components/shared/client-chip";
@@ -8,8 +9,9 @@ import { InvoiceState } from "@/components/shared/invoice-state";
 import { invoiceLedger, pieceActions, pieceState } from "@/lib/data/invoices";
 import { INVOICE_TYPE } from "@/lib/data/types";
 import { collected, outstanding } from "@/lib/finance/calc";
+import { financeLinks } from "@/lib/finance/sync-server";
 import { displayNumber } from "@/lib/finance/rules";
-import { fmt } from "@/lib/utils";
+import { cn, fmt } from "@/lib/utils";
 import { last30Days } from "../_lib/insights";
 import { CreateInvoiceDialog, InvoiceMenu } from "./_components/invoice-actions";
 import { InvoiceFilters } from "./_components/filters";
@@ -22,7 +24,7 @@ const day = (d: string) => fmt.date(d, { day: "2-digit", month: "short", year: "
 export default async function InvoicesPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const sp = await searchParams;
   const store = await requireAgency("factures");
-  const [clients, ledger] = await Promise.all([store.clients({ includeArchived: true }), invoiceLedger(store)]);
+  const [clients, ledger, links] = await Promise.all([store.clients({ includeArchived: true }), invoiceLedger(store), financeLinks(store.session.profile)]);
   const names = new Map(clients.map((c) => [c.id, c.name])), name = (id: string) => names.get(id) ?? "—";
   const year = ledger.today.slice(0, 4), open = outstanding(ledger);
   const paid30 = collected(ledger, last30Days(ledger.today)).ttc, paidYear = collected(ledger, { from: `${year}-01-01`, to: `${year}-12-31` }).ttc;
@@ -34,13 +36,18 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <>
-      <PageHeader eyebrow="Gestion" title="Facturation" description="Factures, devis et avoirs. Retainers, commissions performance : tout est suivi ici." actions={<CreateInvoiceDialog clients={active} autoOpen={sp.new === "1"} defaultClient={sp.client} />} />
+      <PageHeader eyebrow="Gestion" title="Facturation" description="Factures, devis et avoirs. Retainers, commissions performance : tout est suivi ici." actions={<>
+        {/* Finance est une autre application : un vrai chargement de page, pas <Link>. */}
+        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+        {links.factures ? <a href="/finance/factures" className={cn(buttonVariants({ variant: "secondary" }), "h-11 sm:h-9")}><ArrowUpRight />Ouvrir dans Finance</a> : null}
+        <CreateInvoiceDialog clients={active} autoOpen={sp.new === "1"} defaultClient={sp.client} finance={links.factures} />
+      </>} />
       <SectionTabs section="facturation" current="/studio/factures" />
       <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Encaissé · 30 jours" value={fmt.eur(paid30)} icon={TrendingUp} tone="accent" info="Paiements reçus ces 30 derniers jours, TTC. Une facture marquée payée à la main compte à sa date de paiement." />
-        <Stat label={`Encaissé · ${year}`} value={fmt.eur(paidYear)} icon={Wallet} info="Paiements reçus depuis le 1er janvier, TTC, quelle que soit la date de la facture." />
-        <Stat label="En attente" value={fmt.eur(open.waiting)} icon={Clock} info="Reste dû sur les factures dont l'échéance n'est pas passée, TTC. Paiements et avoirs sont déduits." hint={count(open.dueCount - open.lateCount, "facture", "Aucune facture en attente")} />
-        <Stat label="En retard" value={fmt.eur(open.late)} icon={AlertTriangle} tone={open.lateCount ? "danger" : "neutral"} info="Reste dû sur les factures dont l'échéance est passée, TTC. Paiements et avoirs sont déduits." hint={open.lateCount ? `${count(open.lateCount, "facture")} à relancer` : "Aucun retard"} />
+        <Stat label="Encaissé · 30 jours" value={fmt.eurCents(paid30)} icon={TrendingUp} tone="accent" info="Paiements reçus ces 30 derniers jours, TTC. Une facture marquée payée à la main compte à sa date de paiement." />
+        <Stat label={`Encaissé · ${year}`} value={fmt.eurCents(paidYear)} icon={Wallet} info="Paiements reçus depuis le 1er janvier, TTC, quelle que soit la date de la facture." />
+        <Stat label="En attente" value={fmt.eurCents(open.waiting)} icon={Clock} info="Reste dû sur les factures dont l'échéance n'est pas passée, TTC. Paiements et avoirs sont déduits." hint={count(open.dueCount - open.lateCount, "facture", "Aucune facture en attente")} />
+        <Stat label="En retard" value={fmt.eurCents(open.late)} icon={AlertTriangle} tone={open.lateCount ? "danger" : "neutral"} info="Reste dû sur les factures dont l'échéance est passée, TTC. Paiements et avoirs sont déduits." hint={open.lateCount ? `${count(open.lateCount, "facture")} à relancer` : "Aucun retard"} />
       </div>
       <div className="mb-4"><InvoiceFilters clients={clients.map((c) => ({ id: c.id, name: c.name }))} status={sp.status ?? ""} client={sp.client ?? ""} type={sp.type ?? ""} /></div>
       {!rows.length ? <EmptyState icon={Receipt} title="Aucune pièce" description={ledger.views.length ? "Aucune pièce ne correspond à ces filtres." : "Crée ta première facture : le numéro est attribué automatiquement."} /> : (
@@ -54,7 +61,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                   <span className="mt-0.5 flex items-baseline justify-between gap-3 text-[12.5px] text-muted"><span className="truncate">{name(i.client_id)}</span>{part ? <span className="shrink-0 tabular">reste {due}</span> : null}</span>
                   <span className="mt-2 flex items-center gap-2 text-[12px] text-muted"><InvoiceState state={state} />{i.type !== "facture" ? INVOICE_TYPE[i.type] : v.due > 0 ? <span className="truncate">Échéance {day(i.due_date)}</span> : null}</span>
                 </Link>
-                <InvoiceMenu invoice={i} can={pieceActions(v, ledger)} />
+                <InvoiceMenu invoice={i} can={pieceActions(v, ledger)} finance={links.factures} />
               </li>
             ))}
           </ul>
@@ -71,7 +78,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                     <Td className="whitespace-nowrap text-right font-medium tabular">{ttc}</Td>
                     <Td className="whitespace-nowrap text-right tabular">{due ?? <span className="text-muted-2">—</span>}</Td>
                     <Td><InvoiceState state={state} /></Td>
-                    <Td className="text-right"><InvoiceMenu invoice={i} can={pieceActions(v, ledger)} /></Td>
+                    <Td className="text-right"><InvoiceMenu invoice={i} can={pieceActions(v, ledger)} finance={links.factures} /></Td>
                   </Tr>
                 ))}
               </tbody>

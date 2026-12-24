@@ -19,7 +19,7 @@ function matchPages(apps: Array<FinanceApp & { group: string }>, term: string) {
   return apps.filter((a) => { const hay = norm(`${a.label} ${a.words ?? ""}`); return words.every((w) => hay.includes(w)); }).sort((a, b) => starts(a) - starts(b)).slice(0, 8);
 }
 
-export function SearchView({ q, allowed, sections, withData }: { q: string; allowed: string[]; sections: FinanceSection[]; withData: boolean }) {
+export function SearchView({ q, allowed, sections }: { q: string; allowed: string[]; sections: FinanceSection[] }) {
   const router = useRouter();
   const [value, setValue] = React.useState(q);
   const [pending, start] = React.useTransition();
@@ -43,7 +43,7 @@ export function SearchView({ q, allowed, sections, withData }: { q: string; allo
     <div className="mx-auto w-full max-w-2xl">
       <form role="search" onSubmit={(e) => { e.preventDefault(); if (term !== q) go(term); (document.activeElement as HTMLElement | null)?.blur(); }}
         className="sticky top-16 z-20 -mx-4 -mt-2 bg-surface px-4 pb-3 pt-2 lg:static lg:mx-0 lg:mt-0 lg:bg-transparent lg:px-0 lg:pb-5 lg:pt-0">
-        <MkSearchField icon={Search} value={value} onChange={(e) => setValue(e.target.value)} placeholder={withData ? "Facture, client, dépense, page…" : "Rechercher une page…"}
+        <MkSearchField icon={Search} value={value} onChange={(e) => setValue(e.target.value)} placeholder="Nom, numéro, montant, page…"
           aria-label="Rechercher dans Finance" autoFocus maxLength={80} enterKeyHint="search" autoComplete="off" spellCheck={false} />
       </form>
 
@@ -55,7 +55,7 @@ export function SearchView({ q, allowed, sections, withData }: { q: string; allo
         <div className="space-y-5" aria-busy={stale}>
           <p className="sr-only" aria-live="polite">{stale ? "Recherche en cours" : `${total} résultat${total > 1 ? "s" : ""}`}</p>
           {hits.length ? <Section title="Pages">{hits.map((a) => <MkRow key={a.key} href={a.href} title={a.label} subtitle={a.group} leading={<Round icon={a.icon} />} />)}</Section> : null}
-          {withData && term.length < 2 ? <p className="px-1 text-[14px] text-mk-sub">Tape au moins 2 caractères pour chercher aussi dans les factures, les clients et les dépenses.</p> : null}
+          {term.length < 2 ? <p className="px-1 text-[14px] text-mk-sub">Tape au moins 2 caractères pour chercher aussi dans les comptes.</p> : null}
           {term.length >= 2 && shown.length ? (
             <div className={cn("space-y-5 transition-opacity", stale && "opacity-50")}>
               {shown.map((s) => s.failed ? (

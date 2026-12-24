@@ -95,8 +95,9 @@ L'app est le conteneur **Ibra Group**. Un commutateur dans la barre latérale (e
 
 - **IconFlow Studio** — l'application actuelle (clients, briefs, livrables, Brain, documents, facturation…), inchangée.
 - **IconFlow Marketing** — l'acquisition de l'agence : prospects, calendrier de réservation, relances et données marketing.
+- **IconFlow Finance** — la comptabilité de l'agence, tenue par un comptable : ventes signées, factures, encaissements, dépenses, TVA. Voir [docs/features/finance.md](features/finance.md).
 
-Les deux espaces partagent le même compte et le même design. Les droits sont indépendants : *Équipe & accès* peut accorder Marketing sans Studio, et inversement. Le détail technique est dans [docs/features/marketing.md](features/marketing.md).
+Ces espaces partagent le même compte et le même design. Les droits sont indépendants : *Équipe & accès* peut accorder Marketing sans Studio, et inversement. Le détail technique est dans [docs/features/marketing.md](features/marketing.md).
 
 ### IconFlow Marketing (MVP)
 

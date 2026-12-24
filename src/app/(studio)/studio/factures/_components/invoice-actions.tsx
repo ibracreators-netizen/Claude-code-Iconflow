@@ -2,13 +2,13 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Ban, CheckCircle2, Copy, MoreHorizontal, PencilLine, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
+import { ArrowUpRight, Ban, CheckCircle2, Copy, MoreHorizontal, PencilLine, Plus, Printer, Send, Trash2, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field, Input, NativeSelect } from "@/components/ui/input";
 import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from "@/components/ui/dropdown";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { createInvoice, deleteInvoice, setInvoiceStatus } from "@/lib/actions/invoices";
+import { createInvoice, deleteInvoice, issueCheck, setInvoiceStatus } from "@/lib/actions/invoices";
 import { useAction } from "@/lib/hooks/use-action";
 import { pieceName, statusEvent, type PieceActions } from "@/lib/data/invoices";
 import { INVOICE_TYPE, MONTHS_FR, type Client, type Invoice, type InvoiceStatus, type InvoiceType } from "@/lib/data/types";
@@ -19,7 +19,7 @@ import { uid } from "@/lib/utils";
 /** Champ plus haut sur téléphone, où l'on vise au doigt. */
 export const TOUCH = "h-11 sm:h-9";
 
-export function CreateInvoiceDialog({ clients, autoOpen, defaultClient }: { clients: Pick<Client, "id" | "name" | "retainer">[]; autoOpen?: boolean; defaultClient?: string }) {
+export function CreateInvoiceDialog({ clients, autoOpen, defaultClient, finance }: { finance?: boolean; clients: Pick<Client, "id" | "name" | "retainer">[]; autoOpen?: boolean; defaultClient?: string }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(!!autoOpen);
   const [type, setType] = React.useState<InvoiceType>("facture");
@@ -47,6 +47,7 @@ export function CreateInvoiceDialog({ clients, autoOpen, defaultClient }: { clie
               <Field label="Date d'émission"><Input className={TOUCH} type="date" value={issue} onChange={(e) => setIssue(e.target.value)} /></Field>
               {type === "avoir" ? null : <Field label={type === "devis" ? "Valable jusqu'au" : "Échéance"}><Input className={TOUCH} type="date" value={due} onChange={(e) => setDue(e.target.value)} /></Field>}
             </div>
+            {type === "avoir" && finance ? <p className="text-[13px] leading-relaxed text-fg-2">Un avoir créé ici n&apos;est déduit d&apos;aucune facture. Pour qu&apos;il le soit, ouvre la facture à corriger <a href={`/finance/factures${client ? `?client=${client}` : ""}`} className="font-medium text-accent-2 underline underline-offset-2">dans Finance</a> et fais l&apos;avoir depuis sa fiche.</p> : null}
             <label className="flex min-h-10 items-center gap-2 text-[13px]"><input type="checkbox" checked={prefill} onChange={(e) => setPrefill(e.target.checked)} className="size-4 accent-[var(--color-accent)]" />Pré-remplir avec le retainer du client</label>
           </div>
           <DialogFooter><Button className="h-11 sm:h-9" variant="ghost" onClick={() => close(false)}>Annuler</Button><Button className="h-11 sm:h-9" loading={pending} disabled={!client || !issue || !due} onClick={submit}>Créer</Button></DialogFooter>
@@ -74,9 +75,19 @@ export function usePiece(invoice: Invoice) {
   const router = useRouter();
   const { exec, pending } = useAction();
   const [ask, setAsk] = React.useState<Ask | null>(null);
+  /** Ce que Finance fait aussi confirmer avant d'émettre (date avant la dernière pièce émise, ou à venir). */
+  const [doubt, setDoubt] = React.useState<{ phrases: string[]; patch?: Edit } | null>(null);
   const { type, number } = invoice, { it, got } = he(type), numbered = !isProvisional(number);
-  const move = (status: InvoiceStatus, patch?: Edit) =>
+  const write = (status: InvoiceStatus, patch?: Edit) =>
     exec(() => setInvoiceStatus(invoice.id, status, patch), { onSuccess: (i) => { toast.success(statusEvent({ status: invoice.status }, i)?.summary ?? "Pièce enregistrée"); } });
+  const move = async (status: InvoiceStatus, patch?: Edit): Promise<{ ok: boolean }> => {
+    if (invoice.status === "brouillon" && status === "envoyee") {
+      const check = await exec(() => issueCheck(invoice.id, patch?.issue_date), { refresh: false });
+      if (!check.ok) return check;
+      if (check.data.length) { setDoubt({ phrases: check.data, patch }); return { ok: true }; }
+    }
+    return write(status, patch);
+  };
   const text: Record<Ask, { title: string; description: string; confirmLabel: string; danger?: boolean; run: () => Promise<{ ok: boolean }> }> = {
     reopen: {
       title: `Repasser ${pieceName(invoice)} en brouillon ?`, confirmLabel: "Repasser en brouillon",
@@ -95,14 +106,21 @@ export function usePiece(invoice: Invoice) {
     },
   };
   const t = ask ? text[ask] : null;
-  const dialog = <ConfirmDialog open={!!t} onOpenChange={(o) => { if (!o) setAsk(null); }} title={t?.title ?? ""} description={t?.description} confirmLabel={t?.confirmLabel} danger={t?.danger} loading={pending} onConfirm={async () => { if ((await t?.run())?.ok) setAsk(null); }} />;
+  const dialog = <>
+    <ConfirmDialog open={!!doubt} onOpenChange={(o) => { if (!o) setDoubt(null); }} title="Vérifie la date d'émission" loading={pending} confirmLabel={type === "avoir" ? "Émettre quand même" : "Envoyer quand même"}
+      description={doubt ? `${doubt.phrases.join(" ")} Tu peux annuler et changer la date, ou continuer.` : undefined} onConfirm={async () => { if ((await write("envoyee", doubt?.patch)).ok) setDoubt(null); }} />
+    <ConfirmDialog open={!!t} onOpenChange={(o) => { if (!o) setAsk(null); }} title={t?.title ?? ""} description={t?.description} confirmLabel={t?.confirmLabel} danger={t?.danger} loading={pending} onConfirm={async () => { if ((await t?.run())?.ok) setAsk(null); }} />
+  </>;
   return { move, setAsk, dialog, pending, exec, router };
 }
 
 const ITEM = "min-h-10 sm:min-h-0"; // cible assez haute au doigt
 
-export function InvoiceMenu({ invoice, can }: { invoice: Invoice; can: PieceActions }) {
+export function InvoiceMenu({ invoice, can, finance }: { invoice: Invoice; can: PieceActions; finance?: boolean }) {
   const { move, setAsk, dialog, exec, router } = usePiece(invoice), words = ACTION_WORDS[invoice.type], { back } = can;
+  // Finance est une autre application : un vrai chargement de page.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  const toFinance = () => window.location.assign(`/finance/factures/${invoice.id}`);
   const dup = () => exec(() => createInvoice({ type: invoice.type, client_id: invoice.client_id, lines: invoice.lines.map((l) => ({ ...l, id: uid("il") })), notes: invoice.notes }), { success: "Pièce dupliquée en brouillon", refresh: false, onSuccess: (i) => router.push(`/studio/factures/${i.id}`) });
   return (
     <>
@@ -115,6 +133,7 @@ export function InvoiceMenu({ invoice, can }: { invoice: Invoice; can: PieceActi
           {back ? <DropdownItem className={ITEM} onSelect={() => move(back)}><Undo2 />{back === "brouillon" ? "Reprendre le brouillon" : words.back}</DropdownItem> : null}
           {can.reopen ? <DropdownItem className={ITEM} onSelect={() => setAsk("reopen")}><PencilLine />Repasser en brouillon</DropdownItem> : null}
           <DropdownItem className={ITEM} onSelect={() => window.open(`/print/factures/${invoice.id}`, "_blank")}><Printer />Aperçu PDF</DropdownItem>
+          {finance ? <DropdownItem className={ITEM} onSelect={toFinance}><ArrowUpRight />Ouvrir dans Finance</DropdownItem> : null}
           <DropdownItem className={ITEM} onSelect={dup}><Copy />Dupliquer</DropdownItem>
           {can.remove || (can.cancel && invoice.type !== "devis") ? <DropdownSeparator /> : null}
           {can.remove ? <DropdownItem className={ITEM} danger onSelect={() => setAsk("remove")}><Trash2 />Supprimer le brouillon</DropdownItem> : null}

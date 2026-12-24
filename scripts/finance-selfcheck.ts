@@ -5,11 +5,12 @@
  */
 import { kpiReport, type ApiContext } from "../src/lib/api/resources";
 import { DEMO_IDS } from "../src/lib/data/demo-data";
-import { demoFinanceTables, resetDemoDb } from "../src/lib/data/demo-store";
+import { demoFinanceTables, demoSession, DemoStore, resetDemoDb } from "../src/lib/data/demo-store";
+import { invoiceLedger } from "../src/lib/data/invoices";
 import { amounts, cents, round2, splitAmount } from "../src/lib/data/money";
 import type { Session } from "../src/lib/data/store";
 import { financeHome, nextFinancePage } from "../src/lib/finance/access";
-import { addDays, addMonths, aging, buildLedger, clientTotals, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, salesByCloser, salesTotals, saleView, shiftPeriod, spent, vatReport, cashResult, compareDeclared, declaredGap, monthlySeries, salesToInvoice, tally, pieceTotals, retainersTotal, ALWAYS, expensesDue, fromTtcAnd, rateOf, sumClientTotals } from "../src/lib/finance/calc";
+import { addDays, addMonths, aging, buildLedger, clientTotals, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, salesByCloser, salesTotals, saleView, shiftPeriod, spent, vatReport, cashResult, compareDeclared, declaredGap, monthlySeries, salesToInvoice, tally, pieceTotals, retainersTotal, ALWAYS, expensesDue, fromTtcAnd, rateOf, sumClientTotals, nextDue, NO_TOTALS } from "../src/lib/finance/calc";
 import { readDeclared } from "../src/lib/finance/declared";
 import { samplePdf } from "../src/lib/finance/demo-seed";
 import { DemoFinance } from "../src/lib/finance/demo-store";
@@ -543,7 +544,31 @@ async function flows() {
   eq("membre limité de Studio : rien, même avec la clé", await Promise.all([refusal(() => member.invoices()), refusal(() => member.clients()), refusal(() => member.settings()), refusal(() => member.expenses())]), ["forbidden_module", "forbidden_module", "forbidden_module", "forbidden_module"]);
 }
 
-declaredChecks().then(zipChecks).then(exportChecks).then(flows).catch((e) => { fail++; console.log("ÉCHEC parcours interrompu", e); }).then(() => {
+/** Studio et Finance lisent les mêmes pièces : mêmes chiffres, au centime, au total et client par client. */
+async function sameFigures() {
+  resetDemoDb();
+  const studio = new DemoStore(demoSession("agency")!), books = new DemoFinance(demoSession("agency")!), day = dayOf(new Date()), all = { from: "0000-01-01", to: "9999-12-31" }, year = period(day.slice(0, 4))!;
+  const ours = buildLedger(await books.invoices(), await books.payments(), day), theirs = await invoiceLedger(studio);
+  const totals = (l: Parameters<typeof collected>[0]) => [collected(l, all).ttc, collected(l, year).ttc, invoiced(l, all).ht, outstanding(l)];
+  ok("démo : assez de cas pour comparer (acompte, retard, avoir)", outstanding(ours).late > 0 && ours.views.some((v) => v.state === "partielle") && ours.views.some((v) => v.credited > 0));
+  eq("Studio › Facturation et Finance : mêmes totaux au centime", totals(theirs), totals(ours));
+  eq("chaque pièce : même état, même reste dû", theirs.views.map((v) => [v.invoice.id, v.state, v.ttc, v.paid, v.credited, v.due]).sort(), ours.views.map((v) => [v.invoice.id, v.state, v.ttc, v.paid, v.credited, v.due]).sort());
+  const by = clientTotals(ours, all);
+  for (const c of await studio.clients({ includeArchived: true })) {
+    const mine = await invoiceLedger(studio, { clientId: c.id }), t = by.get(c.id) ?? NO_TOTALS, o = outstanding(mine);
+    eq(`fiche client ${c.name} : mêmes chiffres dans Studio et dans Finance`, [collected(mine, all).ttc, o.due, o.late], [t.collectedTtc, t.due, t.late]);
+  }
+  // Prochaine échéance d'une vente (fiche prospect de Marketing).
+  const sale = { prospect_id: "p", amount_ht: 3000 } as Sale, of = (...list: FinanceInvoice[]) => nextDue(saleView(sale, buildLedger(list.map((i) => ({ ...i, prospect_id: "p" })), [P("a", 1200, today)], today)));
+  const paid = I("a"), late = I("b", { due_date: "2026-12-20" }), next = I("c", { due_date: "2027-01-10" }), draft = I("d", { status: "brouillon", number: "Brouillon-1", issue_date: "2027-01-05" });
+  eq("prochaine échéance : la facture due la plus ancienne d'abord", of(paid, next, late, draft), { kind: "late", day: "2026-12-20", amount: 1200 });
+  eq("prochaine échéance : une facture due passe avant un brouillon", of(paid, next, draft), { kind: "due", day: "2027-01-10", amount: 1200 });
+  eq("prochaine échéance : tout est payé, reste un brouillon", of(paid, draft), { kind: "draft", day: "2027-01-05", amount: 1200 });
+  eq("prochaine échéance : rien à attendre", [of(paid), of()], [null, null]);
+  resetDemoDb();
+}
+
+declaredChecks().then(sameFigures).then(zipChecks).then(exportChecks).then(flows).catch((e) => { fail++; console.log("ÉCHEC parcours interrompu", e); }).then(() => {
   console.log(`\n${pass} vérifications réussies, ${fail} échec${fail > 1 ? "s" : ""}.`);
   if (fail) process.exit(1);
 });
