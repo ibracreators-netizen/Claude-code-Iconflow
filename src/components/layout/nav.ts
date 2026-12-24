@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BookOpenText, Brain, Building2, CalendarDays, CheckSquare, Clapperboard, ContactRound, CreditCard, FileText, FolderOpen, Gauge, Home, LayoutDashboard, LineChart, ListChecks, MessageSquare, Receipt, Search, Settings, Sparkles, UserRound, Users, UsersRound, Wallet } from "lucide-react";
+import { BookOpenText, Brain, Building2, CalendarDays, CheckSquare, Clapperboard, ContactRound, CreditCard, FileSpreadsheet, FileText, FolderOpen, Gauge, HandCoins, Handshake, Home, LayoutDashboard, LineChart, ListChecks, MessageSquare, Receipt, ReceiptText, Search, Settings, Sparkles, UserRound, Users, UsersRound, Wallet } from "lucide-react";
 
 /** `pinned` : entrée utilitaire (réglages) épinglée en bas de barre, hors de la liste qui défile. */
 /** `also` : pages regroupées sous la même entrée (onglets en haut de page). L'entrée s'affiche si l'une d'elles est permise. */
@@ -101,6 +101,37 @@ export const marketingTabs: NavItem[] = [
   { href: "/marketing/acquisition", label: "Tableau de bord", icon: LayoutDashboard, module: "marketing_dashboard" },
 ];
 export const MARKETING_APPS_HREF = "/marketing/applications";
+
+/**
+ * Barre latérale Finance (comptabilité de l'agence) : le travail du comptable, dans l'ordre où l'argent circule, puis,
+ * en bas, ce qui se règle une fois. « Applications » n'est pas ici : son lien est dans la barre du haut.
+ */
+export const financeNav: NavGroup[] = [
+  { items: [
+    { href: "/finance", label: "Tableau de bord", icon: LayoutDashboard, exact: true, module: "finance_accueil" },
+    { href: "/finance/ventes", label: "Ventes signées", icon: Handshake, module: "finance_ventes" },
+    { href: "/finance/factures", label: "Factures et devis", icon: ReceiptText, module: "finance_factures" },
+    { href: "/finance/encaissements", label: "Encaissements", icon: HandCoins, module: "finance_encaissements" },
+    { href: "/finance/depenses", label: "Dépenses", icon: Wallet, module: "finance_depenses" },
+    { href: "/finance/clients", label: "Clients", icon: Building2, module: "finance_clients" },
+    { href: "/finance/exports", label: "TVA et exports", icon: FileSpreadsheet, module: "finance_exports" },
+  ] },
+  { items: [
+    { href: "/finance/equipe", label: "Équipe et accès", icon: UsersRound, module: "finance_equipe", pinned: true },
+    { href: "/finance/reglages", label: "Réglages", icon: Settings, module: "finance_reglages", pinned: true },
+  ] },
+];
+/** Téléphone, Finance : Accueil, Factures, Encaissements, Dépenses, puis « Applications ». Les suivantes remplacent une page non permise. */
+export const financeTabs: NavItem[] = [
+  { href: "/finance", label: "Accueil", icon: Home, exact: true, module: "finance_accueil" },
+  { href: "/finance/factures", label: "Factures", icon: ReceiptText, module: "finance_factures" },
+  { href: "/finance/encaissements", label: "Encaissements", icon: HandCoins, module: "finance_encaissements" },
+  { href: "/finance/depenses", label: "Dépenses", icon: Wallet, module: "finance_depenses" },
+  { href: "/finance/ventes", label: "Ventes", icon: Handshake, module: "finance_ventes" },
+  { href: "/finance/clients", label: "Clients", icon: Building2, module: "finance_clients" },
+  { href: "/finance/exports", label: "Exports", icon: FileSpreadsheet, module: "finance_exports" },
+];
+export const FINANCE_APPS_HREF = "/finance/applications";
 /** Téléphone, Studio : même principe. */
 export const studioTabs: NavItem[] = [
   { href: "/studio", label: "Accueil", icon: Home, exact: true, module: "dashboard", badgeKey: "inbox" },
