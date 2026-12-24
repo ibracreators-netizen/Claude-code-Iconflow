@@ -1,0 +1,163 @@
+-- ============================================================================
+-- Test migration 0030 (IconFlow Finance). ROLLBACK à la fin.
+-- À lancer sur une base de TEST, jamais sur la production.
+-- Prouve, dans la base : le comptable n'ouvre que les pages de Finance cochées et ne lit rien de Studio ni de Marketing ;
+-- un commercial, un membre limité de Studio et un client ne lisent rien de Finance ; la numérotation est sans trou.
+-- ============================================================================
+begin;
+set local search_path = public;
+insert into auth.users (id, email) values
+  ('fff00000-0000-4000-8000-000000000001','admin@icon-flow.test'),
+  ('fff00000-0000-4000-8000-000000000002','compta@icon-flow.test'),
+  ('fff00000-0000-4000-8000-000000000003','depenses@icon-flow.test'),
+  ('fff00000-0000-4000-8000-000000000004','closer@icon-flow.test'),
+  ('fff00000-0000-4000-8000-000000000005','studio@icon-flow.test'),
+  ('fff00000-0000-4000-8000-000000000006','client@icon-flow.test'),
+  ('fff00000-0000-4000-8000-000000000007','facturation@icon-flow.test'),
+  ('fff00000-0000-4000-8000-000000000008','equipe@icon-flow.test');
+update profiles set role='agency', permissions=null, display_name='Admin' where id='fff00000-0000-4000-8000-000000000001';
+update profiles set role='finance', client_id=null, display_name='Comptable', permissions='["finance_accueil","finance_ventes","finance_factures","finance_encaissements","finance_depenses","finance_clients","finance_exports"]'::jsonb where id='fff00000-0000-4000-8000-000000000002';
+update profiles set role='finance', client_id=null, display_name='Saisie dépenses', permissions='["finance_depenses","clients","factures","marketing_prospects"]'::jsonb where id='fff00000-0000-4000-8000-000000000003';
+update profiles set role='marketing', marketing_role='closer', client_id=null, display_name='Closer', permissions='["marketing_prospects","marketing_contacts","finance_factures"]'::jsonb where id='fff00000-0000-4000-8000-000000000004';
+update profiles set role='agency', client_id=null, display_name='Monteur', permissions='["dashboard","parametres","briefs","finance_factures","finance_depenses"]'::jsonb where id='fff00000-0000-4000-8000-000000000005';
+update profiles set role='agency', client_id=null, display_name='Facturation Studio', permissions='["dashboard","parametres","factures"]'::jsonb where id='fff00000-0000-4000-8000-000000000007';
+update profiles set role='agency', client_id=null, display_name='Équipe Studio', permissions='["dashboard","parametres","equipe"]'::jsonb where id='fff00000-0000-4000-8000-000000000008';
+
+do $$ declare cl uuid; ct uuid; pr uuid; pr2 uuid; f1 uuid; st uuid; begin
+  insert into clients (name, slug, contact_email, retainer, monthly_budget) values ('Client Finance test','client-finance-test','facture@exemple.fr', 1500, 9000) returning id into cl;
+  update profiles set role='client', client_id=cl where id='fff00000-0000-4000-8000-000000000006';
+  begin update profiles set client_id = cl where id='fff00000-0000-4000-8000-000000000002'; raise exception 'FAIL un comptable a pu être rattaché à un client';
+  exception when check_violation then null; end;
+  insert into marketing_contacts (name, email, phone, company) values ('Signé', 'signe@exemple.fr', '0611111111', 'Marque signée') returning id into ct;
+  select id into st from marketing_pipeline_stages where kind='gagne' order by position limit 1;
+  insert into marketing_prospects (name, email, contact_id, closer_id, outcome, signed_amount, stage_id, stage_changed_at, notes)
+    values ('Signé','signe@exemple.fr', ct, 'fff00000-0000-4000-8000-000000000004','signe', 4000, st, '2026-12-10 10:00+00', 'note privée') returning id into pr;
+  insert into marketing_client_proposals (prospect_id, status, client_id) values (pr, 'cree', cl);
+  insert into marketing_prospects (name, email) values ('Pas signé','pas-signe@exemple.fr') returning id into pr2;
+  -- Numérotation : provisoire tant que la pièce est un brouillon, définitive et sans trou à l'émission, par type et par an.
+  insert into invoices (number, client_id, type, status, issue_date) values ('F-2026-0041', cl, 'facture', 'envoyee', '2026-03-01');
+  insert into invoices (number, client_id, type, status, issue_date, prospect_id, lines) values (next_invoice_number('facture'), cl, 'facture', 'brouillon', '2026-12-10', pr, '[{"id":"a","label":"Sprint","qty":1,"unit_price":2000,"vat_pct":20}]') returning id into f1;
+  if (select number from invoices where id=f1) not like 'Brouillon-%' then raise exception 'FAIL un brouillon a un numéro définitif'; end if;
+  insert into invoices (number, client_id, type, status, issue_date) values (next_invoice_number('devis'), cl, 'devis', 'envoyee', '2026-12-10');
+  if not exists (select 1 from invoices where number='D-2026-0001') then raise exception 'FAIL le premier devis n''est pas D-2026-0001'; end if;
+  update invoices set status='envoyee' where id=f1;
+  if (select number from invoices where id=f1) <> 'F-2026-0042' then raise exception 'FAIL numéro attendu F-2026-0042, obtenu %', (select number from invoices where id=f1); end if;
+  update invoices set status='payee' where id=f1; update invoices set status='envoyee' where id=f1;
+  if (select number from invoices where id=f1) <> 'F-2026-0042' then raise exception 'FAIL un numéro définitif a changé'; end if;
+  -- Plusieurs pièces émises d'un coup, et une autre année.
+  insert into invoices (number, client_id, type, status, issue_date) select next_invoice_number('facture'), cl, 'facture', 'brouillon', d::date from unnest(array['2026-12-11','2026-12-12','2027-01-02']) d;
+  update invoices set status='envoyee' where status='brouillon' and client_id=cl;
+  if (select string_agg(number, ',' order by number) from invoices where client_id=cl and type='facture') <> 'F-2026-0041,F-2026-0042,F-2026-0043,F-2026-0044,F-2027-0001' then raise exception 'FAIL numérotation groupée : %', (select string_agg(number, ',' order by number) from invoices where client_id=cl and type='facture'); end if;
+  -- Départ choisi dans les réglages ; jamais en dessous du dernier numéro donné.
+  insert into finance_settings (key, value) values ('numbering','{"facture":{"2026":10,"2027":58}}');
+  insert into invoices (number, client_id, type, status, issue_date) values ('', cl, 'facture', 'envoyee', '2027-01-03'), ('', cl, 'facture', 'envoyee', '2026-12-30');
+  if not exists (select 1 from invoices where number='F-2027-0058') or not exists (select 1 from invoices where number='F-2026-0045') then raise exception 'FAIL départ de numérotation'; end if;
+  -- Paiements : seulement sur une facture émise.
+  insert into finance_payments (invoice_id, amount, paid_on) values (f1, 1000, '2026-12-12');
+  begin insert into finance_payments (invoice_id, amount) select id, 10 from invoices where number='D-2026-0001'; raise exception 'FAIL paiement accepté sur un devis';
+  exception when raise_exception then if sqlerrm <> 'payment_needs_issued_invoice' then raise; end if; end;
+  begin insert into finance_payments (invoice_id, amount) values (f1, 0); raise exception 'FAIL paiement de zéro accepté'; exception when check_violation then null; end;
+  insert into finance_expenses (supplier, category, amount_ht, vat_amount, paid_on) values ('Fournisseur test','logiciels', 100, 20, '2026-12-05');
+  if (select amount_ttc from finance_expenses where supplier='Fournisseur test') <> 120 then raise exception 'FAIL TTC de la dépense'; end if;
+  begin insert into finance_expenses (supplier, amount_ht, status) values ('Incohérent', 10, 'payee'); raise exception 'FAIL dépense payée sans date'; exception when check_violation then null; end;
+  insert into finance_client_billing (client_id, legal_name, siren) values (cl, 'Client Finance SAS', '123456789');
+  insert into storage.objects (bucket_id, name) values ('finance','receipts/test.pdf');
+  insert into briefs (client_id, title, month, kind) values (cl, 'Brief secret', '2026-12-01', 'video');
+  insert into tasks (title) values ('Tâche secrète');
+exception when undefined_column then raise; end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claim.role','authenticated',true);
+
+-- ── Comptable (sans la page Réglages) ──
+select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000002',true);
+do $$ declare n int; f uuid; begin
+  if my_role() <> 'finance' or not my_has_finance() then raise exception 'FAIL rôle comptable'; end if;
+  if my_has_module('factures') or my_has_module('dashboard') or my_has_module('marketing_prospects') or my_has_module('finance_reglages') then raise exception 'FAIL comptable : module en trop'; end if;
+  -- Rien de Studio ni de Marketing.
+  if (select count(*) from clients) + (select count(*) from contacts) + (select count(*) from briefs) + (select count(*) from livrables) + (select count(*) from tasks) + (select count(*) from documents) + (select count(*) from messages) + (select count(*) from activity_log) + (select count(*) from agency_client_management) > 0 then raise exception 'FAIL comptable : lit Studio'; end if;
+  if (select count(*) from marketing_prospects) + (select count(*) from marketing_contacts) + (select count(*) from marketing_tasks) + (select count(*) from marketing_client_proposals) + (select count(*) from marketing_kpi_entries) + (select count(*) from leads_inbox) > 0 then raise exception 'FAIL comptable : lit Marketing'; end if;
+  if (select count(*) from profiles) <> 1 then raise exception 'FAIL comptable : voit % profils', (select count(*) from profiles); end if;
+  -- Ce que Finance lui donne.
+  if (select count(*) from finance_clients() where name='Client Finance test' and retainer=1500) <> 1 then raise exception 'FAIL finance_clients'; end if;
+  if (select count(*) from finance_sales() where company='Marque signée' and amount_ht=4000 and client_name='Client Finance test' and signed_at='2026-12-10 10:00+00' and closer_name='Closer') <> 1 then raise exception 'FAIL finance_sales'; end if;
+  if exists (select 1 from finance_sales() where contact_name='Pas signé') then raise exception 'FAIL finance_sales rend un prospect non signé'; end if;
+  if (select count(*) from invoices) < 5 or (select count(*) from finance_payments) <> 1 or (select count(*) from finance_expenses) <> 1 or (select count(*) from finance_client_billing) <> 1 then raise exception 'FAIL comptable : lecture de Finance'; end if;
+  if not exists (select 1 from finance_members() where display_name='Admin') then raise exception 'FAIL finance_members'; end if;
+  -- Il travaille.
+  select id into f from invoices where number='F-2026-0042';
+  insert into finance_payments (invoice_id, amount, created_by) values (f, 500, auth.uid());
+  begin insert into finance_payments (invoice_id, amount, created_by) values (f, 5, 'fff00000-0000-4000-8000-000000000001'); raise exception 'FAIL paiement signé au nom d''un autre'; exception when insufficient_privilege then null; end;
+  insert into finance_expenses (supplier, amount_ht, paid_on, created_by) values ('Autre', 10, current_date, auth.uid());
+  update invoices set notes='ok' where id=f; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL comptable : facture non modifiable'; end if;
+  update finance_client_billing set city='Paris'; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL comptable : coordonnées non modifiables'; end if;
+  if (select count(*) from storage.objects where bucket_id='finance') <> 1 or (select count(*) from storage.objects where bucket_id='studio') <> 0 then raise exception 'FAIL justificatifs'; end if;
+  -- Il ne touche ni aux réglages (IBAN), ni à la version de la base, ni à ses propres droits, ni aux autres comptes.
+  update finance_settings set value='{}'; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL comptable : modifie les réglages sans la page'; end if;
+  begin insert into finance_settings (key, value) values ('issuer','{"iban":"X"}'); raise exception 'FAIL comptable : crée un réglage'; exception when insufficient_privilege then null; end;
+  begin update profiles set permissions='["finance_reglages"]'::jsonb where id=auth.uid(); raise exception 'FAIL comptable : change ses droits'; exception when insufficient_privilege then null; end;
+  begin update profiles set role='agency', permissions=null where id=auth.uid(); raise exception 'FAIL comptable : devient administrateur'; exception when insufficient_privilege then null; end;
+  begin insert into activity_log (kind, actor_id, summary) values ('note', auth.uid(), 'x'); raise exception 'FAIL comptable : écrit dans le journal de Studio'; exception when insufficient_privilege then null; end;
+  raise notice 'PASS comptable : ses pages de Finance, rien de Studio ni de Marketing, pas de réglages ni de droits';
+end $$;
+
+-- ── Compte limité à « Dépenses » (avec des clés d'autres espaces glissées dans sa liste) ──
+select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000003',true);
+do $$ begin
+  if my_has_module('clients') or my_has_module('factures') or my_has_module('marketing_prospects') then raise exception 'FAIL une clé hors Finance ouvre un module à un comptable'; end if;
+  if (select count(*) from invoices) + (select count(*) from finance_payments) + (select count(*) from finance_client_billing) + (select count(*) from finance_sales()) > 0 then raise exception 'FAIL dépenses seules : lit les factures, les paiements ou les ventes'; end if;
+  if (select count(*) from finance_expenses) < 1 then raise exception 'FAIL dépenses seules : ne lit pas les dépenses'; end if;
+  raise notice 'PASS page Dépenses seule : ni factures, ni paiements, ni ventes';
+end $$;
+
+-- ── Closer, monteur (membre limité de Studio) : des clés finance_… dans leur liste n'ouvrent rien ──
+do $$ declare u text; begin
+  foreach u in array array['fff00000-0000-4000-8000-000000000004','fff00000-0000-4000-8000-000000000005'] loop
+    perform set_config('request.jwt.claim.sub', u, true);
+    if my_has_finance() or my_has_module('finance_factures') or my_has_module('finance_depenses') then raise exception 'FAIL % : Finance ouvert', u; end if;
+    if (select count(*) from invoices) + (select count(*) from finance_payments) + (select count(*) from finance_expenses) + (select count(*) from finance_client_billing) + (select count(*) from finance_settings) + (select count(*) from finance_sales()) + (select count(*) from finance_clients()) + (select count(*) from finance_members()) + (select count(*) from storage.objects where bucket_id='finance') > 0 then raise exception 'FAIL % : lit Finance', u; end if;
+  end loop;
+  raise notice 'PASS closer et membre limité de Studio : aucun accès à Finance, même avec une clé finance_…';
+end $$;
+
+-- ── Studio › Facturation : lit les paiements (pour « payée en partie »), n'en saisit pas, ne voit ni dépenses ni réglages ──
+select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000007',true);
+do $$ declare f uuid; begin
+  if (select count(*) from invoices) < 5 or (select count(*) from finance_payments) < 1 then raise exception 'FAIL Studio Facturation : lecture'; end if;
+  if (select count(*) from finance_expenses) + (select count(*) from finance_settings) + (select count(*) from finance_sales()) > 0 then raise exception 'FAIL Studio Facturation : voit dépenses, réglages ou ventes'; end if;
+  select id into f from invoices where number='F-2026-0042';
+  begin insert into finance_payments (invoice_id, amount, created_by) values (f, 1, auth.uid()); raise exception 'FAIL Studio Facturation : saisit un paiement'; exception when insufficient_privilege then null; end;
+  raise notice 'PASS Studio Facturation : voit les paiements, rien d''autre de Finance';
+end $$;
+
+-- ── Membre « Équipe » limité : ne gère pas un compte Comptable ──
+select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000008',true);
+do $$ declare n int; begin
+  begin update profiles set disabled_at = now() where id='fff00000-0000-4000-8000-000000000002'; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL un membre Équipe désactive le comptable'; end if;
+  exception when insufficient_privilege then null; end;
+  raise notice 'PASS le compte Comptable n''est géré que par l''administrateur';
+end $$;
+
+-- ── Client du portail : ses factures émises, jamais les paiements ni le reste ──
+select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000006',true);
+do $$ begin
+  if (select count(*) from invoices) < 1 or exists (select 1 from invoices where status='brouillon') then raise exception 'FAIL client : factures'; end if;
+  if (select count(*) from finance_payments) + (select count(*) from finance_expenses) + (select count(*) from finance_client_billing) + (select count(*) from finance_settings) + (select count(*) from finance_sales()) + (select count(*) from finance_clients()) > 0 then raise exception 'FAIL client : lit Finance'; end if;
+  raise notice 'PASS client du portail : ses factures seulement';
+end $$;
+
+-- ── Administrateur : tout ──
+select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000001',true);
+do $$ declare n int; begin
+  if not my_has_finance() or not my_has_module('finance_reglages') then raise exception 'FAIL administrateur'; end if;
+  insert into finance_settings (key, value, updated_by) values ('issuer','{"legal_name":"Test"}', auth.uid());
+  begin update finance_settings set value='{"version":1}' where key='schema'; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL version de la base modifiable'; end if; exception when insufficient_privilege then null; end;
+  update profiles set permissions='["finance_accueil"]'::jsonb where id='fff00000-0000-4000-8000-000000000002'; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL l''administrateur ne gère pas le comptable'; end if;
+  if not exists (select 1 from agency_delete_member('fff00000-0000-4000-8000-000000000002')) then raise exception 'FAIL suppression du compte comptable'; end if;
+  if exists (select 1 from finance_payments where created_by='fff00000-0000-4000-8000-000000000002') or (select count(*) from finance_payments) < 2 then raise exception 'FAIL supprimer le comptable a touché aux paiements'; end if;
+  -- Supprimer définitivement un client emporte ses factures et leurs paiements (règle existante), sans erreur.
+  perform agency_delete_client((select id from clients where slug='client-finance-test'));
+  if (select count(*) from finance_payments) <> 0 or (select count(*) from finance_client_billing) <> 0 then raise exception 'FAIL suppression du client'; end if;
+  raise notice 'PASS administrateur : réglages, comptes, suppression d''un compte et d''un client';
+end $$;
+rollback;
