@@ -12,7 +12,9 @@ set client_min_messages = warning;
 drop policy if exists finance_receipts_read on storage.objects;
 drop policy if exists finance_receipts_write on storage.objects;
 drop policy if exists invoices_finance_read on public.invoices;
-drop policy if exists invoices_finance_write on public.invoices;
+drop policy if exists invoices_finance_insert on public.invoices;
+drop policy if exists invoices_finance_update on public.invoices;
+drop policy if exists invoices_finance_delete on public.invoices;
 
 -- Numérotation : fonction d'origine (0002). Les brouillons sans numéro définitif en reçoivent un, et la suite repart
 -- après le plus grand numéro déjà donné (aucun doublon possible).
@@ -34,13 +36,20 @@ update public.invoices set number = public.next_invoice_number(type) where numbe
 drop function if exists public.finance_sales();
 drop function if exists public.finance_clients();
 drop function if exists public.finance_members();
+drop trigger if exists finance_credit_sync on public.invoices;
+drop function if exists public.finance_credit_sync();
+drop function if exists public.my_invoice_payments();
 drop table if exists public.finance_payments;
+drop function if exists public.finance_payments_sync();
 drop function if exists public.finance_payments_guard();
+drop function if exists public.finance_sync_invoice(uuid);
+drop function if exists public.invoice_ttc(jsonb);
 drop table if exists public.finance_expenses;
 drop table if exists public.finance_client_billing;
 drop table if exists public.finance_settings;
 alter table public.invoices drop column if exists prospect_id;
 alter table public.invoices drop column if exists origin_id;
+alter table public.invoices drop column if exists paid_from_payments;
 
 -- Droit à un module : fonction de 0022.
 create or replace function public.my_has_module(p_module text) returns boolean

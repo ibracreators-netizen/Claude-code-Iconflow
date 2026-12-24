@@ -6,11 +6,15 @@
  * avatars, brand_dossiers, brain_entries, agency_client_management…) and extended
  * additively by /supabase/migrations/0002_studio_v2.sql (new columns + new tables).
  */
+import { amounts } from "./money";
 
 /* ─── Auth & people ────────────────────────────────────────────────────── */
 
-/** « marketing » : commercial de l'espace Marketing (setter, closer, media buyer). Aucun accès à Studio ni au portail. */
-export type Role = "agency" | "client" | "marketing";
+/**
+ * « marketing » : commercial de l'espace Marketing (setter, closer, media buyer). Aucun accès à Studio ni au portail.
+ * « finance » : comptable. N'ouvre qu'IconFlow Finance, et seulement les pages cochées par l'administrateur (migration 0030).
+ */
+export type Role = "agency" | "client" | "marketing" | "finance";
 
 export interface Profile {
   id: string;
@@ -479,6 +483,12 @@ export interface Invoice {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Vente signée dans Marketing que cette pièce facture (migration 0030). */
+  prospect_id?: string | null;
+  /** Avoir : la facture corrigée. Facture : le devis d'origine (migration 0030). */
+  origin_id?: string | null;
+  /** Vrai : « payée » vient des paiements saisis dans Finance. Faux ou absent : marquée payée à la main (migration 0030). */
+  paid_from_payments?: boolean;
 }
 
 /* ─── Messagerie, activité, planning, métriques (v2) ───────────────────── */
@@ -674,10 +684,9 @@ export function computeKpis(rows: Metric[]): Kpis {
   };
 }
 
+/** Totaux d'une pièce, au centime : chaque ligne arrondie, TVA calculée par taux (même calcul que la base, invoice_ttc). */
 export function invoiceTotals(inv: Pick<Invoice, "lines">) {
-  const ht = inv.lines.reduce((a, l) => a + l.qty * l.unit_price, 0);
-  const tva = inv.lines.reduce((a, l) => a + l.qty * l.unit_price * (l.vat_pct / 100), 0);
-  return { ht, tva, ttc: ht + tva };
+  return amounts(inv.lines);
 }
 
 export function monthKey(d: string | Date = new Date()) {

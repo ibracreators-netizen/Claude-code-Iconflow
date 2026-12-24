@@ -1,0 +1,42 @@
+/**
+ * Règles d'une facture, communes à Studio et à Finance (et à l'API du cockpit). Module pur.
+ *  - brouillon : tout se modifie, se supprime ;
+ *  - émise : le contenu est figé. On corrige par un avoir, ou on la repasse en brouillon tant que le client ne l'a pas reçue
+ *    et qu'aucun paiement n'y est rattaché ;
+ *  - payée ou annulée : plus rien ne se modifie.
+ */
+import type { Invoice } from "@/lib/data/types";
+import { amounts } from "@/lib/data/money";
+
+type Piece = Pick<Invoice, "status" | "type" | "number" | "lines">;
+export const isProvisional = (number: string): boolean => number.startsWith("Brouillon-");
+/** « Brouillon » plutôt que le numéro provisoire, qui n'a de sens pour personne. */
+export const displayNumber = (i: Pick<Invoice, "number">): string => (isProvisional(i.number) ? "Brouillon" : i.number);
+
+/** Champs figés une fois la pièce émise. */
+export const FROZEN_FIELDS = ["type", "client_id", "lines", "issue_date", "origin_id"] as const;
+/** Pourquoi une modification du contenu est refusée ; null si elle est permise. */
+export function editError(i: Piece): string | null {
+  return i.status === "brouillon" ? null : "invoice_locked";
+}
+/** Un brouillon se supprime ; une pièce émise s'annule par un avoir. */
+export const deleteError = (i: Piece, hasPayments: boolean): string | null => (i.status !== "brouillon" ? "invoice_locked" : hasPayments ? "invoice_has_payments" : null);
+/** Retour en brouillon : seulement une pièce envoyée, sans paiement ni avoir. */
+export const reopenError = (i: Piece, hasPayments: boolean, hasCredits: boolean): string | null =>
+  i.status !== "envoyee" && i.status !== "en_retard" ? "invoice_locked" : hasPayments ? "invoice_has_payments" : hasCredits ? "invoice_has_credits" : null;
+/** Une pièce s'émet avec au moins une ligne nommée et un total différent de zéro. */
+export function issueError(i: Piece): string | null {
+  if (i.status !== "brouillon") return "invoice_locked";
+  if (!i.lines.some((l) => l.label.trim())) return "invoice_no_line";
+  return amounts(i.lines).ttc === 0 ? "invoice_zero" : null;
+}
+
+/** Messages lisibles (aussi affichés par Studio et rendus par l'API). */
+export const INVOICE_ERRORS: Record<string, string> = {
+  invoice_locked: "Cette pièce est déjà émise : son contenu ne change plus. Fais un avoir, ou repasse-la en brouillon si ton client ne l'a pas encore reçue.",
+  invoice_has_payments: "Un paiement est rattaché à cette facture : retire-le d'abord, ou fais un avoir.",
+  invoice_has_credits: "Un avoir a déjà été fait sur cette facture : elle ne repasse plus en brouillon.",
+  invoice_no_line: "Ajoute au moins une ligne avec une désignation avant d'émettre.",
+  invoice_zero: "Le total est à zéro : complète les montants avant d'émettre.",
+  payment_needs_issued_invoice: "Un paiement se rattache à une facture émise (pas à un brouillon, un devis, un avoir ou une facture annulée).",
+};

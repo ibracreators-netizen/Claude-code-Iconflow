@@ -57,6 +57,32 @@ do $$ declare cl uuid; ct uuid; pr uuid; pr2 uuid; f1 uuid; st uuid; begin
   begin insert into finance_payments (invoice_id, amount) select id, 10 from invoices where number='D-2026-0001'; raise exception 'FAIL paiement accepté sur un devis';
   exception when raise_exception then if sqlerrm <> 'payment_needs_issued_invoice' then raise; end if; end;
   begin insert into finance_payments (invoice_id, amount) values (f1, 0); raise exception 'FAIL paiement de zéro accepté'; exception when check_violation then null; end;
+  -- Le statut suit les paiements : f1 = 2 400 € TTC, 1 000 € reçus.
+  if invoice_ttc('[{"qty":3,"unit_price":33.33,"vat_pct":20},{"qty":1,"unit_price":10.01,"vat_pct":5.5}]') <> 130.55 then raise exception 'FAIL invoice_ttc : %', invoice_ttc('[{"qty":3,"unit_price":33.33,"vat_pct":20},{"qty":1,"unit_price":10.01,"vat_pct":5.5}]'); end if;
+  if (select status from invoices where id=f1) <> 'envoyee' then raise exception 'FAIL un acompte a soldé la facture'; end if;
+  insert into finance_payments (invoice_id, amount, paid_on) values (f1, 1400, '2026-12-14');
+  if (select status || ' ' || (paid_at at time zone 'Europe/Paris')::date from invoices where id=f1) <> 'payee 2026-12-14' then raise exception 'FAIL facture soldée non passée en payée'; end if;
+  delete from finance_payments where invoice_id=f1 and amount=1400;
+  if exists (select 1 from invoices where id=f1 and (status <> 'envoyee' or paid_at is not null)) then raise exception 'FAIL paiement retiré : la facture reste payée'; end if;
+  -- Un avoir de 1 400 € solde la facture ; l'annuler la rouvre. Un brouillon d'avoir ne change rien.
+  insert into invoices (number, client_id, type, status, issue_date, origin_id, lines) values ('', cl, 'avoir', 'brouillon', '2026-12-15', f1, '[{"qty":1,"unit_price":1400,"vat_pct":0}]') returning id into st;
+  if (select status from invoices where id=f1) <> 'envoyee' then raise exception 'FAIL un avoir en brouillon a soldé la facture'; end if;
+  update invoices set status='envoyee' where id=st;
+  if (select status from invoices where id=f1) <> 'payee' or (select number from invoices where id=st) <> 'A-2026-0001' then raise exception 'FAIL avoir émis'; end if;
+  update invoices set status='annulee' where id=st;
+  if (select status from invoices where id=f1) <> 'envoyee' then raise exception 'FAIL avoir annulé : la facture reste payée'; end if;
+  -- Marquée payée à la main dans Studio, sans paiement : elle le reste, même si l'on précise une partie du paiement.
+  select id into st from invoices where number='F-2026-0043';
+  update invoices set status='payee', paid_at='2026-12-11 09:00+00', lines='[{"qty":1,"unit_price":100,"vat_pct":0}]' where id=st;
+  insert into finance_payments (invoice_id, amount, paid_on) values (st, 40, '2026-12-11');
+  if (select status from invoices where id=st) <> 'payee' then raise exception 'FAIL une facture marquée payée à la main a été rouverte'; end if;
+  delete from finance_payments where invoice_id=st;
+  if (select status || paid_from_payments::text from invoices where id=st) <> 'payeefalse' then raise exception 'FAIL une facture marquée payée à la main a été rouverte en retirant un paiement'; end if;
+  -- Une fois le détail complet saisi, ce sont les paiements qui font foi.
+  insert into finance_payments (invoice_id, amount, paid_on) values (st, 100, '2026-12-13');
+  if (select paid_from_payments::text || (paid_at at time zone 'Europe/Paris')::date from invoices where id=st) <> 'true2026-12-13' then raise exception 'FAIL détail complet non pris en compte'; end if;
+  delete from finance_payments where invoice_id=st;
+  if (select status || paid_from_payments::text from invoices where id=st) <> 'envoyeefalse' then raise exception 'FAIL paiement complet retiré : la facture reste payée'; end if;
   insert into finance_expenses (supplier, category, amount_ht, vat_amount, paid_on) values ('Fournisseur test','logiciels', 100, 20, '2026-12-05');
   if (select amount_ttc from finance_expenses where supplier='Fournisseur test') <> 120 then raise exception 'FAIL TTC de la dépense'; end if;
   begin insert into finance_expenses (supplier, amount_ht, status) values ('Incohérent', 10, 'payee'); raise exception 'FAIL dépense payée sans date'; exception when check_violation then null; end;
@@ -90,6 +116,7 @@ do $$ declare n int; f uuid; begin
   begin insert into finance_payments (invoice_id, amount, created_by) values (f, 5, 'fff00000-0000-4000-8000-000000000001'); raise exception 'FAIL paiement signé au nom d''un autre'; exception when insufficient_privilege then null; end;
   insert into finance_expenses (supplier, amount_ht, paid_on, created_by) values ('Autre', 10, current_date, auth.uid());
   update invoices set notes='ok' where id=f; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL comptable : facture non modifiable'; end if;
+  delete from invoices where id = f; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL comptable : supprime une facture émise'; end if;
   update finance_client_billing set city='Paris'; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL comptable : coordonnées non modifiables'; end if;
   if (select count(*) from storage.objects where bucket_id='finance') <> 1 or (select count(*) from storage.objects where bucket_id='studio') <> 0 then raise exception 'FAIL justificatifs'; end if;
   -- Il ne touche ni aux réglages (IBAN), ni à la version de la base, ni à ses propres droits, ni aux autres comptes.
@@ -115,7 +142,7 @@ do $$ declare u text; begin
   foreach u in array array['fff00000-0000-4000-8000-000000000004','fff00000-0000-4000-8000-000000000005'] loop
     perform set_config('request.jwt.claim.sub', u, true);
     if my_has_finance() or my_has_module('finance_factures') or my_has_module('finance_depenses') then raise exception 'FAIL % : Finance ouvert', u; end if;
-    if (select count(*) from invoices) + (select count(*) from finance_payments) + (select count(*) from finance_expenses) + (select count(*) from finance_client_billing) + (select count(*) from finance_settings) + (select count(*) from finance_sales()) + (select count(*) from finance_clients()) + (select count(*) from finance_members()) + (select count(*) from storage.objects where bucket_id='finance') > 0 then raise exception 'FAIL % : lit Finance', u; end if;
+    if (select count(*) from my_invoice_payments()) + (select count(*) from invoices) + (select count(*) from finance_payments) + (select count(*) from finance_expenses) + (select count(*) from finance_client_billing) + (select count(*) from finance_settings) + (select count(*) from finance_sales()) + (select count(*) from finance_clients()) + (select count(*) from finance_members()) + (select count(*) from storage.objects where bucket_id='finance') > 0 then raise exception 'FAIL % : lit Finance', u; end if;
   end loop;
   raise notice 'PASS closer et membre limité de Studio : aucun accès à Finance, même avec une clé finance_…';
 end $$;
@@ -143,6 +170,7 @@ select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000006'
 do $$ begin
   if (select count(*) from invoices) < 1 or exists (select 1 from invoices where status='brouillon') then raise exception 'FAIL client : factures'; end if;
   if (select count(*) from finance_payments) + (select count(*) from finance_expenses) + (select count(*) from finance_client_billing) + (select count(*) from finance_settings) + (select count(*) from finance_sales()) + (select count(*) from finance_clients()) > 0 then raise exception 'FAIL client : lit Finance'; end if;
+  if (select sum(amount) from my_invoice_payments()) <> 1500 then raise exception 'FAIL client : ne voit pas ce qu''il a payé (%)', (select sum(amount) from my_invoice_payments()); end if;
   raise notice 'PASS client du portail : ses factures seulement';
 end $$;
 

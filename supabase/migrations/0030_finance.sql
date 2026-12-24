@@ -8,7 +8,8 @@
 --     d'origine (origin_id : la facture corrigée par un avoir, ou le devis devenu facture).
 --   • Numérotation : un brouillon n'a plus de numéro définitif. Le numéro est attribué quand la pièce est émise, à la
 --     suite et sans trou, par type et par année (F-2026-0001, F-2026-0002…). Les numéros déjà donnés ne changent pas.
---   • finance_payments       : les paiements reçus (acomptes, soldes, remboursements).
+--   • finance_payments       : les paiements reçus (acomptes, soldes, remboursements). Quand ils atteignent le total,
+--     la facture passe « payée » toute seule ; si un paiement est retiré, elle redevient « envoyée ».
 --   • finance_expenses       : les dépenses, avec leur justificatif.
 --   • finance_client_billing : les coordonnées de facturation d'un client (raison sociale, SIREN, TVA…).
 --   • finance_settings       : l'émetteur des factures (adresse, SIRET, IBAN…), la TVA, le départ de la numérotation.
@@ -93,8 +94,10 @@ create table if not exists public.finance_settings (
 -- ─── 4. Factures : liens et numérotation ─────────────────────────────────────
 alter table public.invoices add column if not exists prospect_id uuid references public.marketing_prospects(id) on delete set null;
 alter table public.invoices add column if not exists origin_id uuid references public.invoices(id) on delete set null;
+alter table public.invoices add column if not exists paid_from_payments boolean not null default false;
 comment on column public.invoices.prospect_id is 'Vente signée dans Marketing que cette pièce facture.';
 comment on column public.invoices.origin_id is 'Avoir : la facture corrigée. Facture : le devis d''origine.';
+comment on column public.invoices.paid_from_payments is 'Vrai : « payée » vient des paiements saisis dans Finance. Faux : marquée payée à la main.';
 create index if not exists invoices_prospect_idx on public.invoices (prospect_id) where prospect_id is not null;
 create index if not exists invoices_origin_idx on public.invoices (origin_id) where origin_id is not null;
 
@@ -113,7 +116,9 @@ declare
   v_year text := to_char(new.issue_date, 'YYYY');
   v_last integer; v_start integer;
 begin
-  if new.status = 'brouillon' then
+  if new.status <> 'payee' then new.paid_from_payments := false; end if;
+  -- Brouillon, ou brouillon abandonné : numéro provisoire, aucun numéro définitif n'est consommé.
+  if new.status = 'brouillon' or (new.status = 'annulee' and (coalesce(new.number, '') = '' or new.number like 'Brouillon-%')) then
     if coalesce(new.number, '') = '' then new.number := public.next_invoice_number(new.type); end if;
     return new;
   end if;
@@ -160,6 +165,75 @@ revoke all on function public.finance_payments_guard() from public, anon, authen
 drop trigger if exists finance_payments_guard on public.finance_payments;
 create trigger finance_payments_guard before insert or update of invoice_id on public.finance_payments
   for each row execute function public.finance_payments_guard();
+
+-- Total TTC d'une pièce : TVA calculée par taux, arrondie au centime (même calcul que l'application).
+create or replace function public.invoice_ttc(p_lines jsonb) returns numeric
+language sql immutable as $$
+  select coalesce(sum(g.ht + round(g.ht * g.pct / 100, 2)), 0) from (
+    select coalesce((l.value->>'vat_pct')::numeric, 0) as pct,
+           sum(round(coalesce((l.value->>'qty')::numeric, 0) * coalesce((l.value->>'unit_price')::numeric, 0), 2)) as ht
+      from jsonb_array_elements(case when jsonb_typeof(p_lines) = 'array' then p_lines else '[]'::jsonb end) l
+     group by 1) g
+$$;
+
+-- Statut d'une facture d'après ce qui est reçu et crédité : « payée » quand les paiements couvrent le total moins les
+-- avoirs, « envoyée » de nouveau s'ils ne le couvrent plus. Une facture marquée payée à la main dans Studio le reste.
+create or replace function public.finance_sync_invoice(p_invoice uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v public.invoices; v_paid numeric; v_at timestamptz; v_net numeric;
+begin
+  select * into v from public.invoices where id = p_invoice and type = 'facture' for update;
+  if not found or v.status in ('brouillon', 'annulee') then return; end if;
+  -- La date de paiement suit le dernier versement (midi à Paris : le même jour partout).
+  select coalesce(sum(p.amount), 0), (max(p.paid_on) + time '12:00') at time zone 'Europe/Paris' into v_paid, v_at
+    from public.finance_payments p where p.invoice_id = p_invoice;
+  select public.invoice_ttc(v.lines) - coalesce(sum(public.invoice_ttc(a.lines)), 0) into v_net
+    from public.invoices a where a.origin_id = p_invoice and a.type = 'avoir' and a.status not in ('brouillon', 'annulee');
+  if v_paid > 0 and v_paid >= v_net then
+    if v.status <> 'payee' or not v.paid_from_payments or v.paid_at is distinct from v_at then
+      update public.invoices set status = 'payee', paid_from_payments = true, paid_at = v_at where id = p_invoice;
+    end if;
+  elsif v.status = 'payee' and v.paid_from_payments then
+    update public.invoices set status = 'envoyee', paid_at = null where id = p_invoice;
+  end if;
+end $$;
+revoke all on function public.finance_sync_invoice(uuid) from public, anon, authenticated;
+
+create or replace function public.finance_payments_sync() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op <> 'INSERT' then perform public.finance_sync_invoice(old.invoice_id); end if;
+  if tg_op <> 'DELETE' then perform public.finance_sync_invoice(new.invoice_id); end if;
+  return null;
+end $$;
+revoke all on function public.finance_payments_sync() from public, anon, authenticated;
+drop trigger if exists finance_payments_sync on public.finance_payments;
+create trigger finance_payments_sync after insert or update or delete on public.finance_payments
+  for each row execute function public.finance_payments_sync();
+
+-- Un avoir émis, modifié ou annulé recalcule la facture qu'il corrige.
+create or replace function public.finance_credit_sync() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if tg_op = 'UPDATE' and old.origin_id is distinct from new.origin_id and old.origin_id is not null then perform public.finance_sync_invoice(old.origin_id); end if;
+  if new.origin_id is not null then perform public.finance_sync_invoice(new.origin_id); end if;
+  return null;
+end $$;
+revoke all on function public.finance_credit_sync() from public, anon, authenticated;
+drop trigger if exists finance_credit_sync on public.invoices;
+create trigger finance_credit_sync after insert or update of status, lines, origin_id on public.invoices
+  for each row when (new.type = 'avoir') execute function public.finance_credit_sync();
+
+-- Portail client : ce qui a déjà été payé sur ses propres factures (montant et date seulement, jamais les notes).
+create or replace function public.my_invoice_payments()
+returns table (invoice_id uuid, amount numeric, paid_on date)
+language sql stable security definer set search_path = public as $$
+  select p.invoice_id, p.amount, p.paid_on
+    from public.finance_payments p join public.invoices i on i.id = p.invoice_id
+   where i.client_id = my_client_id() and i.status <> 'brouillon'
+$$;
+revoke all on function public.my_invoice_payments() from public, anon;
+grant execute on function public.my_invoice_payments() to authenticated, service_role;
 
 -- ─── 6. Dépenses ─────────────────────────────────────────────────────────────
 create table if not exists public.finance_expenses (
@@ -237,9 +311,16 @@ grant all on table public.finance_settings, public.finance_payments, public.fina
 drop policy if exists invoices_finance_read on public.invoices;
 create policy invoices_finance_read on public.invoices for select to authenticated
   using ((select my_has_any_module(array['finance_accueil','finance_ventes','finance_factures','finance_encaissements','finance_clients','finance_exports'])));
-drop policy if exists invoices_finance_write on public.invoices;
-create policy invoices_finance_write on public.invoices for all to authenticated
+drop policy if exists invoices_finance_insert on public.invoices;
+create policy invoices_finance_insert on public.invoices for insert to authenticated
+  with check ((select my_has_module('finance_factures')) and created_by = auth.uid());
+drop policy if exists invoices_finance_update on public.invoices;
+create policy invoices_finance_update on public.invoices for update to authenticated
   using ((select my_has_module('finance_factures'))) with check ((select my_has_module('finance_factures')));
+-- Une pièce émise ne se supprime pas (elle se corrige par un avoir) : seul un brouillon peut disparaître.
+drop policy if exists invoices_finance_delete on public.invoices;
+create policy invoices_finance_delete on public.invoices for delete to authenticated
+  using ((select my_has_module('finance_factures')) and status = 'brouillon');
 
 -- Paiements : lus aussi par Studio › Facturation (« payée en partie ») ; saisis dans Finance seulement, chacun en son nom.
 drop policy if exists finance_payments_read on public.finance_payments;

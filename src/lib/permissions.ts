@@ -1,11 +1,12 @@
 import type { Profile } from "@/lib/data/types";
 
-export type Space = "studio" | "marketing";
+export type Space = "studio" | "marketing" | "finance";
 
 /**
- * Modules de l'agence, répartis en deux espaces (Studio, Marketing). La clé sert aux droits par membre
+ * Modules de l'agence, répartis en trois espaces (Studio, Marketing, Finance). La clé sert aux droits par membre
  * (profiles.permissions) et aux policies RLS (my_has_module). Un membre peut recevoir Marketing sans Studio,
- * et inversement : seuls « dashboard » et « parametres » (Studio) sont toujours accordés.
+ * et inversement : seuls « dashboard » et « parametres » (Studio) sont toujours accordés. Finance ne s'ouvre qu'à
+ * l'administrateur (accès complet) et aux comptes Comptable : jamais à un membre de Studio à droits limités.
  */
 export const STUDIO_MODULES = [
   { key: "dashboard", label: "Tableau de bord", always: true, space: "studio" },
@@ -38,6 +39,16 @@ export const STUDIO_MODULES = [
   { key: "marketing_equipe", label: "Équipe", space: "marketing" },
   { key: "marketing_ressources", label: "Ressources & onboarding", space: "marketing" },
   { key: "marketing_reglages", label: "Réglages marketing", space: "marketing" },
+  // ── IconFlow Finance (comptabilité de l'agence) ──
+  { key: "finance_accueil", label: "Tableau de bord", space: "finance" },
+  { key: "finance_ventes", label: "Ventes signées", space: "finance" },
+  { key: "finance_factures", label: "Factures et devis", space: "finance" },
+  { key: "finance_encaissements", label: "Encaissements", space: "finance" },
+  { key: "finance_depenses", label: "Dépenses", space: "finance" },
+  { key: "finance_clients", label: "Clients", space: "finance" },
+  { key: "finance_exports", label: "TVA et exports", space: "finance" },
+  { key: "finance_equipe", label: "Équipe et accès", space: "finance" },
+  { key: "finance_reglages", label: "Réglages", space: "finance" },
 ] as const;
 
 export type ModuleKey = (typeof STUDIO_MODULES)[number]["key"];
@@ -48,6 +59,14 @@ export const ALWAYS_ALLOWED: ModuleKey[] = STUDIO_MODULES.filter((m) => "always"
 export const spaceOf = (key: ModuleKey): Space => STUDIO_MODULES.find((m) => m.key === key)?.space ?? "studio";
 export const MARKETING_MODULE_KEYS = ALL_MODULE_KEYS.filter((k) => spaceOf(k) === "marketing");
 export const isMarketingModule = (key: ModuleKey) => spaceOf(key) === "marketing";
+export const FINANCE_MODULE_KEYS = ALL_MODULE_KEYS.filter((k) => spaceOf(k) === "finance");
+export const isFinanceModule = (key: ModuleKey) => spaceOf(key) === "finance";
+/**
+ * Pages de Finance qu'un administrateur peut cocher pour un compte Comptable, dans l'ordre des cases. « Équipe et
+ * accès » reste à l'administrateur. « Réglages » n'est pas coché d'office : la page contient l'IBAN de l'agence.
+ */
+export const FINANCE_ASSIGNABLE_MODULES: ModuleKey[] = FINANCE_MODULE_KEYS.filter((k) => k !== "finance_equipe");
+export const FINANCE_DEFAULT_MODULES: ModuleKey[] = FINANCE_ASSIGNABLE_MODULES.filter((k) => k !== "finance_reglages");
 /** Clés d'un espace (pour l'écran Équipe & accès, regroupé par espace). */
 export const modulesForSpace = (space: Space) => STUDIO_MODULES.filter((m) => m.space === space);
 
@@ -61,8 +80,11 @@ export function hasFullAccess(profile: Rights) {
 export function canAccess(profile: Rights, module: ModuleKey) {
   // Commercial : uniquement les modules Marketing de sa liste. Jamais Studio, jamais « toujours accordé ».
   if (profile.role === "marketing") return isMarketingModule(module) && Array.isArray(profile.permissions) && profile.permissions.includes(module);
+  // Comptable : uniquement les pages de Finance de sa liste. Jamais Studio ni Marketing, jamais la gestion des accès.
+  if (profile.role === "finance") return FINANCE_ASSIGNABLE_MODULES.includes(module) && Array.isArray(profile.permissions) && profile.permissions.includes(module);
   if (profile.role !== "agency") return false;
   if (profile.permissions === null) return true;
+  if (isFinanceModule(module)) return false; // membre de Studio à droits limités : les applications sont séparées
   if (ALWAYS_ALLOWED.includes(module)) return true;
   return profile.permissions.includes(module);
 }
@@ -71,27 +93,29 @@ export function allowedModules(profile: Rights): ModuleKey[] {
   return ALL_MODULE_KEYS.filter((k) => canAccess(profile, k));
 }
 
-/** Modules autorisés d'un espace donné (Studio ou Marketing). */
+/** Modules autorisés d'un espace donné (Studio, Marketing ou Finance). */
 export function allowedModulesIn(profile: Rights, space: Space): ModuleKey[] {
   return allowedModules(profile).filter((k) => spaceOf(k) === space);
 }
 
 /**
- * Le membre peut-il ouvrir l'espace Marketing ? Oui s'il a l'accès complet, ou au moins un module Marketing.
+ * Le compte peut-il ouvrir l'espace ? Marketing et Finance : avec l'accès complet, ou au moins une page de l'espace.
  * (Studio reste accessible à tout membre agence via « dashboard »/« parametres » toujours accordés.)
  */
 export function canAccessSpace(profile: Rights, space: Space): boolean {
   if (profile.role === "marketing") return space === "marketing" && MARKETING_MODULE_KEYS.some((k) => canAccess(profile, k));
+  if (profile.role === "finance") return space === "finance" && FINANCE_MODULE_KEYS.some((k) => canAccess(profile, k));
   if (profile.role !== "agency") return false;
   if (space === "studio") return true;
   if (hasFullAccess(profile)) return true;
+  if (space === "finance") return false;
   return MARKETING_MODULE_KEYS.some((k) => canAccess(profile, k));
 }
 
-/** Nettoie une liste de droits saisie (clés inconnues retirées, modules obligatoires ajoutés). */
+/** Nettoie une liste de droits d'un membre de l'agence (clés inconnues et pages de Finance retirées, modules obligatoires ajoutés). */
 export function normalizePermissions(list: string[] | null): string[] | null {
   if (list === null) return null;
-  const set = new Set(list.filter((k): k is ModuleKey => (ALL_MODULE_KEYS as string[]).includes(k)));
+  const set = new Set(list.filter((k): k is ModuleKey => (ALL_MODULE_KEYS as string[]).includes(k) && !isFinanceModule(k as ModuleKey)));
   ALWAYS_ALLOWED.forEach((k) => set.add(k));
   return ALL_MODULE_KEYS.filter((k) => set.has(k));
 }
@@ -127,6 +151,7 @@ export function canGrant(me: Rights, current: string[] | null, next: string[] | 
 export function canManageAccount(me: Rights & { id: string }, target: Rights & { id: string }): boolean {
   if (!canAccess(me, "equipe") || target.id === me.id) return false;
   if (target.role === "client") return true;
+  if (target.role === "finance") return hasFullAccess(me); // un comptable n'est géré que par l'administrateur
   return hasFullAccess(me) || target.permissions !== null;
 }
 
@@ -161,7 +186,11 @@ export const moduleLabel = (key: string): string => STUDIO_MODULES.find((m) => m
 export function sanitizeSalesPermissions(raw: unknown): string[] {
   return Array.isArray(raw) ? MARKETING_MODULE_KEYS.filter((k) => raw.includes(k)) : [];
 }
+/** Droits d'un compte Comptable lus en base : seules les pages de Finance accordables sont gardées. */
+export function sanitizeFinancePermissions(raw: unknown): string[] {
+  return Array.isArray(raw) ? FINANCE_ASSIGNABLE_MODULES.filter((k) => raw.includes(k)) : [];
+}
 /** Page d'accueil d'un compte, selon son rôle. */
 export function homeFor(profile: Pick<Profile, "role">): string {
-  return profile.role === "agency" ? "/studio" : profile.role === "marketing" ? "/marketing" : "/app";
+  return profile.role === "agency" ? "/studio" : profile.role === "marketing" ? "/marketing" : profile.role === "finance" ? "/finance" : "/app";
 }

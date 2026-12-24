@@ -6,13 +6,13 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/misc";
-import type { Message } from "@/lib/data/types";
+import type { Message, Role } from "@/lib/data/types";
 import { cn, fmt } from "@/lib/utils";
 import { useAction } from "@/lib/hooks/use-action";
 import { sendMessage } from "@/lib/actions/messages";
 
 export interface ThreadPreview { id: string; name: string; logo: string | null; last: { body: string; at: string; mine: boolean; fromAgency: boolean } | null }
-type People = Record<string, { name: string; role: "agency" | "client" | "marketing"; avatar: string | null }>;
+type People = Record<string, { name: string; role: Role; avatar: string | null }>;
 
 export function Messenger({ previews, selectedId, thread, meId, people, basePath }: { previews: ThreadPreview[]; selectedId: string | null; thread: Message[]; meId: string; people: People; basePath: string }) {
   const { exec, pending } = useAction();
