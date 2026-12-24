@@ -6,12 +6,41 @@
  *  - payée ou annulée : plus rien ne se modifie.
  */
 import type { Invoice } from "@/lib/data/types";
-import { amounts } from "@/lib/data/money";
+import { amounts, cents } from "@/lib/data/money";
+import type { Numbering, Payment } from "./types";
 
 type Piece = Pick<Invoice, "status" | "type" | "number" | "lines">;
 export const isProvisional = (number: string): boolean => number.startsWith("Brouillon-");
 /** « Brouillon » plutôt que le numéro provisoire, qui n'a de sens pour personne. */
 export const displayNumber = (i: Pick<Invoice, "number">): string => (isProvisional(i.number) ? "Brouillon" : i.number);
+
+/* ─── Ce que la base fait seule (0030), écrit une fois ici pour la démo et les vérifications ─── */
+
+/** Numéro définitif d'une pièce qu'on émet : à la suite du plus grand du même type et de la même année (déclencheur invoices_assign_number). */
+export function definitiveNumber(type: Invoice["type"], issueDate: string, numbers: readonly string[], numbering: Numbering = {}): string {
+  const year = issueDate.slice(0, 4), prefix = `${type === "devis" ? "D" : type === "avoir" ? "A" : "F"}-${year}-`;
+  const last = numbers.reduce((max, n) => (n.startsWith(prefix) && /^\d{1,8}$/.test(n.slice(prefix.length)) ? Math.max(max, Number(n.slice(prefix.length))) : max), 0);
+  return `${prefix}${String(Math.max(last + 1, numbering[type]?.[year] ?? 1)).padStart(4, "0")}`;
+}
+/** Le numéro à écrire quand la pièce passe à `status` : provisoire tant qu'elle n'est pas émise, définitif ensuite, jamais changé. */
+export function numberFor(i: Pick<Invoice, "type" | "issue_date" | "number">, status: Invoice["status"], numbers: readonly string[], numbering?: Numbering): string {
+  if (i.number && !isProvisional(i.number)) return i.number;
+  if (status === "brouillon" || status === "annulee") return i.number || `Brouillon-${Math.random().toString(16).slice(2, 10).padEnd(8, "0")}`;
+  return definitiveNumber(i.type, i.issue_date, numbers, numbering);
+}
+/** Changement de statut dû aux paiements et aux avoirs ; null si rien ne change (fonction finance_sync_invoice). */
+export function paidPatch(i: Pick<Invoice, "id" | "type" | "status" | "lines" | "paid_at" | "paid_from_payments">, payments: readonly Pick<Payment, "invoice_id" | "amount" | "paid_on">[], credits: readonly Pick<Invoice, "type" | "status" | "lines" | "origin_id">[]): Pick<Invoice, "status" | "paid_at" | "paid_from_payments"> | null {
+  if (i.type !== "facture" || i.status === "brouillon" || i.status === "annulee") return null;
+  const mine = payments.filter((p) => p.invoice_id === i.id), paid = mine.reduce((a, p) => a + cents(p.amount), 0);
+  const net = cents(amounts(i.lines).ttc) - credits.filter((c) => c.type === "avoir" && c.origin_id === i.id && c.status !== "brouillon" && c.status !== "annulee").reduce((a, c) => a + cents(amounts(c.lines).ttc), 0);
+  if (paid > 0 && paid >= net) {
+    const paid_at = `${mine.reduce((d, p) => (p.paid_on > d ? p.paid_on : d), "")}T11:00:00.000Z`; // midi à Paris, à une heure près : le jour est le bon
+    return i.status === "payee" && i.paid_from_payments && i.paid_at === paid_at ? null : { status: "payee", paid_at, paid_from_payments: true };
+  }
+  return i.status === "payee" && i.paid_from_payments ? { status: "envoyee", paid_at: null, paid_from_payments: false } : null;
+}
+
+/* ─── Ce qui se modifie ────────────────────────────────────────────────── */
 
 /** Champs figés une fois la pièce émise. */
 export const FROZEN_FIELDS = ["type", "client_id", "lines", "issue_date", "origin_id"] as const;

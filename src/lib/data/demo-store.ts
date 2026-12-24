@@ -6,6 +6,8 @@ import { isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/per
 import { uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
+import { numberFor, paidPatch } from "@/lib/finance/rules";
+import type { Numbering, Payment } from "@/lib/finance/types";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
 import type {
   Activity, Avatar, BrainEntry, BrainImport, BrandDossier, BrandDossierData, Brief, BriefConcept, BriefStatus, CalendarEvent, Client, ClientManagement, Contact,
@@ -25,7 +27,7 @@ interface DB {
   profiles: Profile[]; clients: Client[]; management: ClientManagement[]; contacts: Contact[]; briefs: Brief[];
   livrables: Livrable[]; comments: LivrableComment[]; validations: Validation[]; avatars: Avatar[]; dossiers: BrandDossier[];
   brainEntries: BrainEntry[]; knowledge: Knowledge[]; tasks: Task[]; documents: Document[]; files: FileAsset[];
-  invoices: Invoice[]; messages: Message[]; activity: Activity[]; events: CalendarEvent[]; metrics: Metric[]; invoiceSeq: number;
+  invoices: Invoice[]; messages: Message[]; activity: Activity[]; events: CalendarEvent[]; metrics: Metric[]; payments: Payment[]; numbering: Numbering;
   stages: PipelineStage[]; concepts: BriefConcept[]; folders: DocumentFolder[]; integrations: StoredIntegration[]; brainImports: BrainImport[]; shareLinks: ShareLink[]; iaPlans: IaPlan[];
 }
 
@@ -49,7 +51,7 @@ function db(): DB {
       dossiers: structuredClone(seed.demoDossiers), brainEntries: structuredClone(seed.demoBrainEntries), knowledge: structuredClone(seed.demoKnowledge),
       tasks: structuredClone(seed.demoTasks), documents: structuredClone(seed.demoDocuments), files: structuredClone(seed.demoFiles),
       invoices: structuredClone(seed.demoInvoices), messages: structuredClone(seed.demoMessages), activity: structuredClone(seed.demoActivity),
-      events: structuredClone(seed.demoEvents), metrics: structuredClone(seed.demoMetrics), invoiceSeq: 45,
+      events: structuredClone(seed.demoEvents), metrics: structuredClone(seed.demoMetrics), payments: [], numbering: {},
       stages: structuredClone(DEFAULT_STAGES), folders: structuredClone(DEMO_FOLDERS), integrations: [], brainImports: [], shareLinks: [], iaPlans: [],
       // Un concept par brief existant (son contenu), plus un second sur le premier brief pour montrer le volet.
       concepts: seed.demoBriefs.flatMap((b) => {
@@ -78,6 +80,22 @@ export function setDemoCallerRole(id: string, role: "setter" | "closer" | null):
   const p = db().profiles.find((x) => x.id === id);
   if (!p || p.role !== "agency") throw new StoreError("target_not_found");
   p.marketing_role = role;
+}
+
+/** Accès d'IconFlow Finance à la base démo vivante : mêmes factures, mêmes clients et mêmes comptes que Studio. À relire à chaque appel. */
+export function demoFinanceTables() { const d = db(); return { invoices: d.invoices, clients: d.clients, profiles: d.profiles, payments: d.payments, numbering: d.numbering, activity: d.activity }; }
+/** Même effet que les déclencheurs de la base (0030) : numéro définitif à l'émission, « payée » tenue par les paiements et les avoirs. */
+export function demoPatchInvoice(i: Invoice, patch: Patch<Invoice>): Invoice {
+  const status = patch.status ?? i.status;
+  Object.assign(i, patch, { updated_at: now() });
+  if (status !== "payee") { i.paid_from_payments = false; i.paid_at = null; }
+  i.number = numberFor(i, status, db().invoices.map((x) => x.number), db().numbering);
+  if (i.type === "avoir" && i.origin_id) demoSyncInvoice(i.origin_id);
+  return i;
+}
+export function demoSyncInvoice(id: string): void {
+  const d = db(), i = d.invoices.find((x) => x.id === id), patch = i ? paidPatch(i, d.payments, d.invoices) : null;
+  if (i && patch) Object.assign(i, patch, { updated_at: now() });
 }
 
 const now = () => new Date().toISOString();
@@ -543,23 +561,22 @@ export class DemoStore implements DataStore {
   async invoice(id: string) { const i = db().invoices.find((x) => x.id === id); if (!i) return null; this.scope(i.client_id); if (!this.isAgency && i.status === "brouillon") return null; return i; }
   async createInvoice(input: Parameters<DataStore["createInvoice"]>[0]) {
     this.agencyOnly();
-    const seq = ++db().invoiceSeq; const prefix = input.type === "devis" ? "D" : input.type === "avoir" ? "A" : "F";
     const issue = input.issue_date ?? now().slice(0, 10);
     const due = input.due_date ?? new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-    const i: Invoice = { id: uid("i"), number: `${prefix}-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`, type: input.type, client_id: input.client_id, status: input.status ?? "brouillon", issue_date: issue, due_date: due, lines: input.lines ?? [], notes: input.notes ?? null, paid_at: null, created_by: this.session.user.id, created_at: now(), updated_at: now() };
-    db().invoices.unshift(i); return i;
+    const i: Invoice = { id: uid("i"), number: "", type: input.type, client_id: input.client_id, status: input.status ?? "brouillon", issue_date: issue, due_date: due, lines: input.lines ?? [], notes: input.notes ?? null, paid_at: null, created_by: this.session.user.id, created_at: now(), updated_at: now() };
+    db().invoices.unshift(i); return demoPatchInvoice(i, {});
   }
   async updateInvoice(id: string, patch: Patch<Invoice>) {
     this.agencyOnly();
     const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("Facture introuvable.");
     const sent = patch.status === "envoyee" && i.status === "brouillon"; const paid = patch.status === "payee" && i.status !== "payee";
-    Object.assign(i, patch, { updated_at: now() });
+    demoPatchInvoice(i, patch);
     if (paid) i.paid_at = now();
     if (sent) await this.log("invoice.sent", `${i.number} envoyée`, i.client_id, i.id);
     if (paid) await this.log("invoice.paid", `${i.number} payée`, i.client_id, i.id);
     return i;
   }
-  async deleteInvoice(id: string) { this.agencyOnly(); db().invoices = db().invoices.filter((i) => i.id !== id); }
+  async deleteInvoice(id: string) { this.agencyOnly(); db().invoices = db().invoices.filter((i) => i.id !== id); db().payments = db().payments.filter((p) => p.invoice_id !== id); }
 
   // Étapes du pipeline
   async stages() { return [...db().stages].sort((a, b) => a.position - b.position); }
@@ -601,6 +618,7 @@ export class DemoStore implements DataStore {
     d.documents = d.documents.filter((x) => x.client_id !== id);
     d.folders = d.folders.filter((x) => x.client_id !== id);
     d.invoices = d.invoices.filter((x) => x.client_id !== id);
+    d.payments = d.payments.filter((p) => d.invoices.some((i) => i.id === p.invoice_id));
     d.messages = d.messages.filter((x) => x.client_id !== id);
     d.events = d.events.filter((x) => x.client_id !== id);
     d.integrations = d.integrations.filter((x) => x.client_id !== id);

@@ -4,7 +4,7 @@
  */
 import { amounts, cents, round2, splitAmount } from "../src/lib/data/money";
 import { addDays, addMonths, buildLedger, collected, csv, dayOf, draftsToIssue, invoiced, invoiceView, outstanding, period, quoteState, recurringDue, retainersToInvoice, saleView, shiftPeriod, spent, vatReport } from "../src/lib/finance/calc";
-import { deleteError, displayNumber, editError, issueError, reopenError } from "../src/lib/finance/rules";
+import { definitiveNumber, deleteError, displayNumber, editError, issueError, numberFor, paidPatch, reopenError } from "../src/lib/finance/rules";
 import { DEFAULT_PREFS, type Expense, type FinanceClient, type FinanceInvoice, type Payment, type Sale } from "../src/lib/finance/types";
 import { canAccess, canAccessSpace, canManageAccount, homeFor, normalizePermissions, sanitizeFinancePermissions } from "../src/lib/permissions";
 
@@ -108,6 +108,16 @@ eq("suppression", [deleteError(I("1"), false), deleteError(I("1", { status: "bro
 eq("retour en brouillon", [reopenError(I("1"), false, false), reopenError(I("1"), true, false), reopenError(I("1", { status: "payee" }), false, false), reopenError(I("1"), false, true)], [null, "invoice_has_payments", "invoice_locked", "invoice_has_credits"]);
 eq("émission", [issueError(I("1", { status: "brouillon", lines: [] })), issueError(I("1", { status: "brouillon", lines: [line(0)] })), issueError(I("1", { status: "brouillon" }))], ["invoice_no_line", "invoice_zero", null]);
 eq("numéro provisoire masqué", [displayNumber({ number: "Brouillon-ab12cd34" }), displayNumber({ number: "F-2026-0001" })], ["Brouillon", "F-2026-0001"]);
+
+/* Ce que la base fait seule : même résultat ici (supabase/tests/finance.sql) */
+eq("numéro à la suite, par type et par an", [definitiveNumber("facture", "2026-12-10", ["F-2026-0041", "D-2026-0099", "F-2025-0200", "Brouillon-ab"]), definitiveNumber("devis", "2026-12-10", ["F-2026-0041"]), definitiveNumber("facture", "2027-01-02", ["F-2026-0041"], { facture: { "2027": 58 } }), definitiveNumber("facture", "2026-12-30", ["F-2026-0044"], { facture: { "2026": 10 } })], ["F-2026-0042", "D-2026-0001", "F-2027-0058", "F-2026-0045"]);
+ok("un brouillon garde un numéro provisoire", numberFor(I("1", { number: "" }), "brouillon", []).startsWith("Brouillon-") && numberFor(I("1", { number: "Brouillon-ab" }), "annulee", []) === "Brouillon-ab");
+eq("un numéro définitif ne change jamais", numberFor(I("1", { number: "F-2026-0007" }), "envoyee", ["F-2026-0041"]), "F-2026-0007");
+eq("paiements complets", paidPatch(I("1"), [P("1", 1000, "2026-12-05"), P("1", 200, "2026-12-08")], [])?.paid_at?.slice(0, 10), "2026-12-08");
+eq("acompte : rien ne change", paidPatch(I("1"), [P("1", 1000, "2026-12-05")], []), null);
+eq("paiement retiré : la facture se rouvre", paidPatch(I("1", { status: "payee", paid_from_payments: true }), [], [])?.status, "envoyee");
+eq("marquée payée à la main : elle le reste", paidPatch(I("1", { status: "payee" }), [P("1", 40, "2026-12-05")], []), null);
+eq("soldée par un avoir émis", paidPatch(I("1"), [P("1", 900, "2026-12-05")], [credit("a", 250, "2026-12-15")])?.status, "payee");
 
 /* Droits */
 const fin = { role: "finance" as const, permissions: ["finance_factures", "finance_equipe", "clients"] };
