@@ -915,8 +915,8 @@ enregistrée quand même ; l'erreur s'affiche pour l'administrateur, qui réessa
 
 | Dans Studio | Ce que fait l'app |
 | --- | --- |
-| même e-mail (fiche client ou un de ses contacts, sans tenir compte des majuscules) | relie ; un client archivé ou à la dernière étape revient en Onboarding, sinon son étape ne bouge pas |
-| client déjà relié à cette affaire, re-signée après avoir été perdue ou ressortie de « Gagné » | archivé ou à la dernière étape, il revient en Onboarding ; en cours de mission, il ne bouge pas |
+| même e-mail (fiche client ou un de ses contacts, sans tenir compte des majuscules) | relie ; un client archivé ou à l'étape « Terminé » revient en Onboarding, sinon son étape ne bouge pas |
+| client déjà relié à cette affaire, re-signée après avoir été perdue ou ressortie de « Gagné » | archivé ou à l'étape « Terminé » (même si une étape a été ajoutée après elle), il revient en Onboarding ; en cours de mission, il ne bouge pas |
 | même nom seulement, ou plusieurs clients possibles | attend : l'administrateur choisit « Relier » ou « Créer un autre client » |
 | aucun nom connu | attend : « Renseigne le nom ou l'entreprise du contact » ; la fiche contact complétée, le client est créé |
 | client relié, supprimé depuis | ne le recrée jamais tout seul : « Recréer le client » ou « Ignorer » |

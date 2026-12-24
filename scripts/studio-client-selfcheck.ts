@@ -232,6 +232,15 @@ type Fake = ReturnType<typeof fakeStudio>;
     ok("… elle garde son client : un clic le rouvre, sans doublon", c.actions[0].clientId === "st-1" && todo[0]?.text === "Relié à « Rouvrir Raté », remis en Onboarding" && (await w.admin(p.id)).restarted && w.fake.clients.length === 1 && w.fake.clients[0].stage === "onboarding", [c, todo]);
   }
 
+  { const reopened = async (keys: string[], stage: string) => {
+      const fake = fakeStudio([{ name: "Étapes", email: "etapes@x.fr", stage }]); fake.db.stages.splice(0, 9, ...keys.map((key) => ({ key, label: key })));
+      const w = await world(fake), p = await w.lead({ name: "Étapes", email: "etapes@x.fr" }); return (await w.change(p.id, { outcome: "signe" }))?.restarted;
+    };
+    const more = ["onboarding", "in_progress", "completed", "fidelisation"];
+    ok("étape ajoutée après « Terminé » : « Terminé » est toujours la fin, l'étape ajoutée ne l'est pas", await reopened(more, "completed") === true && await reopened(more, "fidelisation") === false);
+    ok("« Terminé » retirée du pipeline : un client « En cours » ne bouge pas, une étape de fin maison compte", await reopened(["onboarding", "in_progress"], "in_progress") === false && await reopened(["onboarding", "in_progress", "fini"], "fini") === true);
+  }
+
   console.log("Client supprimé dans Studio");
   { const w = await world(), p = await w.lead({ name: "Parti", email: "parti@x.fr" });
     await w.change(p.id, { outcome: "signe" }); w.fake.clients.length = 0; w.fake.contactEmails.length = 0;

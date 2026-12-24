@@ -107,8 +107,17 @@ const emailOf = (p: Pick<Prospect, "email">, c: Pick<Contact, "email"> | null) =
 
 /** L'étape où démarre un client : « Onboarding », ou la première si elle a été retirée du pipeline de Studio. */
 export const startStage = (stages: StudioStage[]): StudioStage | null => stages.find((s) => s.key === "onboarding") ?? stages[0] ?? null;
-/** Archivé, ou à la dernière étape du pipeline : la mission est finie, une nouvelle signature la rouvre. */
-const finished = (c: StudioClient, stages: StudioStage[]) => c.status === "archived" || (stages.length > 1 && c.stage === stages[stages.length - 1].key && c.stage !== startStage(stages)?.key);
+/**
+ * L'étape où une mission est finie : « Terminé », même si une étape a été ajoutée après elle. Retirée du pipeline, c'est la
+ * dernière, sauf « En cours » ou celle du démarrage (null : aucune étape ne dit qu'une mission est finie).
+ */
+const endStage = (stages: StudioStage[]): string | null => {
+  if (stages.some((s) => s.key === "completed")) return "completed";
+  const last = stages.at(-1)?.key;
+  return last && last !== "in_progress" && last !== startStage(stages)?.key ? last : null;
+};
+/** Archivé, ou mission finie : une nouvelle signature la rouvre. */
+const finished = (c: StudioClient, stages: StudioStage[]) => c.status === "archived" || (!!c.stage && c.stage === endStage(stages));
 const sameName = (c: StudioClient, name: string) => { const s = slugify(name); return s ? c.slug === s || slugify(c.name) === s : c.name.trim().toLowerCase() === name.trim().toLowerCase(); };
 function freeSlug(base: string, clients: StudioClient[]): string {
   const taken = new Set(clients.map((c) => c.slug));
