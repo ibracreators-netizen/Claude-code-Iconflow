@@ -71,8 +71,8 @@ export const sendsProspectEmails = (s: AutomationSettings) => (s.no_booking.enab
 export interface Effects {
   /** Email interne à un membre de l'équipe (rappel au closer). */
   notifyMember(member: Member, subject: string, lines: Array<[string, string | null]>): Promise<{ status: string; error?: string }>;
-  /** Crée ou relie le client dans Studio (règle 6). Absent (import d'historique, lecture seule) : la signature n'écrit rien dans Studio. */
-  studioClient?(prospect: Prospect): Promise<StudioResult>;
+  /** Crée ou relie le client dans Studio (règle 6). `resigned` : l'affaire n'était pas signée juste avant. Absent (import d'historique, lecture seule) : la signature n'écrit rien dans Studio. */
+  studioClient?(prospect: Prospect, opts?: { resigned: boolean }): Promise<StudioResult>;
   now(): Date;
 }
 export interface AutomationContext { settings: AutomationSettings; members: Member[]; effects: Effects }
@@ -183,7 +183,7 @@ async function signedRule(db: Db, before: Prospect, after: Prospect, c: Automati
   let studio: StudioResult | null = null;
   if (!automatic && propose_client) { try { if ((await propose(db, after.id)).status === "en_attente") studio = studioResult("propose", { teamReason: "L'administrateur doit valider le client" }); } catch { /* table absente : la signature reste enregistrée */ } }
   await once(db, "signed", after.id, after.id, async () => ({ action: [moved ? "Passé en « Gagné »" : marked ? "Issue « Signé » posée" : "Déjà en « Gagné »", studio ? "création du client proposée dans Studio (en attente de validation)" : null].filter(Boolean).join(" · ") }));
-  if (automatic) studio = await c.effects.studioClient!(after);
+  if (automatic) studio = await c.effects.studioClient!(after, { resigned: !isSigned(before, stages) });
   return studio;
 }
 const isWon = (p: Prospect, stages: Stage[]) => stages.some((s) => s.kind === "gagne" && s.id === p.stage_id);

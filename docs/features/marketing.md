@@ -911,6 +911,7 @@ enregistrée quand même ; l'erreur s'affiche pour l'administrateur, qui réessa
 | Dans Studio | Ce que fait l'app |
 | --- | --- |
 | même e-mail (fiche client ou un de ses contacts, sans tenir compte des majuscules) | relie ; un client archivé ou à la dernière étape revient en Onboarding, sinon son étape ne bouge pas |
+| client déjà relié à cette affaire, re-signée après avoir été perdue ou ressortie de « Gagné » | archivé ou à la dernière étape, il revient en Onboarding ; en cours de mission, il ne bouge pas |
 | même nom seulement, ou plusieurs clients possibles | attend : l'administrateur choisit « Relier » ou « Créer un autre client » |
 | aucun nom connu | attend : « Renseigne le nom ou l'entreprise du contact » ; la fiche contact complétée, le client est créé |
 | client relié, supprimé depuis | ne le recrée jamais tout seul : « Recréer le client » ou « Ignorer » |
@@ -924,8 +925,9 @@ enregistrée quand même ; l'erreur s'affiche pour l'administrateur, qui réessa
   signé HT avec le droit Facturation ; lien vers le prospect avec le droit Prospects).
 
 **Réglage et rattrapage.** *Marketing › Réglages › Intégrations › IconFlow Studio*, administrateur seulement :
-l'interrupteur « Créer le client dans Studio dès qu'un prospect est signé » (allumé au départ ; coupé, chaque client
-attend une validation sur la fiche du prospect), le dernier envoi, et « À rattraper » : les ventes signées sans client,
+l'interrupteur « Créer le client dans Studio dès qu'un prospect est signé » (allumé au départ ; coupé, l'app n'écrit plus
+rien d'elle-même dans Studio : chaque client attend une validation sur la fiche du prospect, et un client fini dont
+l'affaire est re-signée se remet en Onboarding à la main), le dernier envoi, et « À rattraper » : les ventes signées sans client,
 avec ce qui sera créé, relié ou bloqué avant de confirmer. Les ventes venues de GoHighLevel n'y sont pas cochées d'avance.
 
 **Suppressions.** Supprimer un prospect ne supprime jamais le client. Supprimer le client dans Studio laisse la fiche

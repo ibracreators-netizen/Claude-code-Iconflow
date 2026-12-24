@@ -9,6 +9,7 @@
  * Le lien vit dans marketing_client_proposals, une ligne par prospect, sans colonne ajoutée :
  *   en_attente, sans date de décision   → à créer (ou bloqué : la raison est recalculée à la lecture)
  *   en_attente, avec date de décision   → réservé depuis cette date : un passage est en train de créer
+ *   en_attente, avec client_id          → à relier de nouveau à ce client (affaire re-signée, client pas encore rouvert)
  *   cree + client_id                    → relié (le client a pu être supprimé depuis dans Studio)
  *   ignoree                             → écarté par l'administrateur
  */
@@ -84,6 +85,8 @@ export async function propose(db: Db, prospectId: string): Promise<Proposal> {
   try { return await db.insert<Proposal>(TABLE, { prospect_id: prospectId, status: "en_attente" }); }
   catch (e) { const other = await proposalOf(db, prospectId); if (other) return other; throw e; }
 }
+/** Rendue à l'administrateur : à traiter, réservée par personne. Le client éventuel (`client_id`) reste noté. */
+const WAITING = { status: "en_attente", decided_by: null, decided_at: null } as const;
 /** « Cette ligne, encore dans l'état où je l'ai lue » : la condition des écritures qui réservent ou décident. */
 const unchanged = (row: Proposal): Filter[] => [["eq", "id", row.id], ["eq", "status", row.status], row.decided_at ? ["eq", "decided_at", row.decided_at] : ["null", "decided_at"]];
 
@@ -113,10 +116,10 @@ function freeSlug(base: string, clients: StudioClient[]): string {
 }
 
 /**
- * Décide sans rien écrire. Dans l'ordre : le client déjà relié à une autre affaire du même contact, puis le client au
+ * Décide sans rien écrire. Dans l'ordre : le client qu'a déjà eu cette affaire (`own`), celui relié à une autre affaire du même contact, puis le client au
  * même e-mail (le sien, puis celui d'un de ses contacts). Le même nom seul ne suffit pas : l'administrateur choisit.
  */
-export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email" | "contact_id">; contact: Pick<Contact, "company" | "name" | "email"> | null; studio: StudioSnapshot; siblings?: string[]; choice?: StudioChoice | null }): StudioPlan {
+export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email" | "contact_id">; contact: Pick<Contact, "company" | "name" | "email"> | null; studio: StudioSnapshot; own?: string | null; siblings?: string[]; choice?: StudioChoice | null }): StudioPlan {
   const { prospect, contact, studio, choice } = input, { clients, stages } = studio;
   const name = clientNameOf(prospect, contact), email = emailOf(prospect, contact);
   const link = (client: StudioClient): StudioPlan => ({ kind: "relier", client, restart: finished(client, stages) });
@@ -133,7 +136,7 @@ export function planFor(input: { prospect: Pick<Prospect, "id" | "name" | "email
       const ids = new Set(studio.contactEmails.filter((c) => is(c.email)).map((c) => c.client_id));
       return clients.filter((c) => ids.has(c.id));
     };
-    for (const found of [clients.filter((c) => input.siblings?.includes(c.id)), email ? withEmail() : []]) {
+    for (const found of [clients.filter((c) => c.id === input.own), clients.filter((c) => input.siblings?.includes(c.id)), email ? withEmail() : []]) {
       if (!found.length) continue;
       const one = found.length === 1 ? found[0] : name ? found.find((c) => sameName(c, name)) : undefined;
       return one ? link(one) : { kind: "choix", why: "email", candidates: found };
@@ -177,6 +180,8 @@ export interface EnsureOptions {
   /** L'administrateur qui a cliqué : auteur dans la chronologie. Absent : le système. */
   author?: string | null;
   choice?: StudioChoice | null;
+  /** Cette affaire n'était pas signée juste avant : si son client a fini sa mission, il est rouvert. */
+  resigned?: boolean;
   now?: () => Date;
 }
 
@@ -204,7 +209,8 @@ async function siblingClients(db: Db, prospect: Pick<Prospect, "id" | "contact_i
 }
 /** Ce que donnerait un clic maintenant, pour ce prospect (fiche). Rien n'est écrit. */
 export async function planOf(db: Db, prospect: Prospect, contact: Contact | null, studio: StudioSnapshot): Promise<StudioPlan> {
-  return planFor({ prospect, contact, studio, siblings: await siblingClients(db, prospect) });
+  const [row, siblings] = await Promise.all([proposalOf(db, prospect.id), siblingClients(db, prospect)]);
+  return planFor({ prospect, contact, studio, own: row?.client_id, siblings });
 }
 
 /**
@@ -218,10 +224,11 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
   const prospect = await db.get<Prospect>("marketing_prospects", prospectId);
   if (!prospect) throw new Error("Prospect introuvable.");
   const [contact, stages] = await Promise.all([prospect.contact_id ? db.get<Contact>("marketing_contacts", prospect.contact_id) : null, listStages(db, { includeInactive: true })]);
-  const failed = async (e: unknown) => {
+  /** `reopened` : ce client existe déjà, c'est sa remise au démarrage qui n'a pas marché. */
+  const failed = async (e: unknown, reopened?: { client: StudioClient; stage: string }) => {
     const reason = messageOf(e) || "erreur inconnue";
-    await trace(db, prospectId, now(), { ok: false, action: "Client pas créé dans Studio : une erreur est survenue", detail: reason, author });
-    return studioResult("erreur", { reason, teamReason: "L'administrateur doit finir la création du client" });
+    await trace(db, prospectId, now(), { ok: false, action: `Client pas ${reopened ? `remis en ${reopened.stage}` : "créé"} dans Studio : une erreur est survenue`, detail: reason, author });
+    return studioResult("erreur", { reason, teamReason: `L'administrateur doit ${reopened ? "rouvrir le" : "finir la création du"} client`, clientName: reopened?.client.name ?? null, stage: reopened?.stage ?? null });
   };
 
   for (let turn = 0; turn < 5; turn++) {
@@ -229,9 +236,16 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
     // relié est alors forcément vu.
     const [row, siblings] = await Promise.all([propose(db, prospectId), siblingClients(db, prospect)]);
     let snap: StudioSnapshot;
-    try { snap = await studio.snapshot(); } catch (e) { return failed(e); }
+    try { snap = await studio.snapshot(); } catch (e) {
+      // Affaire re-signée : sans réponse de Studio, on ne sait pas s'il faut rouvrir son client. Elle attend l'administrateur.
+      if (opts.resigned && row.status === "cree" && row.client_id) await db.updateWhere(TABLE, unchanged(row), WAITING).catch(() => undefined);
+      return failed(e);
+    }
     const link = linkOf(row, snap.clients, now());
-    if (link.kind === "relie") return studioResult("deja", { clientId: link.client.id, clientName: link.client.name, stage: stageLabelOf(link.client, snap.stages) });
+    const start = startStage(snap.stages);
+    // Re-signée alors que son client est archivé ou à la dernière étape : il repart au démarrage. En cours de mission, il ne bouge pas.
+    const reopen = link.kind === "relie" && !!opts.resigned && !!start && finished(link.client, snap.stages) ? link.client : null;
+    if (link.kind === "relie" && !reopen) return studioResult("deja", { clientId: link.client.id, clientName: link.client.name, stage: stageLabelOf(link.client, snap.stages) });
     if (link.kind === "en_cours") {
       if (!admin || !link.stuck) return studioResult("en_cours", { teamReason: "La création du client est en cours" });
       // Réservation restée en plan : l'administrateur la rend, puis on reprend normalement.
@@ -243,7 +257,7 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
     if (!admin && (link.kind === "supprime" || link.kind === "ecarte")) return studioResult(link.kind);
 
     let plan: StudioPlan;
-    try { plan = planFor({ prospect, contact, studio: snap, siblings, choice: opts.choice }); } catch (e) { return studioResult("bloque", { reason: messageOf(e).replace(/\.$/, "") }); }
+    try { plan = reopen ? { kind: "relier", client: reopen, restart: true } : planFor({ prospect, contact, studio: snap, own: row.client_id, siblings, choice: opts.choice }); } catch (e) { return studioResult("bloque", { reason: messageOf(e).replace(/\.$/, "") }); }
     if (plan.kind === "nom" || plan.kind === "choix") {
       if (!admin) await trace(db, prospectId, now(), { ok: false, action: `Client pas encore créé dans Studio. ${blockedText(plan, true)}.` });
       return studioResult("bloque", { reason: blockedText(plan), teamReason: blockedText(plan, true) });
@@ -252,7 +266,6 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
     // Réservation : seule l'écriture qui trouve la ligne encore dans l'état lu l'obtient.
     const [mine] = await db.updateWhere<Proposal>(TABLE, unchanged(row), { status: "en_attente", decided_by: author, decided_at: now().toISOString() });
     if (!mine) continue;
-    const start = startStage(snap.stages);
     // Le lien est posé dès que le client existe. Si la réservation a été reprise entre-temps, il est posé quand même :
     // un client créé pour ce prospect ne doit jamais rester sans lien.
     const attach = async (clientId: string) => {
@@ -263,9 +276,9 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
       if (plan.kind === "relier") {
         if (plan.restart && start) await studio.startAt(plan.client.id, start.key);
         await attach(plan.client.id);
-        await studio.journal(plan.client.id, "Relié à un prospect de Marketing").catch(() => undefined);
-        await trace(db, prospectId, now(), { ok: true, action: `Relié à un client déjà présent dans Studio${plan.restart && start ? ` · remis en ${start.label}` : ""}`, author });
-        return studioResult("relie", { clientId: plan.client.id, clientName: plan.client.name, restarted: plan.restart, stage: plan.restart ? start?.label ?? null : stageLabelOf(plan.client, snap.stages) });
+        await studio.journal(plan.client.id, reopen ? "Nouvelle signature dans Marketing" : "Relié à un prospect de Marketing").catch(() => undefined);
+        await trace(db, prospectId, now(), { ok: true, action: reopen ? `Nouvelle signature : client remis en ${start!.label} dans Studio` : `Relié à un client déjà présent dans Studio${plan.restart && start ? ` · remis en ${start.label}` : ""}`, author });
+        return studioResult(reopen ? "deja" : "relie", { clientId: plan.client.id, clientName: plan.client.name, restarted: plan.restart, stage: plan.restart ? start?.label ?? null : stageLabelOf(plan.client, snap.stages) });
       }
       const client = await studio.createClient({ name: plan.name, slug: plan.slug, email: emailOf(prospect, contact) });
       await attach(client.id);
@@ -274,10 +287,11 @@ export async function ensureStudioClient(db: Db, studio: StudioPort, prospectId:
       return studioResult("cree", { clientId: client.id, clientName: client.name, missing, stage: start?.label ?? null });
     } catch (e) {
       // La réservation est rendue : la proposition reprend l'état d'avant, un nouvel essai est possible tout de suite.
-      await db.updateWhere(TABLE, unchanged(mine), { status: row.status, decided_by: row.decided_by, decided_at: row.decided_at }).catch(() => undefined);
+      // Client à rouvrir : la vente attend l'administrateur, elle garde son client.
+      await db.updateWhere(TABLE, unchanged(mine), reopen ? WAITING : { status: row.status, decided_by: row.decided_by, decided_at: row.decided_at }).catch(() => undefined);
       // Un client du même nom vient d'apparaître : on relit Studio et on décide à nouveau.
       if (isDuplicate(e)) continue;
-      return failed(e);
+      return failed(e, reopen && start ? { client: reopen, stage: start.label } : undefined);
     }
   }
   return studioResult("en_cours", { teamReason: "La création du client est en cours" });
@@ -328,13 +342,13 @@ export function resultText(r: StudioResult, team = false): string {
   switch (r.status) {
     case "cree": return `Client « ${r.clientName} » créé dans Studio,${at || " prêt à démarrer"}.${r.missing.length ? ` Il manque : ${r.missing.join(", ")}.` : ""}`;
     case "relie": return `Relié au client « ${r.clientName} » de Studio${r.restarted ? `, remis${at}` : ""}.`;
-    case "deja": return `Déjà relié au client « ${r.clientName} » de Studio.`;
+    case "deja": return r.restarted ? `Client « ${r.clientName} » de Studio remis${at}.` : `Déjà relié au client « ${r.clientName} » de Studio.`;
     case "propose": return "Client à créer dans Studio : valide-le sur la fiche du prospect.";
     case "bloque": return `Client pas encore créé dans Studio. ${r.reason}.`;
     case "supprime": return "Ce client a été supprimé dans Studio : il n'est pas recréé tout seul.";
     case "ecarte": return "La création du client dans Studio avait été écartée.";
     case "en_cours": return "La création du client dans Studio est déjà en cours.";
-    case "erreur": return `Client pas créé dans Studio. ${r.reason}`;
+    case "erreur": return `${r.clientName ? `Client « ${r.clientName} » pas remis${at}` : "Client pas créé"} dans Studio. ${r.reason}`;
   }
 }
 /** Vrai si le prospect a maintenant son client dans Studio. */
@@ -466,6 +480,7 @@ export async function studioCatchUp(db: Db, studio: StudioSnapshot, now: Date = 
     db.list<Proposal>(TABLE), linkedContacts(db),
   ]);
   const links = new Map(rows.map((r) => [r.prospect_id, linkOf(r, studio.clients, now)]));
+  const own = new Map(rows.map((r) => [r.prospect_id, r.client_id]));
   const when = (p: Prospect) => signedAtOf(p, won) ?? p.created_at;
   const deals = [...new Map([...byOutcome, ...byStage].map((p) => [p.id, p])).values()]
     .filter((p) => isSigned(p, stages) && !["relie", "ecarte"].includes(links.get(p.id)?.kind ?? ""))
@@ -482,7 +497,7 @@ export async function studioCatchUp(db: Db, studio: StudioSnapshot, now: Date = 
     const contact = p.contact_id ? contactOf.get(p.contact_id) ?? null : null, link = links.get(p.id);
     const base = { prospectId: p.id, name: dealNameOf(p, contact), signedAt: signedAtOf(p, won), imported: imported.has(p.id) };
     if (link?.kind === "en_cours") return { ...base, action: "bloque", text: link.stuck ? "La création est restée bloquée" : "Création en cours" };
-    const plan = planFor({ prospect: p, contact, studio: ahead, siblings: p.contact_id ? siblings.filter((s) => s.contact_id === p.contact_id).map((s) => s.client_id) : [] });
+    const plan = planFor({ prospect: p, contact, studio: ahead, own: own.get(p.id), siblings: p.contact_id ? siblings.filter((s) => s.contact_id === p.contact_id).map((s) => s.client_id) : [] });
     if (plan.kind === "nom" || plan.kind === "choix") return { ...base, action: "bloque", text: blockedText(plan) };
     const target: StudioClient = plan.kind === "relier" ? plan.client : { id: `nouveau:${p.id}`, name: plan.name, slug: plan.slug, status: "onboarding", email: emailOf(p, contact), stage: start?.key ?? null };
     if (plan.kind === "creer") { ahead.clients.push(target); soon.add(target.id); }

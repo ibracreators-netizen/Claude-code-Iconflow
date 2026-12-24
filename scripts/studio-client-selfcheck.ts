@@ -60,7 +60,7 @@ type Fake = ReturnType<typeof fakeStudio>;
     const tables: MemoryTables = {}, db = new MemoryDb(tables, null); await ensureStages(db);
     let clock = CLOCK; const now = () => new Date(clock);
     const settings = mergeAutomations({ signed: over });
-    const ctx: AutomationContext = { settings, members, effects: { now, notifyMember: async () => ({ status: "simulee" }), studioClient: (p) => ensureStudioClient(db, fake.port, p.id, { by: "auto", now }) } };
+    const ctx: AutomationContext = { settings, members, effects: { now, notifyMember: async () => ({ status: "simulee" }), studioClient: (p, how) => ensureStudioClient(db, fake.port, p.id, { by: "auto", resigned: how?.resigned, now }) } };
     const lead = async (input: LeadInput) => (await upsertLead(db, { source: "manuel", ...input }, { kind: "cree", label: "Saisie à la main" })).prospect;
     const change = async (id: string, patch: ProspectPatch) => { const c = await updateProspect(db, id, patch, {}); return afterProspectChange(db, c.before, c.after, ctx); };
     const stage = async (key: string) => (await listStages(db)).find((s) => s.key === key)!.id;
@@ -204,6 +204,32 @@ type Fake = ReturnType<typeof fakeStudio>;
     const ra = await w.change(a.id, { outcome: "signe" }), rb = await w.change(b.id, { outcome: "signe" });
     ok("client archivé : restauré et remis en Onboarding", ra?.status === "relie" && ra.restarted && w.fake.clients[0].status === "onboarding" && w.fake.clients[0].stage === "onboarding");
     ok("client à la dernière étape : remis en Onboarding", rb?.status === "relie" && rb.restarted && w.fake.clients[1].stage === "onboarding" && resultText(rb) === "Relié au client « Terminé » de Studio, remis en Onboarding.");
+  }
+
+  for (const [why, end] of [["archivé", { status: "archived" }], ["à la dernière étape", { stage: "completed" }]] as const) {
+    const w = await world(), p = await w.lead({ name: "Revient", email: "revient@x.fr" }); await w.change(p.id, { outcome: "signe" });
+    const c = w.fake.clients[0], tasks = w.fake.tasks.length;
+    Object.assign(c, { status: "active", stage: "production" }); await w.change(p.id, { stage_id: await w.stage("perdu") }); const busy = await w.change(p.id, { stage_id: await w.stage("gagne") });
+    ok(`affaire re-signée, client en cours de mission : il ne bouge pas (${why})`, busy?.status === "deja" && !busy.restarted && c.stage === "production" && c.status === "active");
+    Object.assign(c, end); const was = JSON.stringify(w.fake.clients); await w.change(p.id, { stage_id: await w.stage("perdu") });
+    ok("… perdue : rien ne bouge dans Studio", JSON.stringify(w.fake.clients) === was);
+    const r = await w.change(p.id, { stage_id: await w.stage("gagne") });
+    ok(`affaire re-signée, client relié ${why} : remis en Onboarding, sans doublon`, r?.restarted === true && c.stage === "onboarding" && c.status === "onboarding" && w.fake.clients.length === 1 && w.fake.tasks.length === tasks && (await w.link(p.id)).kind === "relie" && resultText(r) === "Client « Revient » de Studio remis en Onboarding.", r);
+    ok("… et c'est tracé", w.events(p.id, "automatisation").some((e) => (e.data as Row).detail === "Nouvelle signature : client remis en Onboarding dans Studio"));
+    Object.assign(c, end); const ended = JSON.stringify(c);
+    ok("rejouer sans nouvelle signature ne rouvre rien", (await w.auto(p.id)).restarted === false && JSON.stringify(c) === ended);
+  }
+  { const w = await world(), p = await w.lead({ name: "Déjà Gagné", email: "deja@x.fr" }); await w.change(p.id, { outcome: "signe" });
+    await w.db.update("marketing_prospects", p.id, { outcome: null }); Object.assign(w.fake.clients[0], { stage: "completed", status: "active" });
+    const r = await w.change(p.id, { outcome: "signe" });
+    ok("issue « Signé » redite sur une affaire déjà en « Gagné » : ce n'est pas une nouvelle signature", r?.status === "deja" && w.fake.clients[0].stage === "completed");
+  }
+  { const w = await world(), p = await w.lead({ name: "Rouvrir Raté", email: "rate@x.fr" }); await w.change(p.id, { outcome: "signe" }); await updateContact(w.db, p.contact_id!, { email: "autre@x.fr", name: "Autre Nom" });
+    Object.assign(w.fake.clients[0], { status: "archived" }); await w.change(p.id, { stage_id: await w.stage("perdu") }); w.fake.broken.startAt = "réseau coupé";
+    const r = await w.change(p.id, { stage_id: await w.stage("gagne") });
+    ok("Studio en panne au moment de rouvrir : dit en clair, et la vente attend l'administrateur", r?.status === "erreur" && resultText(r) === "Client « Rouvrir Raté » pas remis en Onboarding dans Studio. réseau coupé" && (await w.link(p.id)).kind === "attente", r);
+    delete w.fake.broken.startAt; const c = (await w.card(p.id))!, todo = await studioCatchUp(w.db, await w.port.snapshot(), w.now());
+    ok("… elle garde son client : un clic le rouvre, sans doublon", c.actions[0].clientId === "st-1" && todo[0]?.text === "Relié à « Rouvrir Raté », remis en Onboarding" && (await w.admin(p.id)).restarted && w.fake.clients.length === 1 && w.fake.clients[0].stage === "onboarding", [c, todo]);
   }
 
   console.log("Client supprimé dans Studio");

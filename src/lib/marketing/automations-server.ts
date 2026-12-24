@@ -25,7 +25,7 @@ export async function automationContext(db: Db, opts: ContextOptions = {}): Prom
     effects: {
       now: () => new Date(),
       notifyMember: async (member, subject, lines) => (member.email ? sendInternalAlert([member.email], `Iconflow Marketing : ${subject}`, lines, { key: `auto:${member.id}:${subject}:${new Date().toISOString().slice(0, 13)}` }) : { status: "aucun_destinataire" }),
-      studioClient: async (prospect) => (opts.studioUntil !== undefined && Date.now() > opts.studioUntil ? studioResult("propose") : sendToStudio(db, prospect, { by: "auto", session: opts.session, members })),
+      studioClient: async (prospect, how) => (opts.studioUntil !== undefined && Date.now() > opts.studioUntil ? studioResult("propose") : sendToStudio(db, prospect, { by: "auto", resigned: how?.resigned, session: opts.session, members })),
     },
   };
 }

@@ -1021,9 +1021,9 @@ async function automate(ctx: ApiContext, fn: (a: AutomationContext) => Promise<u
       settings: await automationSettings(ctx.systemDb), members,
       effects: {
         now: ctx.now, notifyMember: async () => ({ status: "desactivee" }),
-        studioClient: async (p) => {
+        studioClient: async (p, how) => {
           const via = `${viaMarketing(members.find((m) => m.id === p.closer_id)?.name)} · ${VIA}`;
-          const res = await ensureStudioClient(ctx.systemDb, studioPort(() => ctx.studioStore?.(via) ?? ctx.store), p.id, { by: "auto", now: ctx.now });
+          const res = await ensureStudioClient(ctx.systemDb, studioPort(() => ctx.studioStore?.(via) ?? ctx.store), p.id, { by: "auto", resigned: how?.resigned, now: ctx.now });
           if (res.status === "erreur") ctx.logError?.(`[api] client dans Studio : ${res.reason}`);
           return res;
         },
