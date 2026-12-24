@@ -171,6 +171,22 @@ export function outstanding<T extends Piece>(ledger: Ledger<T>): { due: number; 
   return { due: sum(open.map((v) => v.due)), dueCount: open.length, late: sum(late.map((v) => v.due)), waiting: sum(open.filter((v) => v.state !== "en_retard").map((v) => v.due)), lateCount: late.length, refund: sum(ledger.views.map((v) => v.refund)) };
 }
 
+export interface PieceTotals {
+  /** Pièces émises : ce sont elles que comptent les montants. */
+  count: number; ht: number; tva: number; ttc: number; paid: number; credited: number; due: number; late: number; lateCount: number; undetailed: number; refund: number;
+  /** À part : brouillons (avec leur montant) et pièces annulées ou refusées. */
+  drafts: number; draftHt: number; draftTtc: number; cancelled: number;
+}
+/** Totaux d'une liste de pièces du même type, celle affichée filtres compris. Un avoir y garde son montant positif. */
+export function pieceTotals<T extends Piece>(views: readonly InvoiceView<T>[]): PieceTotals {
+  const on = views.filter((v) => isIssued(v.invoice)), draft = views.filter((v) => v.invoice.status === "brouillon"), late = on.filter((v) => v.state === "en_retard");
+  return {
+    count: on.length, ht: sum(on.map((v) => v.ht)), tva: sum(on.map((v) => v.tva)), ttc: sum(on.map((v) => v.ttc)), paid: sum(on.map((v) => v.paid)), credited: sum(on.map((v) => v.credited)), due: sum(on.map((v) => v.due)),
+    late: sum(late.map((v) => v.due)), lateCount: late.length, undetailed: sum(on.map((v) => v.undetailed)), refund: sum(on.map((v) => v.refund)),
+    drafts: draft.length, draftHt: sum(draft.map((v) => v.ht)), draftTtc: sum(draft.map((v) => v.ttc)), cancelled: views.length - on.length - draft.length,
+  };
+}
+
 /** Coût d'une dépense pour l'agence : HT quand la TVA se récupère, TTC en franchise de TVA. */
 export const expenseCost = (e: Pick<Expense, "amount_ht" | "amount_ttc">, prefs: Pick<FinancePrefs, "vat_exempt">): number => (prefs.vat_exempt ? e.amount_ttc : e.amount_ht);
 export function spent(expenses: readonly Expense[], r: Range, prefs: Pick<FinancePrefs, "vat_exempt">): { cost: number; ttc: number; paidCost: number; toPay: number; byCategory: { category: string; cost: number }[] } {
@@ -365,6 +381,8 @@ export function retainersToInvoice(clients: readonly FinanceClient[], invoices: 
   const done = new Set(invoices.filter((i) => i.type === "facture" && i.status !== "annulee" && !i.prospect_id && i.issue_date.startsWith(month)).map((i) => i.client_id));
   return clients.filter((c) => c.status === "active" && c.retainer > 0 && !done.has(c.id) && c.created_at.slice(0, 7) <= month && (!c.contract_end || c.contract_end.slice(0, 7) >= month));
 }
+/** Total HT des forfaits mensuels de ces clients. */
+export const retainersTotal = (clients: readonly Pick<FinanceClient, "retainer">[]): number => sum(clients.map((c) => c.retainer));
 /** Brouillons dont la date prévue est arrivée (échéances d'une vente, forfaits préparés). */
 export const draftsToIssue = (ledger: Ledger): InvoiceView[] => ledger.views.filter((v) => v.invoice.type === "facture" && v.invoice.status === "brouillon" && v.ttc > 0 && v.invoice.issue_date <= ledger.today).sort((a, b) => a.invoice.issue_date.localeCompare(b.invoice.issue_date));
 
