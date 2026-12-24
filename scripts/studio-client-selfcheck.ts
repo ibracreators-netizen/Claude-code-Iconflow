@@ -142,6 +142,13 @@ type Fake = ReturnType<typeof fakeStudio>;
     const both = await Promise.all([w.auto(a.id), w.auto(b.id)]);
     ok("deux affaires de la même personne signées en même temps : un client, deux liens", w.fake.clients.length === 1 && both.map((r) => r.status).sort().join() === "cree,relie" && both[0].clientId === both[1].clientId, both.map((r) => r.status));
   }
+  // Sans e-mail, seul le lien entre les deux affaires (le même contact) peut les réunir ; et « 東京 » ne donne aucun repère.
+  for (const name of ["Sans E-mail", "東京"]) {
+    const w = await world(), a = await w.lead({ name, phone: "0612121212" });
+    const b = (await upsertLead(w.db, { name, phone: "0612121212", newDeal: true }, { kind: "cree", label: "Seconde affaire" })).prospect;
+    const both = await Promise.all([w.auto(a.id), w.auto(b.id)]);
+    ok(`… même sans e-mail (« ${name} ») : un seul client`, a.id !== b.id && a.contact_id === b.contact_id && w.fake.clients.length === 1 && both.map((r) => r.status).sort().join() === "cree,relie", both.map((r) => r.status));
+  }
 
   console.log("Doublons");
   { const fake = fakeStudio([{ name: "Lashéa", slug: "lashea", email: "Camille@Lashea.FR", stage: "production" }]);
