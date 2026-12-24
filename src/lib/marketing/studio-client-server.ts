@@ -116,7 +116,7 @@ export async function studioSettings(crm: Crm): Promise<StudioSettings> {
 }
 
 /** Carte « Vient de Marketing » de la fiche client de Studio, réduite aux droits du lecteur. */
-export interface MarketingOrigin { name: string; signed: boolean; signedAt: string | null; closer: string | null; setter: string | null; amount: number | null; showAmount: boolean; href: string | null }
+export interface MarketingOrigin { name: string; signed: boolean; signedAt: string | null; closer: string | null; setter: string | null; amount: number | null; showAmount: boolean; href: string | null; /** La vente, pour le lien vers Finance (la page vérifie le droit). null : pas signée. */ saleId: string | null }
 export async function marketingOrigins(session: Session, clientId: string): Promise<MarketingOrigin[]> {
   const me = session.profile;
   // Lecture par la clé service : le droit d'ouvrir cette fiche est vérifié ici aussi, pas seulement par la page.
@@ -128,7 +128,7 @@ export async function marketingOrigins(session: Session, clientId: string): Prom
     if (!rows.length) return [];
     const team = await studioTeam(), name = (id: string | null) => (id ? team.get(id) ?? null : null);
     const showAmount = canAccess(me, "factures"), open = canAccess(me, "marketing_prospects");
-    return rows.map((r) => ({ name: r.name, signed: r.signed, signedAt: r.signedAt, closer: name(r.closerId), setter: name(r.setterId), amount: showAmount ? r.amount : null, showAmount, href: open ? `/marketing/crm/${r.prospectId}` : null }));
+    return rows.map((r) => ({ name: r.name, signed: r.signed, signedAt: r.signedAt, closer: name(r.closerId), setter: name(r.setterId), amount: showAmount ? r.amount : null, showAmount, href: open ? `/marketing/crm/${r.prospectId}` : null, saleId: r.signed ? r.prospectId : null }));
   } catch (e) { console.error("[studio] origine Marketing :", e instanceof Error ? e.message : e); return []; }
 }
 /** Noms de l'équipe, comptes désactivés compris (un closer parti reste celui qui a signé). */

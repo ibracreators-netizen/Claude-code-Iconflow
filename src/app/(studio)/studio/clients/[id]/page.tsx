@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, BookOpenText, Clapperboard, ExternalLink, FileText, FolderOpen, MessageSquare, Plus, Receipt } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpenText, Clapperboard, ExternalLink, FileText, FolderOpen, MessageSquare, Plus, Receipt } from "lucide-react";
 import { requireAgency } from "@/lib/auth/session";
 import { allowedModules, hasFullAccess, type ModuleKey } from "@/lib/permissions";
 import { marketingOrigins } from "@/lib/marketing/studio-client-server";
@@ -8,6 +8,7 @@ import { fmt } from "@/lib/utils";
 import { BRIEF_KIND, DOC_KIND, LIVRABLE_KIND, INVOICE_TYPE, SEGMENTS, computeKpis } from "@/lib/data/types";
 import { emptyLedger, invoiceLedger, pieceState } from "@/lib/data/invoices";
 import { collected, outstanding } from "@/lib/finance/calc";
+import { financeLinks } from "@/lib/finance/sync-server";
 import { displayNumber } from "@/lib/finance/rules";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -46,11 +47,12 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const client = await store.client(id);
   if (!client) notFound();
   const only = <T,>(ok: boolean, load: () => Promise<T[]>) => (ok ? load() : Promise.resolve([] as T[]));
-  const [management, contacts, briefs, livrables, documents, files, invoices, activity, messages, metrics, profiles, stages, avatars, shares, origins] = await Promise.all([
+  const [management, contacts, briefs, livrables, documents, files, invoices, activity, messages, metrics, profiles, stages, avatars, shares, origins, finance] = await Promise.all([
     store.management(), store.contacts(id), only(can("briefs"), () => store.briefs({ clientId: id, includeArchived: true })), only(can("livrables"), () => store.livrables({ clientId: id })),
     only(can("documents"), () => store.documents({ clientId: id })), only(can("fichiers"), () => store.files({ clientId: id })), can("factures") ? invoiceLedger(store, { clientId: id }) : emptyLedger(),
     store.activity({ clientId: id, limit: 30 }), only(can("messages"), () => store.messages(id, 5)), only(can("performance"), () => store.metrics({ clientId: id, from: daysAgoIso(90) })), store.profiles(),
     store.stages(), store.avatars(id), store.shareLinks(id), tab === "apercu" ? marketingOrigins(store.session, id) : Promise.resolve([]),
+    financeLinks(store.session.profile),
   ]);
   const firstStage = stages[0]?.key ?? "onboarding";
   const saved = management.find((m) => m.client_id === id);
@@ -63,6 +65,8 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const castingLink = activeCasting ? { id: activeCasting.id, token: activeCasting.token } : null;
   const counts: Record<Tab, number | null> = { apercu: null, contacts: contacts.length, avatars: avatars.length, briefs: briefs.filter((b) => b.status !== "archived").length, livrables: livrables.length, documents: documents.length, fichiers: files.length, factures: invoices.views.length, partages: shares.filter((s) => !s.revoked_at).length, activite: null };
   const href = (t: Tab) => `/studio/clients/${id}${t === "apercu" ? "" : `?tab=${t}`}`;
+  // Le même calcul que la fiche du client dans Finance, au centime.
+  const paid = collected(invoices, { from: "0000-01-01", to: "9999-12-31" }).ttc, open = outstanding(invoices);
   const site = client.website ? client.website.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
 
   return (
@@ -137,7 +141,20 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 </dl>
               </CardBody>
             </Card>
-            <MarketingOriginCard deals={origins} />
+            {invoices.views.length ? (
+              <Card>
+                <CardHeader title="Facturation" action={<Link href={href("factures")} className="text-[13px] font-medium text-accent-2 hover:underline">Factures</Link>} />
+                <CardBody>
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-[13.5px]">
+                    <dt className="text-muted">Encaissé TTC</dt><dd className="text-right tabular font-medium">{fmt.eurCents(paid)}</dd>
+                    <dt className="text-muted">Reste dû</dt><dd className="text-right tabular font-medium">{fmt.eurCents(open.due)}</dd>
+                    {open.late > 0 ? <><dt className="text-muted">Dont en retard</dt><dd className="text-right tabular font-medium text-danger">{fmt.eurCents(open.late)}</dd></> : null}
+                  </dl>
+                  {finance.clients ? <a href={`/finance/clients/${id}`} className="mt-1 inline-flex min-h-10 items-center gap-1 text-[13px] font-medium text-accent-2 hover:underline">Ouvrir dans Finance<ArrowUpRight className="size-3.5" /></a> : null}
+                </CardBody>
+              </Card>
+            ) : null}
+            <MarketingOriginCard deals={origins} finance={finance.ventes} />
             <Card>
               <CardHeader title="Contacts" action={<Link href={href("contacts")} className="text-[13px] font-medium text-accent-2 hover:underline">Gérer</Link>} />
               <CardBody className="space-y-2">
@@ -196,7 +213,10 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       {tab === "factures" ? (
         <Card className="overflow-hidden">
-          <CardHeader title="Facturation" description={`Encaissé : ${fmt.eur(collected(invoices, { from: "0000-01-01", to: "9999-12-31" }).ttc)} TTC · Reste dû : ${fmt.eur(outstanding(invoices).due)}`} action={<Link href={`/studio/factures?new=1&client=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-fg"><Plus className="size-3.5" />Facture</Link>} />
+          <CardHeader title="Facturation" description={`Encaissé : ${fmt.eurCents(paid)} TTC · Reste dû : ${fmt.eurCents(open.due)}`} action={<div className="flex flex-wrap justify-end gap-2">
+            {finance.clients ? <a href={`/finance/clients/${id}`} className="inline-flex h-10 items-center gap-1.5 rounded-sm bg-surface-2 px-3 text-[13px] font-medium hairline sm:h-8">Finance<ArrowUpRight className="size-3.5" /></a> : null}
+            <Link href={`/studio/factures?new=1&client=${id}`} className="inline-flex h-10 items-center gap-1.5 rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-fg sm:h-8"><Plus className="size-3.5" />Facture</Link>
+          </div>} />
           {invoices.views.length ? <div className="overflow-x-auto"><table className="w-full text-[13.5px]"><thead><tr><Th>Numéro</Th><Th className="hidden sm:table-cell">Type</Th><Th className="hidden sm:table-cell">Émise</Th><Th className="hidden sm:table-cell">Échéance</Th><Th className="text-right">TTC</Th><Th className="hidden text-right sm:table-cell">Reste dû</Th><Th>État</Th></tr></thead><tbody>
             {invoices.views.map((v) => { const i = v.invoice; return <Tr key={i.id}><Td className="whitespace-nowrap"><Link href={`/studio/factures/${i.id}`} className="font-mono text-[12.5px] font-medium hover:text-accent-2">{displayNumber(i)}</Link></Td><Td className="hidden text-fg-2 sm:table-cell">{INVOICE_TYPE[i.type]}</Td><Td className="hidden text-fg-2 sm:table-cell">{fmt.date(i.issue_date)}</Td><Td className="hidden text-fg-2 sm:table-cell">{i.type === "avoir" ? "—" : fmt.date(i.due_date)}</Td><Td className="whitespace-nowrap text-right tabular font-medium">{fmt.eurCents(i.type === "avoir" ? -v.ttc : v.ttc)}</Td><Td className="hidden whitespace-nowrap text-right tabular sm:table-cell">{v.due ? fmt.eurCents(v.due) : <span className="text-muted-2">—</span>}</Td><Td><InvoiceState state={pieceState(v, invoices)} /></Td></Tr>; })}
           </tbody></table></div> : <EmptyState icon={Receipt} title="Aucune facture" />}

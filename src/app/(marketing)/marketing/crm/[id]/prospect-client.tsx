@@ -38,6 +38,8 @@ export interface ProspectViewProps {
   history: React.ReactNode;
   /** Carte « Client dans Studio ». null : rien à montrer. */
   studio: StudioCardData | null;
+  /** Bloc « Facturation » (administrateur, vente signée), rendu côté serveur. */
+  billing: React.ReactNode;
 }
 
 /* ─────────────────────────── Formulaire « Modifier » ─────────────────────────── */
@@ -182,6 +184,7 @@ export function ProspectView(props: ProspectViewProps) {
           </div>
 
           <div className={cn("max-lg:mt-4", tab !== "infos" && "max-lg:hidden")} role="tabpanel" aria-label={TAB_LABEL.infos}>
+            {props.billing}
             <InfoPanel p={p} contact={contact} name={name} stage={stage} stages={stages} members={members} perms={perms} timezone={timezone} contactHref={contactHref}
               form={form} setForm={setForm} onEdit={() => setForm(formOf(p, name))} onSave={save} saving={pending} />
             {props.studio?.early ? <StudioCard prospectId={p.id} card={props.studio} contactHref={contactHref} narrow className="mt-4" /> : null}

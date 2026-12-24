@@ -2,8 +2,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowLeft, Ban, CheckCircle2, Lock, PencilLine, Plus, Printer, Save, Send, Trash2, Undo2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowLeft, ArrowUpRight, Ban, CheckCircle2, Lock, PencilLine, Plus, Printer, Save, Send, Trash2, Undo2 } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Field, Input, Textarea } from "@/components/ui/input";
@@ -14,7 +14,7 @@ import type { PieceActions, PieceState } from "@/lib/data/invoices";
 import { lineHt } from "@/lib/data/money";
 import { INVOICE_TYPE, invoiceTotals, type Client, type Invoice, type InvoiceLine, type InvoiceType } from "@/lib/data/types";
 import { changedFields, displayNumber, isProvisional } from "@/lib/finance/rules";
-import { fmt, uid } from "@/lib/utils";
+import { cn, fmt, uid } from "@/lib/utils";
 import { ACTION_WORDS, InvoiceMenu, TOUCH, otherwise, usePiece } from "../_components/invoice-actions";
 
 type State = { key: PieceState; label: string };
@@ -28,7 +28,7 @@ const filled = (l: InvoiceLine) => !!l.label.trim() || l.unit_price !== 0;
 const BTN = "h-10 sm:h-8", GRID = "sm:grid-cols-[minmax(0,1fr)_64px_108px_64px_100px]", EDIT_GRID = "sm:grid-cols-[minmax(0,1fr)_64px_108px_64px_100px_32px]";
 const day = (d: string) => fmt.date(d, { day: "numeric", month: "short", year: "numeric" });
 
-export function InvoiceEditor({ invoice, client, state, can, money, links, finance }: { invoice: Invoice; client: Client | null; state: State; can: PieceActions; money: Money | null; links: LinkedPiece[]; finance: boolean }) {
+export function InvoiceEditor({ invoice, client, state, can, money, links, finance, creditable, sale }: { /** On peut encore faire un avoir, dans Finance. */ creditable: boolean; /** Vente signée reliée, si ce compte peut l'ouvrir. */ sale: string | null; invoice: Invoice; client: Client | null; state: State; can: PieceActions; money: Money | null; links: LinkedPiece[]; finance: boolean }) {
   const { move, setAsk, dialog, pending, exec } = usePiece(invoice), words = ACTION_WORDS[invoice.type], { back } = can;
   const [lines, setLines] = React.useState<InvoiceLine[]>(invoice.lines.length ? invoice.lines : [blank()]);
   const [issue, setIssue] = React.useState(invoice.issue_date);
@@ -58,6 +58,8 @@ export function InvoiceEditor({ invoice, client, state, can, money, links, finan
         {can.cancel && quote ? <Button className={BTN} size="sm" variant="secondary" disabled={pending} onClick={() => move("annulee")}><Ban />{words.cancel}</Button> : null}
         {back ? <Button className={BTN} size="sm" variant="secondary" disabled={pending} onClick={() => move(back)}><Undo2 />{back === "brouillon" ? "Reprendre le brouillon" : words.back}</Button> : null}
         <Button className={BTN} size="sm" variant="secondary" onClick={() => window.open(`/print/factures/${invoice.id}`, "_blank")}><Printer />Aperçu PDF</Button>
+        {/* Finance est une autre application : un vrai chargement de page. */}
+        {finance ? <a href={`/finance/factures/${invoice.id}`} className={cn(buttonVariants({ size: "sm", variant: "secondary" }), BTN)}><ArrowUpRight />Ouvrir dans Finance</a> : null}
         <InvoiceMenu invoice={invoice} can={can} />
       </div>
       <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -69,7 +71,7 @@ export function InvoiceEditor({ invoice, client, state, can, money, links, finan
         <div className="sm:text-right"><p className="text-[12px] text-muted">Total TTC</p><p className="text-[30px] font-semibold tracking-[-0.03em] tabular">{fmt.eurCents(totals.ttc)}</p></div>
       </div>
 
-      {can.edit ? null : <LockNote invoice={invoice} can={can} finance={finance} onReopen={() => setAsk("reopen")} busy={pending} />}
+      {can.edit ? null : <LockNote invoice={invoice} can={can} finance={finance} creditable={creditable} onReopen={() => setAsk("reopen")} busy={pending} />}
 
       <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
         <div className="space-y-5">
@@ -109,6 +111,7 @@ export function InvoiceEditor({ invoice, client, state, can, money, links, finan
             <CardHeader title="Client" action={client ? <Link href={`/studio/clients/${client.id}`} className="text-[12.5px] text-accent-2 hover:underline">Voir la fiche</Link> : null} />
             <CardBody className="text-[13.5px]">
               {client ? (<><p className="font-semibold">{client.name}</p>{client.sector ? <p className="text-muted">{client.sector}</p> : null}{client.contact_email ? <p className="mt-2 break-words text-fg-2">{client.contact_email}</p> : null}{client.city ? <p className="text-muted">{client.city}</p> : null}</>) : <p className="text-muted">Client introuvable</p>}
+              {sale ? <a href={`/finance/ventes/${sale}`} className="mt-1 inline-flex min-h-10 items-center gap-1 font-medium text-accent-2 hover:underline">Voir la vente dans Finance<ArrowUpRight className="size-3.5" /></a> : null}
             </CardBody>
           </Card>
           <Card>
@@ -158,7 +161,7 @@ const NOUN: Record<InvoiceType, { piece: string; sent: string; settled: string; 
   avoir: { piece: "Cet avoir est", sent: "émis", settled: "réglé", off: "annulé", it: "il", le: "le" },
 };
 /** Pourquoi le contenu ne se modifie plus, et quoi faire à la place. */
-function LockNote({ invoice, can, finance, onReopen, busy }: { invoice: Invoice; can: PieceActions; finance: boolean; onReopen: () => void; busy: boolean }) {
+function LockNote({ invoice, can, finance, creditable, onReopen, busy }: { creditable: boolean; invoice: Invoice; can: PieceActions; finance: boolean; onReopen: () => void; busy: boolean }) {
   const { type, status } = invoice, w = NOUN[type], open = status === "envoyee" || status === "en_retard";
   const why = `${w.piece} ${open ? w.sent : status === "payee" ? w.settled : w.off} : ses lignes et sa date ne changent plus.`;
   const next = can.reopen ? `Une erreur ? Repasse-${w.le} en brouillon tant que ton client ne l'a pas : ${w.it} garde son numéro et disparaît de son espace le temps de la correction. Sinon, ${otherwise(type)}.`
@@ -174,7 +177,12 @@ function LockNote({ invoice, can, finance, onReopen, busy }: { invoice: Invoice;
         {next ? <p className="text-muted">{next}</p> : null}
         {finance && type === "avoir" && !invoice.origin_id ? <p className="text-muted">Il n&apos;est relié à aucune facture : aucun reste dû ne baisse. Pour qu&apos;un avoir soit déduit, fais-le dans Finance, depuis la facture.</p> : null}
       </div>
-      {can.reopen ? <Button variant="secondary" className="h-11 w-full shrink-0 sm:h-9 sm:w-auto" disabled={busy} onClick={onReopen}><PencilLine />Repasser en brouillon</Button> : null}
+      {can.reopen || creditable ? (
+        <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto">
+          {can.reopen ? <Button variant="secondary" className="h-11 sm:h-9" disabled={busy} onClick={onReopen}><PencilLine />Repasser en brouillon</Button> : null}
+          {creditable ? <a href={`/finance/factures/${invoice.id}`} className={cn(buttonVariants({ variant: "secondary" }), "h-11 sm:h-9")}><ArrowUpRight />Faire un avoir dans Finance</a> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,9 @@ import { isMailerConfigured } from "@/lib/email/mailer";
 import type { Appointment, Contact, MarketingTask, Prospect, ProspectEvent } from "@/lib/marketing/types";
 import { studioCardFor } from "@/lib/marketing/studio-client-server";
 import { canAccess } from "@/lib/permissions";
+import { isSigned } from "@/lib/marketing/crm";
+import { saleBilling } from "@/lib/finance/sync-server";
+import { BillingCard } from "./billing-card";
 import { ProspectView } from "./prospect-client";
 import { ProspectTimeline } from "./prospect-timeline";
 import { dayKey } from "./fiche-ui";
@@ -27,10 +30,11 @@ export default async function ProspectPage({ params }: { params: Promise<{ id: s
   ]);
   const external = settings.booking_mode !== "interne";
   // Le client de cette vente dans Studio : son étape y est lue en direct, et la carte est déjà réduite aux droits du lecteur.
-  const [appointments, slots, studio] = await Promise.all([
+  const [appointments, slots, studio, billing] = await Promise.all([
     canCal ? crm.store.appointmentsForProspect(id) : Promise.resolve([] as Appointment[]),
     canCal && !external ? crm.store.availableSlots(21) : Promise.resolve([]),
     studioCardFor(crm, prospect, contact, stages),
+    isSigned(prospect, stages) ? saleBilling(crm.session, id) : Promise.resolve(null),
   ]);
   const names = Object.fromEntries(team.map((m) => [m.id, m.name]));
   const sales = salesRole(crm.session);
@@ -47,6 +51,7 @@ export default async function ProspectPage({ params }: { params: Promise<{ id: s
       mail={{ templates, mailReady: !crm.demo && isMailerConfigured(), canEditTemplates: isAdmin(crm.session), myName: profile.display_name ?? null }}
       history={<ProspectTimeline events={events} timezone={settings.timezone} names={names} />}
       studio={studio}
+      billing={billing ? <BillingCard billing={billing} /> : null}
     />
   );
 }

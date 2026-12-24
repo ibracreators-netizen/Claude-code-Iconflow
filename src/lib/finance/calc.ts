@@ -239,6 +239,19 @@ export function saleView(sale: Sale, ledger: Ledger): SaleView {
   return { sale, state, pieces, invoicedHt, draftHt, leftHt, overHt, collectedHt, collectedTtc: sum(receipts.map((x) => x.amount)), due };
 }
 
+/**
+ * Prochaine échéance d'une vente : la facture due la plus ancienne (`late` : déjà dépassée) ; si rien n'est dû, le prochain
+ * brouillon, à sa date d'émission prévue. null : plus rien à attendre. Montant TTC.
+ */
+export interface NextDue { kind: "due" | "late" | "draft"; day: string; amount: number }
+export function nextDue(view: Pick<SaleView, "pieces">): NextDue | null {
+  const first = (list: { day: string; v: InvoiceView }[]) => list.sort((a, b) => a.day.localeCompare(b.day))[0];
+  const due = first(view.pieces.filter((v) => isIssued(v.invoice) && v.due > 0).map((v) => ({ day: v.invoice.due_date, v })));
+  if (due) return { kind: due.v.lateDays > 0 ? "late" : "due", day: due.day, amount: due.v.due };
+  const draft = first(view.pieces.filter((v) => !isIssued(v.invoice)).map((v) => ({ day: v.invoice.issue_date, v })));
+  return draft ? { kind: "draft", day: draft.day, amount: draft.v.ttc } : null;
+}
+
 /** Totaux d'une liste de ventes (celle affichée, filtres compris). `withoutAmount` : ventes sans montant, absentes de `amountHt`. */
 export function salesTotals(views: readonly SaleView[]): { count: number; withoutAmount: number; amountHt: number; invoicedHt: number; draftHt: number; leftHt: number; collectedHt: number; collectedTtc: number; due: number } {
   const known = views.filter((v) => v.sale.amount_ht !== null);
