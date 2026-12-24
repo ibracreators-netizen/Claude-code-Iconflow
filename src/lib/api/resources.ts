@@ -31,7 +31,7 @@ import { STATES_OF, invoiceLedger, pieceName, pieceState, statusEvent, statusLab
 import { lineHt } from "@/lib/data/money";
 import { recurringRevenue } from "@/lib/data/recurring";
 import { collected, inRange, outstanding, period } from "@/lib/finance/calc";
-import { displayNumber } from "@/lib/finance/rules";
+import { INVOICE_ERRORS, displayNumber } from "@/lib/finance/rules";
 import type { Db, Filter } from "@/lib/marketing/db";
 import * as crm from "@/lib/marketing/crm";
 import { afterProspectChange, automationSettings } from "@/lib/marketing/automations";
@@ -95,10 +95,10 @@ export const INTERNAL = "Une erreur est survenue. Réessaie dans un instant.";
 // 22P02 : identifiant qui n'est pas un UUID (filet de sécurité : les identifiants sont vérifiés avant d'aller en base).
 const NOT_FOUND_CODES = new Set(["brief_not_found", "livrable_not_found", "target_not_found", "prospect_not_found", "invoice_not_found", "not_found", "PGRST116", "22P02"]);
 const CONFLICT_CODES = new Set(["stale_revision", "already_decided", "client_not_available", "last_stage", "last_concept", "email_taken", "slot_taken", "23505", "23P01",
-  // Facture dont l'état ne permet pas la demande (finance/rules.ts) ; « il manque une ligne ou un montant » est une saisie à compléter (400).
+  // Facture dont l'état ne permet pas la demande. Les autres refus de finance/rules.ts sont une saisie à corriger (400) : ligne manquante, total à zéro…
   "invoice_locked", "invoice_has_payments", "invoice_has_credits", "payment_needs_issued_invoice"]);
 const FORBIDDEN_CODES = new Set(["admin_only", "forbidden_module", "not_an_agency", "not_a_client", "wrong_client", "42501"]);
-const BAD_CODES = new Set(["bad_stage", "bad_notes", "bad_decision", "email_invalid", "bad_range", "no_slot", "delete_archived_only", "invoice_no_line", "invoice_zero"]);
+const BAD_CODES = new Set(["bad_stage", "bad_notes", "bad_decision", "email_invalid", "bad_range", "no_slot", "delete_archived_only"]);
 const TECHNICAL = /(fetch|ECONN|ETIMEDOUT|EAI_AGAIN|socket|relation |column |violates|syntax|JSON|undefined|null value|permission denied|TypeError|PGRST|duplicate key|timeout|schema cache|function |\bSQL\b)/i;
 /** Message lisible par un humain (phrase française), sans détail technique ? */
 const human = (m: string) => m.length >= 3 && m.length <= 300 && /\s/.test(m) && !/[<>{}]/.test(m) && !TECHNICAL.test(m);
@@ -122,7 +122,7 @@ export function toApiError(e: unknown): ApiError {
   if (NOT_FOUND_CODES.has(key) || NOT_FOUND_CODES.has(code)) return notFound(humanError(msg) !== msg ? humanError(msg) : "Élément introuvable.");
   if (CONFLICT_CODES.has(key) || CONFLICT_CODES.has(code) || /duplicate key/i.test(msg)) return new ApiError(409, "conflit", humanError(CONFLICT_CODES.has(key) ? msg : /23P01/.test(code) ? "slot_taken" : "23505"));
   if (FORBIDDEN_CODES.has(key) || FORBIDDEN_CODES.has(code)) return new ApiError(403, "acces_refuse", humanError(FORBIDDEN_CODES.has(key) ? msg : "42501"));
-  if (BAD_CODES.has(key)) return badRequest(humanError(msg));
+  if (BAD_CODES.has(key) || Object.hasOwn(INVOICE_ERRORS, key)) return badRequest(humanError(msg));
   // Erreurs de la base (Studio comme Marketing) non reconnues ci-dessus : jamais leur texte.
   if (fromDb) return new ApiError(500, "erreur_interne", INTERNAL);
   // Messages métier en français (magasin Studio, CRM Marketing, saisie d'un brief) : rendus tels quels.

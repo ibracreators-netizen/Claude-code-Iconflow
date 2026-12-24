@@ -164,10 +164,10 @@ export function collected<T extends Piece>(ledger: Ledger<T>, r: Range): { ttc: 
   const list = ledger.receipts.filter((x) => inRange(x.paid_on, r));
   return { ttc: sum(list.map((x) => x.amount)), ht: sum(list.map((x) => x.ht)), tva: sum(list.map((x) => x.tva)), groups: mergeGroups(list.flatMap((x) => x.groups)), count: list.length };
 }
-/** Situation à ce jour : reste à encaisser, retards, trop-perçus, avoirs sans facture d'origine. */
-export function outstanding<T extends Piece>(ledger: Ledger<T>): { due: number; late: number; lateCount: number; dueCount: number; refund: number } {
+/** Situation à ce jour : reste à encaisser (en retard d'un côté, pas encore échu de l'autre), trop-perçus. */
+export function outstanding<T extends Piece>(ledger: Ledger<T>): { due: number; late: number; waiting: number; lateCount: number; dueCount: number; refund: number } {
   const open = ledger.views.filter((v) => v.due > 0), late = open.filter((v) => v.state === "en_retard");
-  return { due: sum(open.map((v) => v.due)), dueCount: open.length, late: sum(late.map((v) => v.due)), lateCount: late.length, refund: sum(ledger.views.map((v) => v.refund)) };
+  return { due: sum(open.map((v) => v.due)), dueCount: open.length, late: sum(late.map((v) => v.due)), waiting: sum(open.filter((v) => v.state !== "en_retard").map((v) => v.due)), lateCount: late.length, refund: sum(ledger.views.map((v) => v.refund)) };
 }
 
 /** Coût d'une dépense pour l'agence : HT quand la TVA se récupère, TTC en franchise de TVA. */

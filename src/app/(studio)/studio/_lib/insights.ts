@@ -1,4 +1,6 @@
-import { computeKpis, type Brief, type Invoice, type Kpis, type Livrable, type Metric, type Task, invoiceTotals } from "@/lib/data/types";
+import { lateInvoices, type InvoiceLedger, type PieceView } from "@/lib/data/invoices";
+import { computeKpis, type Brief, type Kpis, type Livrable, type Metric, type Task } from "@/lib/data/types";
+import { addDays, type Range } from "@/lib/finance/calc";
 
 export const todayIso = () => new Date().toISOString().slice(0, 10);
 export const daysAgoIso = (n: number) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
@@ -14,19 +16,17 @@ export function weeklySeries(metrics: Metric[]) {
   }));
 }
 
-export function billed30(invoices: Invoice[]) {
-  const since = daysAgoIso(30);
-  return invoices.filter((i) => i.type === "facture" && i.status === "payee" && (i.paid_at ?? i.issue_date) >= since).reduce((a, i) => a + invoiceTotals(i).ht, 0);
-}
+/** Les 30 derniers jours, aujourd'hui compris : la même période sur le tableau de bord et dans Facturation. */
+export const last30Days = (today: string): Range => ({ from: addDays(today, -29), to: today });
 
-export interface InboxCounts { briefs: Brief[]; livrables: Livrable[]; tasks: Task[]; invoices: Invoice[] }
-export function toTreat(briefs: Brief[], livrables: Livrable[], tasks: Task[], invoices: Invoice[]): InboxCounts {
+export interface InboxCounts { briefs: Brief[]; livrables: Livrable[]; tasks: Task[]; invoices: PieceView[] }
+export function toTreat(briefs: Brief[], livrables: Livrable[], tasks: Task[], ledger: InvoiceLedger): InboxCounts {
   const today = todayIso();
   return {
     briefs: briefs.filter((b) => b.status === "attente_ibra"),
     livrables: livrables.filter((l) => l.status === "en_controle" || l.status === "correction"),
     tasks: tasks.filter((t) => t.status !== "termine" && !!t.due_date && t.due_date <= today).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? "")),
-    invoices: invoices.filter((i) => i.status === "en_retard" || (i.status === "envoyee" && i.due_date < today)),
+    invoices: lateInvoices(ledger),
   };
 }
 

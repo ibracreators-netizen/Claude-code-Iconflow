@@ -4,7 +4,7 @@
  * lit ensemble factures, avoirs et paiements, et on nomme les états. Module pur : le magasin est passé en argument.
  */
 import { INVOICE_STATE, QUOTE_STATE, buildLedger, dayOf, isIssued, quoteState, type InvoiceState, type InvoiceView, type Ledger, type QuoteState } from "@/lib/finance/calc";
-import { changedFields, isProvisional, patchError } from "@/lib/finance/rules";
+import { changedFields, deleteError, isProvisional, patchError, statusError } from "@/lib/finance/rules";
 import { StoreError, type DataStore } from "./store";
 import { INVOICE_STATUS, type ActivityKind, type Invoice, type InvoiceStatus, type InvoiceType } from "./types";
 
@@ -56,6 +56,39 @@ export const stateLabel = (key: PieceState): string => ({ ...QUOTE_STATE, ...INV
 const DRAFT_NAME: Record<InvoiceType, string> = { facture: "Brouillon de facture", devis: "Brouillon de devis", avoir: "Brouillon d'avoir" };
 /** Nom d'une pièce dans un titre ou une phrase : son numéro, ou « Brouillon de facture » tant qu'il est provisoire. */
 export const pieceName = (i: Pick<Invoice, "number" | "type">): string => (isProvisional(i.number) ? DRAFT_NAME[i.type] : i.number);
+
+/* ─── Agir ─────────────────────────────────────────────────────────────── */
+
+export interface PieceLinks { origin: Invoice | null; credits: PieceView[]; billed: PieceView[] }
+/** Ce qui est relié à une pièce : celle dont elle vient, les avoirs faits sur elle, les factures nées d'un devis. */
+export function pieceLinks(v: PieceView, ledger: InvoiceLedger): PieceLinks {
+  const from = (type: InvoiceType) => ledger.views.filter((x) => x.invoice.type === type && x.invoice.origin_id === v.invoice.id);
+  return { origin: (v.invoice.origin_id && ledger.byId.get(v.invoice.origin_id)?.invoice) || null, credits: from("avoir"), billed: from("facture") };
+}
+
+export interface PieceActions {
+  /** Contenu modifiable (brouillon). */
+  edit: boolean;
+  /** Notes et échéance modifiables (brouillon, ou émise et pas encore réglée). */
+  notes: boolean;
+  /** Marquer payée, acceptée, réglée. */
+  settle: boolean;
+  /** Statut d'avant, quand on peut y revenir (« payée » posée à la main, devis refusé, brouillon abandonné). */
+  back: InvoiceStatus | null;
+  reopen: boolean; cancel: boolean; remove: boolean;
+  payments: boolean; credits: boolean;
+}
+/** Ce qu'on peut faire d'une pièce maintenant, selon les règles du serveur : l'écran ne propose jamais un geste qui serait refusé. */
+export function pieceActions(v: PieceView, ledger: InvoiceLedger): PieceActions {
+  const i = v.invoice, draft = i.status === "brouillon", open = i.status === "envoyee" || i.status === "en_retard";
+  const payments = v.receipts.some((r) => !r.implicit), credits = pieceLinks(v, ledger).credits.length > 0;
+  const may = (to: InvoiceStatus) => !statusError(i, to, payments, credits);
+  return {
+    edit: draft, notes: draft || open, settle: open && may("payee") && (i.type !== "facture" || v.due > 0),
+    back: draft || open ? null : may("envoyee") ? "envoyee" : i.status === "annulee" && may("brouillon") ? "brouillon" : null,
+    reopen: open && may("brouillon"), cancel: open && may("annulee"), remove: draft && !deleteError(i, payments), payments, credits,
+  };
+}
 
 /* ─── Écrire ───────────────────────────────────────────────────────────── */
 
