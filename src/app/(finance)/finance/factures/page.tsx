@@ -51,17 +51,19 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     { key: "etat", head: "État", cell: (v) => <StatePill state={state(v)} /> }, { key: "ht", head: "Total HT", align: "right", cell: (v) => euros(v.ht) }, { key: "ttc", head: "Total TTC", align: "right", cell: (v) => euros(v.ttc) },
     ...(type === "facture" ? [{ key: "due", head: "Reste dû", align: "right" as const, cell: (v: InvoiceView) => (v.invoice.status === "brouillon" || v.invoice.status === "annulee" ? NONE : euros(v.due)) }] : []),
   ];
-  const label = only ? plural(t.drafts, "brouillon") : [plural(t.count, words.one, words.many), t.drafts ? `${plural(t.drafts, "brouillon")} non ${t.drafts > 1 ? "comptés" : "compté"}` : ""].filter(Boolean).join(", ");
+  const label = only ? plural(t.drafts, "brouillon") : plural(t.count, words.one, words.many);
   const total = !only && !t.count ? undefined : { label, cells: { ht: euros(only ? t.draftHt : t.ht), ttc: euros(only ? t.draftTtc : t.ttc), ...(type === "facture" && !only ? { due: euros(t.due) } : {}) } };
   const error = problem(pieces), shown = (n: number) => (error ? { error } : { amount: n });
 
   return (
     <>
       <PageHeader title="Factures et devis" actions={write ? <div className="hidden gap-2 lg:flex"><ButtonLink href="/finance/factures/nouvelle?type=devis">Nouveau devis</ButtonLink><ButtonLink primary href="/finance/factures/nouvelle"><Plus aria-hidden />Nouvelle facture</ButtonLink></div> : null} />
-      <TabFilter param="type" label="Type de pièce" reset={["etat"]} className="mb-4" options={TABS.map((x) => ({ value: x.value === "facture" ? "" : x.value, label: x.label }))} />
+      <div className="mb-4 flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:justify-between">
+        <TabFilter param="type" label="Type de pièce" reset={["etat"]} options={TABS.map((x) => ({ value: x.value === "facture" ? "" : x.value, label: x.label }))} />
+        <PeriodNav period={p} today={today} all />
+      </div>
       <ReadErrors parts={[clients]} className="mb-4" />
       {due.length ? <Retainers clients={due} month={month} label={monthLabel(month)} /> : null}
-      <PeriodNav period={p} today={today} all className="mb-4" />
       {type === "facture" ? (
         <StatGrid className="mb-4 lg:mb-5">
           <StatCard label="Facturé TTC" info="Factures émises de la liste ci-dessous. Les brouillons et les factures annulées ne comptent pas, et les avoirs ne sont pas déduits." {...shown(t.ttc)} />

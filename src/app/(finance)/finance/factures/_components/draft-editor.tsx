@@ -162,7 +162,7 @@ export function DraftEditor({ piece, clients, sales, rates, issue, removable }: 
           </ol>
           <div className="flex flex-wrap gap-2 border-t border-mk-line px-4 py-3.5 sm:px-5">
             <Button type="button" variant="outline" className={cn(BTN_LIGHT, "flex-1 sm:flex-none")} onClick={() => add()}><Plus aria-hidden />Ajouter une ligne</Button>
-            {credit ? null : <Button type="button" variant="outline" className={cn(BTN_LIGHT, "flex-1 sm:flex-none")} onClick={() => add(true)}>Ajouter une remise</Button>}
+            {credit ? null : <Button type="button" variant="outline" className={cn(BTN_LIGHT, "flex-1 sm:flex-none")} aria-label="Ajouter une remise" onClick={() => add(true)}><Plus aria-hidden />Remise</Button>}
           </div>
           <dl aria-live="polite" className="ml-auto grid w-full max-w-[420px] grid-cols-[minmax(0,1fr)_auto] gap-x-6 gap-y-2 border-t border-mk-line px-4 py-4 text-[14px] tabular-nums sm:px-5 lg:border-t-0 lg:pt-1">
             <dt className="text-mk-sub">Total HT</dt><dd className="text-right font-medium text-mk-strong">{euros(totals?.ht)}</dd>

@@ -49,7 +49,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const billed = links.billed.find((b) => b.invoice.status !== "annulee"), pending = links.credits.find((c) => c.invoice.status === "brouillon"), issuedCredits = links.credits.filter((c) => c.invoice.status !== "brouillon" && c.invoice.status !== "annulee").map((c) => c.invoice);
   const room = creditRoom(i, issuedCredits), live = !draft && i.status !== "annulee", credit = live && i.type === "facture" && room.ht > 0;
   const mail = live || (i.type === "devis" && !draft) ? pieceMail(v, { name: clientName, email }, issuer) : null, reopen = acts.reopen && !billed;
-  const numbered = isProvisional(i.number) ? null : i.number, W = "flex-1 basis-[calc(50%-4px)] sm:flex-none sm:basis-auto";
+  const numbered = isProvisional(i.number) ? null : i.number, W = "flex-1 basis-[calc(50%-4px)] max-sm:px-2.5 max-sm:[&_svg]:hidden sm:flex-none sm:basis-auto";
 
   const header = (
     <>
@@ -63,7 +63,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       </div>
       <ReadErrors parts={[clients, sales, settings, billing]} className="mb-4" />
       {missingIssuer.length && open ? (
-        <Notice tone="warn" icon={TriangleAlert} className="mb-4" title={<span className="text-mk-strong">Tes informations d&apos;émetteur sont incomplètes</span>}>
+        <Notice icon={TriangleAlert} className="mb-4 [&>svg]:text-mk-warn" title="Tes informations d&apos;émetteur sont incomplètes">
           <p className="text-mk-text">À compléter : {missingIssuer.join(", ")}.</p>
           {canWrite(me, "reglages") ? <Link href="/finance/reglages" className="mt-1 inline-flex min-h-10 items-center font-medium text-accent-2 underline-offset-4 hover:underline lg:min-h-0">Compléter dans Réglages</Link> : <p className="mt-0.5 text-mk-text">Un administrateur peut les compléter dans Réglages.</p>}
         </Notice>
@@ -72,16 +72,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   );
   const history = <History view={v} ledger={ledger} sale={sale} saleHref={sale && canAccess(me, "finance_ventes") ? `/finance/ventes/${sale.prospect_id}` : null} client={clientName} today={today} pay={pay} />;
   const contact = canRead(me, "coordonnees") && billing.ok ? (
-    <Panel title="Coordonnées de facturation" action={canWrite(me, "coordonnees") && client ? <BillingButton clientId={i.client_id} clientName={clientName} billing={buyer} primary={missingBuyer.length > 0} /> : null}>
+    <Panel title="Coordonnées de facturation">
       <div className="space-y-1 text-[14px] leading-relaxed text-mk-text [overflow-wrap:anywhere]">
         <p className="font-medium text-mk-strong">{buyer?.legal_name || clientName}</p>
         {buyer?.address ? <p className="whitespace-pre-line">{buyer.address}</p> : null}
         {buyer?.postal_code || buyer?.city ? <p>{[buyer.postal_code, buyer.city].filter(Boolean).join(" ")}</p> : null}
-        {buyer?.siren ? <p>{formatCompany(buyer.siren)}</p> : null}
+        {buyer?.siren ? <p>{buyer.siren.length > 9 ? "SIRET" : "SIREN"} {formatCompany(buyer.siren)}</p> : null}
         {buyer?.vat_number ? <p>TVA {buyer.vat_number}</p> : null}
         <p>{email ?? "E-mail à compléter"}</p>
         {missingBuyer.length ? <p className="flex items-start gap-2 pt-1 text-mk-warn-strong"><TriangleAlert className="mt-1 size-4 shrink-0" aria-hidden />À compléter : {missingBuyer.join(", ")}.</p> : null}
       </div>
+      {canWrite(me, "coordonnees") && client ? <div className="mt-3.5"><BillingButton clientId={i.client_id} clientName={clientName} billing={buyer} primary={missingBuyer.length > 0} /></div> : null}
     </Panel>
   ) : null;
 
@@ -90,14 +91,14 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     return (
       <>
         {header}
-        <div className="grid min-w-0 items-start gap-4 lg:gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid min-w-0 items-start gap-4 lg:gap-5 2xl:grid-cols-[minmax(0,1fr)_360px]">
           <DraftEditor key={i.id} piece={{ id: i.id, type: i.type, updated_at: i.updated_at, client_id: i.client_id, prospect_id: i.prospect_id, issue_date: i.issue_date, due_date: i.due_date, notes: i.notes, lines: i.lines }}
             clients={clients.ok ? clients.data.filter((c) => c.status !== "archived" || c.id === i.client_id).map(({ id, name, contact_email }) => ({ id, name, contact_email })) : null}
             sales={sales.ok ? sales.data.map(({ prospect_id, contact_name, company, email, client_name, client_id, amount_ht, signed_at }) => ({ prospect_id, contact_name, company, email, client_name, client_id, amount_ht, signed_at })) : null}
             rates={{ base, byClient: Object.fromEntries((billing.ok && prefs ? billing.data : []).map((b) => [b.client_id, invoiceDefaults(prefs!, b).vat_pct])) }}
             issue={{ type: i.type, day: numbered ? i.issue_date : today, delay: Math.max(0, daysBetween(i.issue_date, i.due_date)), number: numbered, missing: [...missingIssuer.length ? [`dans tes réglages : ${missingIssuer.join(", ").toLowerCase().replace("siret", "SIRET").replace("iban", "IBAN")}`] : [], ...missingBuyer.length ? [`pour ce client : ${missingBuyer.join(", ")}`] : []] }}
             removable={!deleteError(i, acts.payments) && !holeError(i, numbers)} />
-          <div className="flex min-w-0 flex-col gap-4 lg:gap-5">{contact}{history}</div>
+          <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2 lg:gap-5 2xl:grid-cols-1">{contact}{history}</div>
         </div>
       </>
     );
