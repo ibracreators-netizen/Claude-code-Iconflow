@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { homeFor } from "@/lib/permissions";
 import Image from "next/image";
 import Link from "next/link";
@@ -8,10 +9,13 @@ import { safeNext } from "@/lib/auth/redirects";
 import { cn } from "@/lib/utils";
 import { PasswordForm } from "@/components/account/password-form";
 
-export const metadata = { title: "Bienvenue" };
+type Search = { searchParams: Promise<{ next?: string }> };
+export async function generateMetadata({ searchParams }: Search): Promise<Metadata> {
+  return { title: (await searchParams).next === "/finance" ? { absolute: "Bienvenue · IconFlow Finance" } : "Bienvenue" };
+}
 
 /** Première connexion après une invitation : choix du mot de passe (le lien magique reste possible). */
-export default async function WelcomePage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default async function WelcomePage({ searchParams }: Search) {
   const { next } = await searchParams;
   const session = await getSession();
   if (!session) redirect("/login");
