@@ -55,9 +55,12 @@ do $$ declare cl uuid; ct uuid; pr uuid; pr2 uuid; f1 uuid; st uuid; begin
   update invoices set status='envoyee' where status='brouillon' and client_id=cl;
   if (select string_agg(number, ',' order by number) from invoices where client_id=cl and type='facture') <> 'F-2026-0041,F-2026-0042,F-2026-0043,F-2026-0044,F-2027-0001' then raise exception 'FAIL numérotation groupée : %', (select string_agg(number, ',' order by number) from invoices where client_id=cl and type='facture'); end if;
   -- Départ choisi dans les réglages ; jamais en dessous du dernier numéro donné.
-  insert into finance_settings (key, value) values ('numbering','{"facture":{"2026":10,"2027":58}}');
+  insert into finance_settings (key, value) values ('numbering','{"facture":{"2026":10,"2027":58,"2030":10001}}');
   insert into invoices (number, client_id, type, status, issue_date) values ('', cl, 'facture', 'envoyee', '2027-01-03'), ('', cl, 'facture', 'envoyee', '2026-12-30');
   if not exists (select 1 from invoices where number='F-2027-0058') or not exists (select 1 from invoices where number='F-2026-0045') then raise exception 'FAIL départ de numérotation'; end if;
+  -- Au-delà de 9999, le numéro n'est pas coupé.
+  insert into invoices (number, client_id, type, status, issue_date) values ('', cl, 'facture', 'envoyee', '2030-01-03'), ('', cl, 'facture', 'envoyee', '2030-01-04'), ('F-2031-20251', cl, 'facture', 'envoyee', '2031-01-03'), ('', cl, 'facture', 'envoyee', '2031-01-04');
+  if (select string_agg(number, ',' order by number) from invoices where number ~ '^F-203[01]-') <> 'F-2030-10001,F-2030-10002,F-2031-20251,F-2031-20252' then raise exception 'FAIL numéros à cinq chiffres : %', (select string_agg(number, ',' order by number) from invoices where number ~ '^F-203[01]-'); end if;
   -- Paiements : seulement sur une facture émise.
   insert into finance_payments (invoice_id, amount, paid_on) values (f1, 1000, '2026-12-12');
   begin insert into finance_payments (invoice_id, amount) select id, 10 from invoices where number='D-2026-0001'; raise exception 'FAIL paiement accepté sur un devis';
@@ -89,6 +92,14 @@ do $$ declare cl uuid; ct uuid; pr uuid; pr2 uuid; f1 uuid; st uuid; begin
   if (select paid_from_payments::text || (paid_at at time zone 'Europe/Paris')::date from invoices where id=st) <> 'true2026-12-13' then raise exception 'FAIL détail complet non pris en compte'; end if;
   delete from finance_payments where invoice_id=st;
   if (select status || paid_from_payments::text from invoices where id=st) <> 'envoyeefalse' then raise exception 'FAIL paiement complet retiré : la facture reste payée'; end if;
+  -- Marquée payée à la main (1 200 €), avoir de 720 € fait ensuite : elle le reste jusqu'au détail complet des 1 200 € reçus.
+  insert into invoices (number, client_id, type, status, issue_date, paid_at, lines) values ('', cl, 'facture', 'payee', '2031-02-01', '2031-02-10 09:00+00', '[{"qty":1,"unit_price":1000,"vat_pct":20}]') returning id into pr2;
+  insert into invoices (number, client_id, type, status, issue_date, created_at, origin_id, lines) values ('', cl, 'avoir', 'envoyee', '2031-02-10', '2031-02-10 15:00+00', pr2, '[{"qty":1,"unit_price":600,"vat_pct":20}]');
+  insert into finance_payments (invoice_id, amount, paid_on) values (pr2, 500, '2026-12-13');
+  if (select status || paid_from_payments::text from invoices where id=pr2) <> 'payeefalse' then raise exception 'FAIL premier versement : la part marquée payée est perdue'; end if;
+  insert into finance_payments (invoice_id, amount, paid_on) values (pr2, 700, '2026-12-14');
+  if (select status || paid_from_payments::text from invoices where id=pr2) <> 'payeetrue' then raise exception 'FAIL versements détaillés en entier : non pris en compte'; end if;
+  delete from finance_payments where invoice_id=pr2;
   -- Repassée en brouillon puis émise de nouveau : elle garde son numéro, même avec une autre date.
   update invoices set status='brouillon' where id=st;
   update invoices set status='envoyee', issue_date='2026-12-20' where id=st;
@@ -134,6 +145,20 @@ do $$ declare n int; f uuid; begin
   insert into finance_expenses (supplier, amount_ht, paid_on, created_by) values ('Autre', 10, current_date, auth.uid());
   update invoices set notes='ok' where id=f; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL comptable : facture non modifiable'; end if;
   delete from invoices where id = f; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL comptable : supprime une facture émise'; end if;
+  -- Une pièce émise est protégée, même d'un appel direct ; un numéro ne se choisit pas et ne laisse pas de trou.
+  begin update invoices set lines='[]' where id=f; raise exception 'FAIL comptable : change les lignes d''une facture émise'; exception when raise_exception then if sqlerrm <> 'invoice_locked' then raise; end if; end;
+  begin update invoices set number='F-2026-9999' where id=f; raise exception 'FAIL comptable : change un numéro'; exception when raise_exception then if sqlerrm <> 'invoice_locked' then raise; end if; end;
+  begin update invoices set status='brouillon' where id=f; raise exception 'FAIL comptable : reprend une facture qui a un paiement'; exception when raise_exception then if sqlerrm <> 'invoice_has_payments' then raise; end if; end;
+  begin update invoices set status='annulee' where id=f; raise exception 'FAIL comptable : annule une facture qui a un paiement'; exception when raise_exception then if sqlerrm <> 'invoice_has_payments' then raise; end if; end;
+  insert into invoices (id, number, client_id, type, status, issue_date, created_by) select x::uuid, 'F-2029-0500', client_id, 'facture', 'brouillon', '2029-01-05', auth.uid() from invoices, unnest(array['fff00000-0000-4000-8000-0000000000f1','fff00000-0000-4000-8000-0000000000f2']) x where invoices.id=f;
+  update invoices set status='envoyee' where id='fff00000-0000-4000-8000-0000000000f1'; update invoices set status='envoyee' where id='fff00000-0000-4000-8000-0000000000f2';
+  if (select string_agg(number, ',' order by id) from invoices where number like 'F-2029-%') <> 'F-2029-0001,F-2029-0002' then raise exception 'FAIL comptable : a choisi un numéro'; end if;
+  update invoices set status='brouillon' where number like 'F-2029-%';
+  begin delete from invoices where number='F-2029-0001'; raise exception 'FAIL comptable : laisse un trou dans les numéros'; exception when raise_exception then if sqlerrm <> 'invoice_number_kept' then raise; end if; end;
+  begin update invoices set status='envoyee', issue_date='2030-01-05' where number='F-2029-0001'; raise exception 'FAIL comptable : F-2029 datée de 2030'; exception when raise_exception then if sqlerrm <> 'invoice_year_locked' then raise; end if; end;
+  delete from invoices where number='F-2029-0002'; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL comptable : dernier brouillon numéroté non supprimable'; end if;
+  begin update profiles set email='admin@icon-flow.test' where id=auth.uid(); raise exception 'FAIL comptable : change l''adresse de sa fiche'; exception when insufficient_privilege then null; end;
+  update profiles set display_name='Comptable 2' where id=auth.uid(); get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL comptable : ne change plus son nom'; end if;
   update finance_client_billing set city='Paris'; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL comptable : coordonnées non modifiables'; end if;
   if (select count(*) from storage.objects where bucket_id='finance') <> 1 or (select count(*) from storage.objects where bucket_id='studio') <> 0 then raise exception 'FAIL justificatifs'; end if;
   -- Il ne touche ni aux réglages (IBAN), ni à la version de la base, ni à ses propres droits, ni aux autres comptes.
@@ -209,6 +234,8 @@ do $$ declare f uuid; begin
   if (select count(*) from finance_expenses) + (select count(*) from finance_settings) + (select count(*) from finance_sales()) > 0 then raise exception 'FAIL Studio Facturation : voit dépenses, réglages ou ventes'; end if;
   select id into f from invoices where number='F-2026-0042';
   begin insert into finance_payments (invoice_id, amount, created_by) values (f, 1, auth.uid()); raise exception 'FAIL Studio Facturation : saisit un paiement'; exception when insufficient_privilege then null; end;
+  begin delete from invoices where id=f; raise exception 'FAIL Studio Facturation : supprime une facture émise et ses paiements'; exception when raise_exception then if sqlerrm <> 'invoice_locked' then raise; end if; end;
+  update invoices set notes='vu' where id=f; if not found then raise exception 'FAIL Studio Facturation : note d''une facture émise'; end if;
   raise notice 'PASS Studio Facturation : voit les paiements, rien d''autre de Finance';
 end $$;
 
@@ -231,16 +258,30 @@ end $$;
 
 -- ── Administrateur : tout ──
 select set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000001',true);
-do $$ declare n int; begin
+do $$ declare n int; c uuid; v_next text; begin
+  select string_agg(left(number, 7) || lpad((m + 1)::text, greatest(4, length((m + 1)::text)), '0'), ',' order by number) into v_next
+    from (select distinct on (left(number, 6)) number, substring(number from 8)::int m from invoices where number ~ '^F-(2026|2031)-' order by left(number, 6), substring(number from 8)::int desc) x;
   if not my_has_finance() or not my_has_module('finance_reglages') then raise exception 'FAIL administrateur'; end if;
   insert into finance_settings (key, value, updated_by) values ('issuer','{"legal_name":"Test"}', auth.uid());
   begin update finance_settings set value='{"version":1}' where key='schema'; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL version de la base modifiable'; end if; exception when insufficient_privilege then null; end;
+  begin update finance_settings set value='{}' where key='last_numbers'; get diagnostics n = row_count; if n <> 0 then raise exception 'FAIL numéros retenus modifiables'; end if; exception when insufficient_privilege then null; end;
+  begin insert into finance_settings (key, value) values ('last_numbers','{}'); raise exception 'FAIL numéros retenus modifiables'; exception when insufficient_privilege then null; end;
+  -- L'émetteur (IBAN) n'est lu qu'avec les Réglages ou une page qui montre les factures.
+  perform set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000003',true);
+  if exists (select 1 from finance_settings where key='issuer') or not exists (select 1 from finance_settings where key='schema') then raise exception 'FAIL dépenses seules : lit l''IBAN, ou ne lit plus les réglages'; end if;
+  perform set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000009',true);
+  if not exists (select 1 from finance_settings where key='issuer') then raise exception 'FAIL encaissements : ne lit plus l''émetteur'; end if;
+  perform set_config('request.jwt.claim.sub','fff00000-0000-4000-8000-000000000001',true);
   update profiles set permissions='["finance_accueil"]'::jsonb where id='fff00000-0000-4000-8000-000000000002'; get diagnostics n = row_count; if n <> 1 then raise exception 'FAIL l''administrateur ne gère pas le comptable'; end if;
   if not exists (select 1 from agency_delete_member('fff00000-0000-4000-8000-000000000002')) then raise exception 'FAIL suppression du compte comptable'; end if;
   if exists (select 1 from finance_payments where created_by='fff00000-0000-4000-8000-000000000002') or (select count(*) from finance_payments) < 2 then raise exception 'FAIL supprimer le comptable a touché aux paiements'; end if;
   -- Supprimer définitivement un client emporte ses factures et leurs paiements (règle existante), sans erreur.
   perform agency_delete_client((select id from clients where slug='client-finance-test'));
   if (select count(*) from finance_payments) <> 0 or (select count(*) from finance_client_billing) <> 0 then raise exception 'FAIL suppression du client'; end if;
+  -- Ses numéros ont pu être envoyés : ils ne resservent pas.
+  insert into clients (name, slug) values ('Autre client','autre-client-finance-test') returning id into c;
+  insert into invoices (number, client_id, type, status, issue_date) select '', c, 'facture', 'envoyee', d::date from unnest(array['2026-12-30','2031-01-05']) d;
+  if (select string_agg(number, ',' order by number) from invoices where client_id=c) <> v_next then raise exception 'FAIL numéro redonné après la suppression d''un client : %, attendu %', (select string_agg(number, ',' order by number) from invoices where client_id=c), v_next; end if;
   raise notice 'PASS administrateur : réglages, comptes, suppression d''un compte et d''un client';
 end $$;
 rollback;
