@@ -5,19 +5,21 @@ import { bookingSource, sourceState } from "@/lib/marketing/sources/run";
 import { googleEnv, googleReady, myGoogleAccount } from "@/lib/marketing/google/sync";
 import { GOOGLE_CALLS_SETTING, GOOGLE_SOURCE, readGoogleCallsSetting } from "@/lib/marketing/google/calls-to-prospects";
 import { googleRunSummary, type GoogleRunLike } from "@/lib/marketing/google/display";
+import { studioSettings } from "@/lib/marketing/studio-client-server";
 import { canAccess } from "@/lib/permissions";
 import { PageHeader } from "@/components/ui/misc";
 import { AdsCard, type AdsInfo } from "../ads-card";
 import { SourcesCard, type SourceInfo } from "../sources-card";
 import { GoogleCard } from "./google-card";
+import { StudioSyncCard, type StudioSyncInfo } from "./studio-sync-card";
 
 export const metadata: Metadata = { title: "Intégrations" };
 
 type RunRow = { id: string; mode: string; ok: boolean; stats: (GoogleRunLike["stats"] & { leads?: number; tasks?: number }) | null; error: string | null; started_at: string };
 
 /**
- * Intégrations : Google Agenda (chacun relie le sien dans Calendrier), Meta Ads (administrateur) et, seulement s'il est
- * configuré sur l'hébergeur, l'outil de réservation iClosed.
+ * Intégrations : IconFlow Studio (administrateur), Google Agenda (chacun relie le sien dans Calendrier), Meta Ads
+ * (administrateur) et, seulement s'il est configuré sur l'hébergeur, l'outil de réservation iClosed.
  */
 export default async function IntegrationsPage() {
   const crm = await crmPage("marketing_reglages");
@@ -26,8 +28,9 @@ export default async function IntegrationsPage() {
   const adapter = bookingSource();
   const iclosed = adapter.configured();
   const sys = iclosed ? systemDb() : null;
-  const [settings, google, adsPair, src, runs, callsRaw, callsRun] = await Promise.all([
+  const [settings, studio, google, adsPair, src, runs, callsRaw, callsRun] = await Promise.all([
     crm.store.settings(),
+    admin ? studioSettings(crm).catch(() => null) : Promise.resolve(null),
     myGoogleAccount(crm.session.user.id).catch(() => null),
     admin ? Promise.all([adsState(), adAccountChoices()]) : Promise.resolve(null),
     sys ? sourceState(sys, adapter).catch(() => null) : Promise.resolve(null),
@@ -36,6 +39,12 @@ export default async function IntegrationsPage() {
     admin ? crm.db.list<RunRow>("marketing_source_runs", { where: [["eq", "source", GOOGLE_SOURCE]], order: ["started_at", "desc"], limit: 1 }).catch(() => [] as RunRow[]) : Promise.resolve([] as RunRow[]),
   ]);
   const when = (iso: string | null | undefined) => (iso ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeStyle: "short", timeZone: settings.timezone }).format(new Date(iso)) : null);
+
+  const day = (iso: string | null) => (iso ? new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeZone: settings.timezone }).format(new Date(iso)) : null);
+  const sync: StudioSyncInfo | null = studio && {
+    create: studio.create, error: studio.error, todo: studio.todo.map((t) => ({ ...t, when: day(t.signedAt) })),
+    last: studio.last && { when: when(studio.last.created_at) ?? "", ok: studio.last.ok, text: studio.last.action, detail: studio.last.detail, name: studio.last.name, href: studio.last.name && studio.last.prospect_id ? `/marketing/crm/${studio.last.prospect_id}` : null },
+  };
 
   const [ads, adChoices] = adsPair ?? [null, []];
   const adsInfo: AdsInfo | null = ads ? {
@@ -61,6 +70,7 @@ export default async function IntegrationsPage() {
     <>
       <PageHeader title="Intégrations" description="Les outils reliés à l'espace Marketing." />
       <div className="space-y-4 lg:space-y-6">
+        {sync ? <div id="studio" className="scroll-mt-20"><StudioSyncCard key={String(sync.create)} info={sync} /></div> : null}
         <GoogleCard info={{ ready: googleReady(), demo: crm.demo, account, lastSync: when(account.lastSync), env: admin ? googleEnv() : null, canOpen: canAccess(profile, "marketing_calendrier"),
           calls: { enabled: readGoogleCallsSetting(callsRaw), canEdit: admin, lastRun } }} />
         {adsInfo ? <div id="publicite" className="scroll-mt-20"><AdsCard info={adsInfo} /></div> : null}

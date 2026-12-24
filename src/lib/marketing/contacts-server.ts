@@ -2,6 +2,7 @@ import "server-only";
 import type { Crm } from "./crm-server";
 import type { Filter } from "./db";
 import { zonedTimeToUtc } from "./slots";
+import { studioContacts } from "./studio-client-server";
 import type { Contact } from "./types";
 
 /*
@@ -18,10 +19,10 @@ export interface ContactQuery {
   q: string; tag: string; source: string; prospect: "" | "avec" | "sans"; from: string; to: string;
   sort: ContactSort; dir: "asc" | "desc"; page: number; size: number;
 }
-/** Une ligne de la liste : la fiche, plus le nombre de prospects (affaires) qui lui sont rattachés. */
+/** Une ligne de la liste : la fiche, le nombre de prospects (affaires) qui lui sont rattachés, et s'il est client dans Studio. */
 export interface ContactListRow {
   id: string; name: string | null; email: string | null; phone: string | null; company: string | null; tags: string[]; source: string | null;
-  created_at: string; last_activity_at: string | null; deals: number;
+  created_at: string; last_activity_at: string | null; deals: number; client: boolean;
 }
 export interface ContactFacets { total: number; withProspect: number; withoutProspect: number; tags: Array<{ name: string; count: number }>; sources: Array<{ name: string; count: number }> }
 
@@ -109,13 +110,15 @@ export async function contactPage(crm: Crm, q: ContactQuery, tz: string, at: { o
   }
 
   const deals = new Map<string, number>();
+  let clients = new Set<string>();
   if (rows.length) {
-    for (const p of await db.list<{ contact_id: string | null }>("marketing_prospects", { where: [["in", "contact_id", rows.map((r) => r.id)]], columns: "contact_id" }))
-      if (p.contact_id) deals.set(p.contact_id, (deals.get(p.contact_id) ?? 0) + 1);
+    const [found, linked] = await Promise.all([db.list<{ contact_id: string | null }>("marketing_prospects", { where: [["in", "contact_id", rows.map((r) => r.id)]], columns: "contact_id" }), studioContacts()]);
+    for (const p of found) if (p.contact_id) deals.set(p.contact_id, (deals.get(p.contact_id) ?? 0) + 1);
+    clients = linked;
   }
   return {
     total,
-    rows: rows.map((c) => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, company: c.company, tags: c.tags ?? [], source: c.source, created_at: c.created_at, last_activity_at: c.last_activity_at, deals: deals.get(c.id) ?? 0 })),
+    rows: rows.map((c) => ({ id: c.id, name: c.name, email: c.email, phone: c.phone, company: c.company, tags: c.tags ?? [], source: c.source, created_at: c.created_at, last_activity_at: c.last_activity_at, deals: deals.get(c.id) ?? 0, client: clients.has(c.id) })),
   };
 }
 

@@ -2,12 +2,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowLeftRight, Plus } from "lucide-react";
-import { useAction } from "@/lib/hooks/use-action";
-import { updateProspectAction } from "@/lib/actions/marketing-crm";
 import type { ProspectRow } from "@/lib/marketing/crm-server";
 import type { Stage } from "@/lib/marketing/types";
 import { MkInitials } from "@/components/marketing/ui";
 import { PAGE_CARDS, type CardActions } from "./board";
+import { useProspectChange } from "./sale-dialog";
 import { amountOf, CardIcons, dealName, money, nameOf, OwnerBadge, plural, Sheet, SheetOption, StageDot } from "./shared";
 
 /** Identifiant de la colonne d'une étape (la feuille « pipeline » y fait défiler). */
@@ -21,7 +20,7 @@ export const columnId = (stageId: string) => `etape-${stageId}`;
 export function MobileBoard({ rows, stages, upcoming, memberName, actions, onMoved }: {
   rows: ProspectRow[]; stages: Stage[]; upcoming: Set<string>; memberName: Record<string, string>; actions: CardActions; onMoved: () => void;
 }) {
-  const { exec, pending } = useAction();
+  const { change, pending, dialog: saleDialog } = useProspectChange(stages, { refresh: false });
   const [moved, setMoved] = React.useState<Record<string, string>>({});
   const [seen, setSeen] = React.useState(rows);
   if (seen !== rows) { setSeen(rows); setMoved({}); }
@@ -33,8 +32,7 @@ export function MobileBoard({ rows, stages, upcoming, memberName, actions, onMov
     setMoving(null);
     const target = stages.find((s) => s.id === to); if (!target || stageOf(p) === to) return;
     setMoved((m) => ({ ...m, [p.id]: to }));
-    exec(() => updateProspectAction(p.id, { stage_id: to }), { success: `Déplacé vers « ${target.name} ».`, refresh: false, onSuccess: onMoved })
-      .then((res) => { if (!res.ok) setMoved((m) => { const n = { ...m }; delete n[p.id]; return n; }); });
+    change({ prospect: p, contact: p.contact, patch: { stage_id: to }, done: `Déplacé vers « ${target.name} ».`, onSaved: onMoved, onBack: () => setMoved((m) => { const n = { ...m }; delete n[p.id]; return n; }) });
   };
   if (!stages.length) return <p className="rounded-[12px] bg-mk-chip px-4 py-10 text-center text-[15px] text-mk-sub">Aucune étape dans le pipeline.</p>;
 
@@ -67,6 +65,7 @@ export function MobileBoard({ rows, stages, upcoming, memberName, actions, onMov
         })}
       </div>
       <MoveSheet p={moving} stages={stages} current={moving ? stageOf(moving) : ""} onClose={() => setMoving(null)} onPick={(to) => moving && move(moving, to)} />
+      {saleDialog}
     </>
   );
 }

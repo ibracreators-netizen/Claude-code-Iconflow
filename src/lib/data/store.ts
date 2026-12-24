@@ -38,7 +38,8 @@ export interface DataStore {
   // Clients
   clients(opts?: { includeArchived?: boolean }): Promise<Client[]>;
   client(id: string): Promise<Client | null>;
-  createClient(input: { name: string; sector?: string; contact_email?: string; segment?: Client["segment"]; website?: string; monthly_budget?: number; retainer?: number; performance_fee_pct?: number; city?: string }): Promise<Client>;
+  /** `slug` : repère unique du client, tiré du nom par défaut ; à donner pour créer un homonyme voulu (« nom-2 »). */
+  createClient(input: { name: string; slug?: string; sector?: string; contact_email?: string; segment?: Client["segment"]; website?: string; monthly_budget?: number; retainer?: number; performance_fee_pct?: number; city?: string }): Promise<Client>;
   updateClient(id: string, patch: Patch<Client>): Promise<Client>;
   archiveClient(id: string, archived: boolean): Promise<Client>;
   management(): Promise<ClientManagement[]>;
@@ -51,6 +52,8 @@ export interface DataStore {
   reorderStages(keys: string[]): Promise<void>;
   deleteStage(key: string, replacement: string): Promise<void>;
   contacts(clientId: string): Promise<Contact[]>;
+  /** E-mails des contacts de tous les clients, archivés compris (agence) : rapprocher un prospect signé d'un client existant. */
+  contactEmails(): Promise<Array<{ client_id: string; email: string }>>;
   upsertContact(input: Omit<Contact, "created_at"> | Omit<Contact, "id" | "created_at">): Promise<Contact>;
   deleteContact(id: string): Promise<void>;
 

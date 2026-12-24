@@ -191,7 +191,7 @@ curl -s "$ICONFLOW_URL/api/v1/planning?from=2026-12-07&to=2026-12-13" -H "Author
 
 | Ressource | Lire | Créer | Modifier | Actions |
 |---|---|---|---|---|
-| `prospects` | liste (`etape`, `type_etape`, `setter_id`, `closer_id`, `q`), fiche avec ses 100 dernières tâches et les 100 derniers événements de sa chronologie | oui (rapproche le contact par e-mail ou téléphone ; voir plus bas) | `etape`, `setter_id`, `closer_id`, `valeur`, `montant_signe`, `resultat_appel`, `issue`, `notes`, `besoin`, `budget`, `prochaine_action_le`… | `note` |
+| `prospects` | liste (`etape`, `type_etape`, `setter_id`, `closer_id`, `q`), fiche avec ses 100 dernières tâches, les 100 derniers événements de sa chronologie et son client dans Studio (`client_studio`) | oui (rapproche le contact par e-mail ou téléphone ; voir plus bas) | `etape`, `setter_id`, `closer_id`, `valeur`, `montant_signe`, `resultat_appel`, `issue`, `notes`, `besoin`, `budget`, `prochaine_action_le`… | `note` |
 | `contacts` | liste (`q`, `etiquette`), fiche avec ses 50 dernières affaires | oui | oui | |
 | `taches-marketing` | liste (`statut`, `type`, `assigne_id`, `prospect_id`, `en_retard`), fiche | oui (rattachée à un prospect) | oui, dont `statut` (`faite`, `annulee`, `ouverte`) | |
 | `etapes-marketing` | étapes du pipeline des prospects, avec leurs effectifs | | | |
@@ -224,9 +224,23 @@ dans la chronologie, automatisations comprises), les champs envoyés parmi `etap
 
 Les étapes se désignent par leur identifiant ou leur clé (`nouveau_lead`, `audit_reserve`, `proposition`, `gagne`…,
 voir `GET /api/v1/etapes-marketing`). Les automatisations internes de l'espace Marketing tournent comme dans l'app
-(tâche de relance après un absent, passage en « Gagné » après une signature). L'API n'envoie elle-même aucun e-mail.
+(tâche de relance après un absent, signature ci-dessous). L'API n'envoie elle-même aucun e-mail.
 Exception à connaître : si tu as activé la règle « Lead sans rendez-vous » avec e-mail (éteinte par défaut), un prospect
 créé par l'API avec un e-mail et sans étape peut recevoir cette relance, comme n'importe quel nouveau lead.
+
+**Prospect signé.** `"issue": "signe"` ou une étape de type `gagne` (l'une pose l'autre), en création comme en
+modification, crée le client dans Studio, à l'étape Onboarding, ou le relie au client qui a déjà le même e-mail. La fiche
+du prospect le rend en lecture seule :
+
+```json
+"client_studio": { "id": "…", "nom": "Durand SAS", "etape": "onboarding" }
+```
+
+`etape` est la clé de l'étape actuelle dans Studio, comme dans `clients`. `client_studio` vaut `null` tant qu'aucun client
+n'est relié : pas encore signé, aucun nom connu, un client du même nom existe déjà (l'administrateur choisit dans l'app),
+création automatique coupée, client supprimé depuis dans Studio, ou Studio en erreur. Dans tous ces cas la signature est
+enregistrée, et l'app dit quoi faire sur la fiche du prospect. Règles complètes :
+[docs/features/marketing.md](features/marketing.md#un-prospect-closé-devient-un-client-studio-sans-migration-décembre-2026).
 
 ## 5. Codes d'erreur
 

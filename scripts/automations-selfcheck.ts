@@ -142,23 +142,26 @@ const members: Member[] = [
     ok("une autre modification ne recrée pas la tâche", (tables.marketing_tasks ?? []).filter((x: Row) => x.kind === "relance").length === 1);
   }
 
-  console.log("Règle 6 : signé");
-  { const { db, tables, ctx } = await world();
+  console.log("Règle 6 : signé (le client dans Studio : scripts/studio-client-selfcheck.ts)");
+  { // Contexte sans accès à Studio (import, lecture seule) : la règle propose, rien n'est créé.
+    const { db, tables, ctx } = await world();
     const r = await lead(db, "signe@x.fr");
     const ch = await updateProspect(db, r.prospect.id, { outcome: "signe", signed_amount: 4000 }, {});
     await afterProspectChange(db, ch.before, ch.after, ctx);
-    const stages = await listStages(db), p = await prospect(db, r.prospect.id);
-    ok("le prospect passe en « Gagné »", stages.find((s) => s.id === p.stage_id)?.key === "gagne");
+    const stages = await listStages(db), p = await prospect(db, r.prospect.id), won = stages.find((s) => s.key === "gagne")!;
+    ok("issue « Signé » : le prospect passe en « Gagné »", p.stage_id === won.id);
     const props = tables.marketing_client_proposals ?? [];
     ok("création du client proposée, en attente de validation", props.length === 1 && props[0].status === "en_attente" && props[0].client_id == null);
     ok("rien n'est écrit dans Studio par la règle elle-même", !("clients" in tables));
     const ch2 = await updateProspect(db, r.prospect.id, { signed_amount: 4500 }, {});
     await afterProspectChange(db, ch2.before, ch2.after, ctx);
     ok("une seule proposition par prospect", (tables.marketing_client_proposals ?? []).length === 1 && runs(tables, "signed").length === 1);
-    const { db: d2, tables: t2, ctx: c2 } = await world({ signed: { enabled: true, propose_client: false } });
+    const r1 = await lead(db, "glisse@x.fr"), c1 = await updateProspect(db, r1.prospect.id, { stage_id: won.id }, {}); await afterProspectChange(db, c1.before, c1.after, ctx);
+    ok("étape « Gagné » : l'issue « Signé » suit, et elle est tracée", (await prospect(db, r1.prospect.id)).outcome === "signe" && (tables.marketing_prospect_events ?? []).some((e: Row) => e.prospect_id === r1.prospect.id && (e.data as Row).detail === "Issue « Signé » posée · création du client proposée dans Studio (en attente de validation)"));
+    const { db: d2, tables: t2, ctx: c2 } = await world({ signed: { enabled: true, propose_client: false, create_client: false } });
     const r2 = await lead(d2, "sansprop@x.fr"); const c = await updateProspect(d2, r2.prospect.id, { outcome: "signe" }, {}); await afterProspectChange(d2, c.before, c.after, c2);
-    ok("proposition éteinte : « Gagné » sans proposition", (t2.marketing_client_proposals ?? []).length === 0 && (await listStages(d2)).find((s) => s.id === (c.after.stage_id))?.key !== undefined);
-    const { db: d3, tables: t3, ctx: c3 } = await world({ signed: { enabled: false, propose_client: true } });
+    ok("proposition éteinte : « Gagné » sans proposition", (t2.marketing_client_proposals ?? []).length === 0 && (await listStages(d2)).find((s) => s.key === "gagne")!.id === (await prospect(d2, r2.prospect.id)).stage_id);
+    const { db: d3, tables: t3, ctx: c3 } = await world({ signed: { enabled: false, propose_client: true, create_client: true } });
     const r3 = await lead(d3, "off@x.fr"); const c4 = await updateProspect(d3, r3.prospect.id, { outcome: "signe" }, {}); await afterProspectChange(d3, c4.before, c4.after, c3);
     ok("règle éteinte : aucune proposition, aucune écriture au journal", (t3.marketing_client_proposals ?? []).length === 0 && runs(t3, "signed").length === 0);
   }

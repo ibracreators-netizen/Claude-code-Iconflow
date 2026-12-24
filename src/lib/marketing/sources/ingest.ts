@@ -15,7 +15,7 @@ import type { SourceBooking, SourceContact, SourceLead } from "./types";
 
 interface Ref { id: string; entity_id: string }
 export interface IngestContext { source: string; label: string; members: Member[]; automation?: AutomationContext }
-/** Contexte des automatisations pour une source : réglages lus en base, équipe connue, aucun email interne à envoyer ici. */
+/** Contexte des automatisations pour une source : réglages lus en base, équipe connue, aucun email interne à envoyer ici, et rien dans Studio (sauf contexte donné par l'appelant). */
 async function auto(db: Db, ctx: IngestContext): Promise<AutomationContext> {
   return (ctx.automation ??= { settings: await automationSettings(db), members: ctx.members, effects: { notifyMember: async () => ({ status: "simulee" }), now: () => new Date() } });
 }
@@ -94,8 +94,6 @@ export async function applyBooking(db: Db, ctx: IngestContext, b: SourceBooking,
   // Règle 3 (rendez-vous pris) : passage en « Audit réservé », tâche « À appeler » fermée, rappels si demandés.
   const [appt] = await db.list<Appt>("marketing_appointments", { where: [["eq", "source", ctx.source], ["eq", "external_id", b.external_id]], limit: 1 });
   if (!b.cancelled && appt) await afterBooking(db, prospect, appt, await auto(db, ctx));
-  const stages = await listStages(db, { includeInactive: true });
-  const key = stageOf(stages, (await db.get<Prospect>("marketing_prospects", prospectId)) ?? prospect)?.key ?? null;
   const patch: Parameters<typeof updateProspect>[2] = {};
   if (!prospect.closer_id && closerId) patch.closer_id = closerId;
   if (!prospect.setter_id && setterId) patch.setter_id = setterId;
@@ -107,10 +105,14 @@ export async function applyBooking(db: Db, ctx: IngestContext, b: SourceBooking,
   if (b.note && !prospect.call_note) patch.call_note = b.note;
   if (Object.keys(patch).length) {
     const change = await updateProspect(db, prospectId, patch, Object.fromEntries(ctx.members.map((m) => [m.id, m.name])));
-    // Règles 5 (absent → relance) et 6 (signé → Gagné, proposition de client).
+    // Règles 5 (absent → relance) et 6 (signé → Gagné, client dans Studio).
     await afterProspectChange(db, change.before, change.after, await auto(db, ctx));
   }
-  if (result === "present" && (key === "audit_reserve" || key === "nouveau_lead" || key === null)) await moveToStage(db, prospectId, "audit_effectue");
+  // Étape relue après les règles : un appel signé est déjà en « Gagné », il n'en ressort pas.
+  if (result === "present") {
+    const stages = await listStages(db, { includeInactive: true }), now = stageOf(stages, (await db.get<Prospect>("marketing_prospects", prospectId)) ?? prospect)?.key ?? null;
+    if (now === "audit_reserve" || now === "nouveau_lead" || now === null) await moveToStage(db, prospectId, "audit_effectue");
+  }
   return stats;
 }
 

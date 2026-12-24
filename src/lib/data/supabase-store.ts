@@ -22,6 +22,7 @@ import type {
 } from "./types";
 import { AGENCY_ONLY_ACTIVITY, clientActivity, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel } from "./types";
 import { AVATAR_SIGN_SECONDS, isClientImagePath, isStoredImagePath } from "@/lib/avatar-image";
+import { slugify } from "@/lib/utils";
 import { signSharedClientImages } from "./avatar-images";
 
 const INTEGRATION_COLUMNS = "id,client_id,provider,account_id,account_name,token_expires_at,scopes,connected_by,created_at,updated_at,last_sync_at,last_error";
@@ -215,7 +216,7 @@ export class SupabaseStore implements DataStore {
   }
   async createClient(input: Parameters<DataStore["createClient"]>[0]): Promise<Client> {
     this.agencyOnly();
-    const slug = input.name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+    const slug = slugify(input.slug ?? input.name);
     if (!slug) throw new StoreError("Le nom doit contenir au moins une lettre ou un chiffre.");
     const row = must<Row>(await this.t("clients").insert({
       name: input.name.trim(), slug, status: "onboarding", current_step: 1, sector: input.sector ?? null, contact_email: input.contact_email ?? null,
@@ -267,6 +268,10 @@ export class SupabaseStore implements DataStore {
     if (error) throw new StoreError(error.message, error.code);
   }
   async contacts(clientId: string): Promise<Contact[]> { return list(await this.t("contacts").select("*").eq("client_id", clientId).order("is_primary", { ascending: false })); }
+  async contactEmails(): Promise<Array<{ client_id: string; email: string }>> {
+    this.agencyOnly();
+    return allPages<{ client_id: string; email: string }>((from, to) => this.t("contacts").select("client_id,email").not("email", "is", null).order("id").range(from, to));
+  }
   async upsertContact(input: Parameters<DataStore["upsertContact"]>[0]): Promise<Contact> {
     this.agencyOnly();
     return must(await this.t("contacts").upsert(input).select("*").single());

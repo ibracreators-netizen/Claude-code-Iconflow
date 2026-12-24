@@ -28,6 +28,12 @@ export interface Db {
   get<T>(table: string, id: string): Promise<T | null>;
   insert<T>(table: string, row: Record<string, unknown>): Promise<T>;
   update<T>(table: string, id: string, patch: Record<string, unknown>): Promise<T>;
+  /**
+   * Écriture conditionnelle : change les lignes qui répondent aux filtres au moment même de l'écriture, et rend les
+   * lignes changées (liste vide : aucune). Sert à réserver une ligne sans que deux passages simultanés l'obtiennent.
+   * Refuse une liste de filtres vide.
+   */
+  updateWhere<T>(table: string, where: Filter[], patch: Record<string, unknown>): Promise<T[]>;
   remove(table: string, id: string): Promise<void>;
   /** Supprime les lignes qui répondent aux filtres (tables sans identifiant propre). Refuse une liste de filtres vide. */
   removeWhere(table: string, where: Filter[]): Promise<void>;
@@ -123,6 +129,12 @@ export class MemoryDb implements Db {
     Object.assign(r, patch, { updated_at: new Date().toISOString() });
     return { ...r } as T;
   }
+  async updateWhere<T>(table: string, where: Filter[], patch: Row): Promise<T[]> {
+    if (!where.length) throw new DbError("filtre manquant");
+    const rows = this.t(table).filter((r) => matches(r, where)), now = new Date().toISOString();
+    for (const r of rows) Object.assign(r, patch, { updated_at: now });
+    return rows.map((r) => ({ ...r })) as T[];
+  }
   async remove(table: string, id: string): Promise<void> { const rows = this.t(table), i = rows.findIndex((x) => x.id === id); if (i >= 0) rows.splice(i, 1); }
   async removeWhere(table: string, where: Filter[]): Promise<void> { if (!where.length) throw new DbError("filtre manquant"); const rows = this.t(table); for (let i = rows.length - 1; i >= 0; i--) if (matches(rows[i], where)) rows.splice(i, 1); }
   async setting<T>(key: string): Promise<T | null> { return (this.settings[key] as T) ?? null; }
@@ -171,6 +183,8 @@ export function scopeDb(db: Db, who: { id: string; role: "setter" | "closer" | "
       case "marketing_onboarding_steps": return r.role === who.role;
       case "marketing_onboarding_progress": return r.profile_id === who.id;
       case "leads_inbox": case "marketing_scheduled_emails": case "marketing_imports": case "marketing_external_refs": case "marketing_source_runs": return false;
+      // Lien avec Studio (0025) : l'administrateur seulement. Journal des automatisations : Réglages seulement.
+      case "marketing_client_proposals": case "marketing_automation_runs": return false;
       default: return true;
     }
   };
@@ -193,6 +207,8 @@ export function scopeDb(db: Db, who: { id: string; role: "setter" | "closer" | "
       if (table === "marketing_pipeline_stages" || READ_ONLY_FOR_SALES.has(table)) throw deny();
       return db.update<T>(table, id, patch);
     },
+    // Un commercial modifie une fiche à la fois, par son identifiant : jamais un lot de lignes.
+    updateWhere: async () => { throw deny(); },
     remove: async (table: string, id: string) => { const cur = await db.get<Row>(table, id); if (cur && visible(table, cur)) await db.remove(table, id); },
     removeWhere: async (table: string, where: Filter[]) => { if (table === "marketing_onboarding_progress" && where.some((f) => f[0] === "eq" && f[1] === "profile_id" && f[2] === who.id)) return db.removeWhere(table, where); throw deny(); },
     setting: (key) => db.setting(key),

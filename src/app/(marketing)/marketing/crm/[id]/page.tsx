@@ -3,12 +3,11 @@ import { notFound } from "next/navigation";
 import { crmPage, emailTemplates, isAdmin, members, salesRole, stagesFor } from "@/lib/marketing/crm-server";
 import { isMailerConfigured } from "@/lib/email/mailer";
 import type { Appointment, Contact, MarketingTask, Prospect, ProspectEvent } from "@/lib/marketing/types";
-import { formatDateTimeInZone } from "@/lib/marketing/slots";
+import { studioCardFor } from "@/lib/marketing/studio-client-server";
 import { canAccess } from "@/lib/permissions";
 import { ProspectView } from "./prospect-client";
 import { ProspectTimeline } from "./prospect-timeline";
 import { dayKey } from "./fiche-ui";
-import { ClientProposals } from "../../reglages/automatisations/automations-client";
 
 export const metadata: Metadata = { title: "Modifier le prospect" };
 
@@ -27,12 +26,13 @@ export default async function ProspectPage({ params }: { params: Promise<{ id: s
     canTasks ? crm.db.list<MarketingTask>("marketing_tasks", { where: [["eq", "prospect_id", id]], order: ["created_at", "desc"] }) : Promise.resolve([] as MarketingTask[]),
   ]);
   const external = settings.booking_mode !== "interne";
-  const [appointments, slots] = canCal
-    ? await Promise.all([crm.store.appointmentsForProspect(id), external ? Promise.resolve([]) : crm.store.availableSlots(21)])
-    : [[] as Appointment[], []];
+  // Le client de cette vente dans Studio : son étape y est lue en direct, et la carte est déjà réduite aux droits du lecteur.
+  const [appointments, slots, studio] = await Promise.all([
+    canCal ? crm.store.appointmentsForProspect(id) : Promise.resolve([] as Appointment[]),
+    canCal && !external ? crm.store.availableSlots(21) : Promise.resolve([]),
+    studioCardFor(crm, prospect, contact, stages),
+  ]);
   const names = Object.fromEntries(team.map((m) => [m.id, m.name]));
-  // Règle 6 : après une signature, l'administrateur valide ici (ou dans Réglages › Automatisations) la création du client dans Studio.
-  const [proposal] = isAdmin(crm.session) ? await crm.db.list<{ id: string; created_at: string }>("marketing_client_proposals", { where: [["eq", "prospect_id", id], ["eq", "status", "en_attente"]], limit: 1 }).catch(() => []) : [];
   const sales = salesRole(crm.session);
   const now = new Date();
   // Remarques : les notes écrites à la main (le texte complet). Les modifications du champ « notes » restent dans l'historique.
@@ -46,7 +46,7 @@ export default async function ProspectPage({ params }: { params: Promise<{ id: s
       perms={{ remove: !sales, assign: !sales, tasks: canTasks, calendar: canCal, contacts: canContacts }}
       mail={{ templates, mailReady: !crm.demo && isMailerConfigured(), canEditTemplates: isAdmin(crm.session), myName: profile.display_name ?? null }}
       history={<ProspectTimeline events={events} timezone={settings.timezone} names={names} />}
-      proposal={proposal ? <ClientProposals rows={[{ id: proposal.id, prospectId: id, name: (contact?.company ?? contact?.name ?? prospect.name ?? "").trim() || null, email: contact?.email ?? prospect.email ?? null, amount: prospect.signed_amount ?? null, when: formatDateTimeInZone(proposal.created_at, settings.timezone) }]} /> : null}
+      studio={studio}
     />
   );
 }

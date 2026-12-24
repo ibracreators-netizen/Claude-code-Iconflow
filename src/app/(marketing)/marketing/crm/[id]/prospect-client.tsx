@@ -10,14 +10,17 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownTrigger } from "@/components/ui/dropdown";
 import { MkHeaderActions } from "@/components/marketing/chrome";
 import { useAction } from "@/lib/hooks/use-action";
-import { deleteProspectsAction, updateProspectAction } from "@/lib/actions/marketing-crm";
+import { deleteProspectsAction } from "@/lib/actions/marketing-crm";
 import type { ProspectPatch } from "@/lib/marketing/crm";
+import type { StudioCard as StudioCardData } from "@/lib/marketing/studio-client";
 import { CALL_RESULT, OUTCOME, STAGE_KIND, type Appointment, type CallResult, type Contact, type MarketingTask, type Member, type Outcome, type Prospect, type ProspectEvent, type Stage, type StageKind } from "@/lib/marketing/types";
 import { formatDateTimeInZone } from "@/lib/marketing/slots";
 import { STAGE_COLORS, euro, stageHex } from "@/lib/marketing/ui";
 import { cn } from "@/lib/utils";
 import { EmailDialog, TaskDialog, type LeadRef, type MailContext } from "../lead-dialogs";
+import { parseAmount, useProspectChange } from "../sale-dialog";
 import { AppointmentsTab, NotesTab, TasksTab } from "./prospect-tabs";
+import { StudioCard } from "./studio-card";
 import { BTN_PRIMARY, BTN_SECONDARY, INPUT, Select, TEXTAREA } from "./fiche-ui";
 
 type TabKey = "infos" | "taches" | "remarques" | "rdv" | "historique";
@@ -33,8 +36,8 @@ export interface ProspectViewProps {
   timezone: string; today: string; now: string; me: string; perms: FichePerms; mail: MailContext;
   /** Chronologie, rendue côté serveur. */
   history: React.ReactNode;
-  /** Proposition de création du client dans Studio (administrateur, après une signature). */
-  proposal?: React.ReactNode;
+  /** Carte « Client dans Studio ». null : rien à montrer. */
+  studio: StudioCardData | null;
 }
 
 /* ─────────────────────────── Formulaire « Modifier » ─────────────────────────── */
@@ -46,8 +49,6 @@ const formOf = (p: Prospect, name: string): Form => ({
   result: p.call_result ?? "", outcome: p.outcome ?? "", amount: num(p.signed_amount), callNote: p.call_note ?? "",
   besoin: p.besoin ?? "", budget: p.budget ?? "", nextDay: p.next_action_at ? p.next_action_at.slice(0, 10) : "", nextNote: p.next_action_note ?? "",
 });
-/** « 4 000 », « 4000,50 » → nombre ; vide → null ; illisible → undefined. */
-const parseAmount = (s: string): number | null | undefined => { const t = s.replace(/[\s €]/g, "").replace(",", "."); if (!t) return null; const n = Number(t); return Number.isFinite(n) && n >= 0 ? n : undefined; };
 
 /** Seuls les champs modifiés partent : aucune ligne inutile dans l'historique. */
 function patchOf(before: Form, f: Form, canAssign: boolean): ProspectPatch | string {
@@ -92,7 +93,7 @@ function useHideEmpty(): [boolean, (v: boolean) => void] {
 export function ProspectView(props: ProspectViewProps) {
   const { prospect: p, contact, stages, members, perms, timezone } = props;
   const router = useRouter();
-  const { exec, pending } = useAction();
+  const { change, pending, dialog: saleDialog } = useProspectChange(stages);
   const { exec: execRemove, pending: removing } = useAction();
   const [tab, setTab] = React.useState<TabKey>("infos");
   const [form, setForm] = React.useState<Form | null>(null);
@@ -123,9 +124,9 @@ export function ProspectView(props: ProspectViewProps) {
     const patch = patchOf(formOf(p, name), form, perms.assign);
     if (typeof patch === "string") { toast.error(patch); return; }
     if (!Object.keys(patch).length) { setForm(null); return; }
-    void exec(() => updateProspectAction(p.id, patch), { success: "Prospect enregistré.", onSuccess: () => setForm(null) });
+    change({ prospect: p, contact, patch, done: "Prospect enregistré.", onSaved: () => setForm(null) });
   };
-  const moveTo = (s: Stage) => { if (s.id !== p.stage_id) void exec(() => updateProspectAction(p.id, { stage_id: s.id }), { success: `Déplacé vers « ${s.name} ».` }); };
+  const moveTo = (s: Stage) => { if (s.id !== p.stage_id) change({ prospect: p, contact, patch: { stage_id: s.id }, done: `Déplacé vers « ${s.name} ».` }); };
   const remove = () => void execRemove(() => deleteProspectsAction([p.id]), { success: "Prospect supprimé.", refresh: false, onSuccess: () => { setConfirmRemove(false); router.push("/marketing/crm"); } });
 
   const content = (t: TabKey | undefined) => {
@@ -162,7 +163,7 @@ export function ProspectView(props: ProspectViewProps) {
         </div>
       </div>
 
-      {props.proposal ? <div className="mb-4">{props.proposal}</div> : null}
+      {props.studio && !props.studio.early ? <StudioCard prospectId={p.id} card={props.studio} contactHref={contactHref} className="mb-4" /> : null}
 
       {/* Sur téléphone, la colonne de gauche « s'efface » (display: contents) : les onglets restent collés sous l'en-tête jusqu'en bas de la page. */}
       <div className="lg:grid lg:grid-cols-[380px_minmax(0,1fr)] lg:items-start lg:gap-6">
@@ -183,6 +184,7 @@ export function ProspectView(props: ProspectViewProps) {
           <div className={cn("max-lg:mt-4", tab !== "infos" && "max-lg:hidden")} role="tabpanel" aria-label={TAB_LABEL.infos}>
             <InfoPanel p={p} contact={contact} name={name} stage={stage} stages={stages} members={members} perms={perms} timezone={timezone} contactHref={contactHref}
               form={form} setForm={setForm} onEdit={() => setForm(formOf(p, name))} onSave={save} saving={pending} />
+            {props.studio?.early ? <StudioCard prospectId={p.id} card={props.studio} contactHref={contactHref} narrow className="mt-4" /> : null}
           </div>
         </div>
 
@@ -192,6 +194,7 @@ export function ProspectView(props: ProspectViewProps) {
         </div>
       </div>
 
+      {saleDialog}
       <EmailDialog lead={emailFor} mail={props.mail} onClose={() => setEmailFor(null)} />
       {perms.tasks ? <TaskDialog lead={taskFor} members={members} canAssign={perms.assign} me={props.me} onClose={() => setTaskFor(null)} /> : null}
       <TagsSheet open={tagsOpen} onOpenChange={setTagsOpen} tags={contact?.tags ?? []} contactHref={contactHref} />

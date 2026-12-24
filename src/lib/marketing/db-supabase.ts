@@ -79,6 +79,13 @@ export class SupabaseDb implements Db {
     if (!data) throw new DbError("not_found");
     return data as T;
   }
+  async updateWhere<T>(table: string, where: Filter[], patch: Record<string, unknown>): Promise<T[]> {
+    if (!where.length) throw new DbError("filtre manquant");
+    // Une seule instruction UPDATE … WHERE … RETURNING : deux passages simultanés n'obtiennent jamais la même ligne.
+    const { data, error } = await this.apply(this.sb.from(table).update(patch), where).select("*");
+    if (error) throw new DbError(error.message, error.code);
+    return (data ?? []) as T[];
+  }
   async remove(table: string, id: string): Promise<void> {
     const { error } = await this.sb.from(table).delete().eq("id", id);
     if (error) throw new DbError(error.message, error.code);

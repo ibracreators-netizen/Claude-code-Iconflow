@@ -57,6 +57,11 @@ export function TagPill({ children, className }: { children: React.ReactNode; cl
   return <span className={cn("inline-flex h-6 max-w-[140px] items-center truncate rounded-full bg-mk-chip px-2.5 text-[12px] font-medium text-mk-text", className)}>{children}</span>;
 }
 
+/** Ce contact est un client de Studio. */
+export function ClientPill({ className }: { className?: string }) {
+  return <span title="Client dans Studio" className={cn("inline-flex h-[22px] shrink-0 items-center rounded-full bg-mk-success-soft px-2 text-[12px] font-medium text-mk-success", className)}>Client</span>;
+}
+
 /** Champ de formulaire LeadConnector : 48 px et texte 16 px sur téléphone (pas de zoom iOS), 40 px sur ordinateur. */
 export const MK_FIELD = "h-12 w-full rounded-[10px] border border-mk-input bg-surface px-3.5 text-[16px] text-mk-strong outline-none transition placeholder:text-mk-sub focus:border-accent focus:ring-2 focus:ring-accent/20 aria-[invalid=true]:border-mk-danger lg:h-10 lg:rounded-lg lg:text-[14px]";
 export const EMAIL_OK = /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i;

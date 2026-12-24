@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { automationContext } from "../automations-server";
 import { systemDb } from "../crm-server";
 import type { Db } from "../db";
 import { teamForSystem } from "../team-system";
@@ -41,8 +42,11 @@ export async function runBookingSync(opts: { force?: boolean; budgetMs?: number;
 
   const startedAt = new Date().toISOString();
   try {
-    const pulled = await a.pull(state.cursor, Date.now() + (opts.budgetMs ?? 25_000));
-    const stats = await applyAll(db, { source: a.source, label: a.label, members: await teamForSystem() }, pulled.bookings, pulled.leads);
+    const pulled = await a.pull(state.cursor, Date.now() + (opts.budgetMs ?? 25_000)), members = await teamForSystem();
+    // Une signature saisie dans l'outil crée le client dans Studio comme ici, sauf pendant la reprise de l'historique :
+    // des ventes anciennes n'y créent rien, elles restent proposées dans Réglages › Intégrations › IconFlow Studio.
+    const automation = state.cursor.backfill_done ? await automationContext(db, { members }) : undefined;
+    const stats = await applyAll(db, { source: a.source, label: a.label, members, automation }, pulled.bookings, pulled.leads);
     const ok = stats.errors.length === 0;
     // Si des lignes ont échoué, on ne déplace pas le repère : elles seront relues au prochain passage.
     await db.saveSetting(stateKey(a), { cursor: ok ? pulled.cursor : state.cursor, last_run_at: startedAt, last_ok: ok, last_error: ok ? null : stats.errors.slice(0, 3).join(" · "), last_stats: stats, more: ok ? pulled.more : true } satisfies SourceState);
@@ -65,7 +69,8 @@ export async function runBookingWebhook(body: unknown): Promise<SourceRun> {
   if (refresh || !bookingIds.length) return runBookingSync({ force: true, budgetMs: 4000, mode: "api" });
   const startedAt = new Date().toISOString();
   try {
-    const stats = await applyAll(db, { source: a.source, label: a.label, members: await teamForSystem() }, await a.fetchBookings(bookingIds), []);
+    const members = await teamForSystem(), fresh = (await sourceState(db, a)).cursor.backfill_done === true;
+    const stats = await applyAll(db, { source: a.source, label: a.label, members, automation: fresh ? await automationContext(db, { members }) : undefined }, await a.fetchBookings(bookingIds), []);
     await journal("webhook", a, stats.errors.length === 0, stats, stats.errors.slice(0, 5).join(" · ") || null, startedAt);
     return { ran: true, ok: stats.errors.length === 0, stats, more: false, requests: 1 };
   } catch (e) {

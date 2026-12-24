@@ -8,11 +8,12 @@ import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownSeparator, DropdownTrigger } from "@/components/ui/dropdown";
 import { Field, Input } from "@/components/ui/input";
 import { useAction } from "@/lib/hooks/use-action";
-import { createStageAction, reorderStagesAction, updateProspectAction, updateStageAction } from "@/lib/actions/marketing-crm";
+import { createStageAction, reorderStagesAction, updateStageAction } from "@/lib/actions/marketing-crm";
 import type { ProspectRow } from "@/lib/marketing/crm-server";
 import type { Stage, StageColor } from "@/lib/marketing/types";
 import { STAGE_COLORS, stageHex } from "@/lib/marketing/ui";
 import { cn, fmt } from "@/lib/utils";
+import { useProspectChange } from "./sale-dialog";
 import { amountOf, CardIcons, dealName, money, OwnerBadge, phoneOf, plural, StageDot, type Prefs } from "./shared";
 
 /** Ce qu'on fait sur un prospect depuis la page (les fenêtres sont posées par la vue principale). */
@@ -60,6 +61,7 @@ export function Board({ rows, stages, upcoming, memberName, prefs, savePrefs, ca
   const [adding, setAdding] = React.useState<string | null>(null);
   const [limits, setLimits] = React.useState<Record<string, number>>({});
   const { exec, pending } = useAction();
+  const { change, dialog: saleDialog } = useProspectChange(stages, { refresh: false });
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 220, tolerance: 8 } }),
@@ -79,8 +81,7 @@ export function Board({ rows, stages, upcoming, memberName, prefs, savePrefs, ca
   const move = (p: ProspectRow, to: string) => {
     const target = stages.find((s) => s.id === to); if (!target || stageOf(p) === to) return;
     setMoved((m) => ({ ...m, [p.id]: to }));
-    exec(() => updateProspectAction(p.id, { stage_id: to }), { success: `Déplacé vers « ${target.name} ».`, refresh: false, onSuccess: onMoved })
-      .then((res) => { if (!res.ok) setMoved((m) => { const n = { ...m }; delete n[p.id]; return n; }); });
+    change({ prospect: p, contact: p.contact, patch: { stage_id: to }, done: `Déplacé vers « ${target.name} ».`, onSaved: onMoved, onBack: () => setMoved((m) => { const n = { ...m }; delete n[p.id]; return n; }) });
   };
   const onDragStart = (e: DragStartEvent) => setActive(byId.get(String(e.active.id)) ?? null);
   const onDragEnd = (e: DragEndEvent) => { setActive(null); const p = byId.get(String(e.active.id)); if (e.over && p) move(p, String(e.over.id)); };
@@ -133,6 +134,7 @@ export function Board({ rows, stages, upcoming, memberName, prefs, savePrefs, ca
         <DragOverlay dropAnimation={{ duration: 160 }}>{active ? <div className="w-[284px] rotate-[1.5deg] cursor-grabbing"><DealCard p={active} upcoming={upcoming.has(active.id)} memberName={memberName} prefs={prefs} today={today} actions={actions} overlay /></div> : null}</DragOverlay>
       </DndContext>
       <RenameDialog stage={renaming} onClose={() => setRenaming(null)} />
+      {saleDialog}
     </>
   );
 }
