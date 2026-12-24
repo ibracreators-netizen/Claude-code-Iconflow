@@ -100,7 +100,7 @@ export const INTERNAL = "Une erreur est survenue. Réessaie dans un instant.";
 const NOT_FOUND_CODES = new Set(["brief_not_found", "livrable_not_found", "target_not_found", "prospect_not_found", "invoice_not_found", "not_found", "PGRST116", "22P02"]);
 const CONFLICT_CODES = new Set(["stale_revision", "already_decided", "client_not_available", "last_stage", "last_concept", "email_taken", "slot_taken", "23505", "23P01",
   // Facture dont l'état ne permet pas la demande. Les autres refus de finance/rules.ts sont une saisie à corriger (400) : ligne manquante, total à zéro…
-  "invoice_locked", "invoice_has_payments", "invoice_has_credits", "payment_needs_issued_invoice"]);
+  "invoice_locked", "invoice_has_payments", "invoice_has_credits", "invoice_number_kept", "payment_needs_issued_invoice"]);
 const FORBIDDEN_CODES = new Set(["admin_only", "forbidden_module", "not_an_agency", "not_a_client", "wrong_client", "42501"]);
 const BAD_CODES = new Set(["bad_stage", "bad_notes", "bad_decision", "email_invalid", "bad_range", "no_slot", "delete_archived_only"]);
 const TECHNICAL = /(fetch|ECONN|ETIMEDOUT|EAI_AGAIN|socket|relation |column |violates|syntax|JSON|undefined|null value|permission denied|TypeError|PGRST|duplicate key|timeout|schema cache|function |\bSQL\b)/i;
@@ -1021,9 +1021,9 @@ async function automate(ctx: ApiContext, fn: (a: AutomationContext) => Promise<u
       settings: await automationSettings(ctx.systemDb), members,
       effects: {
         now: ctx.now, notifyMember: async () => ({ status: "desactivee" }),
-        studioClient: async (p) => {
+        studioClient: async (p, how) => {
           const via = `${viaMarketing(members.find((m) => m.id === p.closer_id)?.name)} · ${VIA}`;
-          const res = await ensureStudioClient(ctx.systemDb, studioPort(() => ctx.studioStore?.(via) ?? ctx.store), p.id, { by: "auto", now: ctx.now });
+          const res = await ensureStudioClient(ctx.systemDb, studioPort(() => ctx.studioStore?.(via) ?? ctx.store), p.id, { by: "auto", resigned: how?.resigned, now: ctx.now });
           if (res.status === "erreur") ctx.logError?.(`[api] client dans Studio : ${res.reason}`);
           return res;
         },

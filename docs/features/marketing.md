@@ -130,6 +130,11 @@ démarre avec des données d'exemple (`src/lib/marketing/demo-sample.ts`) pour v
   retire toute page Marketing) ; l'équipe de Marketing (setters, closers, media buyers) s'invite et se gère dans
   Marketing › Équipe. L'onglet « Commerciaux » a été retiré de Studio › Équipe. L'accès complet (administrateur) couvre
   toujours les deux.
+- **Une adresse n'ouvre qu'une application** : l'inviter ailleurs est refusé, en disant où elle est déjà invitée, même si
+  la personne n'a jamais ouvert son lien (Studio, Marketing et Finance).
+- **Mot de passe choisi d'avance** : si un compte jamais ouvert porte déjà l'adresse invitée (quelqu'un a pu s'inscrire
+  avec), son mot de passe est remplacé avant de créer le lien (`forgetPassword`, `src/lib/auth/accounts.ts`). Une personne
+  déjà connectée garde le sien.
 
 ### Migration 0029 — rôle « marketing » sur les profils
 
@@ -433,7 +438,7 @@ chaque chiffre est écrite sous son intitulé.
 | Setters | Rendez-vous pris | Rendez-vous créés dans la période et attribués au setter |
 | Setters | Taux de présence | Présents ÷ (présents + absents), annulés et reportés exclus |
 | Closers | Appels tenus | Rendez-vous de la période dont il est le closer, résultat « présent » |
-| Closers | Taux de signature | Part des prospects de ces appels dont l'issue est « signé » |
+| Closers | Taux de signature | Part des prospects de ces appels qui sont signés (`isSigned`) |
 | Closers | Montant signé | Somme des montants signés HT de ces prospects |
 
 Setters classés par rendez-vous pris, closers par montant signé. **Pas assez de données** : un taux calculé sur
@@ -883,6 +888,19 @@ actions groupées, fiche, nouveau prospect, API du cockpit, résultat reçu d'iC
 trace dans l'historique. Un nouveau prospect saisi à « Gagné » pour quelqu'un qui a déjà une affaire en cours signe cette
 affaire : elle n'est pas doublée. L'import GoHighLevel et la reprise d'historique d'iClosed ne créent rien dans Studio.
 
+**Signé, une seule définition** (`isSigned`, `src/lib/marketing/crm.ts`) : à une étape de type « Gagné », ou issue « Signé »
+hors d'une étape de type « Perdu ». La fiche, les KPI, l'entonnoir, le classement, « À rattraper », l'API et Finance
+(`finance_sales()`, migration 0030) s'en servent tous.
+
+**Perdu.** Une affaire n'est jamais « Perdu » et « Signé » (tenu par `updateProspect`, donc par tous les chemins) :
+- la passer à une étape de type « Perdu » change l'issue « Signé » en « Non signé », avec sa ligne dans l'historique ;
+- demander « Perdu » et « Signé » dans le même enregistrement est refusé, avec une phrase qui demande de choisir ;
+- mettre « Signé » sur une affaire perdue la fait repasser en « Gagné ».
+
+Une affaire perdue ne crée ni ne relie aucun client, et iClosed qui redit une ancienne vente signée ne la ressort pas de
+« Perdu ». Un client déjà créé n'est jamais supprimé : la carte de la fiche dit que l'affaire est perdue et que le client
+existe toujours dans Studio.
+
 **Comment.** Le serveur écrit dans Studio avec la clé service, au nom de l'administrateur connecté, sinon du premier
 administrateur à accès complet. Un setter ou un closer qui signe ne reçoit aucun droit sur Studio. Le client arrive avec :
 - l'entreprise du contact comme nom (sinon son nom, sinon celui du prospect), son e-mail, le segment « Autre » ;
@@ -897,7 +915,8 @@ enregistrée quand même ; l'erreur s'affiche pour l'administrateur, qui réessa
 
 | Dans Studio | Ce que fait l'app |
 | --- | --- |
-| même e-mail (fiche client ou un de ses contacts, sans tenir compte des majuscules) | relie ; un client archivé ou à la dernière étape revient en Onboarding, sinon son étape ne bouge pas |
+| même e-mail (fiche client ou un de ses contacts, sans tenir compte des majuscules) | relie ; un client archivé ou à l'étape « Terminé » revient en Onboarding, sinon son étape ne bouge pas |
+| client déjà relié à cette affaire, re-signée après avoir été perdue ou ressortie de « Gagné » | archivé ou à l'étape « Terminé » (même si une étape a été ajoutée après elle), il revient en Onboarding ; en cours de mission, il ne bouge pas |
 | même nom seulement, ou plusieurs clients possibles | attend : l'administrateur choisit « Relier » ou « Créer un autre client » |
 | aucun nom connu | attend : « Renseigne le nom ou l'entreprise du contact » ; la fiche contact complétée, le client est créé |
 | client relié, supprimé depuis | ne le recrée jamais tout seul : « Recréer le client » ou « Ignorer » |
@@ -906,13 +925,20 @@ enregistrée quand même ; l'erreur s'affiche pour l'administrateur, qui réessa
 **À l'écran.**
 - Passer un prospect à « Gagné » ou « Signé » sans montant ouvre « Vente signée » : montant signé HT, et le nom ou l'e-mail
   s'ils manquent. « Plus tard » enregistre la signature quand même. Pas de fenêtre pour les actions groupées.
+  Connexion lente : chaque déplacement suit son cours, la fenêtre et la saisie d'une vente restent là pendant que les autres s'enregistrent.
 - Fiche prospect : carte « Client dans Studio », avec l'étape lue en direct. Setter et closer : lecture seule, sans lien ni bouton.
 - Contacts : pastille « Client ». Studio, fiche client : carte « Vient de Marketing » (date, closer, setter ; montant
   signé HT avec le droit Facturation ; lien vers le prospect avec le droit Prospects).
 
+**Ce qui attend l'administrateur.** Une vente signée dont le client n'a pas pu être créé (nom à compléter, client du même
+nom à choisir, erreur, validation) ajoute une ligne « 1 client à finir dans Studio » sur l'Accueil et dans les
+Notifications ; la cloche la compte. Elle mène à la fiche, ou à la carte IconFlow Studio s'il y en a plusieurs. Un setter
+ou un closer n'en voit rien. Les anciennes ventes importées de GoHighLevel n'y sont pas : elles restent dans « À rattraper ».
+
 **Réglage et rattrapage.** *Marketing › Réglages › Intégrations › IconFlow Studio*, administrateur seulement :
-l'interrupteur « Créer le client dans Studio dès qu'un prospect est signé » (allumé au départ ; coupé, chaque client
-attend une validation sur la fiche du prospect), le dernier envoi, et « À rattraper » : les ventes signées sans client,
+l'interrupteur « Créer le client dans Studio dès qu'un prospect est signé » (allumé au départ ; coupé, l'app n'écrit plus
+rien d'elle-même dans Studio : chaque client attend une validation sur la fiche du prospect, et un client fini dont
+l'affaire est re-signée se remet en Onboarding à la main), le dernier envoi, et « À rattraper » : les ventes signées sans client,
 avec ce qui sera créé, relié ou bloqué avant de confirmer. Les ventes venues de GoHighLevel n'y sont pas cochées d'avance.
 
 **Suppressions.** Supprimer un prospect ne supprime jamais le client. Supprimer le client dans Studio laisse la fiche
@@ -970,7 +996,7 @@ Règles de calcul (affichées sous chaque tableau, `FUNNEL_RULES`) :
 
 - *RDV pris* : au moins un rendez-vous non annulé (ou un appel noté « présent »).
 - *Présents* : un rendez-vous, ou la fiche, a le résultat « présent ».
-- *Signés* : issue « signé » ou étape de type « Gagné ». *Montant* : montant signé HT saisi.
+- *Signés* : étape de type « Gagné », ou issue « signé » hors d'une étape de type « Perdu ». *Montant* : montant signé HT saisi.
 - *Dépense* : seulement si le compte Meta Ads de l'agence est désigné (Marketing › Réglages › Publicité Meta Ads). Sinon les
   coûts restent vides : aucun chiffre inventé. Par page, la dépense d'une campagne est répartie au prorata de
   ses leads ; la dépense des campagnes sans lead est signalée à part.
@@ -1071,7 +1097,8 @@ Hors migration, à la main : `supabase/ops/marketing_planificateur.sql`.
   désactivé ou renouvelé, totaux déclarés, jeton masqué dans le journal (52 vérifications).
 - `supabase/tests/marketing_automations.sql` : une action par clé, journal en lecture seule, propositions réservées à l'administrateur (5 blocs).
 - `pnpm dlx tsx scripts/automations-selfcheck.ts` : les six règles, tour de rôle, délais, rejouabilité, rien vers un prospect par défaut (45 vérifications).
-- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce que voit l'équipe commerciale (115 vérifications).
+- `pnpm dlx tsx --conditions=react-server scripts/invite-selfcheck.ts` : invitations de Studio et de Marketing, avec un faux Supabase : une adresse n'ouvre qu'une application, mot de passe choisi d'avance remplacé.
+- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce qui attend l'administrateur, ce que voit l'équipe commerciale (142 vérifications).
 - `pnpm dlx tsx scripts/leads-inbox-selfcheck.ts` : traitement des leads et alertes regroupées, hors ligne (42 vérifications).
 
 Le code tolère un déploiement avant les migrations (page Réception : bandeau « migration 0017 non appliquée »,

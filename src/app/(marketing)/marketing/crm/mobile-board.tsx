@@ -20,10 +20,10 @@ export const columnId = (stageId: string) => `etape-${stageId}`;
 export function MobileBoard({ rows, stages, upcoming, memberName, actions, onMoved }: {
   rows: ProspectRow[]; stages: Stage[]; upcoming: Set<string>; memberName: Record<string, string>; actions: CardActions; onMoved: () => void;
 }) {
-  const { change, pending, dialog: saleDialog } = useProspectChange(stages, { refresh: false });
+  const { change, busy, dialog: saleDialog } = useProspectChange(stages, { refresh: false });
   const [moved, setMoved] = React.useState<Record<string, string>>({});
   const [seen, setSeen] = React.useState(rows);
-  if (seen !== rows) { setSeen(rows); setMoved({}); }
+  if (seen !== rows) { setSeen(rows); setMoved((m) => Object.fromEntries(Object.entries(m).filter(([id]) => busy.has(id)))); }
   const [moving, setMoving] = React.useState<ProspectRow | null>(null);
   const [limits, setLimits] = React.useState<Record<string, number>>({});
   const stageOf = (p: ProspectRow) => moved[p.id] ?? p.stage_id ?? "";
@@ -54,7 +54,7 @@ export function MobileBoard({ rows, stages, upcoming, memberName, actions, onMov
                 </div>
               </header>
               <ul className="-mx-1 flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain px-1 pb-20">
-                {shown.map((p) => <MobileCard key={p.id} p={p} stage={s} upcoming={upcoming.has(p.id)} memberName={memberName} actions={actions} onMove={() => setMoving(p)} busy={pending} />)}
+                {shown.map((p) => <MobileCard key={p.id} p={p} stage={s} upcoming={upcoming.has(p.id)} memberName={memberName} actions={actions} onMove={() => setMoving(p)} busy={busy.has(p.id)} />)}
                 {list.length > shown.length ? (
                   <li><button type="button" onClick={() => setLimits((l) => ({ ...l, [s.id]: limit + PAGE_CARDS }))} className="flex h-11 w-full items-center justify-center rounded-[12px] bg-surface text-[15px] font-medium text-accent-2 shadow-soft">Afficher plus ({list.length - shown.length})</button></li>
                 ) : null}

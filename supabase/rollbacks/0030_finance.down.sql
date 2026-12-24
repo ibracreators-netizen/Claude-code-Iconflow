@@ -2,9 +2,17 @@
 -- Retour arrière de 0030_finance.sql
 -- ATTENTION : supprime les paiements, les dépenses, les coordonnées de facturation et les réglages de Finance.
 -- Exporter d'abord (Finance › TVA et exports) si l'historique doit être gardé. Les factures, elles, restent.
--- Pour seulement revenir à l'ancienne version de l'application, ce script n'est PAS nécessaire : la base 0030 reste
--- compatible avec le code précédent.
--- Les comptes « Comptable » sont désactivés (ils n'ouvrent plus rien) : les supprimer ensuite depuis Supabase › Auth.
+-- Pour seulement revenir à l'ancienne version de l'application, ce script n'est PAS nécessaire : la base 0030 marche avec le
+-- code précédent, sauf qu'elle refuse de modifier ou de supprimer une pièce déjà émise. Pour lever ce seul refus :
+--   drop trigger if exists invoices_accounting_guard on public.invoices;
+-- Les comptes « Comptable » sont désactivés (ils n'ouvrent plus rien). Le plus simple est de les supprimer AVANT, dans
+-- Finance › Équipe et accès. Après, dans l'éditeur SQL, en deux temps (Supabase refuse de supprimer d'abord le compte de
+-- connexion quand il a créé une facture) :
+--   1. select set_config('request.jwt.claims', json_build_object('sub', '<id d''un administrateur>')::text, false),
+--             set_config('request.jwt.claim.sub', '<id d''un administrateur>', false);
+--      select public.agency_delete_member('<id du comptable>');
+--   2. puis supprimer le compte dans Supabase › Authentication › Users.
+-- Ce script peut être relancé sans erreur.
 -- Les justificatifs déposés restent dans le stockage « finance », que plus aucun compte ne peut lire.
 -- ============================================================================
 set client_min_messages = warning;
@@ -18,6 +26,10 @@ drop policy if exists invoices_finance_delete on public.invoices;
 
 -- Numérotation : fonction d'origine (0002). Les brouillons sans numéro définitif en reçoivent un, et la suite repart
 -- après le plus grand numéro déjà donné (aucun doublon possible).
+drop trigger if exists invoices_accounting_guard on public.invoices;
+drop trigger if exists invoices_keep_number on public.invoices;
+drop function if exists public.invoices_guard();
+drop function if exists public.invoices_keep_number();
 drop trigger if exists invoices_assign_number on public.invoices;
 drop function if exists public.invoices_assign_number();
 do $$
@@ -67,7 +79,10 @@ drop function if exists public.my_has_any_module(text[]);
 drop function if exists public.my_has_finance();
 
 drop policy if exists profiles_finance_admin_only on public.profiles;
-update public.profiles set disabled_at = coalesce(disabled_at, now()) where role = 'finance';
+update public.profiles set disabled_at = now() where role = 'finance' and disabled_at is null;
 alter table public.profiles drop constraint if exists profiles_finance_no_client;
 alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check check (role in ('agency', 'client', 'marketing')) not valid;
+do $$ begin -- tous les profils sont conformes quand il ne reste aucun compte Comptable : la règle vaut alors comme avant
+  if not exists (select 1 from public.profiles where role = 'finance') then alter table public.profiles validate constraint profiles_role_check; end if;
+end $$;

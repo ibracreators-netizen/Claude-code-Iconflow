@@ -3,11 +3,12 @@
  * Persisté dans globalThis le temps du processus (dev/preview). Reset au redémarrage.
  */
 import { FINANCE_DEFAULT_MODULES, isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
+import { accountApp, ONE_APP, takenIn } from "@/lib/marketing/invite-errors";
 import { slugify, uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
 import { buildLedger, dayOf } from "@/lib/finance/calc";
-import { deleteError, issueError, numberFor, paidPatch } from "@/lib/finance/rules";
+import { deleteError, holeError, issueError, numberFor, numberParts, paidPatch } from "@/lib/finance/rules";
 import type { Numbering, Payment } from "@/lib/finance/types";
 import { invoiceChange, lateInvoices, readsAllPieces, statusEvent, studioFields } from "./invoices";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
@@ -153,7 +154,8 @@ export class DemoStore implements DataStore {
   async inviteMember(input: Parameters<DataStore["inviteMember"]>[0]) {
     this.agencyOnly();
     const email = input.email.trim().toLowerCase();
-    if (db().profiles.some((p) => p.email?.toLowerCase() === email)) throw new StoreError("email_taken");
+    const held = db().profiles.find((p) => p.email?.toLowerCase() === email), app = held && accountApp(held);
+    if (held) throw new StoreError(app && app !== "Studio" ? `${takenIn(app, null)} ${ONE_APP}` : "email_taken");
     if (input.role === "client" && !input.client_id) throw new StoreError("Choisis l'espace client à rattacher.");
     const p: Profile = { id: uid("usr"), role: input.role, client_id: input.role === "client" ? input.client_id ?? null : null, display_name: input.full_name.trim() || email, email, avatar_url: null, title: input.title ?? null, permissions: input.role === "agency" ? (input.permissions ? input.permissions.filter((k) => !isMarketingModule(k as ModuleKey)) : null) : null, disabled_at: null, invited_by: this.session.user.id, created_at: now() };
     db().profiles.push(p);
@@ -594,7 +596,7 @@ export class DemoStore implements DataStore {
   async deleteInvoice(id: string) {
     this.agencyOnly();
     const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("invoice_not_found");
-    const refused = deleteError(i, this.paid(id)); if (refused) throw new StoreError(refused);
+    const refused = deleteError(i, this.paid(id)) ?? holeError(i, db().invoices.map((x) => x.number)); if (refused) throw new StoreError(refused);
     db().invoices = db().invoices.filter((x) => x.id !== id);
   }
   private paid(id: string) { return db().payments.some((p) => p.invoice_id === id); }
@@ -642,6 +644,8 @@ export class DemoStore implements DataStore {
     d.contacts = d.contacts.filter((x) => x.client_id !== id);
     d.documents = d.documents.filter((x) => x.client_id !== id);
     d.folders = d.folders.filter((x) => x.client_id !== id);
+    // Comme en base (invoices_keep_number) : les numéros des pièces supprimées avec leur client ne resservent pas.
+    for (const i of d.invoices) { const n = i.client_id === id ? numberParts(i.number) : null; if (n) { const years = (d.numbering[i.type] ??= {}); years[n.year] = Math.max(years[n.year] ?? 1, n.rank + 1); } }
     d.invoices = d.invoices.filter((x) => x.client_id !== id);
     d.payments = d.payments.filter((p) => d.invoices.some((i) => i.id === p.invoice_id));
     d.messages = d.messages.filter((x) => x.client_id !== id);

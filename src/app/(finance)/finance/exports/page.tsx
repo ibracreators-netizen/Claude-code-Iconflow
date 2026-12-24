@@ -44,8 +44,8 @@ function Vat({ vat }: { vat: VatReport }) {
   // En franchise, une colonne de zéros ferait croire à un calcul. S'il reste de la TVA sur d'anciennes factures, elle se montre.
   if (vat.exempt && vat.salesVat === 0) return (
     <div className="space-y-3 text-[15px] leading-relaxed text-mk-text lg:text-[14px]">
-      <p><strong className="font-semibold text-mk-strong">Ton agence est en franchise de TVA.</strong> Tu n&apos;en factures pas et tu n&apos;en récupères pas : il n&apos;y a rien à calculer ici.</p>
-      {abroad ? <Notice tone="warn" icon={Info} className="text-mk-warn-strong">Tu as payé {euros(vat.reverseHt)} HT à des fournisseurs étrangers, sans TVA. Même en franchise, cette TVA peut être à déclarer : demande à ton comptable.</Notice> : null}
+      <p><strong className="font-semibold text-mk-strong">Ton agence est en franchise de TVA.</strong> Tu n&apos;en factures pas et tu n&apos;en récupères pas{abroad ? "." : " : il n'y a rien à calculer ici."}</p>
+      {abroad ? <Notice tone="warn" icon={Info} className="text-mk-warn-strong">Tu as payé {euros(vat.reverseHt)} HT à des fournisseurs étrangers, sans TVA. Même en franchise, cette TVA reste à payer : {euros(vat.reverseVat)} au taux de 20 %, à faire valider par ton comptable.</Notice> : null}
     </div>
   );
   const credit = vat.net < 0;
@@ -63,8 +63,8 @@ function Vat({ vat }: { vat: VatReport }) {
       </Block>
       {vat.exempt ? null : <Block title="TVA récupérable" tip="La TVA de tes dépenses, comptée à la date où tu les paies." total={-vat.purchasesVat}><Line label="Dépenses payées" base={vat.purchasesHt} vat={-vat.purchasesVat} /></Block>}
       {abroad ? (
-        <Block title="Achats à l'étranger, sans TVA" tip="C'est l'autoliquidation : ton fournisseur étranger ne facture pas la TVA, tu la déclares à sa place et tu la récupères en même temps. Estimée ici au taux de 20 %." total={vat.exempt ? null : 0}>
-          <Line label="Montant des achats" base={vat.reverseHt} />{vat.exempt ? null : <><Line label="TVA à déclarer" vat={vat.reverseVat} /><Line label="Récupérée en même temps" vat={-vat.reverseVat} /></>}
+        <Block title="Achats à l'étranger, sans TVA" tip={`C'est l'autoliquidation : ton fournisseur étranger ne facture pas la TVA, tu la déclares à sa place${vat.exempt ? ". En franchise, tu ne la récupères pas : elle reste à payer" : " et tu la récupères en même temps"}. Estimée ici au taux de 20 %.`} total={vat.exempt ? vat.reverseVat : 0}>
+          <Line label="Montant des achats" base={vat.reverseHt} /><Line label="TVA à déclarer" vat={vat.reverseVat} />{vat.exempt ? null : <Line label="Récupérée en même temps" vat={-vat.reverseVat} />}
         </Block>
       ) : null}
       <p className="mt-4 flex items-start gap-2 border-t border-mk-line pt-3 text-[14px] leading-relaxed text-mk-text"><Info className="mt-[3px] size-4 shrink-0 text-mk-icon" aria-hidden />{CHECK}</p>

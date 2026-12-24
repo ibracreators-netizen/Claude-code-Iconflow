@@ -54,7 +54,7 @@ export default async function FinanceHome({ searchParams }: { searchParams: Prom
           <StatCard label="En retard" info="La part de ce qui reste à encaisser dont l'échéance est dépassée aujourd'hui, TTC." href={to("finance_factures", "/finance/factures?etat=en_retard")} tone={due.ok && due.data.late > 0 ? "danger" : undefined} {...figure(due, (d) => d.late)}
             detail={due.ok && due.data.lateCount ? plural(due.data.lateCount, "facture") : undefined} />
           <StatCard label="Résultat" info={`Encaissé HT moins dépenses payées pendant la période${result.ok ? ` : ${euros(result.data.collectedHt)} moins ${euros(result.data.paidCost)}` : ""}. Ce qui n'est pas encore payé n'y est pas.`} {...figure(result, (r) => r.result)} tone={result.ok && result.data.result < 0 ? "danger" : undefined} />
-          <StatCard label="TVA à prévoir" info="TVA de tes ventes moins TVA récupérable sur tes dépenses payées. Calcul fait à partir de tes saisies : ton comptable valide." href={to("finance_exports", `/finance/exports?p=${p.key}`)} {...figure(vat, (v) => (v.exempt && !v.salesVat ? null : v.net))}
+          <StatCard label="TVA à prévoir" info="TVA de tes ventes moins TVA récupérable sur tes dépenses payées. Calcul fait à partir de tes saisies : ton comptable valide." href={to("finance_exports", `/finance/exports?p=${p.key}`)} {...figure(vat, (v) => (v.exempt && !v.salesVat && !v.reverseVat ? null : v.net))}
             detail={vat.ok ? (vat.data.exempt ? "Franchise de TVA" : vat.data.net < 0 ? "Crédit de TVA" : undefined) : undefined} />
         </StatGrid>
         <div className="grid min-w-0 gap-4 lg:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] xl:items-start">

@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { CalendarCheck, CalendarDays, CirclePlus, ClipboardCheck, ClipboardPen, Contact, CreditCard, Euro, ListPlus, Plus, UserPlus, UserRound, type LucideIcon } from "lucide-react";
+import { CalendarCheck, CalendarDays, CirclePlus, ClipboardCheck, ChevronRight, CircleAlert, ClipboardPen, Contact, CreditCard, Euro, ListPlus, Plus, UserPlus, UserRound, type LucideIcon } from "lucide-react";
 import { crmPage, isAdmin } from "@/lib/marketing/crm-server";
-import { firstName, homeTiles, type HomeTile, type HomeTileKey } from "@/lib/marketing/home-server";
+import { firstName, homeTiles, studioNotices, type HomeTile, type HomeTileKey } from "@/lib/marketing/home-server";
 import { appsFor, DEFAULT_PINNED } from "@/lib/marketing/apps";
 import { euro } from "@/lib/marketing/ui";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
-import { MkCard, MkRoundGrid, MkRoundLink, MkTile, type MkTone } from "@/components/marketing/ui";
+import { MkCard, MkList, MkRoundGrid, MkRoundLink, MkRow, MkTile, type MkTone } from "@/components/marketing/ui";
 import { PinnedApps, RefreshButton } from "./accueil-client";
 
 export const metadata: Metadata = { title: "Accueil" };
@@ -55,7 +55,7 @@ export default async function AccueilPage() {
   const { profile, user } = crm.session;
   const can = (m: ModuleKey) => canAccess(profile, m);
   const settings = await crm.store.settings().catch(() => null);
-  const tiles = await homeTiles(crm, can, settings?.timezone ?? "Europe/Paris");
+  const [tiles, { notice }] = await Promise.all([homeTiles(crm, can, settings?.timezone ?? "Europe/Paris"), studioNotices()]);
   const first = firstName(profile.display_name, user.email);
 
   const quick: Array<{ href: string; icon: LucideIcon; label: string }> = [
@@ -74,6 +74,13 @@ export default async function AccueilPage() {
       </div>
       {tiles.length ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">{tiles.map((t) => <Tile key={t.key} tile={t} />)}</div>
+      ) : null}
+      {notice ? (
+        <MkList label="À faire">
+          <MkRow href={notice.href} title={notice.title} subtitle={notice.subtitle}
+            leading={<span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mk-warn-soft text-mk-warn"><CircleAlert className="size-5" strokeWidth={1.8} aria-hidden /></span>}
+            trailing={<ChevronRight className="size-5 shrink-0 text-mk-icon" strokeWidth={1.8} aria-hidden />} />
+        </MkList>
       ) : null}
       <PinnedApps apps={appsFor(can, isAdmin(crm.session))} defaults={DEFAULT_PINNED} />
       {quick.length ? (

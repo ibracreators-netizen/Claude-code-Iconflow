@@ -143,18 +143,20 @@ export async function resendFinanceInvite(inviter: Session, id: string): Promise
   try {
     assertAdmin(inviter);
     const a = serviceClient(), row = await financeRow(a, id), name = nameOf(row);
-    if (!row.email) return failed({ code: "email_invalide", title: "Ce compte n'a pas d'adresse e-mail.", help: "Supprime-le, puis invite la personne de nouveau." });
     if (row.disabled_at) return failed({ code: "deja_retire", memberId: id, fix: "retablir", title: "Son accès est coupé.", help: "Rétablis d'abord son accès, puis renvoie le lien." });
     const u = await authUser(a, id);
     if (u === undefined) throw new Error("Lecture du compte de connexion impossible.");
     if (!u) return failed({ code: "email_connexion", title: "Ce compte n'a plus de connexion.", help: "Supprime-le, puis invite la personne de nouveau." });
+    // L'adresse du compte de connexion, jamais celle de la fiche : le lien ouvre toujours le compte visé, et lui seul.
+    if (!u.email) return failed({ code: "email_invalide", title: "Ce compte n'a pas d'adresse e-mail.", help: "Supprime-le, puis invite la personne de nouveau." });
     const seen = !!u.last_sign_in_at, confirmed = !!u.email_confirmed_at, type: ConfirmType = confirmed ? "magiclink" : "invite";
-    const gen = await a.auth.admin.generateLink({ type, email: row.email, options: { redirectTo: ctx.redirect } });
+    const gen = await a.auth.admin.generateLink({ type, email: u.email, options: { redirectTo: ctx.redirect } });
     if (gen.error) return failed(explainFinanceError(gen.error, ctx));
+    if (gen.data.user.id !== id) return failed({ code: "email_connexion", title: "Cette adresse mène à un autre compte.", help: "Aucun lien n'a été envoyé. Supprime ce compte, puis invite la personne de nouveau." });
     const link = confirmLink(APP_URL, gen.data.properties, type, seen ? "/finance" : firstPage(confirmed));
     const refused = badRedirect(link, gen.data.properties);
     if (refused) return failed(refused);
-    return deliver(seen ? "connexion" : "invitation", { id, name, email: row.email }, link,
+    return deliver(seen ? "connexion" : "invitation", { id, name, email: u.email }, link,
       seen ? magicLinkEmail({ name: row.display_name, link, tone: "tu", app: "IconFlow Finance" }) : financeInviteEmail({ name: row.display_name, inviter: inviter.profile.display_name, link }));
   } catch (e) {
     return failed(explainFinanceError(e, ctx));

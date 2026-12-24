@@ -6,6 +6,7 @@
  */
 import type { Invoice } from "@/lib/data/types";
 import { amounts, cents, share } from "@/lib/data/money";
+import { markedPaid } from "./calc";
 import type { InvoiceLine, Numbering, Payment } from "./types";
 
 type Piece = Pick<Invoice, "status" | "type" | "number" | "lines">;
@@ -28,10 +29,12 @@ export function numberFor(i: Pick<Invoice, "type" | "issue_date" | "number">, st
   return definitiveNumber(i.type, i.issue_date, numbers, numbering);
 }
 /** Changement de statut dû aux paiements et aux avoirs ; null si rien ne change (fonction finance_sync_invoice). */
-export function paidPatch(i: Pick<Invoice, "id" | "type" | "status" | "lines" | "paid_at" | "paid_from_payments">, payments: readonly Pick<Payment, "invoice_id" | "amount" | "paid_on">[], credits: readonly Pick<Invoice, "type" | "status" | "lines" | "origin_id">[]): Pick<Invoice, "status" | "paid_at" | "paid_from_payments"> | null {
+export function paidPatch(i: Pick<Invoice, "id" | "type" | "status" | "lines" | "issue_date" | "paid_at" | "paid_from_payments">, payments: readonly Pick<Payment, "invoice_id" | "amount" | "paid_on">[], credits: readonly Pick<Invoice, "type" | "status" | "lines" | "origin_id" | "issue_date" | "created_at">[]): Pick<Invoice, "status" | "paid_at" | "paid_from_payments"> | null {
   if (i.type !== "facture" || i.status === "brouillon" || i.status === "annulee") return null;
   const mine = payments.filter((p) => p.invoice_id === i.id), paid = mine.reduce((a, p) => a + cents(p.amount), 0);
-  const net = cents(amounts(i.lines).ttc) - credits.filter((c) => c.type === "avoir" && c.origin_id === i.id && c.status !== "brouillon" && c.status !== "annulee").reduce((a, c) => a + cents(amounts(c.lines).ttc), 0);
+  const issued = credits.filter((c) => c.type === "avoir" && c.origin_id === i.id && c.status !== "brouillon" && c.status !== "annulee"), net = issued.reduce((a, c) => a - cents(amounts(c.lines).ttc), cents(amounts(i.lines).ttc));
+  // Marquée payée à la main : elle le reste tant que les versements saisis n'expliquent pas tout ce qui avait été marqué payé.
+  if (i.status === "payee" && !i.paid_from_payments && mine.reduce((a, p) => a + Math.max(0, cents(p.amount)), 0) < markedPaid(i, issued).amount) return null;
   if (paid > 0 && paid >= net) {
     const paid_at = `${mine.reduce((d, p) => (p.paid_on > d ? p.paid_on : d), "")}T11:00:00.000Z`; // midi à Paris, à une heure près : le jour est le bon
     return i.status === "payee" && i.paid_from_payments && i.paid_at === paid_at ? null : { status: "payee", paid_at, paid_from_payments: true };
@@ -101,12 +104,16 @@ export function numberParts(number: string): { series: string; year: string; ran
   const r = /^([FDA])-(\d{4})-(\d{1,8})$/.exec(number);
   return r ? { series: `${r[1]}-${r[2]}`, year: r[2], rank: Number(r[3]) } : null;
 }
-/** Pourquoi ces dates empêchent d'émettre ; null si elles vont. Une pièce déjà numérotée garde l'année de son numéro. */
+/** Une pièce déjà numérotée garde l'année de son numéro. */
+export function yearError(i: Pick<Invoice, "number">, issueDate: string): string | null {
+  const kept = numberParts(i.number);
+  return kept && kept.year !== issueDate.slice(0, 4) ? "invoice_year_locked" : null;
+}
+/** Pourquoi ces dates empêchent d'émettre ; null si elles vont. */
 export function datesError(i: Pick<Invoice, "number" | "type">, issueDate: string, dueDate: string): string | null {
   if (!isDay(issueDate) || !isDay(dueDate)) return "invoice_bad_date";
   if (dueDate < issueDate) return "invoice_bad_due";
-  const kept = numberParts(i.number);
-  return kept && kept.year !== issueDate.slice(0, 4) ? "invoice_year_locked" : null;
+  return yearError(i, issueDate);
 }
 const PIECE: Record<Invoice["type"], { last: string; none: string }> = { facture: { last: "La dernière facture émise", none: "facture" }, devis: { last: "Le dernier devis émis", none: "devis" }, avoir: { last: "Le dernier avoir émis", none: "avoir" } };
 const frDay = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;

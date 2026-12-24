@@ -22,7 +22,7 @@ export default async function EquipePage() {
   if (salesRole(crm.session)) redirect("/marketing/taches");
   const [team, f] = await Promise.all([teamForPages(), facts(crm, { tasks: true })]);
   const now = new Date(), from = new Date(now.getTime() - 30 * 86_400_000).toISOString(), to = new Date(now.getTime() + 60_000).toISOString();
-  const kpi = buildKpi({ prospects: f.prospects, appointments: f.appointments, tasks: f.tasks, entries: [], members: team.map((m) => ({ id: m.id, name: m.name, marketing_role: m.role })), wonStages: f.stages.filter((s) => s.kind === "gagne").map((s) => s.id), from, to });
+  const kpi = buildKpi({ prospects: f.prospects, appointments: f.appointments, tasks: f.tasks, entries: [], members: team.map((m) => ({ id: m.id, name: m.name, marketing_role: m.role })), stages: f.stages, from, to });
   const closed = new Set(f.stages.filter((s) => s.kind !== "ouvert").map((s) => s.id));
   const open = (id: string) => f.prospects.filter((p) => (p.setter_id === id || p.closer_id === id) && !(p.stage_id && closed.has(p.stage_id))).length;
   const setter = new Map(kpi.setters.map((s) => [s.id, s])), closer = new Map(kpi.closers.map((c) => [c.id, c]));

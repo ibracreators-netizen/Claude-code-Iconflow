@@ -20,6 +20,7 @@ const P = (id: string, over: Partial<FactProspect> = {}): FactProspect => ({ id,
 const A = (id: string, prospect: string, over: Partial<FactAppointment> = {}): FactAppointment => ({ id, prospect_id: prospect, starts_at: "2026-11-05T09:00:00Z", created_at: "2026-11-04T09:00:00Z", status: "confirme", result: "present", source: "iclosed", setter_id: null, closer_id: null, ...over });
 const T = (id: string, prospect: string, over: Partial<FactTask> = {}): FactTask => ({ id, prospect_id: prospect, kind: "a_appeler", status: "faite", assignee_id: "s1", done_by: "s1", done_at: "2026-11-04T08:00:00Z", created_at: "2026-11-03T08:00:00Z", ...over });
 const members = [{ id: "s1", name: "Sam Setter", marketing_role: "setter" }, { id: "s2", name: "Zoé Setter", marketing_role: "setter" }, { id: "c1", name: "Cléo Closer", marketing_role: "closer" }, { id: "c2", name: "Yan Closer", marketing_role: "closer" }, { id: "mb", name: "Max Media", marketing_role: "media_buyer" }];
+const STAGES = [{ id: "st-gagne", kind: "gagne" as const }, { id: "st-perdu", kind: "perdu" as const }];
 const from = "2026-11-01T00:00:00Z", to = "2026-11-16T12:00:00Z", now = "2026-11-16T12:00:00Z";
 
 const prospects = [
@@ -39,7 +40,7 @@ const appointments = [
 const tasks = [T("t1", "p1"), T("t2", "p2"), T("t2b", "p2", { kind: "relance" }), T("t3", "p3", { status: "ouverte", done_by: null, done_at: null }), T("t4", "p4", { done_at: "2026-09-01T00:00:00Z" })];
 const entries: Array<{ profile_id: string; day: string; metrics: Record<string, number> }> = [{ profile_id: "s1", day: "2026-11-04", metrics: { appels: 40, decroches: 10 } }, { profile_id: "s1", day: "2026-11-05", metrics: { appels: 35, messages: 12 } }, { profile_id: "s1", day: "2026-10-01", metrics: { appels: 999 } }, { profile_id: "c1", day: "2026-11-05", metrics: { relances: 6, propositions: 2, intrus: -4 } }];
 
-const k = buildKpi({ prospects, appointments, tasks, entries, members, wonStages: ["st-gagne"], from, to, now });
+const k = buildKpi({ prospects, appointments, tasks, entries, members, stages: STAGES, from, to, now });
 const c = k.closing;
 
 console.log("Closing");
@@ -54,7 +55,9 @@ ok("absents : rendez-vous « absent » et appel noté absent à la main", c.noSh
 ok("taux de présence = présents ÷ (présents + absents), sans les résultats non saisis", c.showRate === 77.8, String(c.showRate));
 ok("rendez-vous annulé : jamais compté comme prévu", c.scheduled === 11, String(c.scheduled));
 ok("résultats à saisir : seulement les rendez-vous passés sans résultat", c.pending === 2, String(c.pending));
-const empty = buildKpi({ prospects: [], appointments: [], tasks: [], entries: [], members, from, to, now });
+const perdu = buildKpi({ prospects: [P("x1", { outcome: "signe", signed_amount: 4000, stage_id: "st-perdu" })], appointments: [A("ax", "x1")], tasks: [], entries: [], members, stages: STAGES, from, to, now });
+ok("affaire à une étape « Perdu » : jamais signée, même avec l'issue « signé »", perdu.closing.signed === 0 && perdu.closing.amount === 0 && perdu.closing.notSigned === 1 && perdu.closers.every((r) => r.signed === 0) && perdu.setters.every((r) => r.signed === 0) && perdu.sources[0].signed === 0 && perdu.weekly.every((w) => w.signed === 0), JSON.stringify(perdu.closing));
+const empty = buildKpi({ prospects: [], appointments: [], tasks: [], entries: [], members, stages: STAGES, from, to, now });
 ok("sans appel : taux vides, jamais 0 % inventé", empty.closing.closeRate === null && empty.closing.showRate === null && empty.closing.average === null && empty.closing.amount === 0);
 
 console.log("Par semaine");

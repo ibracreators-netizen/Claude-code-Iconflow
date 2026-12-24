@@ -60,7 +60,7 @@ export type QuoteState = "brouillon" | "envoye" | "accepte" | "facture" | "expir
 export const QUOTE_STATE: Record<QuoteState, string> = { brouillon: "Brouillon", envoye: "Envoyé", accepte: "Accepté", facture: "Facturé", expire: "Expiré", refuse: "Refusé" };
 
 /** Ce qu'il faut d'une facture pour la calculer : Studio et le portail client passent leurs propres lignes. */
-type Piece = Pick<FinanceInvoice, "id" | "type" | "status" | "issue_date" | "due_date" | "lines" | "paid_at"> & { origin_id?: string | null; paid_from_payments?: boolean };
+type Piece = Pick<FinanceInvoice, "id" | "type" | "status" | "issue_date" | "due_date" | "lines" | "paid_at"> & { origin_id?: string | null; paid_from_payments?: boolean; created_at?: string };
 type Paid = Pick<Payment, "invoice_id" | "amount" | "paid_on"> & Partial<Pick<Payment, "id" | "method" | "reference" | "note" | "created_at" | "created_by">>;
 /** Pièce émise : elle a un numéro définitif et compte dans les totaux. */
 export const isIssued = (i: Pick<Piece, "status">): boolean => i.status !== "brouillon" && i.status !== "annulee";
@@ -70,6 +70,11 @@ export interface Receipt {
   id: string; invoice_id: string; amount: number; ht: number; tva: number; groups: VatGroup[]; paid_on: string;
   method: PaymentMethod | null; reference: string | null; note: string | null; created_by: string | null; implicit: boolean;
 }
+/**
+ * Part d'argent déjà reçu qui change de taux de TVA quand un avoir ne corrige pas tous les taux d'une facture dans la même
+ * proportion. Aucun argent ne bouge (HT + TVA = 0) : l'écart se compte à la date de l'avoir, jamais dans un mois passé.
+ */
+export interface VatShift { invoice_id: string; credit_id: string; day: string; ht: number; tva: number; groups: VatGroup[] }
 export interface InvoiceView<T extends Piece = FinanceInvoice> {
   invoice: T; ht: number; tva: number; ttc: number; groups: VatGroup[];
   /** Encaissé, paiements saisis et part « marquée payée » confondus. */
@@ -83,50 +88,93 @@ export interface InvoiceView<T extends Piece = FinanceInvoice> {
   /** Trop-perçu à rembourser au client. */
   refund: number;
   state: InvoiceState; lateDays: number; lastPaidOn: string | null; receipts: Receipt[];
+  /** TVA replacée par un avoir. `collected`, `saleView` et les totaux la comptent déjà ; ce n'est pas un paiement. */
+  shifts: VatShift[];
 }
 
 const byDay = (a: Paid, b: Paid) => a.paid_on.localeCompare(b.paid_on) || (a.created_at ?? "").localeCompare(b.created_at ?? "") || (a.id ?? "").localeCompare(b.id ?? "");
 
-/** Répartit chaque encaissement entre HT et TVA, sans perdre un centime : à facture soldée, la TVA encaissée est exactement celle de la facture. */
-function allocate(total: ReturnType<typeof amounts>, list: (Paid & { implicit: boolean })[]): Receipt[] {
-  const T = cents(total.ttc), G = total.groups.map((g) => ({ pct: g.pct, ht: cents(g.ht), tva: cents(g.tva) }));
-  let seen = 0;
-  return list.map((p) => {
-    const before = seen; seen += cents(p.amount);
-    const groups = G.map((g) => ({ pct: g.pct, ht: (share(g.ht, seen, T) - share(g.ht, before, T)) / 100, tva: (share(g.tva, seen, T) - share(g.tva, before, T)) / 100 }));
-    const tva = groups.reduce((a, g) => a + cents(g.tva), 0);
+/**
+ * Répartit chaque encaissement entre HT et TVA, sans perdre un centime : à facture soldée, la TVA encaissée est exactement
+ * celle de la facture moins celle de ses avoirs. L'argent reçu paie d'abord ce que la facture vaut encore ; au-delà (déjà payé
+ * quand l'avoir arrive), il correspond à ce qui a été crédité, et le remboursement le reprend aux mêmes taux.
+ */
+function allocate(total: ReturnType<typeof amounts>, credits: readonly Piece[], list: (Paid & { implicit: boolean })[]): { receipts: Receipt[]; shifts: VatShift[] } {
+  type Row = { pct: number; ht: number; tva: number };
+  const T = cents(total.ttc), made = credits.map((c) => ({ c, sum: amounts(c.lines) })).sort((a, b) => a.c.issue_date.localeCompare(b.c.issue_date) || a.c.id.localeCompare(b.c.id));
+  const G: Row[] = [...new Set([total, ...made.map((m) => m.sum)].flatMap((x) => x.groups.map((g) => g.pct)))].map((pct) => { const g = total.groups.find((x) => x.pct === pct); return { pct, ht: cents(g?.ht ?? 0), tva: cents(g?.tva ?? 0) }; });
+  const off: Row[] = G.map((g) => ({ pct: g.pct, ht: 0, tva: 0 })); let given = off.map((g) => ({ ...g })), credited = 0, seen = 0;
+  const at = (g: number, c: number): number => {
+    const net = T - credited;
+    if (seen === 0) return 0;
+    if (net > 0 && seen <= net) return share(g - c, seen, net);
+    return credited > 0 && seen <= T ? g - c + share(c, seen - net, credited) : share(g, seen, T);
+  };
+  /** Ce qui s'ajoute, par taux, depuis le dernier mouvement. */
+  const step = (): VatGroup[] => {
+    const now = G.map((g, n) => ({ pct: g.pct, ht: at(g.ht, off[n].ht), tva: at(g.tva, off[n].tva) })), out = now.map((g, n) => ({ pct: g.pct, ht: (g.ht - given[n].ht) / 100, tva: (g.tva - given[n].tva) / 100 }));
+    given = now;
+    return out.filter((g) => g.ht !== 0 || g.tva !== 0 || total.groups.some((x) => x.pct === g.pct));
+  };
+  const vatOf = (groups: VatGroup[]) => groups.reduce((a, g) => a + cents(g.tva), 0), shifts: VatShift[] = [];
+  const credit = (until: string | null) => {
+    while (made.length && (until === null || made[0].c.issue_date <= until)) {
+      const { c, sum } = made.shift()!;
+      credited += cents(sum.ttc);
+      for (const g of sum.groups) { const row = off.find((x) => x.pct === g.pct)!; row.ht += cents(g.ht); row.tva += cents(g.tva); }
+      const groups = step(), tva = vatOf(groups);
+      if (groups.some((g) => g.ht !== 0 || g.tva !== 0)) shifts.push({ invoice_id: c.origin_id!, credit_id: c.id, day: c.issue_date, ht: tva === 0 ? 0 : -tva / 100, tva: tva / 100, groups });
+    }
+  };
+  const receipts = list.map((p) => {
+    credit(p.paid_on);
+    seen += cents(p.amount);
+    const groups = step(), tva = vatOf(groups);
     return {
       id: p.id ?? `${p.invoice_id}:${p.paid_on}`, invoice_id: p.invoice_id, amount: cents(p.amount) / 100, ht: (cents(p.amount) - tva) / 100, tva: tva / 100, groups, paid_on: p.paid_on,
       method: p.method ?? null, reference: p.reference ?? null, note: p.note ?? null, created_by: p.created_by ?? null, implicit: p.implicit,
     };
   });
+  credit(null);
+  return { receipts, shifts };
+}
+
+/**
+ * Facture marquée payée à la main : le jour, et ce qui était alors dû (total moins les avoirs déjà faits), en centimes. Un
+ * avoir créé après, même daté du même jour ou d'avant, est à rembourser. Même calcul en base (finance_sync_invoice).
+ */
+export function markedPaid(invoice: Pick<Piece, "lines" | "paid_at" | "issue_date">, issuedCredits: readonly Pick<Piece, "lines" | "issue_date" | "created_at">[]): { day: string; amount: number } {
+  const day = invoice.paid_at ? dayOf(invoice.paid_at) : invoice.issue_date, at = invoice.paid_at ? Date.parse(invoice.paid_at) : Infinity;
+  const before = issuedCredits.filter((c) => c.issue_date <= day && !(c.created_at && Date.parse(c.created_at) > at));
+  return { day, amount: before.reduce((a, c) => a - cents(amounts(c.lines).ttc), cents(amounts(invoice.lines).ttc)) };
 }
 
 /** Calcule une facture à partir de ses paiements et des avoirs émis sur elle. `today` : AAAA-MM-JJ. */
 export function invoiceView<T extends Piece>(invoice: T, payments: readonly Paid[], credits: readonly Piece[], today: string): InvoiceView<T> {
   const total = amounts(invoice.lines), base = { invoice, ht: total.ht, tva: total.tva, ttc: total.ttc, groups: total.groups };
-  const none = { paid: 0, undetailed: 0, credited: 0, due: 0, refund: 0, lateDays: 0, lastPaidOn: null, receipts: [] as Receipt[] };
+  const none = { paid: 0, undetailed: 0, credited: 0, due: 0, refund: 0, lateDays: 0, lastPaidOn: null, receipts: [] as Receipt[], shifts: [] as VatShift[] };
   if (invoice.status === "brouillon" || invoice.status === "annulee") return { ...base, ...none, state: invoice.status };
   if (invoice.type !== "facture") return { ...base, ...none, state: invoice.status === "payee" ? "payee" : "envoyee" };
 
   const mine = payments.filter((p) => p.invoice_id === invoice.id).sort(byDay);
   const issued = credits.filter((c) => c.type === "avoir" && c.origin_id === invoice.id && isIssued(c));
-  const T = cents(total.ttc), creditOf = (list: readonly Piece[]) => list.reduce((a, c) => a + cents(amounts(c.lines).ttc), 0);
-  const credited = creditOf(issued), entered = mine.reduce((a, p) => a + cents(p.amount), 0);
+  const T = cents(total.ttc), less = issued.map((c) => amounts(c.lines)), credited = less.reduce((a, c) => a + cents(c.ttc), 0), entered = mine.reduce((a, p) => a + cents(p.amount), 0);
   // Marquée payée à la main : ce qui manque aux paiements saisis (hors remboursements) est compté reçu à la date de paiement,
-  // avoirs déjà émis ce jour-là déduits. Quand « payée » vient des paiements saisis, il ne manque rien.
+  // avoirs déjà faits à ce moment-là déduits. Quand « payée » vient des paiements saisis, il ne manque rien.
   let implicit = 0, paidDay = "";
   if (invoice.status === "payee" && !invoice.paid_from_payments) {
-    paidDay = invoice.paid_at ? dayOf(invoice.paid_at) : invoice.issue_date;
-    implicit = Math.max(0, T - creditOf(issued.filter((c) => c.issue_date <= paidDay)) - mine.reduce((a, p) => a + Math.max(0, cents(p.amount)), 0));
+    const marked = markedPaid(invoice, issued); paidDay = marked.day;
+    implicit = Math.max(0, marked.amount - mine.reduce((a, p) => a + Math.max(0, cents(p.amount)), 0));
   }
   const all: (Paid & { implicit: boolean })[] = mine.map((p) => ({ ...p, implicit: false }));
   if (implicit > 0) { all.push({ id: `${invoice.id}:payee`, invoice_id: invoice.id, amount: implicit / 100, paid_on: paidDay, implicit: true }); all.sort(byDay); }
-  const receipts = allocate(total, all), paid = entered + implicit, net = T - credited;
+  // Chaque avoir arrondit sa TVA : quand tout le HT est crédité, le centime qui reste n'est dû par personne.
+  const voided = credited > 0 && mergeGroups([...total.groups, ...less.flatMap((c) => c.groups.map((g) => ({ pct: g.pct, ht: -g.ht, tva: 0 })))]).every((g) => g.ht === 0);
+  const { receipts, shifts } = allocate(total, issued, all), paid = entered + implicit, net = voided ? 0 : T - credited;
   const due = Math.max(0, net - Math.max(0, paid)), refund = Math.max(0, paid - Math.max(0, net));
   const lateDays = due > 0 && today > invoice.due_date ? daysBetween(invoice.due_date, today) : 0;
   const state: InvoiceState = net <= 0 && credited > 0 ? "creditee" : due === 0 ? "payee" : lateDays > 0 ? "en_retard" : paid > 0 ? "partielle" : "envoyee";
-  return { ...base, paid: paid / 100, undetailed: implicit / 100, credited: credited / 100, due: due / 100, refund: refund / 100, state, lateDays, lastPaidOn: receipts.at(-1)?.paid_on ?? null, receipts };
+  return { ...base, paid: paid / 100, undetailed: implicit / 100, credited: credited / 100, due: due / 100, refund: refund / 100, state, lateDays, lastPaidOn: receipts.at(-1)?.paid_on ?? null, receipts, shifts };
 }
 
 export function quoteState(quote: Piece, invoices: readonly Piece[], today: string): QuoteState {
@@ -160,11 +208,12 @@ export function mergeGroups(groups: readonly VatGroup[]): VatGroup[] {
   for (const g of groups) { const x = m.get(g.pct) ?? { ht: 0, tva: 0 }; x.ht += cents(g.ht); x.tva += cents(g.tva); m.set(g.pct, x); }
   return [...m].sort((a, b) => b[0] - a[0]).map(([pct, x]) => ({ pct, ht: x.ht / 100, tva: x.tva / 100 })).filter((g) => g.ht !== 0 || g.tva !== 0);
 }
-/** Encaissé sur la période, à la date du paiement. */
+/** Encaissé sur la période, à la date du paiement ; la TVA qu'un avoir replace, à la date de l'avoir. `count` : les paiements. */
 export function collected<T extends Piece>(ledger: Ledger<T>, r: Range): { ttc: number; ht: number; tva: number; groups: VatGroup[]; count: number } {
-  const list = ledger.receipts.filter((x) => inRange(x.paid_on, r));
-  return { ttc: sum(list.map((x) => x.amount)), ht: sum(list.map((x) => x.ht)), tva: sum(list.map((x) => x.tva)), groups: mergeGroups(list.flatMap((x) => x.groups)), count: list.length };
+  const list = ledger.receipts.filter((x) => inRange(x.paid_on, r)), all = [...list, ...vatShifts(ledger, r)];
+  return { ttc: sum(list.map((x) => x.amount)), ht: sum(all.map((x) => x.ht)), tva: sum(all.map((x) => x.tva)), groups: mergeGroups(all.flatMap((x) => x.groups)), count: list.length };
 }
+export const vatShifts = <T extends Piece>(ledger: Ledger<T>, r: Range): VatShift[] => ledger.views.flatMap((v) => v.shifts.filter((x) => inRange(x.day, r)));
 /** Situation à ce jour : reste à encaisser (en retard d'un côté, pas encore échu de l'autre), trop-perçus. */
 export function outstanding<T extends Piece>(ledger: Ledger<T>): { due: number; late: number; waiting: number; lateCount: number; dueCount: number; refund: number } {
   const open = ledger.views.filter((v) => v.due > 0), late = open.filter((v) => v.state === "en_retard");
@@ -187,8 +236,12 @@ export function pieceTotals<T extends Piece>(views: readonly InvoiceView<T>[]): 
   };
 }
 
-/** Coût d'une dépense pour l'agence : HT quand la TVA se récupère, TTC en franchise de TVA. */
-export const expenseCost = (e: Pick<Expense, "amount_ht" | "amount_ttc">, prefs: Pick<FinancePrefs, "vat_exempt">): number => (prefs.vat_exempt ? e.amount_ttc : e.amount_ht);
+/** Taux appliqué à un achat autoliquidé (taux normal). */
+export const REVERSE_PCT = 20;
+/** TVA que l'agence calcule elle-même sur un achat autoliquidé ; 0 pour les autres. */
+export const reverseVat = (e: Pick<Expense, "amount_ht"> & Partial<Pick<Expense, "reverse_charge">>): number => (e.reverse_charge ? share(cents(e.amount_ht), REVERSE_PCT, 100) / 100 : 0);
+/** Coût d'une dépense pour l'agence : HT quand la TVA se récupère ; en franchise, TTC, plus la TVA autoliquidée, qui reste à payer. */
+export const expenseCost = (e: Pick<Expense, "amount_ht" | "amount_ttc"> & Partial<Pick<Expense, "reverse_charge">>, prefs: Pick<FinancePrefs, "vat_exempt">): number => (prefs.vat_exempt ? (cents(e.amount_ttc) + cents(reverseVat(e))) / 100 : e.amount_ht);
 export function spent(expenses: readonly Expense[], r: Range, prefs: Pick<FinancePrefs, "vat_exempt">): { cost: number; ttc: number; paidCost: number; toPay: number; byCategory: { category: string; cost: number }[] } {
   const list = expenses.filter((e) => inRange(e.expense_date, r)), cat = new Map<string, number>();
   for (const e of list) cat.set(e.category, (cat.get(e.category) ?? 0) + cents(expenseCost(e, prefs)));
@@ -227,7 +280,7 @@ export interface VatReport {
   sales: VatGroup[]; salesVat: number;
   /** TVA récupérable sur les dépenses payées dans la période. */
   purchasesHt: number; purchasesVat: number;
-  /** Achats à l'étranger autoliquidés : base HT ; la TVA est due et récupérée en même temps (effet nul). */
+  /** Achats à l'étranger autoliquidés : base HT, et TVA due. Récupérée en même temps (effet nul), sauf en franchise : elle est alors à payer, et comptée dans `net`. */
   reverseHt: number; reverseVat: number;
   /** À payer (positif) ou crédit de TVA (négatif). */
   net: number;
@@ -239,8 +292,8 @@ export interface VatReport {
 export function vatReport(ledger: Ledger, expenses: readonly Expense[], r: Range, prefs: FinancePrefs): VatReport {
   const sales = prefs.vat_basis === "debits" ? invoiced(ledger, r).groups : collected(ledger, r).groups;
   const paid = expenses.filter((e) => inRange(e.paid_on, r)), local = paid.filter((e) => !e.reverse_charge), abroad = paid.filter((e) => e.reverse_charge);
-  const salesVat = sum(sales.map((g) => g.tva)), purchasesVat = prefs.vat_exempt ? 0 : sum(local.map((e) => e.vat_amount)), reverseHt = sum(abroad.map((e) => e.amount_ht));
-  return { basis: prefs.vat_basis, exempt: prefs.vat_exempt, sales, salesVat, purchasesHt: sum(local.map((e) => e.amount_ht)), purchasesVat, reverseHt, reverseVat: share(cents(reverseHt), 20, 100) / 100, net: (cents(salesVat) - cents(purchasesVat)) / 100 };
+  const salesVat = sum(sales.map((g) => g.tva)), purchasesVat = prefs.vat_exempt ? 0 : sum(local.map((e) => e.vat_amount)), reverseHt = sum(abroad.map((e) => e.amount_ht)), selfVat = sum(abroad.map(reverseVat));
+  return { basis: prefs.vat_basis, exempt: prefs.vat_exempt, sales, salesVat, purchasesHt: sum(local.map((e) => e.amount_ht)), purchasesVat, reverseHt, reverseVat: selfVat, net: (cents(salesVat) - cents(purchasesVat) + (prefs.vat_exempt ? cents(selfVat) : 0)) / 100 };
 }
 
 /* ─── Ventes signées dans Marketing ────────────────────────────────────── */
@@ -261,7 +314,7 @@ export function saleView(sale: Sale, ledger: Ledger): SaleView {
   const ids = new Set(pieces.map((v) => v.invoice.id));
   const credits = ledger.views.filter((v) => v.invoice.type === "avoir" && isIssued(v.invoice) && !!v.invoice.origin_id && ids.has(v.invoice.origin_id));
   const issued = pieces.filter((v) => isIssued(v.invoice)), invoicedHt = sum([...issued.map((v) => v.ht), ...credits.map((v) => -v.ht)]), draftHt = sum(pieces.filter((v) => !isIssued(v.invoice)).map((v) => v.ht));
-  const receipts = issued.flatMap((v) => v.receipts), collectedHt = sum(receipts.map((x) => x.ht)), due = sum(issued.map((v) => v.due));
+  const receipts = issued.flatMap((v) => v.receipts), collectedHt = sum([...receipts, ...issued.flatMap((v) => v.shifts)].map((x) => x.ht)), due = sum(issued.map((v) => v.due));
   const total = cents(sale.amount_ht ?? 0), booked = cents(invoicedHt) + cents(draftHt), leftHt = Math.max(0, total - booked) / 100, overHt = total ? Math.max(0, booked - total) / 100 : 0;
   const state: SaleState = !total ? (pieces.length ? (due > 0 || draftHt > 0 ? "facturee" : "encaissee") : "sans_montant")
     : cents(invoicedHt) >= total ? (due > 0 ? "facturee" : "encaissee") : pieces.length ? "en_cours" : "a_facturer";
@@ -448,10 +501,20 @@ export function rateOf(ht: number, tva: number): number | null {
 
 /* ─── À faire ──────────────────────────────────────────────────────────── */
 
-/** Clients au forfait mensuel sans facture ce mois-ci (hors factures d'une vente signée). `month` : AAAA-MM. */
-export function retainersToInvoice(clients: readonly FinanceClient[], invoices: readonly FinanceInvoice[], month: string): FinanceClient[] {
-  const done = new Set(invoices.filter((i) => i.type === "facture" && i.status !== "annulee" && !i.prospect_id && i.issue_date.startsWith(month)).map((i) => i.client_id));
-  return clients.filter((c) => c.status === "active" && c.retainer > 0 && !done.has(c.id) && c.created_at.slice(0, 7) <= month && (!c.contract_end || c.contract_end.slice(0, 7) >= month));
+/** Le mois d'un forfait est gardé dans l'identifiant de sa ligne : la facture de décembre émise en janvier reste celle de décembre. */
+export const retainerLineId = (form: string, month: string): string => `${form}:forfait-${month}`;
+const retainerMonth = (i: Pick<FinanceInvoice, "lines">): string | null => i.lines.map((l) => /:forfait-(\d{4}-\d{2})$/.exec(l.id)?.[1]).find(Boolean) ?? null;
+/** Factures d'un client qui comptent pour ce mois, hors ventes signées : son forfait, et les factures libres datées du mois. */
+export const monthInvoices = (clientId: string, invoices: readonly FinanceInvoice[], month: string): FinanceInvoice[] =>
+  invoices.filter((i) => i.type === "facture" && i.client_id === clientId && i.status !== "annulee" && !i.prospect_id && (retainerMonth(i) ?? i.issue_date.slice(0, 7)) === month);
+/**
+ * Clients au forfait mensuel dont le forfait de ce mois n'est pas facturé. `month` : AAAA-MM. Une facture libre du mois d'au
+ * moins le montant du forfait vaut forfait ; plus petite (frais, déplacement), elle est rendue dans `others`, à signaler.
+ */
+export function retainersToInvoice(clients: readonly FinanceClient[], invoices: readonly FinanceInvoice[], month: string): (FinanceClient & { others: FinanceInvoice[] })[] {
+  return clients.filter((c) => c.status === "active" && c.retainer > 0 && c.created_at.slice(0, 7) <= month && (!c.contract_end || c.contract_end.slice(0, 7) >= month))
+    .map((c) => ({ ...c, others: monthInvoices(c.id, invoices, month) }))
+    .filter((c) => !c.others.some((i) => retainerMonth(i) === month || cents(amounts(i.lines).ht) >= cents(c.retainer)));
 }
 /** Total HT des forfaits mensuels de ces clients. */
 export const retainersTotal = (clients: readonly Pick<FinanceClient, "retainer">[]): number => sum(clients.map((c) => c.retainer));

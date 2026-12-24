@@ -7,7 +7,9 @@
 --   • invoices (table existante, partagée avec Studio) : lien vers la vente signée (prospect_id) et vers la pièce
 --     d'origine (origin_id : la facture corrigée par un avoir, ou le devis devenu facture).
 --   • Numérotation : un brouillon n'a plus de numéro définitif. Le numéro est attribué quand la pièce est émise, à la
---     suite et sans trou, par type et par année (F-2026-0001, F-2026-0002…). Les numéros déjà donnés ne changent pas.
+--     suite et sans trou, par type et par année (F-2026-0001, F-2026-0002…). Les numéros déjà donnés ne changent pas, et
+--     celui d'une pièce émise ne ressert jamais, même si son client est supprimé définitivement.
+--   • Une pièce émise est protégée par la base : elle ne se supprime pas, son contenu et son numéro ne changent plus.
 --   • finance_payments       : les paiements reçus (acomptes, soldes, remboursements). Quand ils atteignent le total,
 --     la facture passe « payée » toute seule ; si un paiement est retiré, elle redevient « envoyée ».
 --   • finance_expenses       : les dépenses, avec leur justificatif.
@@ -35,10 +37,12 @@ do $$ begin
   end if;
 end $$;
 -- Un compte Comptable n'est géré que par un administrateur à accès complet (jamais par un membre qui n'a que « Équipe »).
+-- Lui-même change son nom ou sa photo, pas l'adresse de sa fiche : elle doit rester celle de son compte de connexion.
 drop policy if exists profiles_finance_admin_only on public.profiles;
 create policy profiles_finance_admin_only on public.profiles as restrictive for update to authenticated
   using (role <> 'finance' or id = auth.uid() or my_is_full_access())
-  with check (role <> 'finance' or id = auth.uid() or my_is_full_access());
+  with check (role <> 'finance' or my_is_full_access()
+              or (id = auth.uid() and email is not distinct from (select p.email from public.profiles p where p.id = auth.uid())));
 
 -- ─── 2. Droit à un module ────────────────────────────────────────────────────
 -- Même fonction que 0022, avec Finance en plus : un module finance_… s'ouvre à l'administrateur à accès complet et à un
@@ -108,13 +112,14 @@ language sql volatile as $$
 $$;
 
 -- Numéro définitif, attribué à l'émission : à la suite du plus grand numéro du même type et de la même année.
--- Le verrou garantit que deux factures émises au même moment n'obtiennent pas le même numéro.
+-- Le verrou garantit que deux factures émises au même moment n'obtiennent pas le même numéro. « last_numbers » (réglage que
+-- personne ne modifie) retient les numéros des pièces disparues avec leur client : ils ne sont pas redonnés.
 create or replace function public.invoices_assign_number() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   v_letter text := case new.type when 'devis' then 'D' when 'avoir' then 'A' else 'F' end;
   v_year text := to_char(new.issue_date, 'YYYY');
-  v_last integer; v_start integer;
+  v_last integer; v_start integer; v_gone integer; v_rank text;
 begin
   if new.status <> 'payee' then new.paid_from_payments := false; end if;
   -- Brouillon, ou brouillon abandonné : numéro provisoire, aucun numéro définitif n'est consommé.
@@ -129,7 +134,9 @@ begin
   -- Finance › Réglages : « prochain numéro » choisi quand des factures ont été faites ailleurs avant l'application.
   select (s.value -> new.type ->> v_year)::integer into v_start
     from public.finance_settings s where s.key = 'numbering' and (s.value -> new.type ->> v_year) ~ '^[0-9]{1,8}$';
-  new.number := v_letter || '-' || v_year || '-' || lpad(greatest(coalesce(v_last, 0) + 1, coalesce(v_start, 1))::text, 4, '0');
+  select (s.value ->> (v_letter || '-' || v_year))::integer into v_gone from public.finance_settings s where s.key = 'last_numbers';
+  v_rank := greatest(coalesce(v_last, 0) + 1, coalesce(v_gone, 0) + 1, coalesce(v_start, 1))::text;
+  new.number := v_letter || '-' || v_year || '-' || lpad(v_rank, greatest(4, length(v_rank)), '0'); -- lpad seul couperait « 10001 » en « 1000 »
   return new;
 end $$;
 revoke all on function public.invoices_assign_number() from public, anon, authenticated;
@@ -152,13 +159,72 @@ create table if not exists public.finance_payments (
 create index if not exists finance_payments_invoice_idx on public.finance_payments (invoice_id);
 create index if not exists finance_payments_day_idx on public.finance_payments (paid_on desc);
 
+-- Ce que les règles de l'application (src/lib/finance/rules.ts) refusent, la base le refuse aussi à un appel direct : supprimer
+-- une pièce émise ou payée, changer son contenu ou son numéro, la reprendre alors qu'un paiement ou un avoir y est rattaché.
+-- Ces règles valent pour les comptes de l'application (rôles de l'API). Les fonctions de la base passent : statut tenu par
+-- les paiements, suppression définitive d'un client par l'administrateur (agency_delete_client).
+-- Le nom compte : ce déclencheur passe avant invoices_assign_number (ordre alphabétique), qui, lui, donne le numéro.
+create or replace function public.invoices_guard() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_rank integer; v_series text;
+begin
+  if tg_op = 'INSERT' then
+    if coalesce(new.number, '') not like 'Brouillon-%' then new.number := ''; end if; -- le numéro vient toujours de la base
+    return new;
+  end if;
+  if old.number ~ '^[FDA]-[0-9]{4}-[0-9]{1,8}$' then v_series := left(old.number, 6); v_rank := substring(old.number from 8)::integer; end if;
+  if tg_op = 'DELETE' then
+    if old.status <> 'brouillon' then raise exception 'invoice_locked'; end if;
+    if exists (select 1 from public.finance_payments p where p.invoice_id = old.id) then raise exception 'invoice_has_payments'; end if;
+    -- Émis puis repris en brouillon : seul le dernier numéro de sa série peut disparaître, il servira à la pièce suivante.
+    if v_rank is not null then
+      perform pg_advisory_xact_lock(hashtext('invoice_number:' || replace(v_series, '-', '')));
+      if exists (select 1 from public.invoices i where i.number ~ ('^' || v_series || '-[0-9]{1,8}$') and substring(i.number from 8)::integer > v_rank)
+         or exists (select 1 from public.finance_settings s where s.key = 'last_numbers' and (s.value ->> v_series)::integer > v_rank) then
+        raise exception 'invoice_number_kept';
+      end if;
+    end if;
+    return old;
+  end if;
+  if new.number is distinct from old.number then raise exception 'invoice_locked'; end if;
+  if old.status = 'brouillon' then
+    if new.status not in ('brouillon', 'annulee') and v_rank is not null and substring(v_series from 3) <> to_char(new.issue_date, 'YYYY') then raise exception 'invoice_year_locked'; end if;
+    return new;
+  end if;
+  if new.status in ('brouillon', 'annulee') and new.status <> old.status then
+    if exists (select 1 from public.finance_payments p where p.invoice_id = old.id) then raise exception 'invoice_has_payments'; end if;
+    if exists (select 1 from public.invoices a where a.origin_id = old.id and a.type = 'avoir' and a.status <> 'annulee') then raise exception 'invoice_has_credits'; end if;
+  end if;
+  if new.status <> 'brouillon' and ((new.type, new.client_id, new.lines, new.issue_date) is distinct from (old.type, old.client_id, old.lines, old.issue_date)
+       or (old.origin_id is not null and new.origin_id is distinct from old.origin_id)) then raise exception 'invoice_locked'; end if;
+  return new;
+end $$;
+revoke all on function public.invoices_guard() from public, anon, authenticated;
+drop trigger if exists invoices_accounting_guard on public.invoices;
+create trigger invoices_accounting_guard before insert or update or delete on public.invoices
+  for each row when (current_user in ('anon', 'authenticated', 'service_role')) execute function public.invoices_guard();
+
+-- Une pièce numérotée disparaît avec son client : son numéro a pu être envoyé, il est retenu pour ne jamais resservir.
+create or replace function public.invoices_keep_number() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare v_series text := left(old.number, 6); v_rank integer := substring(old.number from 8)::integer;
+begin
+  insert into public.finance_settings as s (key, value) values ('last_numbers', jsonb_build_object(v_series, v_rank))
+    on conflict (key) do update set value = s.value || jsonb_build_object(v_series, greatest(v_rank, coalesce((s.value ->> v_series)::integer, 0)));
+  return null;
+end $$;
+revoke all on function public.invoices_keep_number() from public, anon, authenticated;
+drop trigger if exists invoices_keep_number on public.invoices;
+create trigger invoices_keep_number after delete on public.invoices
+  for each row when (old.number ~ '^[FDA]-[0-9]{4}-[0-9]{1,8}$' and current_user not in ('anon', 'authenticated', 'service_role')) execute function public.invoices_keep_number();
+
 -- Un paiement se rattache à une facture émise, jamais à un brouillon, un devis, un avoir ou une facture annulée.
+-- La facture est verrouillée dès ici : deux paiements saisis au même instant passent l'un après l'autre, sans se bloquer.
 create or replace function public.finance_payments_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
-  if not exists (select 1 from public.invoices i where i.id = new.invoice_id and i.type = 'facture' and i.status not in ('brouillon','annulee')) then
-    raise exception 'payment_needs_issued_invoice';
-  end if;
+  perform 1 from public.invoices i where i.id = new.invoice_id and i.type = 'facture' and i.status not in ('brouillon','annulee') for update;
+  if not found then raise exception 'payment_needs_issued_invoice'; end if;
   return new;
 end $$;
 revoke all on function public.finance_payments_guard() from public, anon, authenticated;
@@ -177,18 +243,26 @@ language sql immutable as $$
 $$;
 
 -- Statut d'une facture d'après ce qui est reçu et crédité : « payée » quand les paiements couvrent le total moins les
--- avoirs, « envoyée » de nouveau s'ils ne le couvrent plus. Une facture marquée payée à la main dans Studio le reste.
+-- avoirs, « envoyée » de nouveau s'ils ne le couvrent plus. Une facture marquée payée à la main dans Studio le reste tant que
+-- les versements saisis n'expliquent pas tout ce qui avait été marqué payé (total moins les avoirs faits avant).
 create or replace function public.finance_sync_invoice(p_invoice uuid) returns void
 language plpgsql security definer set search_path = public as $$
-declare v public.invoices; v_paid numeric; v_at timestamptz; v_net numeric;
+declare v public.invoices; v_paid numeric; v_in numeric; v_at timestamptz; v_net numeric; v_hand numeric; v_day date;
 begin
   select * into v from public.invoices where id = p_invoice and type = 'facture' for update;
   if not found or v.status in ('brouillon', 'annulee') then return; end if;
   -- La date de paiement suit le dernier versement (midi à Paris : le même jour partout).
-  select coalesce(sum(p.amount), 0), (max(p.paid_on) + time '12:00') at time zone 'Europe/Paris' into v_paid, v_at
+  select coalesce(sum(p.amount), 0), coalesce(sum(p.amount) filter (where p.amount > 0), 0), (max(p.paid_on) + time '12:00') at time zone 'Europe/Paris' into v_paid, v_in, v_at
     from public.finance_payments p where p.invoice_id = p_invoice;
   select public.invoice_ttc(v.lines) - coalesce(sum(public.invoice_ttc(a.lines)), 0) into v_net
     from public.invoices a where a.origin_id = p_invoice and a.type = 'avoir' and a.status not in ('brouillon', 'annulee');
+  if v.status = 'payee' and not v.paid_from_payments then
+    v_day := coalesce((v.paid_at at time zone 'Europe/Paris')::date, v.issue_date);
+    select public.invoice_ttc(v.lines) - coalesce(sum(public.invoice_ttc(a.lines)), 0) into v_hand
+      from public.invoices a where a.origin_id = p_invoice and a.type = 'avoir' and a.status not in ('brouillon', 'annulee')
+       and a.issue_date <= v_day and (v.paid_at is null or a.created_at <= v.paid_at);
+    if v_in < v_hand then return; end if;
+  end if;
   if v_paid > 0 and v_paid >= v_net then
     if v.status <> 'payee' or not v.paid_from_payments or v.paid_at is distinct from v_at then
       update public.invoices set status = 'payee', paid_from_payments = true, paid_at = v_at where id = p_invoice;
@@ -360,17 +434,18 @@ create policy finance_client_billing_write on public.finance_client_billing for 
   using ((select my_has_any_module(array['finance_factures','finance_clients'])))
   with check ((select my_has_any_module(array['finance_factures','finance_clients'])));
 
--- Réglages : lus par tout compte de Finance, modifiés avec la page Réglages. La version du schéma n'est jamais modifiable.
+-- Réglages : lus par tout compte de Finance, modifiés avec la page Réglages. L'émetteur (avec l'IBAN) demande la page Réglages,
+-- ou une page qui montre les factures : il y est imprimé. La version du schéma et les numéros retenus ne se modifient jamais.
 drop policy if exists finance_settings_read on public.finance_settings;
 create policy finance_settings_read on public.finance_settings for select to authenticated
-  using ((select my_has_finance()));
+  using ((select my_has_finance()) and (key <> 'issuer' or (select my_has_any_module(array['finance_reglages','finance_accueil','finance_ventes','finance_factures','finance_encaissements','finance_clients','finance_exports']))));
 drop policy if exists finance_settings_insert on public.finance_settings;
 create policy finance_settings_insert on public.finance_settings for insert to authenticated
-  with check (key <> 'schema' and (select my_has_module('finance_reglages')));
+  with check (key not in ('schema','last_numbers') and (select my_has_module('finance_reglages')));
 drop policy if exists finance_settings_update on public.finance_settings;
 create policy finance_settings_update on public.finance_settings for update to authenticated
-  using (key <> 'schema' and (select my_has_module('finance_reglages')))
-  with check (key <> 'schema' and (select my_has_module('finance_reglages')));
+  using (key not in ('schema','last_numbers') and (select my_has_module('finance_reglages')))
+  with check (key not in ('schema','last_numbers') and (select my_has_module('finance_reglages')));
 
 -- ─── 9. Ce que Finance lit de Studio et de Marketing ─────────────────────────
 -- Les clients de Studio, sans leurs contenus (ni briefs, ni notes, ni budgets publicitaires).
@@ -384,7 +459,7 @@ $$;
 revoke all on function public.finance_clients() from public, anon;
 grant execute on function public.finance_clients() to authenticated, service_role;
 
--- Les ventes signées dans Marketing (issue « Signé » ou étape « Gagné »), et rien d'autre du CRM : ni téléphone, ni note.
+-- Les ventes signées dans Marketing (étape « Gagné », ou issue « Signé » hors étape « Perdu » : isSigned dans l'app), et rien d'autre du CRM : ni téléphone, ni note.
 -- La date suit la règle des tableaux de bord Marketing : le jour où l'affaire est passée à une étape « gagné ».
 create or replace function public.finance_sales()
 returns table (prospect_id uuid, contact_name text, company text, email text, amount_ht numeric, signed_at timestamptz,
@@ -402,7 +477,7 @@ language sql stable security definer set search_path = public as $$
     left join public.profiles closer on closer.id = p.closer_id
     left join public.profiles setter on setter.id = p.setter_id
    where (select my_has_any_module(array['finance_accueil','finance_ventes','finance_factures','finance_clients']))
-     and (p.outcome = 'signe' or s.kind = 'gagne')
+     and (s.kind = 'gagne' or (p.outcome = 'signe' and s.kind is distinct from 'perdu'))
 $$;
 revoke all on function public.finance_sales() from public, anon;
 grant execute on function public.finance_sales() to authenticated, service_role;

@@ -119,6 +119,23 @@ const site = { kind: "cree" as const, label: "Formulaire du site" };
     ok("supprimer deux fois : message clair, rien d'autre n'est touché", gone && (t2.marketing_prospects ?? []).length === 1);
   }
 
+  console.log("Perdu et Signé ne vont jamais ensemble");
+  {
+    const t3: MemoryTables = {}, d3 = new MemoryDb(t3, "membre-1"), st = await crm.ensureStages(d3), id = (key: string) => st.find((s) => s.key === key)!.id;
+    const deal = async (n: string) => (await crm.upsertLead(d3, { name: n, email: `${n}@exemple.fr` }, { kind: "cree", label: "test" })).prospect;
+    const calls = (p: string) => (t3.marketing_prospect_events as unknown as ProspectEvent[]).filter((e) => e.prospect_id === p && e.kind === "appel");
+    const a3 = await deal("a"); await crm.updateProspect(d3, a3.id, { stage_id: id("gagne"), outcome: "signe" });
+    const lost = (await crm.updateProspect(d3, a3.id, { stage_id: id("perdu") })).after;
+    ok("passer en « Perdu » : l'issue « Signé » devient « Non signé », avec sa ligne dans l'historique", lost.outcome === "non_signe" && calls(a3.id)[0].data.issue === "non_signe" && !crm.isSigned(lost, st));
+    const own = await crm.createStage(d3, { name: "Sans suite", kind: "perdu" }), c3 = await deal("c"); await crm.updateProspect(d3, c3.id, { stage_id: id("gagne"), outcome: "signe" });
+    ok("même règle pour une étape de type perdu ajoutée dans les réglages", (await crm.updateProspect(d3, c3.id, { stage_id: own.id })).after.outcome === "non_signe");
+    const b3 = await deal("b"), no = await crm.updateProspect(d3, b3.id, { stage_id: id("perdu"), outcome: "signe" }).then(() => null, (e: Error) => e.message), kept = (await d3.get<Prospect>("marketing_prospects", b3.id))!;
+    ok("« Perdu » et « Signé » en même temps : refusé par une phrase simple, rien n'est écrit", no === crm.LOST_AND_SIGNED && kept.outcome === null && kept.stage_id === id("nouveau_lead"), String(no));
+    const back = (await crm.updateProspect(d3, a3.id, { outcome: "signe" })).after;
+    ok("« Signé » sur une affaire perdue : elle repasse en « Gagné »", back.stage_id === id("gagne") && back.outcome === "signe" && back.status === "converti");
+    ok("signé : étape gagnée, ou issue « Signé » hors étape perdue", crm.isSigned({ stage_id: id("gagne"), outcome: null }, st) && crm.isSigned({ stage_id: id("proposition"), outcome: "signe" }, st) && !crm.isSigned({ stage_id: id("perdu"), outcome: "signe" }, st) && !crm.isSigned({ stage_id: null, outcome: "non_signe" }, st));
+  }
+
   console.log(`\n${pass} vérification(s) réussie(s), ${fail} échec(s).`);
   process.exit(fail ? 1 : 0);
 })();

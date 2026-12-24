@@ -3,6 +3,7 @@
  * Chaque chiffre a sa règle de calcul (affichée sous le chiffre). Quand les données ne suffisent pas, on
  * le dit : pas de classement fabriqué à partir de trois lignes.
  */
+import { isSigned, type StageRef } from "./crm";
 import type { FactAppointment, FactProspect, FactTask } from "./funnel";
 
 /** En dessous de ce volume, un taux n'a pas de sens : on affiche « pas assez de données ». */
@@ -15,7 +16,7 @@ export const LEADERBOARD_RULES = {
   booked: "Rendez-vous créés pendant la période et attribués au setter (ou pris pour un prospect dont il est le setter).",
   showRate: `Présents ÷ (présents + absents), sur ses rendez-vous de la période dont le résultat est connu. Annulés et reportés ne comptent pas. Moins de ${MIN_SAMPLE} résultats : pas assez de données.`,
   held: "Rendez-vous de la période dont il est le closer et dont le résultat est « présent ».",
-  closeRate: `Parmi les prospects de ces appels tenus, part de ceux dont l'issue est « signé ». Moins de ${MIN_SAMPLE} appels tenus : pas assez de données.`,
+  closeRate: `Parmi les prospects de ces appels tenus, part de ceux qui sont signés (étape « Gagné », ou issue « signé » hors « Perdu »). Moins de ${MIN_SAMPLE} appels tenus : pas assez de données.`,
   amount: "Somme des montants signés HT des prospects signés parmi ces appels tenus.",
   setterRank: "Classés par rendez-vous pris, puis par taux de présence.",
   closerRank: "Classés par montant signé, puis par taux de signature.",
@@ -27,7 +28,7 @@ export interface Board<T> { rows: T[]; ranked: boolean; reason: string | null }
 
 const rate = (a: number, b: number) => (b >= MIN_SAMPLE ? Math.round((a / b) * 1000) / 10 : null);
 
-export function buildLeaderboard(input: { prospects: FactProspect[]; appointments: FactAppointment[]; tasks: FactTask[]; members: Array<{ id: string; name: string; marketing_role: string | null }>; from: string; to: string; now?: string }): { setters: Board<SetterRow>; closers: Board<CloserRow> } {
+export function buildLeaderboard(input: { prospects: FactProspect[]; appointments: FactAppointment[]; tasks: FactTask[]; members: Array<{ id: string; name: string; marketing_role: string | null }>; stages: StageRef[]; from: string; to: string; now?: string }): { setters: Board<SetterRow>; closers: Board<CloserRow> } {
   const within = (d: string | null | undefined) => !!d && d >= input.from && d < input.to;
   const prospect = new Map(input.prospects.map((p) => [p.id, p]));
   const name = new Map(input.members.map((m) => [m.id, m.name]));
@@ -58,8 +59,8 @@ export function buildLeaderboard(input: { prospects: FactProspect[]; appointment
     const row = closer(c); row.held++; row.heldSet.add(a.prospect_id);
   }
   const closerRows: CloserRow[] = [...closers.values()].map(({ heldSet, ...r }) => {
-    const signed = [...heldSet].map((id) => prospect.get(id)).filter((p) => p?.outcome === "signe");
-    return { ...r, signed: signed.length, closeRate: rate(signed.length, heldSet.size), amount: Math.round(signed.reduce((s, p) => s + (Number(p?.signed_amount) || 0), 0) * 100) / 100 };
+    const signed = [...heldSet].flatMap((id) => prospect.get(id) ?? []).filter((p) => isSigned(p, input.stages));
+    return { ...r, signed: signed.length, closeRate: rate(signed.length, heldSet.size), amount: Math.round(signed.reduce((s, p) => s + (Number(p.signed_amount) || 0), 0) * 100) / 100 };
   }).filter((r) => input.members.find((m) => m.id === r.id)?.marketing_role === "closer" || r.held > 0)
     .sort((a, b) => b.amount - a.amount || (b.closeRate ?? -1) - (a.closeRate ?? -1) || b.held - a.held || a.name.localeCompare(b.name, "fr"));
 

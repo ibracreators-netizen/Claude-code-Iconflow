@@ -123,7 +123,7 @@ export default async function KpiPage({ searchParams }: { searchParams: Promise<
     closersTab ? declaredData(crm, range.prevFrom) : Promise.resolve(null),
   ]);
   const entriesMissing = closersTab ? !!decl?.membersMissing : entries === null;
-  const base = { prospects: f.prospects, appointments: f.appointments, tasks: f.tasks, members: team, wonStages: f.stages.filter((s) => s.kind === "gagne").map((s) => s.id) };
+  const base = { prospects: f.prospects, appointments: f.appointments, tasks: f.tasks, members: team, stages: f.stages };
   const kpi = buildKpi({ ...base, entries: entries ?? [], from, to });
   const prev = buildKpi({ ...base, entries: [], from: before, to: from });
   const board = buildLeaderboard({ ...base, from, to });
