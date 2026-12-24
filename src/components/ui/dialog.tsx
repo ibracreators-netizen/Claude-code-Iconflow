@@ -27,7 +27,8 @@ export function DialogContent({ className, children, title, description, side, .
             <DialogPrimitive.Title className="text-[17px] font-semibold tracking-tight">{title}</DialogPrimitive.Title>
             {description ? <DialogPrimitive.Description className="mt-1 text-[13px] text-muted">{description}</DialogPrimitive.Description> : <DialogPrimitive.Description className="sr-only">{title}</DialogPrimitive.Description>}
           </div>
-          <DialogPrimitive.Close className="rounded-sm p-1 text-muted transition hover:bg-surface-2 hover:text-fg" aria-label="Fermer">
+          {/* before: : zone de toucher de 40 px autour d'une croix de 24 px, sans rien changer à l'écran. */}
+          <DialogPrimitive.Close className="relative rounded-sm p-1 text-muted transition before:absolute before:-inset-2 before:content-[''] hover:bg-surface-2 hover:text-fg" aria-label="Fermer">
             <X className="size-4" />
           </DialogPrimitive.Close>
         </div>

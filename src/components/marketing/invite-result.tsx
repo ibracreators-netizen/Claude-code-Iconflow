@@ -1,10 +1,12 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AlertTriangle, Check, CheckCircle2, Copy, Info, Link2, MailCheck } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import type { ActionResult } from "@/lib/actions/result";
 import { firstName, type InviteOutcome, type InviteProblem } from "@/lib/marketing/invite-errors";
 import { cn } from "@/lib/utils";
 import { BTN_LIGHT, INPUT, Notice } from "./kit";
@@ -13,6 +15,31 @@ import { BTN_LIGHT, INPUT, Notice } from "./kit";
  * Ce que montre la fenêtre d'invitation une fois l'envoi tenté, dans Marketing comme dans Finance : e-mail parti, lien à
  * transmettre avec « Copier », ou erreur expliquée avec le geste qui la règle.
  */
+
+/** Une action d'invitation renvoie toujours un résultat lisible, même quand l'appel lui-même échoue. */
+export const inviteOutcome = <O extends InviteOutcome>(r: ActionResult<O>): O | Extract<InviteOutcome, { status: "erreur" }> =>
+  r.ok ? r.data : { status: "erreur", problem: { code: "inconnu", title: "L'invitation n'a pas abouti.", help: "Réessaie dans un instant. Si l'erreur revient, transmets le détail ci-dessous.", technical: r.error } };
+
+/** Gestes proposés par une erreur, avec les actions de l'application : renvoyer l'invitation, rétablir l'accès, reprendre un compte inactif (`retry`). */
+export function useInviteFix<O extends InviteOutcome>(setOutcome: (o: O | Extract<InviteOutcome, { status: "erreur" }> | null) => void, act: {
+  resend: (id: string) => Promise<ActionResult<O>>; restore: (id: string) => Promise<ActionResult<unknown>>; retry?: () => Promise<ActionResult<O>>;
+}) {
+  const router = useRouter();
+  const [busy, start] = React.useTransition();
+  const fix = (p: InviteProblem) => start(async () => {
+    if (p.fix === "renvoyer" && p.memberId) { setOutcome(inviteOutcome(await act.resend(p.memberId))); router.refresh(); return; }
+    if (p.fix === "reprendre" && act.retry) { setOutcome(inviteOutcome(await act.retry())); router.refresh(); return; }
+    if (p.fix === "retablir" && p.memberId) {
+      const r = await act.restore(p.memberId);
+      if (!r.ok) { toast.error(r.error); return; }
+      // Accès rétabli : s'il ne s'est jamais connecté, « Renvoyer l'invitation » apparaît dans la liste.
+      toast.success("Accès rétabli.");
+      setOutcome(null);
+      router.refresh();
+    }
+  });
+  return { fix, busy };
+}
 
 /** Libellé d'un champ obligatoire de la fenêtre. */
 export function InviteLabel({ children, htmlFor, optional }: { children: React.ReactNode; htmlFor?: string; optional?: boolean }) {

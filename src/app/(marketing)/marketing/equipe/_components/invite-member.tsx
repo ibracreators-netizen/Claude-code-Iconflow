@@ -2,14 +2,12 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, Info, RotateCw, UserPlus } from "lucide-react";
-import { toast } from "sonner";
-import { InviteLabel as Label, InviteProblemNotice, InviteResult as Result } from "@/components/marketing/invite-result";
+import { InviteLabel as Label, InviteProblemNotice, InviteResult as Result, inviteOutcome, useInviteFix } from "@/components/marketing/invite-result";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { inviteSalesMemberAction, resendSalesInviteAction, updateSalesMemberAction } from "@/lib/actions/marketing";
-import type { ActionResult } from "@/lib/actions/result";
-import { INVITE_ROLES, INVITE_ROLE_HINT, INVITE_ROLE_LABEL, firstName, pagesForRole, responsableOpensStudio, type InviteOutcome, type InviteProblem, type InviteRole } from "@/lib/marketing/invite-errors";
+import { INVITE_ROLES, INVITE_ROLE_HINT, INVITE_ROLE_LABEL, firstName, pagesForRole, responsableOpensStudio, type InviteOutcome, type InviteRole } from "@/lib/marketing/invite-errors";
 import { cn } from "@/lib/utils";
 import { BTN, BTN_GHOST, BTN_LIGHT, INPUT, Notice } from "../../reglages/kit";
 import { PageChoices } from "./page-choices";
@@ -21,30 +19,9 @@ import { PageChoices } from "./page-choices";
  * (renvoyer l'invitation, rétablir l'accès, reprendre un compte inactif).
  */
 
-/** Une action d'invitation renvoie toujours un résultat lisible, même quand l'appel lui-même échoue. */
-const outcomeOf = (r: ActionResult<InviteOutcome>): InviteOutcome =>
-  r.ok ? r.data : { status: "erreur", problem: { code: "inconnu", title: "L'invitation n'a pas abouti.", help: "Réessaie dans un instant. Si l'erreur revient, transmets le détail ci-dessous.", technical: r.error } };
-
 const ficheHref = (id: string) => `/marketing/equipe/${id}`;
-
-/** Gestes proposés par une erreur, partagés par l'invitation et le renvoi. */
-function useFix(setOutcome: (o: InviteOutcome | null) => void, retry?: () => Promise<InviteOutcome>) {
-  const router = useRouter();
-  const [busy, start] = React.useTransition();
-  const fix = (p: InviteProblem) => start(async () => {
-    if (p.fix === "renvoyer" && p.memberId) { setOutcome(outcomeOf(await resendSalesInviteAction(p.memberId))); router.refresh(); return; }
-    if (p.fix === "reprendre" && retry) { setOutcome(await retry()); router.refresh(); return; }
-    if (p.fix === "retablir" && p.memberId) {
-      const r = await updateSalesMemberAction(p.memberId, { disabled: false });
-      if (!r.ok) { toast.error(r.error); return; }
-      // Accès rétabli : s'il ne s'est jamais connecté, « Renvoyer l'invitation » apparaît dans la liste.
-      toast.success("Accès rétabli.");
-      setOutcome(null);
-      router.refresh();
-    }
-  });
-  return { fix, busy };
-}
+/** Gestes proposés par une erreur, avec les actions de Marketing. */
+const FIX = { resend: resendSalesInviteAction, restore: (id: string) => updateSalesMemberAction(id, { disabled: false }) };
 
 const EMPTY = { name: "", email: "", role: "setter" as InviteRole, pages: pagesForRole("setter") };
 
@@ -57,9 +34,9 @@ export function InviteMemberButton({ demo, className, label = "Inviter un membre
   const [sending, start] = React.useTransition();
   // Responsable : tout l'espace Marketing, sans case à cocher. Sinon, exactement les pages cochées (le serveur refiltre).
   const allPages = f.role === "responsable";
-  const send = (reuse = false) => inviteSalesMemberAction({ name: f.name, email: f.email, role: f.role, permissions: allPages ? null : f.pages, reuse }).then(outcomeOf);
-  const submit = () => start(async () => { const o = await send(); setOutcome(o); if (o.status !== "erreur") router.refresh(); });
-  const { fix, busy } = useFix(setOutcome, () => send(true));
+  const send = (reuse = false) => inviteSalesMemberAction({ name: f.name, email: f.email, role: f.role, permissions: allPages ? null : f.pages, reuse });
+  const submit = () => start(async () => { const o = inviteOutcome(await send()); setOutcome(o); if (o.status !== "erreur") router.refresh(); });
+  const { fix, busy } = useInviteFix(setOutcome, { ...FIX, retry: () => send(true) });
   const reset = () => { setF(EMPTY); setOutcome(null); };
   /** Modifier un champ efface l'erreur affichée : elle concernait la saisie d'avant. */
   const edit = (patch: Partial<typeof EMPTY>) => { setF((v) => ({ ...v, ...patch })); setOutcome((o) => (o?.status === "erreur" ? null : o)); };
@@ -125,8 +102,8 @@ export function ResendInviteButton({ member, className, disabled }: { member: { 
   const [open, setOpen] = React.useState(false);
   const [outcome, setOutcome] = React.useState<InviteOutcome | null>(null);
   const [sending, start] = React.useTransition();
-  const { fix, busy } = useFix(setOutcome);
-  const resend = () => start(async () => { const o = outcomeOf(await resendSalesInviteAction(member.id)); setOutcome(o); if (o.status !== "erreur") router.refresh(); });
+  const { fix, busy } = useInviteFix(setOutcome, FIX);
+  const resend = () => start(async () => { const o = inviteOutcome(await resendSalesInviteAction(member.id)); setOutcome(o); if (o.status !== "erreur") router.refresh(); });
   const done = outcome && outcome.status !== "erreur" ? outcome : null;
   return (
     <>

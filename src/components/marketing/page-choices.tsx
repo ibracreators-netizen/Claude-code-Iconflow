@@ -7,7 +7,8 @@ import { CHECKBOX } from "./kit";
 /** Une page à cocher : sa clé de droit, son nom, une ligne d'explication. */
 export interface PageChoice { key: string; label: string; hint?: string }
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k));
-const LINK = "inline-flex h-8 items-center font-medium text-accent-2 hover:underline disabled:opacity-50";
+/** Lien de 32 px de haut, avec une zone de toucher de 40 px. */
+const LINK = "relative inline-flex h-8 items-center font-medium text-accent-2 before:absolute before:-inset-1 before:content-[''] hover:underline disabled:opacity-50";
 
 /**
  * « Pages auxquelles il a accès » : une case par page que le compte peut recevoir, avec une ligne d'explication. La même à
