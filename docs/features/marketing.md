@@ -1098,7 +1098,7 @@ Hors migration, à la main : `supabase/ops/marketing_planificateur.sql`.
 - `supabase/tests/marketing_automations.sql` : une action par clé, journal en lecture seule, propositions réservées à l'administrateur (5 blocs).
 - `pnpm dlx tsx scripts/automations-selfcheck.ts` : les six règles, tour de rôle, délais, rejouabilité, rien vers un prospect par défaut (45 vérifications).
 - `pnpm dlx tsx --conditions=react-server scripts/invite-selfcheck.ts` : invitations de Studio et de Marketing, avec un faux Supabase : une adresse n'ouvre qu'une application, mot de passe choisi d'avance remplacé.
-- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce que voit l'équipe commerciale (115 vérifications).
+- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce qui attend l'administrateur, ce que voit l'équipe commerciale (142 vérifications).
 - `pnpm dlx tsx scripts/leads-inbox-selfcheck.ts` : traitement des leads et alertes regroupées, hors ligne (42 vérifications).
 
 Le code tolère un déploiement avant les migrations (page Réception : bandeau « migration 0017 non appliquée »,
