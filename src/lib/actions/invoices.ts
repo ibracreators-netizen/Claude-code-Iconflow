@@ -22,11 +22,11 @@ export async function setInvoiceStatus(id: string, status: Invoice["status"], pa
 export async function deleteInvoice(id: string) {
   return run(async () => { const s = await getStoreFor("factures"); await s.deleteInvoice(id); refresh(); });
 }
-/** Pièces numérotées d'un client, qui disparaîtraient avec lui (suppression définitive d'un client). */
+/** Factures et avoirs numérotés d'un client : la suppression définitive du client les efface, paiements compris. */
 export async function issuedPiecesOf(clientId: string) {
   return run(async () => {
     const list = (await (await getStoreFor("factures")).invoices({ clientId })).filter((i) => i.status !== "brouillon" && !isProvisional(i.number));
     const count = (type: Invoice["type"]) => list.filter((i) => i.type === type).length;
-    return { factures: count("facture"), avoirs: count("avoir"), devis: count("devis") };
+    return { factures: count("facture"), avoirs: count("avoir") };
   });
 }
