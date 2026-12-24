@@ -28,11 +28,12 @@ import { StoreError } from "../src/lib/data/store";
 import { DbError } from "../src/lib/marketing/db";
 import { eventVia } from "../src/lib/marketing/types";
 import { COCKPIT_TOOLS, callCockpitTool, cockpitToolError } from "../src/lib/api/mcp-tools";
-import { DemoStore } from "../src/lib/data/demo-store";
+import { DemoStore, demoFinanceTables, demoSyncInvoice } from "../src/lib/data/demo-store";
 import type { DataStore, Session } from "../src/lib/data/store";
 import type { Profile } from "../src/lib/data/types";
 import { recurringRevenue } from "../src/lib/data/recurring";
 import { clientActivity, invoiceTotals } from "../src/lib/data/types";
+import { INVOICE_ERRORS } from "../src/lib/finance/rules";
 import { MemoryDb, type MemoryTables } from "../src/lib/marketing/db";
 import type { Member } from "../src/lib/marketing/types";
 import { redactCockpitTokens } from "../src/instrumentation";
@@ -260,9 +261,35 @@ async function main() {
   ok("PATCH /taches/{id} (terminée)", r.status === 200 && r.json.data.statut === "termine");
   r = await call("POST", "/api/v1/factures", { client_id: cid, lignes: [{ libelle: "Retainer", quantite: 1, prix_unitaire_ht: 2500, tva_pct: 20 }], echeance: "2026-12-31" });
   const fid = r.json?.data?.id;
-  ok("POST /factures : toujours en brouillon, totaux calculés", r.status === 201 && r.json.data.statut === "brouillon" && r.json.data.total_ttc === 3000);
+  ok("POST /factures : toujours en brouillon, totaux calculés, numéro provisoire jamais montré", r.status === 201 && r.json.data.statut === "brouillon" && r.json.data.total_ttc === 3000 && r.json.data.numero === "Brouillon" && r.json.data.state === "brouillon" && r.json.data.due === 0);
   r = await call("PATCH", `/api/v1/factures/${fid}`, { statut: "envoyee" });
-  ok("PATCH /factures/{id} (statut)", r.status === 200 && r.json.data.statut === "envoyee");
+  ok("PATCH /factures/{id} (statut) : numéro définitif, tout reste dû", r.status === 200 && r.json.data.statut === "envoyee" && /^F-2026-\d{4}$/.test(r.json.data.numero) && r.json.data.state === "envoyee" && r.json.data.due === 3000 && r.json.data.paid === 0 && r.json.data.credited === 0, r.text.slice(0, 300));
+  // Mêmes règles et mêmes messages que Studio : contenu figé une fois émise, notes et échéance modifiables.
+  r = await call("PATCH", `/api/v1/factures/${fid}`, { lignes: [{ libelle: "Autre", quantite: 1, prix_unitaire_ht: 1, tva_pct: 20 }] });
+  ok("facture émise : contenu figé, 409 avec le message de Studio", r.status === 409 && r.json.error.message === INVOICE_ERRORS.invoice_locked, r.text);
+  r = await call("PATCH", `/api/v1/factures/${fid}`, { notes: "Virement sous 30 jours", echeance: "2027-01-31" });
+  ok("facture émise : notes et échéance restent modifiables", r.status === 200 && r.json.data.notes === "Virement sous 30 jours" && r.json.data.echeance === "2027-01-31");
+  demoFinanceTables().payments.push({ id: "pay-api", invoice_id: fid, amount: 1000, paid_on: "2026-12-20", method: "virement", reference: null, note: null, created_by: null, created_at: "2026-12-20T10:00:00Z" });
+  r = await call("GET", `/api/v1/factures/${fid}`);
+  ok("acompte saisi dans Finance : state, paid, due", r.json.data.state === "partielle" && r.json.data.state_libelle === "Payée en partie" && r.json.data.paid === 1000 && r.json.data.due === 2000, r.text.slice(0, 300));
+  r = await call("GET", "/api/v1/factures?state=partielle");
+  ok("GET /factures filtré par état calculé", r.status === 200 && r.json.pagination.total === 1 && r.json.data[0].id === fid);
+  r = await call("GET", "/api/v1/factures?state=zzz");
+  ok("état inconnu : 400 avec les valeurs possibles", r.status === 400 && /en_retard/.test(r.json.error.message));
+  r = await call("PATCH", `/api/v1/factures/${fid}`, { statut: "brouillon" });
+  ok("un paiement y est rattaché : pas de retour en brouillon (409)", r.status === 409 && r.json.error.message === INVOICE_ERRORS.invoice_has_payments);
+  demoFinanceTables().payments.splice(0); demoSyncInvoice(fid);
+  r = await call("POST", "/api/v1/factures", { client_id: cid });
+  const vide = r.json.data.id;
+  r = await call("PATCH", `/api/v1/factures/${vide}`, { statut: "envoyee" });
+  ok("émettre une facture sans ligne : 400 qui dit quoi compléter", r.status === 400 && r.json.error.message === INVOICE_ERRORS.invoice_no_line, r.text);
+  r = await call("PATCH", `/api/v1/factures/${vide}`, { statut: "annulee" });
+  ok("un brouillon s'abandonne", r.status === 200 && r.json.data.state === "annulee" && r.json.data.numero === "Brouillon");
+  r = await call("POST", "/api/v1/factures", { client_id: cid, type: "devis", lignes: [{ libelle: "Sprint", quantite: 1, prix_unitaire_ht: 1000, tva_pct: 20 }] });
+  const devis = r.json.data.id;
+  await call("PATCH", `/api/v1/factures/${devis}`, { statut: "envoyee" });
+  r = await call("PATCH", `/api/v1/factures/${devis}`, { statut: "payee" });
+  ok("un devis est « Accepté », jamais « Payée », et ne compte pas dans le reste dû", r.status === 200 && r.json.data.state_libelle === "Accepté" && r.json.data.statut_libelle === "Accepté" && r.json.data.due === 0 && /^D-/.test(r.json.data.numero), r.text.slice(0, 300));
   r = await call("POST", "/api/v1/livrables", { client_id: cid, titre: "Batch", type: "video", mois: "2026-12", elements: [{ nom: "V1", duree_sec: 30 }, { nom: "V2", duree_sec: 15 }] });
   ok("POST /livrables : durée totale des éléments", r.status === 201 && r.json.data.duree_sec === 45 && r.json.data.statut === "en_controle");
   r = await call("POST", `/api/v1/livrables/${r.json.data.id}/transition`, { statut: "attente_client" });
@@ -275,8 +302,9 @@ async function main() {
   ok("POST /planning : fin avant début refusée", r.status === 400);
   r = await call("POST", "/api/v1/planning", { titre: "Tournage", type: "tournage", debut: "2026-12-08T09:00:00+01:00" });
   ok("POST /planning", r.status === 201 && r.json.data.debut === "2026-12-08T08:00:00.000Z");
-  const acts = (await call("GET", "/api/v1/activite?limit=20")).json.data as Array<{ resume: string }>;
+  const acts = (await call("GET", "/api/v1/activite?limit=60")).json.data as Array<{ resume: string }>;
   ok("journal d'activité : écritures marquées « via le cockpit (API) »", acts.some((a) => a.resume === `Maison Test créé · onboarding · ${VIA}`) && acts.some((a) => a.resume.startsWith("F-") && a.resume.endsWith(VIA)), JSON.stringify(acts.slice(0, 3)));
+  ok("journal : jamais un numéro provisoire", acts.some((a) => a.resume === `Facture créée en brouillon · ${VIA}`) && acts.some((a) => a.resume === `Devis créé en brouillon · ${VIA}`) && acts.some((a) => /^D-\S+ accepté · /.test(a.resume)) && acts.every((a) => !/Brouillon-/.test(a.resume)), acts.map((a) => a.resume).join(" | ").slice(0, 600));
 
   console.log("Marketing : une lecture et une écriture par ressource");
   r = await call("POST", "/api/v1/prospects", { nom: "Paul Durand", email: "PAUL@exemple.fr", valeur: 4000, etape: "audit_reserve", setter_id: "demo-setter" });
@@ -317,10 +345,12 @@ async function main() {
   const demoCtx = ctx;
   const full = await apiResume(demoCtx);
   const [clientsAll, invoices] = await Promise.all([demoCtx.store.clients({ includeArchived: false }), demoCtx.store.invoices()]);
-  const pending = invoices.filter((i) => i.type === "facture" && i.status === "envoyee");
+  // Rien n'est payé en partie ici : le reste dû est le total des factures émises et pas payées, retards compris.
+  const pending = invoices.filter((i) => i.type === "facture" && (i.status === "envoyee" || i.status === "en_retard")), late = pending.filter((i) => i.due_date < full.studio.facturation.a_encaisser.periode.jour);
   ok("démo : marqué comme données de démonstration", typeof full.avertissement === "string" && /démonstration/.test(full.avertissement));
   ok("revenus récurrents : même calcul que Facturation › Revenus récurrents", full.studio.revenus_recurrents.mensuel === recurringRevenue(clientsAll).mrr);
-  ok("à encaisser : somme TTC des factures envoyées", Math.abs(full.studio.facturation.a_encaisser.montant_ttc - pending.reduce((a, i) => a + invoiceTotals(i).ttc, 0)) < 0.01 && full.studio.facturation.a_encaisser.factures === pending.length);
+  ok("à encaisser : reste dû des factures émises, en retard compris", pending.length > 0 && Math.abs(full.studio.facturation.a_encaisser.montant_ttc - pending.reduce((a, i) => a + invoiceTotals(i).ttc, 0)) < 0.01 && full.studio.facturation.a_encaisser.factures === pending.length);
+  ok("en retard : échéance passée et reste dû, sans statut posé à la main", late.length > 0 && full.studio.facturation.en_retard.factures === late.length && full.studio.facturation.a_encaisser.dont_echeance_passee === late.length && Math.abs(full.studio.facturation.en_retard.montant_ttc - late.reduce((a, i) => a + invoiceTotals(i).ttc, 0)) < 0.01);
   ok("prospects ouverts comptés depuis le pipeline", full.marketing.prospects.ouverts === 1);
 
   console.log("KPI déclarés et fuites");
@@ -641,10 +671,11 @@ async function main() {
     const storeSrc = readFileSync("src/lib/data/supabase-store.ts", "utf8");
     const unpaged = ["profiles", "clients", "management", "briefs", "conceptCounts", "livrables", "knowledge", "tasks", "documents", "invoices", "events"].filter((mth) => !new RegExp(`async ${mth}\\([^)]*\\)[^{]*\\{[\\s\\S]{0,700}?allPages`).test(storeSrc));
     ok("#10 magasin Studio : profils, clients, suivi, briefs, concepts, livrables, connaissances, tâches, documents, factures et planning lus par pages", unpaged.length === 0, unpaged.join());
+    // my_invoice_payments ne rend que trois colonnes, toutes dans l'ordre : invoice_id y tient lieu de départage.
     const ordered = [...storeSrc.matchAll(/allPages<[^>]+>\(\(from, to\) => ([\s\S]{0,260}?)\.range\(from, to\)\)/g)].map((m) => m[1]);
-    const queries = [...storeSrc.matchAll(/const query = \(\) => \{([\s\S]{0,600}?)\n {4}\};/g)].map((m) => m[1]);
+    const queries = [...storeSrc.matchAll(/const query = \([^)]*\) => \{([\s\S]{0,600}?)\n {4}\};/g)].map((m) => m[1]);
     ok("#10 chaque lecture par pages a un ordre complet (départage par id) : aucune ligne sautée ni lue deux fois",
-      ordered.length >= 11 && ordered.every((q) => /query\(\)/.test(q) || /\.order\("(id|client_id)"\)$/.test(q.trim())) && queries.length >= 7 && queries.every((q) => /\.order\("id"\)/.test(q)), `${ordered.length} ${queries.length}`);
+      ordered.length >= 11 && ordered.every((q) => /query\(\w*\)/.test(q) || /\.order\("(id|client_id|invoice_id)"\)$/.test(q.trim())) && queries.length >= 8 && queries.every((q) => /\.order\("id"\)/.test(q)), `${ordered.length} ${queries.length}`);
     // Garde-fou : une liste démesurée est refusée (500 côté API), jamais rendue tronquée.
     let over: unknown = null;
     try { await allPages<{ id: number }>((from, to) => Promise.resolve({ data: Array.from({ length: to - from + 1 }, (_, i) => ({ id: from + i })), error: null }), 3000); } catch (e) { over = e; }
@@ -668,7 +699,7 @@ async function main() {
     const at = () => new Date("2026-12-02T23:30:00Z");
     const task = (id: string, due: string) => ({ id, title: id, description: null, status: "a_faire", priority: "normale", assignee_id: null, client_id: null, brief_id: null, livrable_id: null, due_date: due, labels: [], position: 0, created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z" });
     const tasks12 = [task("hier", "2026-12-02"), task("aujourdhui", "2026-12-03")];
-    const inv12 = [{ id: "i1", number: "F-1", type: "facture", status: "envoyee", client_id: "c", issue_date: "2026-11-01", due_date: "2026-12-02", lines: [], notes: null, paid_at: null }];
+    const inv12 = [{ id: "i1", number: "F-1", type: "facture", status: "envoyee", client_id: "c", issue_date: "2026-11-01", due_date: "2026-12-02", lines: [{ id: "l", label: "x", qty: 1, unit_price: 100, vat_pct: 20 }], notes: null, paid_at: null }];
     const res12 = await apiResume(makeCtx({ store: storeWith({ tasks: tasks12, invoices: inv12 }), now: at, demo: false }));
     ok("#12 résumé : « en retard », « aujourd'hui » et échéance passée dans le fuseau annoncé", res12.fuseau === "Europe/Paris" && res12.studio.taches.en_retard === 1 && res12.studio.taches.pour_aujourdhui === 1 && res12.studio.facturation.a_encaisser.dont_echeance_passee === 1, JSON.stringify(res12.studio.taches));
     // Fins de contrat : un contrat qui finissait le 2 est échu le 3 à Paris (alors qu'on est encore le 2 en UTC).
@@ -695,7 +726,7 @@ async function main() {
     d = deps({ authenticate: async () => fctx });
     r = await call("POST", "/api/v1/factures", { client_id: cid, echeance: "2026-11-01" });
     ok("#13 échéance avant la date d'émission (aujourd'hui) : refusée à la création, message clair", r.status === 400 && r.json.error.message.includes("(2026-12-02, aujourd'hui)"), r.text);
-    const bad = await fctx.store.createInvoice({ client_id: cid, type: "facture", status: "brouillon", lines: [], notes: null, issue_date: "2026-12-02", due_date: "2026-11-01" });
+    const bad = await fctx.store.createInvoice({ client_id: cid, type: "facture", status: "brouillon", lines: [{ id: "l", label: "Retainer", qty: 1, unit_price: 100, vat_pct: 20 }], notes: null, issue_date: "2026-12-02", due_date: "2026-11-01" });
     const n = await call("PATCH", `/api/v1/factures/${bad.id}`, { notes: "Relance" });
     const s13 = await call("PATCH", `/api/v1/factures/${bad.id}`, { statut: "envoyee" });
     const e13 = await call("PATCH", `/api/v1/factures/${bad.id}`, { echeance: "2026-11-15" });
@@ -755,7 +786,7 @@ async function main() {
     await call("POST", "/api/v1/documents", { titre: "Note du cockpit" });
     await call("POST", "/api/v1/connaissances", { titre: "Hook du cockpit", categorie: "hook", contenu: "Texte." });
     const acts11 = (await call("GET", "/api/v1/activite?limit=60")).json.data as Array<{ resume: string; type: string }>;
-    const want = [/^Fiche client modifiée : Maison Test \(honoraires_mensuels, sante\)/, /^Tâche créée : Tâche du cockpit/, /^F-\S+ créée en brouillon/, /^Brief modifié : 02 · Renommage/, /^Document créé : Note du cockpit/, /^Fiche de connaissance créée : Hook du cockpit/, /^Planning : Tournage de minuit/];
+    const want = [/^Fiche client modifiée : Maison Test \(honoraires_mensuels, sante\)/, /^Tâche créée : Tâche du cockpit/, /^Facture créée en brouillon/, /^Brief modifié : 02 · Renommage/, /^Document créé : Note du cockpit/, /^Fiche de connaissance créée : Hook du cockpit/, /^Planning : Tournage de minuit/];
     const missing = want.filter((re) => !acts11.some((a) => re.test(a.resume) && a.resume.endsWith(` · ${VIA}`) && a.type === "note"));
     ok("#11 chaque écriture Studio laisse une ligne « via le cockpit (API) », réservée à l'agence (type note)", missing.length === 0, missing.map(String).join(" "));
     const chrono11 = (await call("GET", `/api/v1/prospects/${pid}`)).json.data.chronologie as Array<{ auteur_id: string; donnees: unknown }>;

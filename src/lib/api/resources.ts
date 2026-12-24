@@ -24,10 +24,14 @@ import { z } from "zod";
 import { humanError, type DataStore } from "@/lib/data/store";
 import {
   BRIEF_STATUS, CLIENT_STATUS, COCKPIT_VIA, DOC_KIND, EVENT_KIND, HEALTH, INVOICE_STATUS, INVOICE_TYPE, KNOWLEDGE_CATEGORY, LIVRABLE_KIND, LIVRABLE_STATUS, SEGMENTS, TASK_PRIORITY,
-  TASK_STATUS, allowedLivrableTransition, briefTransition, invoiceTotals, type Brief, type BriefConcept, type CalendarEvent, type Client, type Document, type Invoice, type Knowledge, type Livrable, type LivrableItem,
+  TASK_STATUS, allowedLivrableTransition, briefTransition, type Brief, type BriefConcept, type CalendarEvent, type Client, type Document, type Invoice, type Knowledge, type Livrable, type LivrableItem,
   type PipelineStage, type Task,
 } from "@/lib/data/types";
+import { STATES_OF, invoiceLedger, pieceName, pieceState, statusEvent, statusLabel, type InvoiceLedger, type PieceState, type PieceView } from "@/lib/data/invoices";
+import { lineHt } from "@/lib/data/money";
 import { recurringRevenue } from "@/lib/data/recurring";
+import { collected, inRange, outstanding, period } from "@/lib/finance/calc";
+import { displayNumber } from "@/lib/finance/rules";
 import type { Db, Filter } from "@/lib/marketing/db";
 import * as crm from "@/lib/marketing/crm";
 import { afterProspectChange, automationSettings } from "@/lib/marketing/automations";
@@ -89,10 +93,12 @@ export const notFound = (m = "Élément introuvable.") => new ApiError(404, "int
 export const INTERNAL = "Une erreur est survenue. Réessaie dans un instant.";
 
 // 22P02 : identifiant qui n'est pas un UUID (filet de sécurité : les identifiants sont vérifiés avant d'aller en base).
-const NOT_FOUND_CODES = new Set(["brief_not_found", "livrable_not_found", "target_not_found", "prospect_not_found", "not_found", "PGRST116", "22P02"]);
-const CONFLICT_CODES = new Set(["stale_revision", "already_decided", "client_not_available", "last_stage", "last_concept", "email_taken", "slot_taken", "23505", "23P01"]);
+const NOT_FOUND_CODES = new Set(["brief_not_found", "livrable_not_found", "target_not_found", "prospect_not_found", "invoice_not_found", "not_found", "PGRST116", "22P02"]);
+const CONFLICT_CODES = new Set(["stale_revision", "already_decided", "client_not_available", "last_stage", "last_concept", "email_taken", "slot_taken", "23505", "23P01",
+  // Facture dont l'état ne permet pas la demande (finance/rules.ts) ; « il manque une ligne ou un montant » est une saisie à compléter (400).
+  "invoice_locked", "invoice_has_payments", "invoice_has_credits", "payment_needs_issued_invoice"]);
 const FORBIDDEN_CODES = new Set(["admin_only", "forbidden_module", "not_an_agency", "not_a_client", "wrong_client", "42501"]);
-const BAD_CODES = new Set(["bad_stage", "bad_notes", "bad_decision", "email_invalid", "bad_range", "no_slot", "delete_archived_only"]);
+const BAD_CODES = new Set(["bad_stage", "bad_notes", "bad_decision", "email_invalid", "bad_range", "no_slot", "delete_archived_only", "invoice_no_line", "invoice_zero"]);
 const TECHNICAL = /(fetch|ECONN|ETIMEDOUT|EAI_AGAIN|socket|relation |column |violates|syntax|JSON|undefined|null value|permission denied|TypeError|PGRST|duplicate key|timeout|schema cache|function |\bSQL\b)/i;
 /** Message lisible par un humain (phrase française), sans détail technique ? */
 const human = (m: string) => m.length >= 3 && m.length <= 300 && /\s/.test(m) && !/[<>{}]/.test(m) && !TECHNICAL.test(m);
@@ -327,13 +333,15 @@ function taskView(t: Task, clients: Map<string, string>, people: Map<string, str
     cree_le: t.created_at, modifie_le: t.updated_at,
   };
 }
-function invoiceView(ctx: ApiContext, i: Invoice, names: Map<string, string>) {
-  const tot = invoiceTotals(i), r2 = (n: number) => Math.round(n * 100) / 100;
+/** Une pièce, avec son état calculé (paiements de Finance et avoirs déduits), comme dans Studio et dans Finance. */
+function invoiceView(ctx: ApiContext, v: PieceView, ledger: InvoiceLedger, names: Map<string, string>) {
+  const i = v.invoice, state = pieceState(v, ledger);
   return {
-    id: i.id, numero: i.number, type: i.type, type_libelle: INVOICE_TYPE[i.type] ?? i.type, statut: i.status, statut_libelle: INVOICE_STATUS[i.status] ?? i.status,
+    id: i.id, numero: displayNumber(i), type: i.type, type_libelle: INVOICE_TYPE[i.type] ?? i.type, statut: i.status, statut_libelle: statusLabel(i),
+    state: state.key, state_libelle: state.label, paid: v.paid, due: v.due, credited: v.credited,
     client_id: i.client_id, client: names.get(i.client_id) ?? null, emise_le: i.issue_date, echeance: i.due_date, payee_le: i.paid_at,
-    lignes: (i.lines ?? []).map((l) => ({ libelle: l.label, quantite: l.qty, prix_unitaire_ht: l.unit_price, tva_pct: l.vat_pct, total_ht: r2(l.qty * l.unit_price) })),
-    notes: i.notes, total_ht: r2(tot.ht), total_tva: r2(tot.tva), total_ttc: r2(tot.ttc), cree_le: i.created_at, modifie_le: i.updated_at,
+    lignes: i.lines.map((l) => ({ libelle: l.label, quantite: l.qty, prix_unitaire_ht: l.unit_price, tva_pct: l.vat_pct, total_ht: lineHt(l) })),
+    notes: i.notes, total_ht: v.ht, total_tva: v.tva, total_ttc: v.ttc, cree_le: i.created_at, modifie_le: i.updated_at,
     url: `${ctx.appUrl}/studio/factures/${i.id}`,
   };
 }
@@ -740,16 +748,25 @@ const invoiceUpdate = z.strictObject({ ...invoiceFields, statut: enumOf(INVOICE_
 let lineSeq = 0;
 const linesIn = (list: Array<z.output<typeof lineIn>>) => list.map((l) => ({ id: `l${Date.now().toString(36)}${(lineSeq++).toString(36)}`, label: l.libelle, qty: l.quantite, unit_price: l.prix_unitaire_ht, vat_pct: l.tva_pct }));
 async function oneInvoice(ctx: ApiContext, iid: string) { const i = await ctx.store.invoice(iid); if (!i) throw notFound("Facture introuvable."); return i; }
-async function invoiceOut(ctx: ApiContext, iid: string) { const [i, n] = await Promise.all([oneInvoice(ctx, iid), clientNames(ctx)]); return invoiceView(ctx, i, n); }
+async function invoiceOut(ctx: ApiContext, iid: string) {
+  const i = await oneInvoice(ctx, iid);
+  const [ledger, names] = await Promise.all([invoiceLedger(ctx.store, { clientId: i.client_id, today: await dayOf(ctx) }), clientNames(ctx)]);
+  const v = ledger.byId.get(iid);
+  if (!v) throw notFound("Facture introuvable.");
+  return invoiceView(ctx, v, ledger, names);
+}
+const INVOICE_STATES = [...new Set<PieceState>(["brouillon", ...Object.values(STATES_OF).flat()])];
 const factures: Resource = {
   space: "studio",
   description: "Factures, devis et avoirs. Une pièce créée par l'API est toujours un brouillon ; rien n'est envoyé au client.",
-  filters: { client_id: "espace client", statut: "brouillon | envoyee | payee | en_retard | annulee", type: "facture | devis | avoir" },
+  filters: { client_id: "espace client", statut: "brouillon | envoyee | payee | en_retard | annulee", type: "facture | devis | avoir", state: `état calculé : ${INVOICE_STATES.join(" | ")}` },
   list: async (ctx, q, page) => {
     if (q.statut && !has(INVOICE_STATUS, q.statut)) throw badRequest(`« statut » : valeur non reconnue. Valeurs possibles : ${Object.keys(INVOICE_STATUS).join(", ")}.`);
     if (q.type && !has(INVOICE_TYPE, q.type)) throw badRequest("« type » : valeur non reconnue. Valeurs possibles : facture, devis, avoir.");
-    const [all, names] = await Promise.all([ctx.store.invoices({ clientId: q.client_id }), clientNames(ctx)]);
-    return slice(all.filter((i) => (!q.statut || i.status === q.statut) && (!q.type || i.type === q.type)).map((i) => invoiceView(ctx, i, names)), page);
+    if (q.state && !(INVOICE_STATES as string[]).includes(q.state)) throw badRequest(`« state » : valeur non reconnue. Valeurs possibles : ${INVOICE_STATES.join(", ")}.`);
+    const [ledger, names] = await Promise.all([invoiceLedger(ctx.store, { clientId: q.client_id, today: await dayOf(ctx) }), clientNames(ctx)]);
+    const wanted = ledger.views.filter((v) => (!q.statut || v.invoice.status === q.statut) && (!q.type || v.invoice.type === q.type) && (!q.state || pieceState(v, ledger).key === q.state));
+    return slice(wanted.map((v) => invoiceView(ctx, v, ledger, names)), page);
   },
   get: (ctx, iid) => invoiceOut(ctx, iid),
   create: writer(invoiceCreate, async (ctx, d) => {
@@ -758,7 +775,7 @@ const factures: Resource = {
     const issue = d.emise_le ?? (await dayOf(ctx));
     if (d.echeance && d.echeance < issue) throw badRequest(`« echeance » ne peut pas précéder la date d'émission (${issue}${d.emise_le ? "" : ", aujourd'hui"}).`);
     const i = await ctx.store.createInvoice({ client_id: d.client_id, type: d.type ?? "facture", status: "brouillon", lines: linesIn(d.lignes ?? []), notes: d.notes ?? null, issue_date: issue, due_date: d.echeance });
-    await journal(ctx, `${i.number} créée en brouillon (${INVOICE_TYPE[i.type] ?? i.type})`, i.client_id, i.id);
+    await journal(ctx, `${i.type === "facture" ? "Facture créée" : `${INVOICE_TYPE[i.type]} créé`} en brouillon`, i.client_id, i.id);
     return invoiceOut(ctx, i.id);
   }),
   update: patcher(invoiceUpdate, async (ctx, iid, d) => {
@@ -776,11 +793,10 @@ const factures: Resource = {
     if (d.echeance !== undefined) patch.due_date = d.echeance;
     if (d.statut !== undefined && d.statut !== cur.status) patch.status = d.statut;
     if (Object.keys(patch).length) {
-      await ctx.store.updateInvoice(iid, patch);
-      // « envoyée » et « payée » sont journalisées par le magasin ; le reste ici.
-      const byStore = patch.status === "envoyee" || patch.status === "payee";
-      const fields = sent(d, byStore || patch.status === undefined ? ["statut"] : []);
-      if (fields.length) await journal(ctx, `${cur.number} modifiée (${fields.join(", ")})${patch.status && !byStore ? ` → ${INVOICE_STATUS[patch.status] ?? patch.status}` : ""}`, cur.client_id, iid);
+      // Le magasin écrit lui-même la ligne d'un changement de statut (envoyée, payée, annulée, repassée en brouillon) ; le reste ici.
+      const byStore = !!patch.status && !!statusEvent(cur, { ...cur, status: patch.status });
+      const i = await ctx.store.updateInvoice(iid, patch), fields = sent(d, byStore || patch.status === undefined ? ["statut"] : []);
+      if (fields.length) await journal(ctx, `${pieceName(i)} ${i.type === "facture" ? "modifiée" : "modifié"} (${fields.join(", ")})${patch.status && !byStore ? ` → ${statusLabel(i)}` : ""}`, i.client_id, iid);
     }
     return invoiceOut(ctx, iid);
   }),
@@ -1250,24 +1266,23 @@ export const RESOURCE_NAMES = Object.keys(RESOURCES);
 const r2 = (n: number) => Math.round(n * 100) / 100;
 export async function apiResume(ctx: ApiContext) {
   const now = ctx.now(), tz = await ctx.timezone().catch(() => "Europe/Paris"), day0 = todayIn(tz, now), monthKey = day0.slice(0, 7);
-  const [all, stages, mgmtRows, invoices, briefsAll, livrablesAll, tasks] = await Promise.all([
-    ctx.store.clients({ includeArchived: false }), ctx.store.stages(), ctx.store.management(), ctx.store.invoices(), ctx.store.briefs(), ctx.store.livrables(), ctx.store.tasks(),
+  const [all, stages, mgmtRows, ledger, briefsAll, livrablesAll, tasks] = await Promise.all([
+    ctx.store.clients({ includeArchived: false }), ctx.store.stages(), ctx.store.management(), invoiceLedger(ctx.store, { today: day0 }), ctx.store.briefs(), ctx.store.livrables(), ctx.store.tasks(),
   ]);
   const mgmt = new Map(mgmtRows.map((m) => [m.client_id, m.stage]));
   const live = all.filter((c) => c.status !== "archived");
-  const factures = invoices.filter((i) => i.type === "facture");
-  const ttc = (list: Invoice[]) => r2(list.reduce((a, i) => a + invoiceTotals(i).ttc, 0));
-  const paidThisMonth = factures.filter((i) => i.status === "payee" && i.paid_at && todayIn(tz, new Date(i.paid_at)).startsWith(monthKey));
-  const pending = factures.filter((i) => i.status === "envoyee"), late = factures.filter((i) => i.status === "en_retard");
+  // Mêmes montants que Studio et Finance : paiements saisis, factures marquées payées, avoirs déduits.
+  const month = period(monthKey)!, inMonth = collected(ledger, month), open = outstanding(ledger);
+  const paidThisMonth = new Set(ledger.receipts.filter((x) => inRange(x.paid_on, month)).map((x) => x.invoice_id)).size;
   // Fins de contrat : « aujourd'hui » est le jour de l'espace (pas le jour UTC).
   const rec = recurringRevenue(all, now.getTime(), day0);
-  const byStatus = Object.fromEntries(Object.keys(INVOICE_STATUS).map((s) => [s, invoices.filter((i) => i.status === s).length]));
+  const byStatus = Object.fromEntries(Object.keys(INVOICE_STATUS).map((s) => [s, ledger.views.filter((v) => v.invoice.status === s).length]));
   const openTasks = tasks.filter((t) => t.status !== "termine");
 
   // Marketing
   const mkStagesAll = await mkStages(ctx);
-  const open = mkStagesAll.filter((s) => s.active && s.kind === "ouvert");
-  const openCounts = await Promise.all(open.map((s) => ctx.db.count("marketing_prospects", [["eq", "stage_id", s.id]])));
+  const openStages = mkStagesAll.filter((s) => s.active && s.kind === "ouvert");
+  const openCounts = await Promise.all(openStages.map((s) => ctx.db.count("marketing_prospects", [["eq", "stage_id", s.id]])));
   const report = await kpiReport(ctx, 30);
   const until = new Date(now.getTime() + 7 * 86400000);
   const calls = await ctx.upcomingCalls(now, until);
@@ -1283,10 +1298,10 @@ export async function apiResume(ctx: ApiContext) {
         par_etape: [...stages].sort((a, b) => a.position - b.position).map((s) => ({ cle: s.key, libelle: s.label, clients: live.filter((c) => stageOfClient(stages, mgmt, c.id) === s.key).length })),
       },
       facturation: {
-        encaisse_ce_mois: { periode: { mois: monthKey, fuseau: tz }, montant_ttc: ttc(paidThisMonth), factures: paidThisMonth.length, regle: "Factures payées ce mois-ci (date de paiement), TTC." },
-        a_encaisser: { periode: { jour: day0, fuseau: tz }, montant_ttc: ttc(pending), factures: pending.length, dont_echeance_passee: pending.filter((i) => i.due_date < day0).length, regle: "Factures envoyées, pas encore payées, TTC." },
-        en_retard: { periode: "à ce jour", montant_ttc: ttc(late), factures: late.length, regle: "Factures marquées « En retard », TTC." },
-        pieces: { periode: "toutes", total: invoices.length, par_statut: byStatus },
+        encaisse_ce_mois: { periode: { mois: monthKey, fuseau: tz }, montant_ttc: inMonth.ttc, factures: paidThisMonth, regle: "Paiements reçus ce mois-ci, à leur date, TTC. Une facture marquée payée à la main compte à sa date de paiement." },
+        a_encaisser: { periode: { jour: day0, fuseau: tz }, montant_ttc: open.due, factures: open.dueCount, dont_echeance_passee: open.lateCount, regle: "Reste dû sur les factures émises, paiements et avoirs déduits, TTC. Les factures en retard sont comprises." },
+        en_retard: { periode: { jour: day0, fuseau: tz }, montant_ttc: open.late, factures: open.lateCount, regle: "Part de « a_encaisser » dont l'échéance est passée, TTC." },
+        pieces: { periode: "toutes", total: ledger.views.length, par_statut: byStatus },
       },
       revenus_recurrents: {
         periode: { jour: day0, fuseau: tz }, regle: "Honoraires mensuels des clients actifs, à ce jour ; fins de contrat comptées à partir de ce jour.",
@@ -1303,7 +1318,7 @@ export async function apiResume(ctx: ApiContext) {
       taches: { periode: { jour: day0, fuseau: tz }, ouvertes: openTasks.length, en_retard: openTasks.filter((t) => !!t.due_date && t.due_date < day0).length, pour_aujourdhui: openTasks.filter((t) => t.due_date === day0).length },
     },
     marketing: {
-      prospects: { periode: "à ce jour", ouverts: openCounts.reduce((a, n) => a + n, 0), par_etape: open.map((s, i) => ({ id: s.id, cle: s.key, nom: s.name, prospects: openCounts[i] })) },
+      prospects: { periode: "à ce jour", ouverts: openCounts.reduce((a, n) => a + n, 0), par_etape: openStages.map((s, i) => ({ id: s.id, cle: s.key, nom: s.name, prospects: openCounts[i] })) },
       kpi_declares: {
         periode: report.periode, source: report.source, ...(report.partiel ? { partiel: true, avertissement: report.avertissement } : {}),
         closes: report.closers.total.closes, cash_collecte: report.closers.total.cash_collecte, ca_signe: report.closers.total.ca_signe,

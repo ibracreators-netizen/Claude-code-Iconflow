@@ -60,11 +60,44 @@ export function issueError(i: Piece): string | null {
   return amounts(i.lines).ttc === 0 ? "invoice_zero" : null;
 }
 
+/**
+ * Pourquoi un changement de statut est refusé ; null s'il est permis. Commun à Studio, à Finance et à l'API.
+ *  - brouillon : s'émet s'il est complet, ou s'abandonne ;
+ *  - émise : se marque payée ; s'annule ou repasse en brouillon tant que rien n'y est rattaché (ni paiement ni avoir) ;
+ *  - « payée » posé à la main se retire ; « payée » qui vient des paiements se corrige dans les paiements ;
+ *  - annulée : c'est fini, sauf un brouillon abandonné (il se reprend) et un devis refusé (le client peut changer d'avis).
+ */
+export function statusError(i: Piece & Pick<Invoice, "paid_from_payments">, to: Invoice["status"], hasPayments: boolean, hasCredits: boolean): string | null {
+  if (to === i.status) return null;
+  if (i.status === "brouillon") return to === "annulee" ? null : issueError(i);
+  if (i.status === "annulee") return (isProvisional(i.number) ? to === "brouillon" : i.type === "devis" && to === "envoyee") ? null : "invoice_locked";
+  if (to === "brouillon") return reopenError(i, hasPayments, hasCredits);
+  if (to === "annulee" && i.type !== "devis") return hasPayments ? "invoice_has_payments" : hasCredits ? "invoice_has_credits" : i.status === "payee" ? "invoice_locked" : null;
+  return i.status === "payee" && i.paid_from_payments ? "invoice_has_payments" : null;
+}
+
+const content = (lines: Invoice["lines"]): string => JSON.stringify(lines.map((l) => [l.label, l.qty, l.unit_price, l.vat_pct]));
+/** Les champs qu'une modification change vraiment : renvoyer la même valeur n'est pas une modification. */
+export const changedFields = (i: Invoice, patch: Partial<Invoice>): (keyof Invoice)[] =>
+  (Object.keys(patch) as (keyof Invoice)[]).filter((k) => patch[k] !== undefined && (k === "lines" ? content(patch.lines!) !== content(i.lines) : patch[k] !== (i[k] ?? null)));
+/**
+ * Pourquoi une modification (champs, statut, ou les deux) est refusée ; null si elle est permise.
+ * Une pièce émise garde ses notes et son échéance modifiables ; payée ou annulée, plus rien ne bouge.
+ */
+export function patchError(i: Invoice, patch: Partial<Invoice>, hasPayments: boolean, hasCredits: boolean): string | null {
+  const to = patch.status ?? i.status;
+  // Émettre en même temps qu'on enregistre : c'est le contenu envoyé qui doit être complet.
+  const refused = statusError({ ...i, type: patch.type ?? i.type, lines: patch.lines ?? i.lines }, to, hasPayments, hasCredits);
+  if (refused || i.status === "brouillon" || to === "brouillon") return refused;
+  const closed = i.status === "payee" || i.status === "annulee", frozen: readonly string[] = closed ? [...FROZEN_FIELDS, "notes", "due_date"] : FROZEN_FIELDS;
+  return changedFields(i, patch).some((k) => frozen.includes(k)) ? "invoice_locked" : null;
+}
+
 /** Messages lisibles (aussi affichés par Studio et rendus par l'API). */
 export const INVOICE_ERRORS: Record<string, string> = {
   invoice_locked: "Cette pièce est déjà émise : son contenu ne change plus. Fais un avoir, ou repasse-la en brouillon si ton client ne l'a pas encore reçue.",
   invoice_has_payments: "Un paiement est rattaché à cette facture : retire-le d'abord, ou fais un avoir.",
-  invoice_has_credits: "Un avoir a déjà été fait sur cette facture : elle ne repasse plus en brouillon.",
+  invoice_has_credits: "Un avoir a déjà été fait sur cette facture : elle ne s'annule plus et ne repasse plus en brouillon.",
   invoice_no_line: "Ajoute au moins une ligne avec une désignation avant d'émettre.",
   invoice_zero: "Le total est à zéro : complète les montants avant d'émettre.",
   payment_needs_issued_invoice: "Un paiement se rattache à une facture émise (pas à un brouillon, un devis, un avoir ou une facture annulée).",

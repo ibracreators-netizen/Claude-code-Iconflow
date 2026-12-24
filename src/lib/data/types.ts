@@ -6,6 +6,7 @@
  * avatars, brand_dossiers, brain_entries, agency_client_management…) and extended
  * additively by /supabase/migrations/0002_studio_v2.sql (new columns + new tables).
  */
+import type { Payment } from "@/lib/finance/types";
 import { amounts } from "./money";
 
 /* ─── Auth & people ────────────────────────────────────────────────────── */
@@ -490,6 +491,8 @@ export interface Invoice {
   /** Vrai : « payée » vient des paiements saisis dans Finance. Faux ou absent : marquée payée à la main (migration 0030). */
   paid_from_payments?: boolean;
 }
+/** Paiement reçu sur une facture, saisi dans Finance (migration 0030). Un compte client n'en reçoit que le montant et la date. */
+export type InvoicePayment = Pick<Payment, "invoice_id" | "amount" | "paid_on"> & Partial<Payment>;
 
 /* ─── Messagerie, activité, planning, métriques (v2) ───────────────────── */
 

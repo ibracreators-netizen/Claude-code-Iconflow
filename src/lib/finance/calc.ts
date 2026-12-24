@@ -150,7 +150,7 @@ export function buildLedger<T extends Piece>(invoices: readonly T[], payments: r
 
 const sum = (list: readonly number[]): number => list.reduce((a, n) => a + cents(n), 0) / 100;
 /** Facturé sur la période (factures émises − avoirs), à la date de la pièce. */
-export function invoiced(ledger: Ledger, r: Range): { ht: number; tva: number; ttc: number; groups: VatGroup[] } {
+export function invoiced<T extends Piece>(ledger: Ledger<T>, r: Range): { ht: number; tva: number; ttc: number; groups: VatGroup[] } {
   const list = ledger.views.filter((v) => v.invoice.type !== "devis" && isIssued(v.invoice) && inRange(v.invoice.issue_date, r)).map((v) => ({ v, s: v.invoice.type === "avoir" ? -1 : 1 }));
   return { ht: sum(list.map(({ v, s }) => s * v.ht)), tva: sum(list.map(({ v, s }) => s * v.tva)), ttc: sum(list.map(({ v, s }) => s * v.ttc)), groups: mergeGroups(list.flatMap(({ v, s }) => v.groups.map((g) => ({ pct: g.pct, ht: s * g.ht, tva: s * g.tva })))) };
 }
@@ -160,12 +160,12 @@ export function mergeGroups(groups: readonly VatGroup[]): VatGroup[] {
   return [...m].sort((a, b) => b[0] - a[0]).map(([pct, x]) => ({ pct, ht: x.ht / 100, tva: x.tva / 100 })).filter((g) => g.ht !== 0 || g.tva !== 0);
 }
 /** Encaissé sur la période, à la date du paiement. */
-export function collected(ledger: Ledger, r: Range): { ttc: number; ht: number; tva: number; groups: VatGroup[]; count: number } {
+export function collected<T extends Piece>(ledger: Ledger<T>, r: Range): { ttc: number; ht: number; tva: number; groups: VatGroup[]; count: number } {
   const list = ledger.receipts.filter((x) => inRange(x.paid_on, r));
   return { ttc: sum(list.map((x) => x.amount)), ht: sum(list.map((x) => x.ht)), tva: sum(list.map((x) => x.tva)), groups: mergeGroups(list.flatMap((x) => x.groups)), count: list.length };
 }
 /** Situation à ce jour : reste à encaisser, retards, trop-perçus, avoirs sans facture d'origine. */
-export function outstanding(ledger: Ledger): { due: number; late: number; lateCount: number; dueCount: number; refund: number } {
+export function outstanding<T extends Piece>(ledger: Ledger<T>): { due: number; late: number; lateCount: number; dueCount: number; refund: number } {
   const open = ledger.views.filter((v) => v.due > 0), late = open.filter((v) => v.state === "en_retard");
   return { due: sum(open.map((v) => v.due)), dueCount: open.length, late: sum(late.map((v) => v.due)), lateCount: late.length, refund: sum(ledger.views.map((v) => v.refund)) };
 }

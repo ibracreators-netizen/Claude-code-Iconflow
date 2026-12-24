@@ -14,10 +14,13 @@ import { confirmLink } from "@/lib/auth/confirm-link";
 import { isMailerConfigured, sendEmail } from "@/lib/email/mailer";
 import { clientInviteEmail, magicLinkEmail, teamInviteEmail } from "@/lib/email/templates";
 import { hasFullAccess, isMarketingModule, sanitizePermissions, type ModuleKey } from "@/lib/permissions";
+import { buildLedger, dayOf } from "@/lib/finance/calc";
+import { deleteError, issueError } from "@/lib/finance/rules";
+import { invoiceChange, lateInvoices, leavesIssued, statusEvent, studioFields } from "./invoices";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
 import type {
   Activity, Avatar, BrainEntry, BrainImport, BrandDossier, BrandDossierData, Brief, BriefConcept, BriefStatus, CalendarEvent, Client, ClientManagement, Contact,
-  Document, DocumentFolder, FileAsset, IaPlan, IaPlanData, Integration, Invoice, Knowledge, Livrable, LivrableComment, LivrableStatus, ManagementStage, Message, Metric, PipelineStage, Profile, Role,
+  Document, DocumentFolder, FileAsset, IaPlan, IaPlanData, Integration, Invoice, InvoicePayment, Knowledge, Livrable, LivrableComment, LivrableStatus, ManagementStage, Message, Metric, PipelineStage, Profile, Role,
   ShareLink, Task, TaskStatus, Validation,
 } from "./types";
 import { AGENCY_ONLY_ACTIVITY, clientActivity, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel } from "./types";
@@ -26,6 +29,10 @@ import { signSharedClientImages } from "./avatar-images";
 
 const INTEGRATION_COLUMNS = "id,client_id,provider,account_id,account_name,token_expires_at,scopes,connected_by,created_at,updated_at,last_sync_at,last_error";
 const publicIntegration = (row: Row): Integration => { const copy = { ...row }; delete copy.access_token; return copy as Integration; };
+const withLines = (i: Row): Invoice => ({ ...i, lines: i.lines ?? [] }) as Invoice;
+/** Table ou fonction de la migration 0030 absente : pas encore de paiements saisis. Toute autre erreur reste une erreur. */
+const NOT_YET = new Set(["42P01", "PGRST205", "PGRST202"]);
+const orNone = async (q: PromiseLike<{ data: Row[] | null; error: { message: string; code?: string } | null }>) => { const r = await q; return r.error && NOT_YET.has(r.error.code ?? "") ? { data: [], error: null } : r; };
 const withItems = (l: Row): Livrable => ({ ...l, items: Array.isArray(l.items) ? l.items : [] }) as Livrable;
 
 type Row = Record<string, any>;
@@ -715,25 +722,69 @@ export class SupabaseStore implements DataStore {
       if (opts?.clientId) q = q.eq("client_id", opts.clientId);
       return q;
     };
-    return (await allPages<Row>((from, to) => query().range(from, to))).map((i) => ({ ...i, lines: i.lines ?? [] })) as Invoice[];
+    return (await allPages<Row>((from, to) => query().range(from, to))).map(withLines);
   }
-  async invoice(id: string): Promise<Invoice | null> { const { data, error } = await this.t("invoices").select("*").eq("id", id).maybeSingle(); if (error) throw new StoreError(error.message, error.code); return data ? { ...data, lines: data.lines ?? [] } : null; }
+  async invoice(id: string): Promise<Invoice | null> { const { data, error } = await this.t("invoices").select("*").eq("id", id).maybeSingle(); if (error) throw new StoreError(error.message, error.code); return data ? withLines(data) : null; }
   async createInvoice(input: Parameters<DataStore["createInvoice"]>[0]): Promise<Invoice> {
     this.agencyOnly();
+    const lines = input.lines ?? [], refused = input.status && input.status !== "brouillon" ? issueError({ ...input, status: "brouillon", number: "", lines }) : null;
+    if (refused) throw new StoreError(refused);
     const { data: number, error } = await this.sb.rpc("next_invoice_number", { p_type: input.type });
     if (error) throw new StoreError(error.message, error.code);
-    return must(await this.t("invoices").insert({ ...input, number, lines: input.lines ?? [], created_by: this.session.user.id }).select("*").single());
+    return withLines(must<Row>(await this.t("invoices").insert({ ...studioFields(input), number, lines, created_by: this.session.user.id }).select("*").single()));
   }
   async updateInvoice(id: string, patch: Patch<Invoice>): Promise<Invoice> {
     this.agencyOnly();
-    const values: Row = { ...patch };
-    if (patch.status === "payee") values.paid_at = new Date().toISOString();
-    const row = must<Invoice>(await this.t("invoices").update(values).eq("id", id).select("*").single());
-    if (patch.status === "envoyee") await this.log("invoice.sent", `${row.number} envoyée`, row.client_id, row.id);
-    if (patch.status === "payee") await this.log("invoice.paid", `${row.number} payée`, row.client_id, row.id);
-    return row;
+    // L'écriture ne passe que si la pièce est encore celle qu'on vient de vérifier ; sinon on relit et on vérifie à nouveau.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const cur = await this.invoice(id); if (!cur) throw new StoreError("invoice_not_found");
+      const leaves = leavesIssued(cur, patch), values = invoiceChange(cur, patch, leaves ? await this.invoiceLinks(id) : { payments: false, credits: false });
+      if (!values) return cur;
+      const { data, error } = await this.t("invoices").update(values).eq("id", id).eq("status", cur.status).eq("updated_at", cur.updated_at).select("*").maybeSingle();
+      if (error) throw new StoreError(error.message, error.code);
+      if (!data) continue;
+      // Un paiement saisi dans Finance au même instant : la pièce redevient ce qu'elle était.
+      if (leaves && (await this.invoicePayments({ invoiceIds: [id] })).length) {
+        await this.t("invoices").update({ status: cur.status, paid_at: cur.paid_at }).eq("id", id).eq("status", data.status);
+        throw new StoreError("invoice_has_payments");
+      }
+      const row = withLines(data), event = statusEvent(cur, row);
+      if (event) await this.log(event.kind, event.summary, row.client_id, row.id);
+      return row;
+    }
+    throw new StoreError("stale_revision");
   }
-  async deleteInvoice(id: string) { this.agencyOnly(); must(await this.t("invoices").delete().eq("id", id).select("id")); }
+  async deleteInvoice(id: string) {
+    this.agencyOnly();
+    const cur = await this.invoice(id); if (!cur) throw new StoreError("invoice_not_found");
+    const refused = deleteError(cur, cur.status === "brouillon" && (await this.invoicePayments({ invoiceIds: [id] })).length > 0);
+    if (refused) throw new StoreError(refused);
+    if (!must<Row[]>(await this.t("invoices").delete().eq("id", id).eq("status", "brouillon").select("id")).length) throw new StoreError("stale_revision");
+  }
+  async invoicePayments(opts?: { invoiceIds?: string[] }): Promise<InvoicePayment[]> {
+    const ids = opts?.invoiceIds;
+    if (ids && !ids.length) return [];
+    // Un compte client passe par une fonction qui ne rend que la date et le montant de ses propres factures.
+    if (!this.isAgency) {
+      const mine = await allPages<Row>((from, to) => orNone(this.sb.rpc("my_invoice_payments").order("paid_on").order("amount").order("invoice_id").range(from, to)));
+      return mine.filter((p) => !ids || ids.includes(p.invoice_id)).map((p) => ({ invoice_id: p.invoice_id, amount: Number(p.amount), paid_on: p.paid_on }));
+    }
+    // Les identifiants voyagent dans l'adresse de la requête : par paquets, pour rester sous la longueur permise.
+    const packs = ids ? Array.from({ length: Math.ceil(ids.length / 100) }, (_, n) => ids.slice(n * 100, n * 100 + 100)) : [null];
+    const query = (pack: string[] | null) => {
+      const q = this.t("finance_payments").select("*").order("paid_on").order("id");
+      return pack ? q.in("invoice_id", pack) : q;
+    };
+    return (await Promise.all(packs.map((pack) => allPages<Row>((from, to) => orNone(query(pack).range(from, to)))))).flat().map((p) => ({ ...p, amount: Number(p.amount) }) as InvoicePayment);
+  }
+  /** Avoirs, toutes factures confondues (il y en a peu) : la colonne origin_id peut manquer, elle se lit donc sur la ligne. */
+  private async credits(): Promise<Invoice[]> {
+    return (await allPages<Row>((from, to) => this.t("invoices").select("*").eq("type", "avoir").order("id").range(from, to))).map(withLines);
+  }
+  private async invoiceLinks(id: string) {
+    const [payments, credits] = await Promise.all([this.invoicePayments({ invoiceIds: [id] }), this.credits()]);
+    return { payments: payments.length > 0, credits: credits.some((c) => c.origin_id === id && c.status !== "annulee") };
+  }
 
   // Messages, activité, planning, métriques
   async messages(clientId: string, limit = 200): Promise<Message[]> {
@@ -760,6 +811,14 @@ export class SupabaseStore implements DataStore {
       return n;
     };
     const head = (name: string) => this.t(name).select("id", { count: "exact", head: true });
+    // Factures en retard : échéance dépassée et reste dû, comme la page Facturation. On ne lit les lignes que s'il y a des candidates.
+    const late = async (day = dayOf(new Date())) => {
+      const open = (q: any) => q.eq("type", "facture").in("status", ["envoyee", "en_retard"]).lt("due_date", day);
+      if (!(await count("invoices", open(head("invoices"))))) return 0;
+      const rows = (await allPages<Row>((from, to) => open(this.t("invoices").select("*")).order("id").range(from, to))).map(withLines);
+      const [payments, credits] = await Promise.all([this.invoicePayments({ invoiceIds: rows.map((i) => i.id) }), this.credits()]);
+      return lateInvoices(buildLedger([...rows, ...credits], payments, day)).length;
+    };
     if (!this.isAgency) {
       const [briefs, livrables] = await Promise.all([
         count("briefs", head("briefs").eq("status", "attente_client").eq("kind", "video")),
@@ -771,7 +830,7 @@ export class SupabaseStore implements DataStore {
       count("briefs", head("briefs").eq("status", "attente_ibra")),
       count("livrables", head("livrables").in("status", ["en_controle", "correction"])),
       count("tasks", head("tasks").neq("status", "termine").lte("due_date", today)),
-      count("invoices", head("invoices").eq("status", "en_retard")),
+      late(),
     ]);
     return { briefs, livrables, taches, factures, validations: 0 };
   }
