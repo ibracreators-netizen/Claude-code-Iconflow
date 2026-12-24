@@ -5,7 +5,7 @@
  * Lancer : pnpm dlx tsx scripts/studio-client-selfcheck.ts
  */
 import { MemoryDb, scopeDb, type MemoryTables } from "../src/lib/marketing/db";
-import { deleteProspect, ensureStages, isSigned, listStages, updateContact, updateProspect, upsertLead, type LeadInput, type ProspectPatch } from "../src/lib/marketing/crm";
+import { createStage, deleteProspect, ensureStages, isSigned, listStages, updateContact, updateProspect, upsertLead, type LeadInput, type ProspectPatch } from "../src/lib/marketing/crm";
 import { afterContactChange, afterProspectChange, afterProspectCreated, mergeAutomations, type AutomationContext, type AutomationSettings } from "../src/lib/marketing/automations";
 import {
   clientContacts, clientOrigins, dismissStudioClient, ensureStudioClient, linkOf, NAME_NEEDED, ONBOARDING_TASKS, planOf, proposalOf, propose, resultText, STUCK_AFTER_MS, studioCard, studioCatchUp, studioNotice, studioRuns, viaMarketing,
@@ -302,6 +302,11 @@ type Fake = ReturnType<typeof fakeStudio>;
     await w.change(p.id, { outcome: "signe" });
     ok("un closer ne lit ni le lien ni le journal : c'est le serveur qui écrit", (await sales.list("marketing_client_proposals")).length === 0 && (await sales.list("marketing_automation_runs")).length === 0 && w.fake.clients.length === 1);
     ok("… et ne peut pas réserver une proposition", await sales.updateWhere("marketing_client_proposals", [["eq", "prospect_id", p.id]], { status: "ignoree" }).then((r) => r.length === 0, () => true) && (await w.link(p.id)).kind === "relie");
+  }
+
+  { // Une étape gagnée ajoutée dans les réglages compte comme « Gagné ».
+    const w = await world(), own = await createStage(w.db, { name: "Contrat signé", kind: "gagne" }), p = await w.lead({ name: "Étape Maison", email: "maison@x.fr" }), r = await w.change(p.id, { stage_id: own.id });
+    ok("autre étape de type gagné : signé, client créé, et l'affaire y reste", r?.status === "cree" && w.fake.clients.length === 1 && (await w.prospect(p.id)).outcome === "signe" && (await w.prospect(p.id)).stage_id === own.id);
   }
 
   console.log("Réglage");

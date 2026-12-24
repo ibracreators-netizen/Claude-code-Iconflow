@@ -54,7 +54,9 @@ export interface SendOptions extends Pick<EnsureOptions, "by" | "choice"> { sess
 /** Crée ou relie le client de ce prospect. Un échec est noté et rendu, jamais levé. */
 export async function sendToStudio(db: Db, prospect: Pick<Prospect, "id" | "closer_id">, opts: SendOptions): Promise<StudioResult> {
   const team = opts.members ?? await teamForSystem(), closer = team.find((m) => m.id === prospect.closer_id)?.name ?? null;
-  const port = studioPort(() => openStudio({ session: opts.session, via: viaMarketing(closer) }));
+  // Ouvert tout de suite, pendant que la règle relit le prospect : la personne qui signe attend moins. S'il ne s'ouvre pas, c'est la règle qui le note.
+  const studio = openStudio({ session: opts.session, via: viaMarketing(closer) }); studio.catch(() => undefined);
+  const port = studioPort(() => studio);
   const res = await ensureStudioClient(db, port, prospect.id, { by: opts.by, choice: opts.choice, author: opts.by === "admin" ? opts.session?.user.id : null });
   if (res.status === "erreur") { console.error("[studio] création du client :", res.reason); return { ...res, reason: humanError(res.reason) }; }
   return res;
