@@ -74,7 +74,7 @@ function Vat({ vat }: { vat: VatReport }) {
 function Block({ title, tip, total, children }: { title: string; tip: string; total: number | null; children: React.ReactNode }) {
   return (
     <section className="mt-5">
-      <div className="flex items-center justify-between gap-3 border-b border-mk-line pb-2"><h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-mk-strong lg:text-[14px]">{title}<InfoTip label={tip} /></h3>{total === null ? null : <span className="whitespace-nowrap text-[16px] font-semibold text-mk-strong tabular-nums lg:text-[15px]">{euros(total)}</span>}</div>
+      <div className="flex items-center justify-between gap-3 border-b border-mk-line pb-2"><h3 className="flex items-center gap-1.5 text-[15px] font-semibold text-mk-strong lg:text-[14px]">{title}<InfoTip label={tip} /></h3>{total === null ? null : <span className="whitespace-nowrap text-[16px] font-semibold text-mk-strong tabular-nums lg:text-[15px]">{euros(total || 0)}</span>}</div>
       <dl className="divide-y divide-mk-line">{children}</dl>
     </section>
   );
@@ -84,7 +84,7 @@ function Line({ label, base, vat }: { label: string; base?: number; vat?: number
   return (
     <div className="flex items-center justify-between gap-4 py-2.5 text-[15px] lg:text-[14px]">
       <dt className="min-w-0 text-mk-text">{label}{base !== undefined && vat !== undefined ? <span className="text-mk-sub"> sur {euros(base)} HT</span> : null}</dt>
-      <dd className="whitespace-nowrap font-medium text-mk-strong tabular-nums">{vat !== undefined ? euros(vat) : `${euros(base)} HT`}</dd>
+      <dd className="whitespace-nowrap font-medium text-mk-strong tabular-nums">{vat !== undefined ? euros(vat || 0) : `${euros(base)} HT`}</dd>
     </div>
   );
 }
