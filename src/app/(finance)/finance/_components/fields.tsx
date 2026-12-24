@@ -78,10 +78,11 @@ export function SegmentField<K extends string>({ value, onChange, options, disab
 }
 /** Oui ou non : autoliquidation, dépense régulière… Toute la ligne s'actionne. */
 export function SwitchField({ label, hint, value, onChange, disabled, className }: Pick<FieldProps, "label" | "hint" | "className"> & { value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  const row = React.useRef<HTMLLabelElement>(null);
   return (
-    <label className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-4", className)}>
+    <label ref={row} className={cn("flex min-h-11 cursor-pointer items-center justify-between gap-4", className)}>
       <span className="min-w-0"><span className="block text-[14px] font-medium text-mk-text">{label}</span>{hint ? <span className="block text-[13px] leading-snug text-mk-sub">{hint}</span> : null}</span>
-      <Switch checked={value} onCheckedChange={onChange} disabled={disabled} />
+      <Switch checked={value} onCheckedChange={(v) => { onChange(v); touch(row.current); }} disabled={disabled} />
     </label>
   );
 }
