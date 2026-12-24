@@ -9,7 +9,7 @@ import { demoFinanceTables, resetDemoDb } from "../src/lib/data/demo-store";
 import { amounts, cents, round2, splitAmount } from "../src/lib/data/money";
 import type { Session } from "../src/lib/data/store";
 import { financeHome, nextFinancePage } from "../src/lib/finance/access";
-import { addDays, addMonths, aging, buildLedger, clientTotals, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, salesByCloser, salesTotals, saleView, shiftPeriod, spent, vatReport } from "../src/lib/finance/calc";
+import { addDays, addMonths, aging, buildLedger, clientTotals, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, salesByCloser, salesTotals, saleView, shiftPeriod, spent, vatReport, cashResult, compareDeclared, declaredGap, monthlySeries, salesToInvoice, tally } from "../src/lib/finance/calc";
 import { readDeclared } from "../src/lib/finance/declared";
 import { samplePdf } from "../src/lib/finance/demo-seed";
 import { DemoFinance } from "../src/lib/finance/demo-store";
@@ -99,6 +99,9 @@ eq("à encaisser et en retard", [outstanding(ledger).due, outstanding(ledger).la
 eq("brouillon dont la date est arrivée", draftsToIssue(ledger).map((x) => x.invoice.id), ["3"]);
 const costs = [E("a"), E("b", { status: "a_payer", paid_on: null, amount_ht: 50, vat_amount: 10, amount_ttc: 60 }), E("c", { reverse_charge: true, vat_amount: 0, amount_ttc: 300, amount_ht: 300, category: "publicite" }), E("d", { expense_date: "2026-11-30", paid_on: "2026-12-02" })];
 eq("dépenses du mois", [spent(costs, dec, DEFAULT_PREFS).cost, spent(costs, dec, DEFAULT_PREFS).paidCost, spent(costs, dec, DEFAULT_PREFS).toPay], [450, 500, 60]);
+const twelve = monthlySeries(buildLedger([I("1")], [P("1", 1200, "2026-12-04")], today), costs, { vat_exempt: false }, "2026-12", 1)[0], once12 = cashResult(buildLedger([I("1")], [P("1", 1200, "2026-12-04")], today), costs, dec, { vat_exempt: false });
+eq("résultat d'une période = colonne du graphique", [once12.collectedHt, once12.paidCost, once12.result], [twelve.collected, twelve.spent, twelve.result]);
+eq("nombre et total", tally([{ n: 0.1 }, { n: 0.2 }], (x) => x.n), { count: 2, amount: 0.3 });
 eq("en franchise, une dépense coûte son TTC", spent([E("a")], dec, { vat_exempt: true }).cost, 120);
 const vat = vatReport(ledger, costs, dec, DEFAULT_PREFS);
 eq("TVA sur encaissements", [vat.salesVat, vat.purchasesVat, vat.net, vat.reverseHt, vat.reverseVat], [200, 40, 160, 300, 60]);
@@ -191,6 +194,11 @@ eq("tranches de retard", [0, 1, 30, 31, 60, 61, 90, 91].map((d) => aging(lateBy(
 const signedBy = [{ ...sale, prospect_id: "p1", closer_id: "k1", closer_name: "Ana", amount_ht: 1000, signed_at: "2026-12-05T10:00:00Z" }, { ...sale, prospect_id: "p2", closer_id: "k1", closer_name: "Ana", amount_ht: null, signed_at: "2026-12-06T10:00:00Z" }, { ...sale, prospect_id: "p3", closer_id: null, closer_name: null, amount_ht: 500, signed_at: "2026-11-05T10:00:00Z" }];
 const closerLedger = buildLedger([I("a", { prospect_id: "p1", issue_date: "2026-12-06" }), I("b", { prospect_id: "p3", issue_date: "2026-11-06", lines: [line(500)] }), I("c", { type: "avoir", origin_id: "a", issue_date: "2026-12-20", lines: [line(200)] })], [P("a", 600, "2026-12-10"), P("b", 600, "2026-12-11")], today);
 eq("par closer : signé, facturé et encaissé à leurs dates", salesByCloser(signedBy, closerLedger, period("2026-12")!).map((c) => [c.name, c.count, c.signedHt, c.withoutAmount, c.invoicedHt, c.collectedHt, c.collectedTtc]), [["Ana", 2, 1000, 1, 800, 500, 600], [null, 0, 0, 0, 0, 500, 600]]);
+const declaredBy = [{ who: "m:k1", profile_id: "k1", name: "Ana", cash: 700, days: 2 }, { who: "l:z", profile_id: null, name: "Zoé", cash: 300, days: 1 }, { who: "m:k9", profile_id: "k9", name: "Sans saisie", cash: 0, days: 0 }], byDec = salesByCloser(signedBy, closerLedger, period("2026-12")!);
+eq("déclaré face au reçu : chacun sa ligne, personne ne disparaît", compareDeclared(byDec, declaredBy).map((r) => [r.key, r.name, r.declared, r.gap]), [["k1", "Ana", 700, -100], ["sans", null, null, null], ["l:z", "Zoé", 300, -300]]);
+eq("déclaré illisible : jamais 0", compareDeclared(byDec, null).map((r) => [r.declared, r.gap]), [[null, null], [null, null]]);
+eq("écart total", declaredGap(byDec, 1000), { received: 1200, gap: 200 });
+eq("ventes qui ont encore une part à facturer", salesToInvoice(signedBy.map((x) => saleView(x, closerLedger))).map((v) => [v.sale.prospect_id, v.leftHt]), [["p1", 200]].concat(signedBy.length > 2 && signedBy[2].amount_ht! > 500 ? [["p3", signedBy[2].amount_ht! - 500]] : []));
 const shownSales = salesTotals(signedBy.map((x) => saleView(x, closerLedger)));
 eq("total des ventes affichées", [shownSales.count, shownSales.withoutAmount, shownSales.amountHt, shownSales.invoicedHt, shownSales.leftHt, shownSales.collectedTtc], [3, 1, 1500, 1300, 200, 1200]);
 

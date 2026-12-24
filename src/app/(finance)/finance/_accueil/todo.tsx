@@ -1,0 +1,66 @@
+import Link from "next/link";
+import { Building2, ChevronRight, CircleCheck, FilePenLine, HandCoins, Handshake, PencilLine, Receipt, RefreshCw, Repeat, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { canAccess, type ModuleKey } from "@/lib/permissions";
+import type { Profile } from "@/lib/data/types";
+import { draftsToIssue, monthLabel, recurringDue, retainersToInvoice, salesToInvoice, saleView, tally, type Ledger } from "@/lib/finance/calc";
+import { ISSUER_REQUIRED, type Expense, type FinanceClient, type FinanceSettings, type Sale } from "@/lib/finance/types";
+import { euros, plural } from "../_lib/format";
+import { together, type Part } from "../_lib/part";
+
+interface Task { key: string; icon: LucideIcon; title: string; detail: string; href: string; module: ModuleKey; late?: boolean }
+export interface TodoParts { today: string; pieces: Part<Ledger>; sales: Part<Sale[]>; expenses: Part<Expense[]>; clients: Part<FinanceClient[]>; settings: Part<FinanceSettings> }
+
+/** Ce qui attend quelqu'un, le plus pressé d'abord. Seulement ce que le compte peut ouvrir ; une partie illisible n'invente rien (la page le dit). */
+export function tasks({ today, pieces, sales, expenses, clients, settings }: TodoParts, me: Pick<Profile, "role" | "permissions">): Task[] {
+  const out: Task[] = [], month = today.slice(0, 7), one = (list: { invoice: { id: string } }[], href: string) => (list.length === 1 ? `/finance/factures/${list[0].invoice.id}` : href);
+  if (pieces.ok) {
+    const { views } = pieces.data, late = views.filter((v) => v.state === "en_retard"), l = tally(late, (v) => v.due), drafts = draftsToIssue(pieces.data), d = tally(drafts, (v) => v.ttc), over = views.filter((v) => v.refund > 0), r = tally(over, (v) => v.refund);
+    if (l.count) out.push({ key: "late", icon: TriangleAlert, late: true, title: plural(l.count, "facture en retard", "factures en retard"), detail: `${euros(l.amount)} à relancer`, href: one(late, "/finance/factures?etat=en_retard"), module: "finance_factures" });
+    if (d.count) out.push({ key: "drafts", icon: FilePenLine, title: plural(d.count, "brouillon à émettre", "brouillons à émettre"), detail: `${euros(d.amount)} TTC`, href: one(drafts, "/finance/factures?etat=brouillon"), module: "finance_factures" });
+    if (r.count) out.push({ key: "over", icon: Undo2, title: plural(r.count, "trop-perçu", "trop-perçus"), detail: `${euros(r.amount)} à rembourser`, href: one(over, "/finance/factures?etat=payee"), module: "finance_factures" });
+  }
+  const both = together<[Sale[], Ledger]>(sales, pieces);
+  if (both.ok) {
+    const [list, ledger] = both.data, views = list.map((s) => saleView(s, ledger)), open = salesToInvoice(views), o = tally(open, (v) => v.leftHt), blank = views.filter((v) => v.state === "sans_montant");
+    const go = (rows: typeof views, etat: string) => (rows.length === 1 ? `/finance/ventes/${rows[0].sale.prospect_id}` : `/finance/ventes?etat=${etat}`);
+    if (o.count) out.push({ key: "sales", icon: Handshake, title: plural(o.count, "vente à facturer", "ventes à facturer"), detail: `${euros(o.amount)} HT`, href: go(open, "a_facturer"), module: "finance_ventes" });
+    if (blank.length) out.push({ key: "blank", icon: PencilLine, title: plural(blank.length, "vente sans montant", "ventes sans montant"), detail: "Montant à saisir dans Marketing", href: go(blank, "sans_montant"), module: "finance_ventes" });
+  }
+  if (clients.ok && pieces.ok) {
+    const left = tally(retainersToInvoice(clients.data, pieces.data.views.map((v) => v.invoice), month), (c) => c.retainer);
+    if (left.count) out.push({ key: "retainers", icon: Repeat, title: plural(left.count, "forfait à facturer", "forfaits à facturer"), detail: `${euros(left.amount)} HT · ${monthLabel(month)}`, href: "/finance/factures#forfaits", module: "finance_factures" });
+  }
+  if (expenses.ok) {
+    const owed = expenses.data.filter((e) => e.status === "a_payer"), p = tally(owed, (e) => e.amount_ttc), past = owed.filter((e) => e.due_date && e.due_date < today).length, again = tally(recurringDue(expenses.data, today), (x) => x.last.amount_ttc);
+    if (p.count) out.push({ key: "pay", icon: Receipt, late: past > 0, title: plural(p.count, "dépense à payer", "dépenses à payer"), detail: `${euros(p.amount)} TTC${past ? ` · ${past} en retard` : ""}`, href: "/finance/depenses?statut=a_payer", module: "finance_depenses" });
+    if (again.count) out.push({ key: "again", icon: RefreshCw, title: plural(again.count, "dépense régulière à ressaisir", "dépenses régulières à ressaisir"), detail: `${euros(again.amount)} TTC`, href: "/finance/depenses#regulieres", module: "finance_depenses" });
+  }
+  if (settings.ok) {
+    const missing = ISSUER_REQUIRED.filter((f) => !settings.data.issuer[f.key]);
+    if (missing.length) out.push({ key: "issuer", icon: Building2, title: "Émetteur des factures incomplet", detail: `Il manque : ${missing.map((f) => f.label).join(", ")}`, href: "/finance/reglages", module: "finance_reglages" });
+  }
+  return out.filter((t) => canAccess(me, t.module)).sort((a, b) => Number(!!b.late) - Number(!!a.late));
+}
+
+export function TodoList({ list, partial }: { list: Task[]; partial: boolean }) {
+  if (!list.length) return (
+    <p className="flex items-center gap-2.5 px-4 py-6 text-[15px] text-mk-text sm:px-5">{partial ? <HandCoins className="size-5 shrink-0 text-mk-icon" aria-hidden /> : <CircleCheck className="size-5 shrink-0 text-mk-success" aria-hidden />}{partial ? "Une partie n'a pas pu être lue : la liste est incomplète." : "Rien à faire, tout est à jour."}</p>
+  );
+  return (
+    <ul>
+      {list.map(({ key, icon: Icon, title, detail, href, late }) => (
+        <li key={key} className="border-b border-mk-line last:border-0">
+          <Link href={href} className="flex min-h-[60px] items-center gap-3 px-4 py-2.5 transition hover:bg-surface-2 active:bg-surface-2 focus-visible:-outline-offset-2 sm:px-5">
+            <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-full", late ? "bg-mk-danger/10 text-mk-logout" : "bg-mk-chip text-mk-icon")}><Icon className="size-[18px]" strokeWidth={1.8} aria-hidden /></span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-medium leading-5 text-mk-strong">{title}</span>
+              <span className={cn("block text-[13px] leading-5 tabular-nums", late ? "text-mk-logout" : "text-mk-sub")}>{detail}</span>
+            </span>
+            <ChevronRight className="size-[18px] shrink-0 text-mk-icon" aria-hidden />
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
