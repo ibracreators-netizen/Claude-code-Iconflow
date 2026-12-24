@@ -357,7 +357,7 @@ export function studioCard(v: { admin: boolean; signed: boolean; link: StudioLin
       case "en_cours": return card("attente", "Client en cours de transmission à Studio");
       default:
         if (!signed) return null;
-        return card("attente", "Client pas encore transmis à Studio", plan?.kind === "nom" ? { note: `${NAME_NEEDED}.`, completeContact: true } : { note: "L'administrateur doit confirmer." });
+        return card("attente", "Client pas encore transmis à Studio", { note: plan?.kind === "nom" ? `${NAME_NEEDED}.` : "L'administrateur doit confirmer." });
     }
   }
   if (link.kind === "relie") return card("fait", [link.client.name, stage].filter(Boolean).join(" · "), { href: `/studio/clients/${link.client.id}` });

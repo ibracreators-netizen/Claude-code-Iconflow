@@ -905,7 +905,7 @@ enregistrée quand même ; l'erreur s'affiche pour l'administrateur, qui réessa
 **À l'écran.**
 - Passer un prospect à « Gagné » ou « Signé » sans montant ouvre « Vente signée » : montant signé HT, et le nom ou l'e-mail
   s'ils manquent. « Plus tard » enregistre la signature quand même. Pas de fenêtre pour les actions groupées.
-- Fiche prospect : carte « Client dans Studio », avec l'étape lue en direct. Setter et closer : lecture seule, sans lien.
+- Fiche prospect : carte « Client dans Studio », avec l'étape lue en direct. Setter et closer : lecture seule, sans lien ni bouton.
 - Contacts : pastille « Client ». Studio, fiche client : carte « Vient de Marketing » (date, closer, setter ; montant
   signé HT avec le droit Facturation ; lien vers le prospect avec le droit Prospects).
 

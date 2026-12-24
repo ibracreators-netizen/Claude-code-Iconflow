@@ -108,6 +108,8 @@ type Fake = ReturnType<typeof fakeStudio>;
     ok("la signature, elle, est enregistrée", (await w.prospect(p.id)).outcome === "signe" && await w.stageKey(p.id) === "gagne");
     const c = await w.card(p.id);
     ok("la fiche le dit et propose de compléter le contact", c?.tone === "alerte" && c.note === `${NAME_NEEDED}.` && c.completeContact && !c.actions.some((a) => a.do === "creer"));
+    const t = await w.card(p.id, false);
+    ok("un setter ou un closer lit la raison, sans lien ni bouton", t?.title === "Client pas encore transmis à Studio" && t.note === `${NAME_NEEDED}.` && !t.completeContact && !t.href && t.actions.length === 0);
     const before = (await w.db.get<Contact>("marketing_contacts", (await w.prospect(p.id)).contact_id!))!, after = await updateContact(w.db, before.id, { company: "Nom trouvé" });
     const again = await afterContactChange(w.db, before, after, w.ctx);
     ok("entreprise saisie ensuite sur le contact : la création est reprise toute seule", again?.status === "cree" && w.fake.clients[0]?.name === "Nom trouvé");
