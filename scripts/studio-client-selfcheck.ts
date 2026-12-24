@@ -364,6 +364,11 @@ type Fake = ReturnType<typeof fakeStudio>;
     const dead = await world(fakeStudio(), { enabled: false }), z = await dead.lead({ name: "Éteint", email: "eteint@x.fr" });
     ok("règle éteinte : rien ne bouge", (await dead.change(z.id, { outcome: "signe" })) === null && await dead.stageKey(z.id) === "nouveau_lead" && !dead.tables.marketing_client_proposals?.length);
   }
+  { const w = await world(), first = await w.lead({ name: "Première", email: "premiere@x.fr" }); await w.change(first.id, { outcome: "signe" }); const [sent] = await studioRuns(w.db);
+    delete w.ctx.effects.studioClient; const won = await w.stage("gagne");
+    for (let i = 0; i < 70; i++) { const p = await w.lead({ name: `Lot ${i}`, email: `lot${i}@x.fr` }); await w.change(p.id, { stage_id: won }); }
+    ok("« Dernier envoi » reste affiché après un lot de 70 ventes laissées en attente", !!sent && (await studioRuns(w.db))[0]?.action === sent.action);
+  }
   { // Un import n'a pas l'effet « Studio » : même une signature qu'il rapporte reste une proposition.
     const w = await world(); delete w.ctx.effects.studioClient;
     const p = await w.lead({ name: "Historique", email: "histo@x.fr" }), r = await w.change(p.id, { outcome: "signe" });

@@ -185,6 +185,7 @@ export interface EnsureOptions {
   now?: () => Date;
 }
 
+/** Début de la clé des essais vers Studio au journal ; la règle « Signé » elle-même écrit « signed:… ». */
 const RUN_KEY = "studio:";
 export const studioResult = (status: StudioStatus, more: Partial<StudioResult> = {}): StudioResult => ({ status, clientId: null, clientName: null, stage: null, reason: null, teamReason: null, restarted: false, missing: [], ...more });
 const messageOf = (e: unknown) => String((e as { message?: string })?.message ?? e ?? "").trim();
@@ -416,10 +417,10 @@ export function studioCard(v: { admin: boolean; signed: boolean; lost: boolean; 
 /** Essais notés au journal pour ce lien (le plus récent d'abord), sans les autres lignes de la règle « Signé ». */
 export interface StudioRun { prospect_id: string | null; ok: boolean; action: string; detail: string | null; created_at: string }
 export async function studioRuns(db: Db, opts: { prospectId?: string; limit?: number } = {}): Promise<StudioRun[]> {
-  const where: Filter[] = [["eq", "rule", "signed"]];
+  // Le tri se fait dans la base : un gros lot de signatures écrit des dizaines d'autres lignes de la même règle.
+  const where: Filter[] = [["eq", "rule", "signed"], ["search", ["dedupe_key"], RUN_KEY]];
   if (opts.prospectId) where.push(["eq", "prospect_id", opts.prospectId]);
-  const rows = await db.list<StudioRun & { dedupe_key: string }>("marketing_automation_runs", { where, order: ["created_at", "desc"], limit: 60 });
-  return rows.filter((r) => r.dedupe_key.startsWith(RUN_KEY)).slice(0, opts.limit ?? 1).map(({ prospect_id, ok, action, detail, created_at }) => ({ prospect_id, ok, action, detail, created_at }));
+  return db.list<StudioRun>("marketing_automation_runs", { where, order: ["created_at", "desc"], limit: opts.limit ?? 1, columns: "prospect_id,ok,action,detail,created_at" });
 }
 
 const byLot = async <T>(ids: string[], load: (lot: string[]) => Promise<T[]>): Promise<T[]> => {
