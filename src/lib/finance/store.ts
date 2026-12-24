@@ -1,7 +1,14 @@
 import type { Session } from "@/lib/data/store";
+import type { Invoice } from "@/lib/data/types";
 import type {
-  ClientBilling, ClientBillingInput, Expense, ExpenseInput, FinanceClient, FinanceInvoice, FinanceSettings, InvoiceInput, InvoicePatch, Payment, PaymentInput, Sale,
+  ClientBilling, ClientBillingInput, Expense, ExpenseInput, FinanceClient, FinanceInvoice, FinanceSettings, InvoiceInput, InvoicePatch, Payment, PaymentInput, PaymentPatch, Sale,
 } from "./types";
+
+/**
+ * Ce qu'on a lu de la ligne avant de la modifier. Si elle a changé depuis (double clic, autre personne), rien n'est écrit et
+ * le magasin lève « changed » : c'est la base qui compare au moment d'écrire, pas l'application un instant avant.
+ */
+export interface InvoiceGuard { status?: readonly Invoice["status"][]; updated_at?: string }
 
 /**
  * Magasin d'IconFlow Finance. Deux implémentations : SupabaseFinance (RLS, session du compte) et DemoFinance (mémoire).
@@ -10,7 +17,12 @@ import type {
  *  - les factures sont celles de Studio : ce qui est créé ici apparaît dans Studio › Facturation et sur le portail du client, et inversement ;
  *  - ventes, clients et membres sont lus par les fonctions SQL réduites finance_sales(), finance_clients(), finance_members() ;
  *  - une lecture refusée par la base ou une table absente lève StoreError (code Postgres gardé) : jamais une liste vide qui ferait croire à zéro ;
+ *  - une écriture qui ne touche aucune ligne lève StoreError : « …_not_found » (la ligne n'existe plus) ou « changed » (elle a changé) ;
+ *  - créer avec un `id` déjà pris lève StoreError(« already_exists ») sans rien écrire ;
  *  - le statut « payée » suit les paiements : c'est la base qui le met à jour (déclencheur finance_payments_sync), la démo fait pareil.
+ *
+ * Les pages lisent par ce magasin et n'écrivent jamais directement avec lui : elles appellent les actions de
+ * `src/lib/actions/finance.ts`, qui appliquent les règles (operations.ts).
  */
 export interface FinanceStore {
   readonly session: Session;
@@ -20,26 +32,39 @@ export interface FinanceStore {
   clients(): Promise<FinanceClient[]>;
   sales(): Promise<Sale[]>;
   members(): Promise<{ id: string; display_name: string }[]>;
+  /** Relie une vente à son client de Studio (administrateur seulement, comme dans Marketing). */
+  linkSaleClient(prospectId: string, clientId: string): Promise<void>;
 
-  invoices(): Promise<FinanceInvoice[]>;
+  /** Toutes les pièces, ou seulement celles nées d'une autre (avoirs d'une facture, factures d'un devis). */
+  invoices(opts?: { originId?: string }): Promise<FinanceInvoice[]>;
   invoice(id: string): Promise<FinanceInvoice | null>;
   /** Toujours créée en brouillon, avec un numéro provisoire : le numéro définitif vient à l'émission. */
   createInvoice(input: InvoiceInput): Promise<FinanceInvoice>;
-  updateInvoice(id: string, patch: InvoicePatch): Promise<FinanceInvoice>;
+  /** Plusieurs brouillons d'un coup : tous, ou aucun. */
+  createInvoices(inputs: readonly InvoiceInput[]): Promise<FinanceInvoice[]>;
+  updateInvoice(id: string, patch: InvoicePatch, guard?: InvoiceGuard): Promise<FinanceInvoice>;
+  /** Un brouillon seulement. */
   deleteInvoice(id: string): Promise<void>;
 
-  payments(): Promise<Payment[]>;
+  payments(opts?: { invoiceId?: string }): Promise<Payment[]>;
+  payment(id: string): Promise<Payment | null>;
   addPayment(input: PaymentInput): Promise<Payment>;
-  updatePayment(id: string, patch: Partial<Omit<PaymentInput, "invoice_id">>): Promise<Payment>;
+  /** `seen` : montant et date lus avant de modifier (même principe qu'InvoiceGuard). */
+  updatePayment(id: string, patch: PaymentPatch, seen?: Pick<Payment, "amount" | "paid_on">): Promise<Payment>;
   deletePayment(id: string): Promise<void>;
 
   expenses(): Promise<Expense[]>;
   expense(id: string): Promise<Expense | null>;
-  createExpense(input: ExpenseInput): Promise<Expense>;
-  updateExpense(id: string, patch: Partial<ExpenseInput>): Promise<Expense>;
+  createExpense(input: ExpenseInput & { id?: string }): Promise<Expense>;
+  updateExpense(id: string, patch: Partial<ExpenseInput>, guard?: { updated_at?: string }): Promise<Expense>;
   deleteExpense(id: string): Promise<void>;
-  /** Dépose un justificatif dans le stockage privé et rend son chemin. */
+  /** Dépose un justificatif dans le stockage privé et rend son chemin. Type (lu dans le fichier) et taille contrôlés. */
   uploadReceipt(file: File): Promise<{ path: string; name: string }>;
+  /**
+   * Prépare un dépôt direct du navigateur vers le stockage, sans passer par le serveur (qui refuse les gros envois) :
+   * chemin choisi ici et jeton à usage unique. `token` null en démo : le fichier passe alors par uploadReceipt.
+   */
+  prepareReceipt(file: { name: string; type: string; size: number }): Promise<{ path: string; name: string; type: string; token: string | null }>;
   removeReceipt(path: string): Promise<void>;
   /** Adresse temporaire (10 minutes) pour ouvrir un justificatif. */
   receiptUrl(path: string): Promise<string>;

@@ -6,8 +6,8 @@
  *  - payée ou annulée : plus rien ne se modifie.
  */
 import type { Invoice } from "@/lib/data/types";
-import { amounts, cents } from "@/lib/data/money";
-import type { Numbering, Payment } from "./types";
+import { amounts, cents, share } from "@/lib/data/money";
+import type { InvoiceLine, Numbering, Payment } from "./types";
 
 type Piece = Pick<Invoice, "status" | "type" | "number" | "lines">;
 export const isProvisional = (number: string): boolean => number.startsWith("Brouillon-");
@@ -57,7 +57,101 @@ export const reopenError = (i: Piece, hasPayments: boolean, hasCredits: boolean)
 export function issueError(i: Piece): string | null {
   if (i.status !== "brouillon") return "invoice_locked";
   if (!i.lines.some((l) => l.label.trim())) return "invoice_no_line";
-  return amounts(i.lines).ttc === 0 ? "invoice_zero" : null;
+  const { ttc } = amounts(i.lines);
+  return ttc === 0 ? "invoice_zero" : ttc < 0 ? (i.type === "avoir" ? "credit_negative" : "invoice_negative") : null;
+}
+
+/* ─── Dates et suite des numéros ───────────────────────────────────────── */
+
+type Numbered = Pick<Invoice, "id" | "type" | "status" | "number" | "issue_date">;
+const isDay = (d: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
+/** « F-2026-0042 » → série F-2026, rang 42 ; null pour un numéro provisoire ou d'une autre forme. */
+export function numberParts(number: string): { series: string; year: string; rank: number } | null {
+  const r = /^([FDA])-(\d{4})-(\d{1,8})$/.exec(number);
+  return r ? { series: `${r[1]}-${r[2]}`, year: r[2], rank: Number(r[3]) } : null;
+}
+/** Pourquoi ces dates empêchent d'émettre ; null si elles vont. Une pièce déjà numérotée garde l'année de son numéro. */
+export function datesError(i: Pick<Invoice, "number" | "type">, issueDate: string, dueDate: string): string | null {
+  if (!isDay(issueDate) || !isDay(dueDate)) return "invoice_bad_date";
+  if (dueDate < issueDate) return "invoice_bad_due";
+  const kept = numberParts(i.number);
+  return kept && kept.year !== issueDate.slice(0, 4) ? "invoice_year_locked" : null;
+}
+const PIECE: Record<Invoice["type"], { last: string; none: string }> = { facture: { last: "La dernière facture émise", none: "facture" }, devis: { last: "Le dernier devis émis", none: "devis" }, avoir: { last: "Le dernier avoir émis", none: "avoir" } };
+const frDay = (d: string): string => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+/**
+ * Ce qu'il faut confirmer avant d'émettre à cette date : une date plus ancienne que la dernière pièce émise du même type
+ * (les numéros ne seraient plus dans l'ordre des dates), ou une date à venir. Une pièce reprise en brouillon garde son
+ * numéro : on la compare alors à ses voisines de la même série.
+ */
+export function issueWarnings(i: Pick<Invoice, "id" | "type" | "number">, issueDate: string, pieces: readonly Numbered[], today: string): string[] {
+  const out: string[] = [], others = pieces.filter((p) => p.id !== i.id && p.type === i.type && p.status !== "brouillon" && !isProvisional(p.number)), kept = numberParts(i.number);
+  if (kept) {
+    const near = others.flatMap((p) => { const n = numberParts(p.number); return n && n.series === kept.series ? [{ p, rank: n.rank }] : []; });
+    const before = near.filter((x) => x.rank < kept.rank && x.p.issue_date > issueDate).sort((a, b) => b.p.issue_date.localeCompare(a.p.issue_date))[0]?.p;
+    const after = near.filter((x) => x.rank > kept.rank && x.p.issue_date < issueDate).sort((a, b) => a.p.issue_date.localeCompare(b.p.issue_date))[0]?.p;
+    if (before) out.push(`${before.number}, qui porte un numéro plus petit, est datée du ${frDay(before.issue_date)} : les numéros ne suivraient plus l'ordre des dates.`);
+    if (after) out.push(`${after.number}, qui porte un numéro plus grand, est datée du ${frDay(after.issue_date)} : les numéros ne suivraient plus l'ordre des dates.`);
+  } else {
+    const last = [...others].sort((a, b) => b.issue_date.localeCompare(a.issue_date) || (numberParts(b.number)?.rank ?? 0) - (numberParts(a.number)?.rank ?? 0))[0];
+    if (last && issueDate < last.issue_date) out.push(`${PIECE[i.type].last} (${last.number}) est ${i.type === "facture" ? "datée" : "daté"} du ${frDay(last.issue_date)} : les numéros ne suivraient plus l'ordre des dates.`);
+  }
+  if (issueDate > today) out.push(`La date d'émission est à venir (${frDay(issueDate)}).`);
+  return out;
+}
+/**
+ * Un brouillon déjà numéroté (émis, puis repris) ne se supprime que s'il porte le dernier numéro de sa série : ce numéro
+ * servira alors à la pièce suivante. Sinon la suppression laisserait un trou dans la numérotation.
+ */
+export function holeError(i: Pick<Invoice, "number">, numbers: readonly string[]): string | null {
+  const mine = numberParts(i.number);
+  return mine && numbers.some((n) => { const p = numberParts(n); return p?.series === mine.series && p.rank > mine.rank; }) ? "invoice_number_kept" : null;
+}
+/** Dernier numéro donné dans une série : le prochain numéro choisi dans les réglages doit être plus grand. */
+export function lastNumber(type: Invoice["type"], year: string, numbers: readonly string[]): number {
+  const series = `${type === "devis" ? "D" : type === "avoir" ? "A" : "F"}-${year}`;
+  return numbers.reduce((max, n) => { const p = numberParts(n); return p?.series === series ? Math.max(max, p.rank) : max; }, 0);
+}
+
+/* ─── Avoirs ───────────────────────────────────────────────────────────── */
+
+type Credit = Pick<Invoice, "type" | "status" | "lines" | "client_id">;
+type Origin = Pick<Invoice, "type" | "status" | "lines" | "client_id" | "number">;
+const live = (i: Pick<Invoice, "status">) => i.status !== "brouillon" && i.status !== "annulee";
+/** Ce qu'une facture vaut encore, avoirs émis déduits : HT, TTC et HT par taux de TVA. */
+export function creditRoom(origin: Pick<Invoice, "lines">, issuedCredits: readonly Pick<Invoice, "lines">[]): { ht: number; ttc: number; groups: { pct: number; ht: number }[] } {
+  const total = amounts(origin.lines), used = issuedCredits.map((c) => amounts(c.lines));
+  const less = (all: number, list: number[]) => (cents(all) - list.reduce((a, n) => a + cents(n), 0)) / 100;
+  return {
+    ht: less(total.ht, used.map((u) => u.ht)), ttc: less(total.ttc, used.map((u) => u.ttc)),
+    groups: total.groups.map((g) => ({ pct: g.pct, ht: less(g.ht, used.map((u) => u.groups.find((x) => x.pct === g.pct)?.ht ?? 0)) })),
+  };
+}
+/**
+ * Un avoir se fait sur une facture émise du même client, et jamais au-delà de ce qu'elle vaut encore. `credits` : les
+ * autres avoirs de cette facture. Un centime de TVA d'écart par avoir et par taux est admis : chaque pièce arrondit la sienne.
+ */
+export function creditError(credit: Credit, origin: Origin | null, credits: readonly Pick<Invoice, "status" | "lines">[]): string | null {
+  if (!origin || origin.type !== "facture" || !live(origin)) return "credit_needs_invoice";
+  if (origin.client_id !== credit.client_id) return "credit_wrong_client";
+  const issued = credits.filter(live), room = creditRoom(origin, issued), mine = amounts(credit.lines), slack = (issued.length + 1) * Math.max(1, room.groups.length);
+  return cents(mine.ht) > cents(room.ht) || cents(mine.ttc) > cents(room.ttc) + slack ? "credit_too_big" : null;
+}
+/**
+ * Lignes d'un avoir, en montants positifs (il compte en négatif dans les calculs, voir calc.ts).
+ *  - total, premier avoir : les lignes de la facture, telles quelles ;
+ *  - total après d'autres avoirs : ce qu'il reste, une ligne par taux de TVA ;
+ *  - partiel : `amountHt`, réparti entre les taux au prorata, au centime près.
+ */
+export function creditLines(origin: Pick<Invoice, "lines" | "number">, issuedCredits: readonly Pick<Invoice, "lines">[], amountHt: number | null, newId: (n: number) => string): InvoiceLine[] {
+  if (amountHt === null && !issuedCredits.length) return origin.lines.map((l, i) => ({ ...l, id: newId(i) }));
+  const room = creditRoom(origin, issuedCredits), total = cents(room.ht), amount = amountHt === null ? total : cents(amountHt), rates = room.groups.filter((g) => cents(g.ht) !== 0);
+  let seen = 0;
+  return rates.map((g, i) => {
+    const before = seen; seen += cents(g.ht);
+    const ht = (share(amount, seen, total) - share(amount, before, total)) / 100;
+    return { id: newId(i), label: `Avoir ${amount === total ? "pour le solde de" : "partiel sur"} la facture ${origin.number}${rates.length > 1 ? ` (TVA ${String(g.pct).replace(".", ",")} %)` : ""}`, qty: 1, unit_price: ht, vat_pct: g.pct };
+  }).filter((l) => cents(l.unit_price) !== 0);
 }
 
 /** Messages lisibles (aussi affichés par Studio et rendus par l'API). */
@@ -67,5 +161,14 @@ export const INVOICE_ERRORS: Record<string, string> = {
   invoice_has_credits: "Un avoir a déjà été fait sur cette facture : elle ne repasse plus en brouillon.",
   invoice_no_line: "Ajoute au moins une ligne avec une désignation avant d'émettre.",
   invoice_zero: "Le total est à zéro : complète les montants avant d'émettre.",
+  invoice_negative: "Le total est négatif : pour rendre de l'argent à un client, fais un avoir depuis sa facture.",
+  invoice_bad_date: "Choisis une date d'émission et une échéance valides.",
+  invoice_bad_due: "L'échéance est avant la date d'émission : choisis une date égale ou postérieure.",
+  invoice_year_locked: "Cette pièce garde son numéro, qui contient l'année : choisis une date d'émission de la même année.",
+  invoice_number_kept: "Ce brouillon a déjà un numéro définitif, et d'autres pièces ont été émises après lui : le supprimer laisserait un trou dans la numérotation. Émets-le de nouveau, puis fais un avoir.",
+  credit_needs_invoice: "Un avoir se fait sur une facture émise : celle-ci ne l'est pas, ou ne l'est plus.",
+  credit_wrong_client: "Un avoir est au nom du même client que la facture qu'il corrige.",
+  credit_negative: "Un avoir se saisit avec des montants positifs : il est déduit tout seul.",
+  credit_too_big: "Cet avoir dépasse ce que la facture vaut encore (avoirs déjà émis déduits) : baisse son montant.",
   payment_needs_issued_invoice: "Un paiement se rattache à une facture émise (pas à un brouillon, un devis, un avoir ou une facture annulée).",
 };

@@ -8,7 +8,8 @@
  *  - « encaissé » = paiements saisis, plus ce qui manque aux factures marquées payées à la main dans Studio, à leur date de paiement ;
  *  - « à encaisser » = total TTC − avoirs − encaissé.
  */
-import { cents, amounts, share, type VatGroup } from "@/lib/data/money";
+import { cents, amounts, share, splitAmount, type VatGroup } from "@/lib/data/money";
+import { fmt } from "@/lib/utils";
 import type { Expense, FinanceClient, FinanceInvoice, FinancePrefs, Payment, PaymentMethod, Recurrence, Sale } from "./types";
 
 /* ─── Jours et périodes (chaînes AAAA-MM-JJ, sans fuseau) ──────────────── */
@@ -236,6 +237,47 @@ export function saleView(sale: Sale, ledger: Ledger): SaleView {
   return { sale, state, pieces, invoicedHt, draftHt, leftHt, collectedHt, collectedTtc: sum(receipts.map((x) => x.amount)), due };
 }
 
+/**
+ * Échéances d'une vente facturée en plusieurs fois : `total` HT partagé au centime près, une part par mois à partir de
+ * `first` (le 31 devient le dernier jour des mois plus courts).
+ */
+export function instalments(total: number, parts: number, first: string): { rank: number; amount: number; day: string }[] {
+  return splitAmount(total, parts).map((amount, i) => ({ rank: i + 1, amount, day: addMonths(first, i) }));
+}
+
+/* ─── Saisie d'un paiement ─────────────────────────────────────────────── */
+
+/**
+ * Un paiement est-il normal sur cette facture ? `view` : la facture calculée SANS ce paiement (utile quand on le modifie).
+ * `error` : refusé. `confirm` : possible, mais seulement après une confirmation explicite (trop-perçu, remboursement sans trop-perçu).
+ * Une facture marquée payée à la main accepte des paiements sans question jusqu'à son total : ils la détaillent.
+ */
+export function paymentCheck(view: Pick<InvoiceView, "due" | "undetailed" | "refund" | "paid">, amount: number): { error: string | null; confirm: string | null } {
+  const a = cents(amount), room = cents(view.due) + cents(view.undetailed), eur = (c: number) => fmt.eurCents(c / 100), none = { error: null, confirm: null };
+  if (a === 0) return { ...none, error: "Saisis le montant reçu." };
+  if (a > 0) {
+    if (a <= room) return none;
+    return { ...none, confirm: room > 0 ? `Il reste ${eur(room)} à recevoir sur cette facture : ce paiement dépasse de ${eur(a - room)}. Le trop-perçu sera à rembourser au client.` : `Cette facture est déjà soldée : ce paiement de ${eur(a)} serait un trop-perçu, à rembourser au client.` };
+  }
+  const paid = cents(view.paid), over = cents(view.refund);
+  if (-a > paid) return { ...none, error: paid > 0 ? `Le client a payé ${eur(paid)} sur cette facture : tu ne peux pas lui rembourser plus.` : "Rien n'a été reçu sur cette facture : il n'y a rien à rembourser." };
+  if (-a <= over) return none;
+  return { ...none, confirm: over > 0 ? `Le trop-perçu est de ${eur(over)} : ce remboursement dépasse de ${eur(-a - over)}, qui seront de nouveau à encaisser.` : `Il n'y a pas de trop-perçu sur cette facture : ${eur(-a)} seront de nouveau à encaisser. Pour annuler tout ou partie de la facture, fais d'abord un avoir.` };
+}
+
+/* ─── Saisie d'une dépense ─────────────────────────────────────────────── */
+
+/** HT et TVA à partir du TTC payé (ce qu'on lit sur le relevé) et du taux : HT + TVA = TTC, toujours. */
+export function fromTtc(ttc: number, pct: number): { ht: number; tva: number; ttc: number } {
+  const T = cents(ttc), ht = share(T, 100, 100 + pct);
+  return { ht: ht / 100, tva: (T - ht) / 100, ttc: T / 100 };
+}
+/** TVA et TTC à partir du HT et du taux. */
+export function fromHt(ht: number, pct: number): { ht: number; tva: number; ttc: number } {
+  const H = cents(ht), tva = share(H, pct, 100);
+  return { ht: H / 100, tva: tva / 100, ttc: (H + tva) / 100 };
+}
+
 /* ─── À faire ──────────────────────────────────────────────────────────── */
 
 /** Clients au forfait mensuel sans facture ce mois-ci (hors factures d'une vente signée). `month` : AAAA-MM. */
@@ -245,6 +287,12 @@ export function retainersToInvoice(clients: readonly FinanceClient[], invoices: 
 }
 /** Brouillons dont la date prévue est arrivée (échéances d'une vente, forfaits préparés). */
 export const draftsToIssue = (ledger: Ledger): InvoiceView[] => ledger.views.filter((v) => v.invoice.type === "facture" && v.invoice.status === "brouillon" && v.ttc > 0 && v.invoice.issue_date <= ledger.today).sort((a, b) => a.invoice.issue_date.localeCompare(b.invoice.issue_date));
+
+/** Forfait d'un mois : la facture proposée est datée d'aujourd'hui pour le mois en cours, sinon du 1er (mois à venir) ou du dernier jour (mois passé). */
+export function retainerDay(month: string, today: string): string {
+  const p = period(month);
+  return !p || p.kind !== "mois" || today.startsWith(month) ? today : p.from > today ? p.from : p.to;
+}
 
 const STEP: Record<Exclude<Recurrence, "aucune">, number> = { mensuelle: 1, trimestrielle: 3, annuelle: 12 };
 /** Dépenses régulières dont la prochaine occurrence est arrivée et n'est pas encore saisie. */
