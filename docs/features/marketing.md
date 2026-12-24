@@ -850,7 +850,7 @@ Pas de constructeur visuel : six règles fixes, chacune avec son interrupteur et
 | 3. Rendez-vous pris | un rendez-vous arrive (iClosed) | passage en « Audit réservé », tâche « À appeler » fermée ; rappels email au prospect en option | allumée, rappels **éteints** |
 | 4. Rendez-vous passé sans résultat | planificateur, X heures après la fin (2 h) | tâche « Résultat à saisir » et email de rappel au closer | allumée |
 | 5. Absent | le résultat d'appel passe à « absent » | tâche de relance pour le setter du prospect | allumée |
-| 6. Signé | l'issue passe à « signé » | passage en « Gagné » ; proposition de créer le client dans Studio | allumée |
+| 6. Signé | l'issue passe à « signé », ou l'étape à « Gagné » | l'une pose l'autre ; client créé dans Studio, en Onboarding (section suivante) | allumée |
 
 Règles de fonctionnement :
 
@@ -868,18 +868,60 @@ Règles de fonctionnement :
   `automation_state`. Un prospect déjà attribué garde son setter. Sans setter dans l'équipe, rien n'est attribué.
 - **Alerte (règle 1).** L'interrupteur « Envoyer l'alerte » coupe l'email « nouveau lead » ; les lignes en erreur
   et les afflux suspects restent signalés. Les lignes concernées sont notées `desactivee`.
-- **Règle 6 : le seul lien avec Studio.** La règle crée une ligne `marketing_client_proposals` (« en attente »).
-  Rien n'est écrit dans Studio. L'administrateur voit « Clients à créer dans Studio » (page Automatisations et
-  fiche du prospect) et choisit : *Créer le client* (fiche client Studio avec le nom et l'email, rien d'autre) ou
-  *Ignorer*. Si un client du même nom existe déjà, l'app le dit et ne crée rien.
-  À la création, Studio reçoit aussi quatre tâches d'onboarding et un premier brief vide (voir
-  `docs/features/studio-menu.md`).
 - Les règles 5 et 6 s'appliquent que le résultat soit saisi à la main ou reçu d'iClosed.
 
-Droits (dans la base) : le journal se lit avec la page Réglages et ne s'écrit que par le serveur ; les
-propositions de client sont réservées à l'administrateur. Un commercial n'y a aucun accès.
+Droits (dans la base) : le journal se lit avec la page Réglages et ne s'écrit que par le serveur ; le lien avec un
+client de Studio (`marketing_client_proposals`) est réservé à l'administrateur. Un commercial n'y a aucun accès : le
+serveur lui montre seulement où en est le client.
 
 Non vérifié en production : rien de ce module n'a tourné sur la vraie base ni envoyé de vrai email.
+
+## Un prospect closé devient un client Studio (sans migration, décembre 2026)
+
+**Quand.** Dès l'issue « Signé » ou l'étape « Gagné », par tous les chemins : kanban, menu d'une carte, téléphone, liste,
+actions groupées, fiche, nouveau prospect, API du cockpit, résultat reçu d'iClosed. Poser l'une pose l'autre, avec sa
+trace dans l'historique. L'import GoHighLevel et la reprise d'historique d'iClosed ne créent rien dans Studio.
+
+**Comment.** Le serveur écrit dans Studio avec la clé service, au nom de l'administrateur connecté, sinon du premier
+administrateur à accès complet. Un setter ou un closer qui signe ne reçoit aucun droit sur Studio. Le client arrive avec :
+- l'entreprise du contact comme nom (sinon son nom, sinon celui du prospect), son e-mail, le segment « Autre » ;
+- l'étape « Onboarding » (la première du pipeline si elle a été retirée) et un contact principal ;
+- quatre tâches d'onboarding et un premier brief vide.
+
+Le journal de Studio dit « … · via IconFlow Marketing (signé par …) ». Si Studio ne répond pas, la signature est
+enregistrée quand même ; l'erreur s'affiche pour l'administrateur, qui réessaie d'un clic.
+
+**Doublons.** Un prospect n'a jamais deux clients, même avec deux signatures au même instant : la ligne de
+`marketing_client_proposals` est réservée avant de créer.
+
+| Dans Studio | Ce que fait l'app |
+| --- | --- |
+| même e-mail (fiche client ou un de ses contacts, sans tenir compte des majuscules) | relie ; un client archivé ou à la dernière étape revient en Onboarding, sinon son étape ne bouge pas |
+| même nom seulement, ou plusieurs clients possibles | attend : l'administrateur choisit « Relier » ou « Créer un autre client » |
+| aucun nom connu | attend : « Renseigne le nom ou l'entreprise du contact » ; la fiche contact complétée, le client est créé |
+| client relié, supprimé depuis | ne le recrée jamais tout seul : « Recréer le client » ou « Ignorer » |
+| création coupée au milieu (serveur arrêté) | au bout de 5 minutes, l'administrateur a « Débloquer et réessayer » |
+
+**À l'écran.**
+- Passer un prospect à « Gagné » ou « Signé » sans montant ouvre « Vente signée » : montant signé HT, et le nom ou l'e-mail
+  s'ils manquent. « Plus tard » enregistre la signature quand même. Pas de fenêtre pour les actions groupées.
+- Fiche prospect : carte « Client dans Studio », avec l'étape lue en direct. Setter et closer : lecture seule, sans lien.
+- Contacts : pastille « Client ». Studio, fiche client : carte « Vient de Marketing » (date, closer, setter ; montant
+  signé HT avec le droit Facturation ; lien vers le prospect avec le droit Prospects).
+
+**Réglage et rattrapage.** *Marketing › Réglages › Intégrations › IconFlow Studio*, administrateur seulement :
+l'interrupteur « Créer le client dans Studio dès qu'un prospect est signé » (allumé au départ ; coupé, chaque client
+attend une validation sur la fiche du prospect), le dernier envoi, et « À rattraper » : les ventes signées sans client,
+avec ce qui sera créé, relié ou bloqué avant de confirmer. Les ventes venues de GoHighLevel n'y sont pas cochées d'avance.
+
+**Suppressions.** Supprimer un prospect ne supprime jamais le client. Supprimer le client dans Studio laisse la fiche
+prospect lisible (« Client supprimé dans Studio »).
+
+**Code.** `src/lib/marketing/studio-client.ts` (la règle, sans dépendance serveur), `studio-port.ts` (branchement sur le
+magasin de Studio), `studio-client-server.ts` (qui agit, qui voit quoi), `src/lib/actions/marketing-studio.ts`. Aucune
+migration : table `marketing_client_proposals` (0025) et réglage `automations.signed.create_client`.
+
+Non vérifié en production : essayé hors ligne et dans l'app de démonstration, pas encore sur la vraie base.
 
 ## Flux publics (points d'extension, non branchés)
 
@@ -1027,7 +1069,8 @@ Hors migration, à la main : `supabase/ops/marketing_planificateur.sql`.
 - `pnpm dlx tsx scripts/kpi-links-selfcheck.ts` : jeton, champs par rôle, fenêtre des jours, saisie remplacée, lien
   désactivé ou renouvelé, totaux déclarés, jeton masqué dans le journal (52 vérifications).
 - `supabase/tests/marketing_automations.sql` : une action par clé, journal en lecture seule, propositions réservées à l'administrateur (5 blocs).
-- `pnpm dlx tsx scripts/automations-selfcheck.ts` : les six règles, tour de rôle, délais, rejouabilité, rien vers un prospect par défaut (44 vérifications).
+- `pnpm dlx tsx scripts/automations-selfcheck.ts` : les six règles, tour de rôle, délais, rejouabilité, rien vers un prospect par défaut (45 vérifications).
+- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce que voit l'équipe commerciale (111 vérifications).
 - `pnpm dlx tsx scripts/leads-inbox-selfcheck.ts` : traitement des leads et alertes regroupées, hors ligne (42 vérifications).
 
 Le code tolère un déploiement avant les migrations (page Réception : bandeau « migration 0017 non appliquée »,

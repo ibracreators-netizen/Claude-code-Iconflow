@@ -101,6 +101,7 @@ Les deux espaces partagent le même compte et le même design. Les droits sont i
 ### IconFlow Marketing (MVP)
 
 - **Prospects** : liste (recherche, filtre par statut), fiche, ajout manuel. Déduplication par email. Endpoint d'opt-in prêt pour un webhook (aucune source branchée pour l'instant).
+- **Prospect signé → client Studio** : dès qu'un prospect est closé, son client apparaît dans Studio, à l'étape Onboarding, sans doublon. Réglage et rattrapage : *Marketing › Réglages › Intégrations › IconFlow Studio*.
 - **Calendrier** : rendez-vous confirmés à venir, réservation depuis une fiche prospect. Disponibilités entièrement configurables (rien par défaut), créneaux calculés dans le fuseau choisi et stockés en UTC. Deux réservations du même créneau ne peuvent pas aboutir toutes les deux (contrainte base). Page publique de réservation `/reserver`, désactivée par défaut.
 - **Relances & rappels** : file d'emails (rappels de RDV, relances d'opt-in) en **mode simulation (DRY RUN) par défaut** — rien n'est envoyé, tout est enregistré et visible. L'envoi réel s'active dans les réglages, après vérification ; lien de désinscription dans les relances.
 - **Données marketing** : seulement des chiffres réels et sourcés (source + fraîcheur par carte) ; la publicité s'affiche « non connecté » tant qu'aucune source n'est reliée. Aucun chiffre inventé.

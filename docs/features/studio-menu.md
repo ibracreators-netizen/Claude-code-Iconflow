@@ -44,9 +44,10 @@ de Studio et de Marketing.
   dans le tableau (colonne `clients.contract_end`, migration `0027_clients_contract_end.sql`, vide par défaut).
   Sans la migration, la page s'affiche mais l'enregistrement d'une date dit clairement qu'elle manque.
 
-## Client créé depuis le CRM
+## Client venu de Marketing
 
-Quand l'administrateur valide « Créer le client » après une signature (Marketing, règle 6), Studio reçoit :
-la fiche client (nom, email), quatre tâches d'onboarding étiquetées « Onboarding » (appel de lancement, accès,
-Brain, invitation au portail), et un premier brief vidéo vide. Si une de ces créations échoue, le client reste
-créé et le message dit ce qui a été fait.
+Un prospect signé dans Marketing arrive tout seul dans Studio, à l'étape Onboarding : la fiche client (nom, e-mail,
+segment « Autre »), un contact principal, quatre tâches étiquetées « Onboarding » (appel de lancement, accès, Brain,
+invitation au portail) et un premier brief vidéo vide. Si une de ces créations échoue, le client reste créé et le message
+dit ce qui manque. Sa fiche montre la carte « Vient de Marketing ». Règles, doublons et réglage :
+[marketing.md](marketing.md#un-prospect-closé-devient-un-client-studio-sans-migration-décembre-2026).
