@@ -1,7 +1,8 @@
 import { classifyInfra } from "@/lib/infra-errors";
+import { INVOICE_ERRORS } from "@/lib/finance/rules";
 import type {
   Activity, Avatar, BrainEntry, BrainImport, BrandDossier, BrandDossierData, Brief, BriefConcept, BriefKind, BriefStatus, CalendarEvent, Client,
-  ClientManagement, Contact, Document, DocumentFolder, FileAsset, IaPlan, IaPlanData, Integration, Invoice, Knowledge, Livrable, LivrableComment, LivrableItem, LivrableStatus,
+  ClientManagement, Contact, Document, DocumentFolder, FileAsset, IaPlan, IaPlanData, Integration, Invoice, InvoicePayment, Knowledge, Livrable, LivrableComment, LivrableItem, LivrableStatus,
   ManagementStage, Message, Metric, PipelineStage, Profile, Role, ShareLink, Task, TaskStatus, Validation,
 } from "./types";
 
@@ -163,8 +164,15 @@ export interface DataStore {
   invoices(opts?: { clientId?: string }): Promise<Invoice[]>;
   invoice(id: string): Promise<Invoice | null>;
   createInvoice(input: Pick<Invoice, "client_id" | "type"> & Partial<Pick<Invoice, "lines" | "notes" | "issue_date" | "due_date" | "status">>): Promise<Invoice>;
+  /** Règles communes à Studio, Finance et l'API (finance/rules.ts) : contenu figé une fois émise, transitions permises. Refus : StoreError(code de INVOICE_ERRORS). */
   updateInvoice(id: string, patch: Patch<Invoice>): Promise<Invoice>;
+  /** Un brouillon sans paiement, seulement. */
   deleteInvoice(id: string): Promise<void>;
+  /**
+   * Paiements saisis dans Finance, pour calculer le reste dû (data/invoices.ts : invoiceLedger). Aucun tant que la migration 0030 n'est
+   * pas appliquée ; toute autre erreur reste une erreur. Un compte client ne reçoit que la date et le montant des siens.
+   */
+  invoicePayments(opts?: { invoiceIds?: string[] }): Promise<InvoicePayment[]>;
 
   // Navigation
   shellCounts(): Promise<ShellCounts>;
@@ -218,6 +226,8 @@ export function humanError(err: unknown): string {
     bad_decision: "Choisis une validation ou une demande de correction.",
     already_decided: "Une décision a déjà été enregistrée pour cette version.",
     stale_revision: "Cette fiche a changé ailleurs. Recharge avant de réessayer.",
+    invoice_not_found: "Cette facture n'est plus accessible.",
+    ...INVOICE_ERRORS,
     client_not_available: "Ce client est archivé ou inaccessible.",
     bad_stage: "Cette étape n'existe pas (ou plus). Recharge la page.",
     last_stage: "Il doit rester au moins une étape dans le pipeline.",

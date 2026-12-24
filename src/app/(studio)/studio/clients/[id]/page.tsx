@@ -4,12 +4,16 @@ import { ArrowLeft, ArrowRight, BookOpenText, Clapperboard, ExternalLink, FileTe
 import { requireAgency } from "@/lib/auth/session";
 import { allowedModules, hasFullAccess, type ModuleKey } from "@/lib/permissions";
 import { fmt } from "@/lib/utils";
-import { BRIEF_KIND, DOC_KIND, LIVRABLE_KIND, SEGMENTS, computeKpis, invoiceTotals } from "@/lib/data/types";
+import { BRIEF_KIND, DOC_KIND, LIVRABLE_KIND, INVOICE_TYPE, SEGMENTS, computeKpis } from "@/lib/data/types";
+import { emptyLedger, invoiceLedger, pieceState } from "@/lib/data/invoices";
+import { collected, outstanding } from "@/lib/finance/calc";
+import { displayNumber } from "@/lib/finance/rules";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { EmptyState, PageHeader, Stat, Td, Th, Tr } from "@/components/ui/misc";
 import { Tooltip } from "@/components/ui/tooltip";
+import { InvoiceState } from "@/components/shared/invoice-state";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Timeline } from "@/components/shared/timeline";
 import { ClientHeaderActions } from "./header-actions";
@@ -42,7 +46,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const only = <T,>(ok: boolean, load: () => Promise<T[]>) => (ok ? load() : Promise.resolve([] as T[]));
   const [management, contacts, briefs, livrables, documents, files, invoices, activity, messages, metrics, profiles, stages, avatars, shares] = await Promise.all([
     store.management(), store.contacts(id), only(can("briefs"), () => store.briefs({ clientId: id, includeArchived: true })), only(can("livrables"), () => store.livrables({ clientId: id })),
-    only(can("documents"), () => store.documents({ clientId: id })), only(can("fichiers"), () => store.files({ clientId: id })), only(can("factures"), () => store.invoices({ clientId: id })),
+    only(can("documents"), () => store.documents({ clientId: id })), only(can("fichiers"), () => store.files({ clientId: id })), can("factures") ? invoiceLedger(store, { clientId: id }) : emptyLedger(),
     store.activity({ clientId: id, limit: 30 }), only(can("messages"), () => store.messages(id, 5)), only(can("performance"), () => store.metrics({ clientId: id, from: daysAgoIso(90) })), store.profiles(),
     store.stages(), store.avatars(id), store.shareLinks(id),
   ]);
@@ -55,7 +59,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const who = (pid: string | null) => profiles.find((p) => p.id === pid)?.display_name ?? "—";
   const activeCasting = shares.find((s) => s.kind === "casting" && !s.revoked_at);
   const castingLink = activeCasting ? { id: activeCasting.id, token: activeCasting.token } : null;
-  const counts: Record<Tab, number | null> = { apercu: null, contacts: contacts.length, avatars: avatars.length, briefs: briefs.filter((b) => b.status !== "archived").length, livrables: livrables.length, documents: documents.length, fichiers: files.length, factures: invoices.length, partages: shares.filter((s) => !s.revoked_at).length, activite: null };
+  const counts: Record<Tab, number | null> = { apercu: null, contacts: contacts.length, avatars: avatars.length, briefs: briefs.filter((b) => b.status !== "archived").length, livrables: livrables.length, documents: documents.length, fichiers: files.length, factures: invoices.views.length, partages: shares.filter((s) => !s.revoked_at).length, activite: null };
   const href = (t: Tab) => `/studio/clients/${id}${t === "apercu" ? "" : `?tab=${t}`}`;
   const site = client.website ? client.website.replace(/^https?:\/\//, "").replace(/\/$/, "") : null;
 
@@ -189,9 +193,9 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
 
       {tab === "factures" ? (
         <Card className="overflow-hidden">
-          <CardHeader title="Facturation" description={`Encaissé : ${fmt.eur(invoices.filter((i) => i.status === "payee").reduce((a, i) => a + invoiceTotals(i).ttc, 0))} TTC`} action={<Link href={`/studio/factures?new=1&client=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-fg"><Plus className="size-3.5" />Facture</Link>} />
-          {invoices.length ? <div className="overflow-x-auto"><table className="w-full text-[13.5px]"><thead><tr><Th>Numéro</Th><Th>Type</Th><Th>Émise</Th><Th>Échéance</Th><Th className="text-right">TTC</Th><Th>Statut</Th></tr></thead><tbody>
-            {invoices.map((i) => <Tr key={i.id}><Td><Link href={`/studio/factures/${i.id}`} className="font-mono text-[12.5px] font-medium hover:text-accent-2">{i.number}</Link></Td><Td className="capitalize text-fg-2">{i.type}</Td><Td className="text-fg-2">{fmt.date(i.issue_date)}</Td><Td className="text-fg-2">{fmt.date(i.due_date)}</Td><Td className="text-right tabular font-medium">{fmt.eurCents(invoiceTotals(i).ttc)}</Td><Td><StatusBadge kind="invoice" value={i.status} /></Td></Tr>)}
+          <CardHeader title="Facturation" description={`Encaissé : ${fmt.eur(collected(invoices, { from: "0000-01-01", to: "9999-12-31" }).ttc)} TTC · Reste dû : ${fmt.eur(outstanding(invoices).due)}`} action={<Link href={`/studio/factures?new=1&client=${id}`} className="inline-flex h-8 items-center gap-1.5 rounded-sm bg-accent px-3 text-[13px] font-medium text-accent-fg"><Plus className="size-3.5" />Facture</Link>} />
+          {invoices.views.length ? <div className="overflow-x-auto"><table className="w-full text-[13.5px]"><thead><tr><Th>Numéro</Th><Th className="hidden sm:table-cell">Type</Th><Th className="hidden sm:table-cell">Émise</Th><Th className="hidden sm:table-cell">Échéance</Th><Th className="text-right">TTC</Th><Th className="hidden text-right sm:table-cell">Reste dû</Th><Th>État</Th></tr></thead><tbody>
+            {invoices.views.map((v) => { const i = v.invoice; return <Tr key={i.id}><Td className="whitespace-nowrap"><Link href={`/studio/factures/${i.id}`} className="font-mono text-[12.5px] font-medium hover:text-accent-2">{displayNumber(i)}</Link></Td><Td className="hidden text-fg-2 sm:table-cell">{INVOICE_TYPE[i.type]}</Td><Td className="hidden text-fg-2 sm:table-cell">{fmt.date(i.issue_date)}</Td><Td className="hidden text-fg-2 sm:table-cell">{i.type === "avoir" ? "—" : fmt.date(i.due_date)}</Td><Td className="whitespace-nowrap text-right tabular font-medium">{fmt.eurCents(i.type === "avoir" ? -v.ttc : v.ttc)}</Td><Td className="hidden whitespace-nowrap text-right tabular sm:table-cell">{v.due ? fmt.eurCents(v.due) : <span className="text-muted-2">—</span>}</Td><Td><InvoiceState state={pieceState(v, invoices)} /></Td></Tr>; })}
           </tbody></table></div> : <EmptyState icon={Receipt} title="Aucune facture" />}
         </Card>
       ) : null}

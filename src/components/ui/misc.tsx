@@ -1,6 +1,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { ChevronRight, type LucideIcon } from "lucide-react";
+import { InfoTip } from "@/components/shared/info-tip";
 import { cn } from "@/lib/utils";
 
 export function Kbd({ children, className }: { children: React.ReactNode; className?: string }) {
@@ -47,12 +48,13 @@ export function PageHeader({ eyebrow, title, description, actions, className, cr
   );
 }
 
-export function Stat({ label, value, delta, hint, icon: Icon, tone = "neutral", className }: { label: string; value: React.ReactNode; delta?: { value: string; positive?: boolean }; hint?: string; icon?: LucideIcon; tone?: "neutral" | "accent" | "warning" | "danger"; className?: string }) {
+/** `hint` : une donnée sous le chiffre. `info` : la règle de calcul, dans une info-bulle. */
+export function Stat({ label, value, delta, hint, info, icon: Icon, tone = "neutral", className }: { label: string; value: React.ReactNode; delta?: { value: string; positive?: boolean }; hint?: string; info?: string; icon?: LucideIcon; tone?: "neutral" | "accent" | "warning" | "danger"; className?: string }) {
   return (
     <div className={cn("card relative overflow-hidden p-4.5 p-5", className)}>
       {tone === "accent" ? <div className="pointer-events-none absolute -right-8 -top-8 size-28 rounded-full bg-accent/15 blur-2xl" /> : null}
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12.5px] font-medium text-muted">{label}</span>
+        <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-muted">{label}{info ? <InfoTip label={info} /> : null}</span>
         {Icon ? <Icon className={cn("size-4", tone === "accent" ? "text-accent-2" : tone === "warning" ? "text-warning" : tone === "danger" ? "text-danger" : "text-muted-2")} /> : null}
       </div>
       <div className="mt-2 flex items-baseline gap-2">

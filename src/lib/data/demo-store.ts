@@ -6,12 +6,14 @@ import { isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/per
 import { uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
-import { numberFor, paidPatch } from "@/lib/finance/rules";
+import { buildLedger, dayOf } from "@/lib/finance/calc";
+import { deleteError, issueError, numberFor, paidPatch } from "@/lib/finance/rules";
 import type { Numbering, Payment } from "@/lib/finance/types";
+import { invoiceChange, lateInvoices, readsAllPieces, statusEvent, studioFields } from "./invoices";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
 import type {
   Activity, Avatar, BrainEntry, BrainImport, BrandDossier, BrandDossierData, Brief, BriefConcept, BriefStatus, CalendarEvent, Client, ClientManagement, Contact,
-  Document, DocumentFolder, FileAsset, Integration, Invoice, Knowledge, Livrable, LivrableComment, LivrableStatus, ManagementStage, Message, Metric, PipelineStage, Profile,
+  Document, DocumentFolder, FileAsset, Integration, Invoice, InvoicePayment, Knowledge, Livrable, LivrableComment, LivrableStatus, ManagementStage, Message, Metric, PipelineStage, Profile,
   IaPlan, IaPlanData, ShareLink, Task, TaskStatus, Validation,
 } from "./types";
 import {
@@ -553,30 +555,42 @@ export class DemoStore implements DataStore {
   async fileUrl() { return null; }
 
   // Facturation
+  private get books() { return readsAllPieces(this.session.profile); }
   async invoices(opts?: { clientId?: string }) {
-    let rows = this.visible(db().invoices as Array<Invoice & { client_id: string }>, opts?.clientId);
-    if (!this.isAgency) rows = rows.filter((i) => i.status !== "brouillon");
+    let rows = this.books ? db().invoices.filter((i) => !opts?.clientId || i.client_id === opts.clientId) : this.visible(db().invoices as Array<Invoice & { client_id: string }>, opts?.clientId);
+    if (!this.books) rows = rows.filter((i) => i.status !== "brouillon");
     return rows.sort((a, b) => b.issue_date.localeCompare(a.issue_date));
   }
-  async invoice(id: string) { const i = db().invoices.find((x) => x.id === id); if (!i) return null; this.scope(i.client_id); if (!this.isAgency && i.status === "brouillon") return null; return i; }
+  async invoice(id: string) { const i = db().invoices.find((x) => x.id === id); if (!i || this.books) return i ?? null; return i.client_id === this.myClient && i.status !== "brouillon" ? i : null; }
   async createInvoice(input: Parameters<DataStore["createInvoice"]>[0]) {
     this.agencyOnly();
-    const issue = input.issue_date ?? now().slice(0, 10);
-    const due = input.due_date ?? new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-    const i: Invoice = { id: uid("i"), number: "", type: input.type, client_id: input.client_id, status: input.status ?? "brouillon", issue_date: issue, due_date: due, lines: input.lines ?? [], notes: input.notes ?? null, paid_at: null, created_by: this.session.user.id, created_at: now(), updated_at: now() };
+    const lines = input.lines ?? [], refused = input.status && input.status !== "brouillon" ? issueError({ ...input, status: "brouillon", number: "", lines }) : null;
+    if (refused) throw new StoreError(refused);
+    const base = { type: input.type, client_id: input.client_id, status: "brouillon" as const, notes: null, issue_date: now().slice(0, 10), due_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10) };
+    const i: Invoice = { id: uid("i"), number: "", ...base, ...studioFields(input), lines, paid_at: null, created_by: this.session.user.id, created_at: now(), updated_at: now() };
     db().invoices.unshift(i); return demoPatchInvoice(i, {});
   }
   async updateInvoice(id: string, patch: Patch<Invoice>) {
     this.agencyOnly();
-    const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("Facture introuvable.");
-    const sent = patch.status === "envoyee" && i.status === "brouillon"; const paid = patch.status === "payee" && i.status !== "payee";
-    demoPatchInvoice(i, patch);
-    if (paid) i.paid_at = now();
-    if (sent) await this.log("invoice.sent", `${i.number} envoyée`, i.client_id, i.id);
-    if (paid) await this.log("invoice.paid", `${i.number} payée`, i.client_id, i.id);
+    const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("invoice_not_found");
+    const before = { ...i }, values = invoiceChange(i, patch, { payments: this.paid(id), credits: db().invoices.some((c) => c.type === "avoir" && c.origin_id === id && c.status !== "annulee") });
+    if (!values) return i;
+    demoPatchInvoice(i, values);
+    const event = statusEvent(before, i);
+    if (event) await this.log(event.kind, event.summary, i.client_id, i.id);
     return i;
   }
-  async deleteInvoice(id: string) { this.agencyOnly(); db().invoices = db().invoices.filter((i) => i.id !== id); db().payments = db().payments.filter((p) => p.invoice_id !== id); }
+  async deleteInvoice(id: string) {
+    this.agencyOnly();
+    const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("invoice_not_found");
+    const refused = deleteError(i, this.paid(id)); if (refused) throw new StoreError(refused);
+    db().invoices = db().invoices.filter((x) => x.id !== id);
+  }
+  private paid(id: string) { return db().payments.some((p) => p.invoice_id === id); }
+  async invoicePayments(opts?: { invoiceIds?: string[] }): Promise<InvoicePayment[]> {
+    const mine = new Set((await this.invoices()).map((i) => i.id)), ids = opts?.invoiceIds;
+    return db().payments.filter((p) => mine.has(p.invoice_id) && (!ids || ids.includes(p.invoice_id))).map((p) => (this.books ? p : { invoice_id: p.invoice_id, amount: p.amount, paid_on: p.paid_on }));
+  }
 
   // Étapes du pipeline
   async stages() { return [...db().stages].sort((a, b) => a.position - b.position); }
@@ -763,7 +777,7 @@ export class DemoStore implements DataStore {
       briefs: db().briefs.filter((b) => b.status === "attente_ibra").length,
       livrables: db().livrables.filter((l) => l.status === "en_controle" || l.status === "correction").length,
       taches: db().tasks.filter((t) => t.status !== "termine" && !!t.due_date && t.due_date <= today).length,
-      factures: db().invoices.filter((i) => i.status === "en_retard").length,
+      factures: lateInvoices(buildLedger(db().invoices, db().payments, dayOf(new Date()))).length,
       validations: 0,
     };
   }
