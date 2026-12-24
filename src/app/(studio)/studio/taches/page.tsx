@@ -12,6 +12,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
   const store = await requireAgency("taches");
   const [tasks, clients, profiles] = await Promise.all([store.tasks(), store.clients(), store.profiles()]);
   const me = store.session.user.id;
+  const team = profiles.filter((p) => p.role !== "finance"); // un comptable n'ouvre que Finance : aucune tâche de Studio pour lui
   const assignee = one(sp.assignee) === "me" ? me : one(sp.assignee);
   const client = one(sp.client);
   const label = one(sp.label);
@@ -24,7 +25,7 @@ export default async function TasksPage({ searchParams }: { searchParams: Promis
     <>
       <PageHeader eyebrow="Production" title="Tâches" description={overdue ? `${overdue} tâche${overdue > 1 ? "s" : ""} en retard. On traite ça d'abord.` : "Tout est dans les temps. Garde le rythme."} />
       <SectionTabs section="taches" current="/studio/taches" />
-      <TasksBoard tasks={filtered} totalCount={tasks.length} clients={clients.map((c) => ({ id: c.id, name: c.name }))} profiles={profiles.map((p) => ({ id: p.id, name: p.display_name ?? p.email ?? "Compte" }))} meId={me} today={today} labels={labels} />
+      <TasksBoard tasks={filtered} totalCount={tasks.length} clients={clients.map((c) => ({ id: c.id, name: c.name }))} profiles={team.map((p) => ({ id: p.id, name: p.display_name ?? p.email ?? "Compte" }))} meId={me} today={today} labels={labels} />
     </>
   );
 }

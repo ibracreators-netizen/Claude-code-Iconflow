@@ -147,6 +147,30 @@ export function marketingInviteEmail(i: { name: string | null; inviter: string |
   };
 }
 
+/** Invitation d'un comptable dans IconFlow Finance. `message` : un mot de l'administrateur, facultatif, cité tel quel. */
+export function financeInviteEmail(i: { name: string | null; inviter: string | null; message?: string | null; link: string }): EmailContent {
+  const first = firstName(i.name);
+  const inviter = i.inviter?.trim() || "L'équipe Iconflow";
+  const note = (i.message ?? "").split(/\n+/).map((l) => l.trim()).filter(Boolean);
+  return {
+    subject: "Ton accès à IconFlow Finance",
+    ...render({
+      badge: "Finance",
+      signature: null,
+      preheader: `${inviter} t'ouvre IconFlow Finance : crée ton mot de passe en un clic.`,
+      title: first ? `Bienvenue dans Finance, ${first}.` : "Bienvenue dans Finance.",
+      paragraphs: [
+        `${inviter} t'ouvre IconFlow Finance, l'application où l'agence suit ses ventes, ses factures et ses dépenses.`,
+        ...note.map((l, n) => `${n === 0 ? "« " : ""}${l}${n === note.length - 1 ? " »" : ""}`),
+        "Ton compte est prêt : ouvre-le en un clic, tu choisiras ton mot de passe à la première connexion.",
+      ],
+      cta: { label: "Créer mon mot de passe", url: i.link },
+      note: `Ce lien est personnel et ne sert qu'une fois. S'il ne marche plus, demande une nouvelle invitation à ${inviter}.`,
+      footer: `Tu reçois cet email ${/^[aeiouéèêh]/i.test(inviter) ? "parce qu'" : "parce que "}${inviter} t'a invité dans IconFlow Finance. — Iconflow`,
+    }),
+  };
+}
+
 /** Ouverture d'un espace client (vouvoiement). */
 export function clientInviteEmail(i: { name: string | null; clientName: string | null; inviter: string | null; link: string }): EmailContent {
   const first = firstName(i.name);
@@ -169,10 +193,25 @@ export function clientInviteEmail(i: { name: string | null; clientName: string |
   };
 }
 
-/** Lien de connexion (lien magique) pour un compte existant. */
-export function magicLinkEmail(i: { name: string | null; link: string; tone: Tone }): EmailContent {
+/** Lien de connexion (lien magique) pour un compte existant. `app` : l'application de la personne, si ce n'est pas le studio (« IconFlow Finance »). */
+export function magicLinkEmail(i: { name: string | null; link: string; tone: Tone; app?: string }): EmailContent {
   const first = firstName(i.name);
   const tu = i.tone === "tu";
+  if (i.app) {
+    return {
+      subject: `Ton lien de connexion à ${i.app}`,
+      ...render({
+        badge: i.app.replace(/^IconFlow /, ""),
+        signature: null,
+        preheader: `Ton lien pour ouvrir ${i.app}, valable une heure.`,
+        title: first ? `Bonjour ${first},` : `Connexion à ${i.app}`,
+        paragraphs: [`Voici ton lien pour ouvrir ${i.app}. Il est valable une heure et ne sert qu'une fois.`],
+        cta: { label: "Me connecter", url: i.link },
+        note: "Tu n'as rien demandé ? Ignore simplement cet email : personne ne peut se connecter sans ce lien.",
+        footer: `Email envoyé parce qu'une connexion par lien a été demandée pour ton adresse sur ${i.app}.`,
+      }),
+    };
+  }
   return {
     subject: tu ? "Ton lien de connexion — Iconflow Studio" : "Votre lien de connexion — Iconflow",
     ...render({

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { homeFor } from "@/lib/permissions";
 import Image from "next/image";
 import { redirect } from "next/navigation";
@@ -11,9 +12,15 @@ import { LoginForm } from "./login-form";
 import { SetupRequired } from "@/components/layout/setup-required";
 import { isInfraError, setupChecks } from "@/lib/supabase/diagnostics";
 
-export const metadata = { title: "Connexion" };
+/** Un comptable arrive ici depuis l'application Finance (elle demande de se connecter) : on lui parle de Finance, pas du studio. */
+const forFinance = (next: string | undefined) => /^\/finance(\/|\?|$)/.test(next ?? "");
+type Search = { searchParams: Promise<{ next?: string; error?: string }> };
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; error?: string }> }) {
+export async function generateMetadata({ searchParams }: Search): Promise<Metadata> {
+  return { title: forFinance((await searchParams).next) ? { absolute: "Connexion · IconFlow Finance" } : "Connexion" };
+}
+
+export default async function LoginPage({ searchParams }: Search) {
   const { next, error } = await searchParams;
   const configured = isSupabaseConfigured();
   let session;
@@ -38,6 +45,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     bad_role: "Le profil de ce compte n'a pas de rôle reconnu. Contacte l'équipe icon-flow.",
   };
   const staleDemo = !configured && (await cookies()).has(DEMO_COOKIE);
+  const finance = forFinance(next);
   return (
     <main className="relative grid min-h-dvh lg:grid-cols-[1.1fr_1fr]">
       {/* Panneau de marque */}
@@ -66,11 +74,12 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       <section className="flex items-center justify-center px-5 py-10 sm:px-10">
         <div className="w-full max-w-[400px] animate-rise">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <Image src="/brand/iconflow-logo-96.png" alt="" width={36} height={36} className="rounded-lg bg-[#0b100c]" priority />
+            {finance ? <Image src="/brand/finance-logo-96.png" alt="" width={36} height={36} className="rounded-full" priority />
+              : <Image src="/brand/iconflow-logo-96.png" alt="" width={36} height={36} className="rounded-lg bg-[#0b100c]" priority />}
             <span className="text-lg font-semibold tracking-tight">iconflow<span className="text-accent-2">.</span></span>
           </div>
-          <h2 className="text-[24px] font-semibold tracking-tight">Connexion au studio</h2>
-          <p className="mt-1 text-[14px] text-muted">Retrouve ton espace de création.</p>
+          <h2 className="text-[24px] font-semibold tracking-tight">{finance ? "Connexion à IconFlow Finance" : "Connexion au studio"}</h2>
+          <p className="mt-1 text-[14px] text-muted">{finance ? "Retrouve la comptabilité de l'agence." : "Retrouve ton espace de création."}</p>
           {error === "lien" ? <p className="mt-4 rounded-md bg-danger/10 px-3 py-2 text-[13px] text-danger">Ce lien de connexion est invalide ou expiré. Demande-en un nouveau.</p> : null}
           {staleDemo ? <form action="/auth/signout" method="post" className="mt-4"><p className="mb-2 rounded-md bg-warning/10 px-3 py-2 text-[13px] text-warning">Ce persona de démo n&apos;a plus accès (compte retiré). Réinitialise la session pour continuer.</p><button type="submit" className={buttonVariants({ variant: "secondary", size: "sm" })}>Réinitialiser la session démo</button></form> : null}
           {blocked ? (

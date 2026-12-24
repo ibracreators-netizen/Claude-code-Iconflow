@@ -4,11 +4,11 @@ import Image from "next/image";
 import { Check } from "lucide-react";
 import { Dropdown, DropdownContent, DropdownItem, DropdownLabel, DropdownTrigger } from "@/components/ui/dropdown";
 
-/** Un espace de l'app (Studio, Marketing). `logo` : son icône ; `logoOnDark` : logo clair, posé sur un carré noir. */
+/** Un espace de l'app (Studio, Marketing, Finance). `logo` : son icône ; `logoOnDark` : logo clair, posé sur un carré noir. */
 export interface SpaceLink { label: string; href: string; active: boolean; logo?: string; logoOnDark?: boolean }
 
 /**
- * Changer d'espace. Studio et Marketing sont deux applications séparées (chacune son style, sa barre, son icône
+ * Changer d'espace. Studio, Marketing et Finance sont trois applications séparées (chacune sa barre et son icône
  * sur le téléphone) : on y passe par un vrai chargement de page, jamais par une navigation interne.
  */
 export function SpaceSwitcher({ spaces, children, align = "start", side = "bottom" }: { spaces: SpaceLink[]; children: React.ReactNode; align?: "start" | "end"; side?: "bottom" | "right" }) {

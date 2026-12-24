@@ -18,7 +18,7 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const store = await requireAgency("equipe");
   const profile = await store.profile(id);
-  if (!profile) notFound();
+  if (!profile || profile.role === "finance") notFound(); // un comptable se gère dans Finance › Équipe et accès
   const me = store.session.profile;
   const [clients, activity, profiles, validations] = await Promise.all([
     store.clients({ includeArchived: true }), store.activity({ actorId: id, limit: 500 }), store.profiles(),

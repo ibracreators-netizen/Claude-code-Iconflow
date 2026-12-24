@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useState } from "react";
-import { Building2, KeyRound, Mail, Sparkles, UserRound } from "lucide-react";
+import { Building2, Calculator, KeyRound, Mail, Sparkles, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/input";
 import { enterDemo, signInWithMagicLink, signInWithPassword, type AuthState } from "@/lib/actions/auth";
@@ -55,6 +55,9 @@ export function LoginForm({ configured, next }: { configured: boolean; next?: st
             </form>
             <form action={enterDemo.bind(null, "client", next)}>
               <Button type="submit" size="lg" variant="secondary" className="w-full"><UserRound />Espace client</Button>
+            </form>
+            <form action={enterDemo.bind(null, "finance", next)} className="sm:col-span-2">
+              <Button type="submit" size="lg" variant="secondary" className="w-full"><Calculator />Comptable (essai)</Button>
             </form>
           </div>
           <p className="text-[12px] text-muted-2">Pour connecter la vraie base : renseigne <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> et <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code> (voir docs/SETUP.md).</p>

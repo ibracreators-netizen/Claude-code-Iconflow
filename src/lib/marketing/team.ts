@@ -1,5 +1,5 @@
 import "server-only";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { authUser, createdNow, dropAccount, redirectTo, serviceClient as admin } from "@/lib/auth/accounts";
 import { APP_URL, isSupabaseConfigured } from "@/lib/supabase/env";
 import { isMailerConfigured, sendEmail } from "@/lib/email/mailer";
 import { marketingInviteEmail } from "@/lib/email/templates";
@@ -28,15 +28,6 @@ export interface SalesMember {
 interface Row { id: string; role: string; display_name: string | null; email: string | null; permissions: unknown; disabled_at: string | null; marketing_role: string | null; created_at: string; avatar_url?: string | null; client_id?: string | null }
 const ROLES: SalesRole[] = ["setter", "closer", "media_buyer"];
 export const SALES_ROLE_LABEL: Record<SalesRole, string> = { setter: "Setter", closer: "Closer", media_buyer: "Media buyer" };
-
-function admin() { const a = createAdminClient(); if (!a) throw new Error("La variable SUPABASE_SERVICE_ROLE_KEY n'est pas lue sur l'hébergeur."); return a; }
-type Admin = ReturnType<typeof admin>;
-const redirectTo = () => `${APP_URL}/auth/callback`;
-
-/** Dernière connexion connue d'un compte d'authentification. undefined : lecture impossible. */
-async function authUser(a: Admin, id: string) {
-  try { const { data, error } = await a.auth.admin.getUserById(id); return error ? undefined : data.user ?? null; } catch { return undefined; }
-}
 
 export async function salesTeam(): Promise<SalesMember[]> {
   if (!isSupabaseConfigured()) return [];
@@ -102,11 +93,6 @@ function profileFor(role: InviteRole, wanted: string[] | null | undefined) {
     : { role: "marketing", marketing_role: role, client_id: null, permissions, title: SALES_ROLE_LABEL[role] };
 }
 
-/** Compte d'authentification créé par cet appel (et jamais utilisé) : seul cas où l'on peut le supprimer en cas d'échec. */
-const createdNow = (u: { created_at?: string; last_sign_in_at?: string | null }) => !u.last_sign_in_at && Date.now() - Date.parse(u.created_at ?? "") < 10 * 60_000;
-async function dropAccount(a: Admin, id: string): Promise<boolean> {
-  try { const { error } = await a.auth.admin.deleteUser(id); return !error; } catch { return false; }
-}
 const refusedRedirect = (): InviteProblem => ({ ...explainInviteError(new Error("redirect_to not allowed"), { redirect: redirectTo() }), technical: null });
 
 /**

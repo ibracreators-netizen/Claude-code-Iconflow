@@ -36,6 +36,10 @@ export async function inviteMember(input: z.infer<typeof inviteSchema>) {
     const permissions = data.role === "agency" ? normalizePermissions(data.permissions ?? null) : null;
     // On n'invite jamais avec plus de droits que les siens.
     if (data.role === "agency" && !canGrant(store.session.profile, [], permissions)) throw new StoreError("cannot_grant");
+    // Un comptable invité dans Finance qui n'a pas encore ouvert son lien : Supabase accepterait de l'inviter à nouveau, et son
+    // compte Finance deviendrait un compte de Studio ou d'un client. Les applications sont séparées : on refuse, comme pour tout compte existant.
+    const email = data.email.toLowerCase();
+    if ((await store.profiles()).some((p) => p.role === "finance" && p.email?.toLowerCase() === email)) throw new StoreError("email_taken");
     const p = await store.inviteMember({ ...data, permissions, client_id: data.role === "client" ? data.client_id ?? null : null });
     revalidateTeam();
     return p;
