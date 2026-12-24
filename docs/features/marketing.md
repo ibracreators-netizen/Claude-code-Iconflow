@@ -758,7 +758,7 @@ peuvent avoir un appel à la même heure dans iClosed.
 ### Non vérifié sur un vrai compte
 
 L'adaptateur est écrit d'après la documentation publique d'iClosed et vérifié sur ses exemples
-(`scripts/sources-selfcheck.ts`, 37 vérifications). Il n'a pas été essayé sur un compte réel : le premier
+(`scripts/sources-selfcheck.ts`, 38 vérifications). Il n'a pas été essayé sur un compte réel : le premier
 « Synchroniser maintenant » est le vrai test.
 
 ## Calendrier relié à Google (migration 0021)
@@ -1055,7 +1055,7 @@ Hors migration, à la main : `supabase/ops/marketing_planificateur.sql`.
 - `pnpm dlx tsx scripts/crm-selfcheck.ts` : contacts, dédoublonnage, étapes, tâches, chronologie (38 vérifications).
 - `pnpm dlx tsx scripts/ghl-selfcheck.ts` : lecture des CSV, dédoublonnage, rejets, réimport sans doublon (25 vérifications).
 - `supabase/tests/marketing_sources.sql` : rendez-vous externes simultanés, doublon refusé.
-- `pnpm dlx tsx scripts/sources-selfcheck.ts` : traduction iClosed, cas 1 et 2, rejouabilité, lecture de l'API (37 vérifications).
+- `pnpm dlx tsx scripts/sources-selfcheck.ts` : traduction iClosed, cas 1 et 2, rejouabilité, lecture de l'API (38 vérifications).
 - `pnpm dlx tsx scripts/google-selfcheck.ts` : jeton chiffré, lecture seule, « à reconnecter », rapprochements, lecture partielle, relecture (35 vérifications).
 - `supabase/tests/marketing_roles.sql` : ce que chaque rôle peut lire et écrire, dans la base (7 blocs).
 - `pnpm dlx tsx scripts/funnel-selfcheck.ts` : entonnoir par campagne et par page, répartition de la dépense, périmètre d'un commercial (26 vérifications).
@@ -1070,7 +1070,7 @@ Hors migration, à la main : `supabase/ops/marketing_planificateur.sql`.
   désactivé ou renouvelé, totaux déclarés, jeton masqué dans le journal (52 vérifications).
 - `supabase/tests/marketing_automations.sql` : une action par clé, journal en lecture seule, propositions réservées à l'administrateur (5 blocs).
 - `pnpm dlx tsx scripts/automations-selfcheck.ts` : les six règles, tour de rôle, délais, rejouabilité, rien vers un prospect par défaut (45 vérifications).
-- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce que voit l'équipe commerciale (111 vérifications).
+- `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce que voit l'équipe commerciale (112 vérifications).
 - `pnpm dlx tsx scripts/leads-inbox-selfcheck.ts` : traitement des leads et alertes regroupées, hors ligne (42 vérifications).
 
 Le code tolère un déploiement avant les migrations (page Réception : bandeau « migration 0017 non appliquée »,
