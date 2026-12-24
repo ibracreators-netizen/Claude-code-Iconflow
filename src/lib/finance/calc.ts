@@ -189,6 +189,11 @@ export function monthlySeries(ledger: Ledger, expenses: readonly Expense[], pref
     return { key, label: p.label, collected: c, invoiced: invoiced(ledger, p).ht, spent: s, result: (cents(c) - cents(s)) / 100 };
   });
 }
+/** Résultat d'une période : encaissé HT moins dépenses payées, comme une colonne de `monthlySeries`. */
+export function cashResult(ledger: Ledger, expenses: readonly Expense[], r: Range, prefs: Pick<FinancePrefs, "vat_exempt">): { collectedHt: number; paidCost: number; result: number } {
+  const collectedHt = collected(ledger, r).ht, { paidCost } = spent(expenses, r, prefs);
+  return { collectedHt, paidCost, result: (cents(collectedHt) - cents(paidCost)) / 100 };
+}
 
 /* ─── TVA ──────────────────────────────────────────────────────────────── */
 
@@ -272,6 +277,35 @@ export function salesByCloser(sales: readonly Sale[], ledger: Ledger, r: Range):
     };
   }).filter((c) => c.count || c.invoicedHt || c.collectedTtc).sort((a, b) => b.signedHt - a.signedHt || b.collectedTtc - a.collectedTtc || (a.name ?? "\uffff").localeCompare(b.name ?? "\uffff", "fr"));
 }
+
+/** Ventes qui ont encore une part à facturer : ni émise, ni en brouillon. */
+export const salesToInvoice = (views: readonly SaleView[]): SaleView[] => views.filter((v) => cents(v.leftHt) > 0);
+
+/** Un closer : ce que ses ventes ont rapporté (Finance) face à ce qu'il a déclaré dans les KPI (Marketing). */
+export interface CloserRow {
+  key: string; name: string | null; sales: CloserSales | null;
+  /** Encaissé déclaré ; null : rien de déclaré par cette personne sur la période, ou chiffres illisibles. */
+  declared: number | null;
+  /** Reçu − déclaré : négatif, il manque des paiements reçus ; null si rien n'est déclaré. */
+  gap: number | null;
+}
+/**
+ * Rapproche les ventes par closer des chiffres déclarés, par compte. Une personne qui a déclaré sans aucune vente dans
+ * Finance (lien personnel, prospect sans closer) garde sa ligne : son montant ne disparaît pas. `declared` null : illisible.
+ */
+export function compareDeclared(closers: readonly CloserSales[], declared: readonly { who: string; profile_id: string | null; name: string; cash: number; days: number }[] | null): CloserRow[] {
+  const said = (declared ?? []).filter((d) => d.days > 0), used = new Set<string>();
+  const rows = closers.map((c): CloserRow => {
+    const d = c.closer_id ? said.find((x) => x.profile_id === c.closer_id) : undefined; if (d) used.add(d.who);
+    return { key: c.closer_id ?? "sans", name: c.name, sales: c, declared: d ? d.cash : null, gap: d ? (cents(c.collectedTtc) - cents(d.cash)) / 100 : null };
+  });
+  return [...rows, ...said.filter((d) => !used.has(d.who)).map((d): CloserRow => ({ key: d.who, name: d.name, sales: null, declared: d.cash, gap: -cents(d.cash) / 100 || 0 }))];
+}
+/** Reçu sur les ventes face au total déclaré, sur la même période. */
+export const declaredGap = (closers: readonly CloserSales[], cash: number): { received: number; gap: number } => {
+  const received = sum(closers.map((c) => c.collectedTtc));
+  return { received, gap: (cents(received) - cents(cash)) / 100 };
+};
 
 /* ─── Par client, par ancienneté ───────────────────────────────────────── */
 
@@ -367,6 +401,8 @@ export function retainersToInvoice(clients: readonly FinanceClient[], invoices: 
 }
 /** Brouillons dont la date prévue est arrivée (échéances d'une vente, forfaits préparés). */
 export const draftsToIssue = (ledger: Ledger): InvoiceView[] => ledger.views.filter((v) => v.invoice.type === "facture" && v.invoice.status === "brouillon" && v.ttc > 0 && v.invoice.issue_date <= ledger.today).sort((a, b) => a.invoice.issue_date.localeCompare(b.invoice.issue_date));
+/** Combien de lignes, et leur total au centime : « 3 brouillons à émettre, 4 200,00 € ». */
+export const tally = <T,>(rows: readonly T[], amount: (row: T) => number): { count: number; amount: number } => ({ count: rows.length, amount: sum(rows.map(amount)) });
 
 /** Forfait d'un mois : la facture proposée est datée d'aujourd'hui pour le mois en cours, sinon du 1er (mois à venir) ou du dernier jour (mois passé). */
 export function retainerDay(month: string, today: string): string {
