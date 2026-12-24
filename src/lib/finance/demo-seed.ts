@@ -20,18 +20,18 @@ export function financeSeed(today: string): FinanceSeed {
   const D = (n: number) => addDays(today, n), at = (n: number) => `${D(n)}T09:30:00.000Z`;
   const line = (id: string, label: string, unit_price: number, qty = 1, vat_pct = 20): InvoiceLine => ({ id, label, qty, unit_price, vat_pct });
 
-  const closer = { closer_id: "demo-closer", closer_name: "Closer (essai)", setter_name: "Setter (essai)" }, founder = { closer_id: DEMO_IDS.ibra, closer_name: "Ibra", setter_name: "Setter (essai)" };
+  const closer = { closer_id: "demo-closer", closer_name: "Closer (essai)", setter_name: "Setter (essai)" }, second = { closer_id: "demo-closer-2", closer_name: "Deuxième closer (essai)", setter_name: "Setter (essai)" };
   const sales: Sale[] = [
     // Rien de facturé : à facturer.
     { prospect_id: "vente-bloom", contact_name: "Contact Bloom (exemple)", company: "Bloom Formation", email: "contact@bloom.example", amount_ht: 3600, signed_at: at(-9), ...closer, client_id: DEMO_IDS.bloom, client_name: "Bloom Formation", client_status: "paused" },
     // Trois échéances : une payée, deux en brouillon à leur date.
     { prospect_id: "vente-lea", contact_name: "Contact Léa Fit (exemple)", company: "Léa Fit Academy", email: "contact@leafit.example", amount_ht: 6000, signed_at: at(-6), ...closer, client_id: DEMO_IDS.lea, client_name: "Léa Fit Academy", client_status: "onboarding" },
     // Signée, mais le client n'existe pas encore dans Studio.
-    { prospect_id: "vente-oree", contact_name: "Alix Renard (exemple)", company: "Maison Orée (exemple)", email: "alix@oree.example", amount_ht: 4500, signed_at: at(-3), ...founder, client_id: null, client_name: null, client_status: null },
+    { prospect_id: "vente-oree", contact_name: "Alix Renard (exemple)", company: "Maison Orée (exemple)", email: "alix@oree.example", amount_ht: 4500, signed_at: at(-3), ...second, client_id: null, client_name: null, client_status: null },
     // Signée sans montant saisi dans Marketing.
     { prospect_id: "vente-sillage", contact_name: "Noa Petit (exemple)", company: null, email: "noa@sillage.example", amount_ht: null, signed_at: at(-12), ...closer, setter_name: null, client_id: null, client_name: null, client_status: null },
     // Facturée et encaissée.
-    { prospect_id: "vente-lashea", contact_name: "Contact Lashéa (exemple)", company: "Lashéa", email: "contact@lashea.example", amount_ht: 2400, signed_at: at(-72), ...founder, client_id: DEMO_IDS.lashea, client_name: "Lashéa", client_status: "active" },
+    { prospect_id: "vente-lashea", contact_name: "Contact Lashéa (exemple)", company: "Lashéa", email: "contact@lashea.example", amount_ht: 2400, signed_at: at(-72), ...second, client_id: DEMO_IDS.lashea, client_name: "Lashéa", client_status: "active" },
   ];
 
   const piece = { type: "facture" as const, origin_id: null, prospect_id: null };
