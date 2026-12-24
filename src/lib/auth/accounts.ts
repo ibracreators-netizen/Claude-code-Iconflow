@@ -1,4 +1,5 @@
 import "server-only";
+import { randomBytes } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { APP_URL } from "@/lib/supabase/env";
@@ -26,4 +27,14 @@ export async function authUser(a: AdminClient, id: string) {
 export const createdNow = (u: { created_at?: string; last_sign_in_at?: string | null }) => !u.last_sign_in_at && Date.now() - Date.parse(u.created_at ?? "") < 10 * 60_000;
 export async function dropAccount(a: AdminClient, id: string): Promise<boolean> {
   try { const { error } = await a.auth.admin.deleteUser(id); return !error; } catch { return false; }
+}
+
+/**
+ * Compte repris : quelqu'un a pu s'inscrire avant, avec cette adresse et un mot de passe à lui. Ce mot de passe marcherait dès
+ * que la vraie personne ouvre son lien. On le remplace donc par un autre, que personne ne connaît (les anciens liens et
+ * sessions tombent aussi). À faire avant de créer le lien : ce changement l'annulerait.
+ */
+export async function forgetPassword(a: AdminClient, id: string): Promise<void> {
+  const { error } = await a.auth.admin.updateUserById(id, { password: `${randomBytes(30).toString("base64url")}aA1!` });
+  if (error) throw error;
 }

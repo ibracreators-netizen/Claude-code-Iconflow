@@ -1,5 +1,5 @@
 import "server-only";
-import { authUser, createdNow, dropAccount, redirectTo, serviceClient } from "@/lib/auth/accounts";
+import { authUser, createdNow, dropAccount, forgetPassword, redirectTo, serviceClient } from "@/lib/auth/accounts";
 import { confirmLink, type ConfirmType } from "@/lib/auth/confirm-link";
 import { demoFinanceTables } from "@/lib/data/demo-store";
 import { StoreError, type Session } from "@/lib/data/store";
@@ -99,11 +99,12 @@ export async function inviteFinanceMember(inviter: Session, input: FinanceInvite
       reused = existing.id; confirmed = !!u?.email_confirmed_at;
     }
     const type: ConfirmType = confirmed ? "magiclink" : "invite";
-    const gen = confirmed
-      ? await a.auth.admin.generateLink({ type: "magiclink", email, options: { redirectTo: ctx.redirect } })
-      : await a.auth.admin.generateLink({ type: "invite", email, options: { data: { full_name: name, invited_by: inviter.user.id }, redirectTo: ctx.redirect } });
+    const newLink = () => (confirmed
+      ? a.auth.admin.generateLink({ type: "magiclink", email, options: { redirectTo: ctx.redirect } })
+      : a.auth.admin.generateLink({ type: "invite", email, options: { data: { full_name: name, invited_by: inviter.user.id }, redirectTo: ctx.redirect } }));
+    let gen = await newLink();
     if (gen.error) return failed(explainFinanceError(gen.error, ctx));
-    const user = gen.data.user, fresh = !reused && createdNow(user), link = confirmLink(APP_URL, gen.data.properties, type, firstPage(confirmed));
+    const user = gen.data.user, fresh = !reused && createdNow(user);
     if (reused && user.id !== reused) return failed(financeAccountProblem({ id: user.id, role: "client", client_id: null, permissions: null, disabled: false, signedIn: null }));
     if (!reused && !fresh) {
       // Compte de connexion antérieur, jamais confirmé : on ne touche à sa fiche que si elle n'ouvre rien.
@@ -112,7 +113,12 @@ export async function inviteFinanceMember(inviter: Session, input: FinanceInvite
       const p = prior.data as Row | null;
       if (p && !(p.role === "client" && !p.client_id && !p.disabled_at)) return failed(financeAccountProblem({ ...p, disabled: !!p.disabled_at, signedIn: false }));
     }
-    const refused = badRedirect(link, gen.data.properties);
+    if (!fresh) {
+      await forgetPassword(a, user.id);
+      gen = await newLink();
+      if (gen.error) return failed(explainFinanceError(gen.error, ctx));
+    }
+    const link = confirmLink(APP_URL, gen.data.properties, type, firstPage(confirmed)), refused = badRedirect(link, gen.data.properties);
     if (refused) { if (fresh) await dropAccount(a, user.id); return failed(refused); }
     // La fiche créée à l'inscription est un compte « client » sans espace : on la remplace par celle du comptable.
     const { error } = await a.from("profiles").upsert({ id: user.id, role: "finance", permissions: financePages(input.pages), client_id: null, title: "Comptable", display_name: name, email, invited_by: inviter.user.id });
@@ -161,7 +167,7 @@ type Db = Pick<ReturnType<typeof serviceClient>, "from">;
 /** La fiche visée, si c'est bien un comptable : aucune de ces actions ne touche un autre compte. */
 async function financeRow(db: Db, id: string): Promise<Row> {
   const { data, error } = await db.from("profiles").select(FIELDS).eq("id", id).maybeSingle();
-  if (error) throw new StoreError(error.message, error.code);
+  if (error && error.code !== "22P02") throw new StoreError(error.message, error.code); // 22P02 : identifiant mal formé, donc aucun compte
   const row = data as Row | null;
   if (!row || row.role !== "finance") throw new Error("Ce compte n'est pas (ou plus) un compte Finance. Actualise la page.");
   return row;
