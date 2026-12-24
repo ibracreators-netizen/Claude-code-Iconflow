@@ -130,6 +130,11 @@ démarre avec des données d'exemple (`src/lib/marketing/demo-sample.ts`) pour v
   retire toute page Marketing) ; l'équipe de Marketing (setters, closers, media buyers) s'invite et se gère dans
   Marketing › Équipe. L'onglet « Commerciaux » a été retiré de Studio › Équipe. L'accès complet (administrateur) couvre
   toujours les deux.
+- **Une adresse n'ouvre qu'une application** : l'inviter ailleurs est refusé, en disant où elle est déjà invitée, même si
+  la personne n'a jamais ouvert son lien (Studio, Marketing et Finance).
+- **Mot de passe choisi d'avance** : si un compte jamais ouvert porte déjà l'adresse invitée (quelqu'un a pu s'inscrire
+  avec), son mot de passe est remplacé avant de créer le lien (`forgetPassword`, `src/lib/auth/accounts.ts`). Une personne
+  déjà connectée garde le sien.
 
 ### Migration 0029 — rôle « marketing » sur les profils
 
@@ -1092,6 +1097,7 @@ Hors migration, à la main : `supabase/ops/marketing_planificateur.sql`.
   désactivé ou renouvelé, totaux déclarés, jeton masqué dans le journal (52 vérifications).
 - `supabase/tests/marketing_automations.sql` : une action par clé, journal en lecture seule, propositions réservées à l'administrateur (5 blocs).
 - `pnpm dlx tsx scripts/automations-selfcheck.ts` : les six règles, tour de rôle, délais, rejouabilité, rien vers un prospect par défaut (45 vérifications).
+- `pnpm dlx tsx --conditions=react-server scripts/invite-selfcheck.ts` : invitations de Studio et de Marketing, avec un faux Supabase : une adresse n'ouvre qu'une application, mot de passe choisi d'avance remplacé.
 - `pnpm dlx tsx scripts/studio-client-selfcheck.ts` : prospect signé → client dans Studio : création, doublons, deux signatures simultanées, pannes, réglage, rattrapage, ce que voit l'équipe commerciale (115 vérifications).
 - `pnpm dlx tsx scripts/leads-inbox-selfcheck.ts` : traitement des leads et alertes regroupées, hors ligne (42 vérifications).
 

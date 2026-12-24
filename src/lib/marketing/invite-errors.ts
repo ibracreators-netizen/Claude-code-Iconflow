@@ -136,6 +136,18 @@ export type InviteOutcome =
 
 export const firstName = (name: string, email = ""): string => name.trim().split(/\s+/)[0] || email.split("@")[0] || "cette personne";
 
+/* ─── Une adresse n'ouvre qu'une application ────────────────────────────── */
+
+/** Application où ce compte est invité (l'espace d'un client se gère dans Studio). null : il n'ouvre rien. */
+export function accountApp(a: { role: string; client_id?: string | null; permissions: unknown }): "Studio" | "Marketing" | "Finance" | null {
+  if (a.role === "finance") return "Finance";
+  if (a.role === "marketing" || (a.role === "agency" && isMarketingOnly(a.permissions))) return "Marketing";
+  return a.role === "agency" || a.client_id ? "Studio" : null;
+}
+/** `signedIn` : null si on n'a pas pu le lire. */
+export const takenIn = (app: string, signedIn: boolean | null) => `Cette adresse ${signedIn === false ? "est déjà invitée" : "a déjà un compte"} dans ${app}.`;
+export const ONE_APP = "Les applications sont séparées : une adresse n'ouvre qu'un compte. Utilise une autre adresse e-mail.";
+
 /** Compte déjà présent avec cet e-mail : quoi dire, et quoi proposer. `signedIn` : null si inconnu. */
 export function existingAccountProblem(a: { id: string; role: string; client_id: string | null; permissions: unknown; disabled: boolean; signedIn: boolean | null }): InviteProblem {
   const team = a.role === "marketing" || (a.role === "agency" && isMarketingOnly(a.permissions));
@@ -144,7 +156,9 @@ export function existingAccountProblem(a: { id: string; role: string; client_id:
   if (team) return { code: "deja_membre", memberId: a.id, fix: "fiche", title: "Cette personne fait déjà partie de l'équipe.", help: "Son compte est actif : elle se connecte avec son e-mail. Pour changer son rôle ou ses pages, ouvre Réglages › Équipe et accès." };
   // Compte sans aucun espace (souvent une invitation précédente restée à moitié) : on peut le reprendre, s'il n'a jamais servi.
   if (a.role === "client" && !a.client_id && !a.disabled && a.signedIn === false) return { code: "compte_inactif", memberId: a.id, fix: "reprendre", title: "Un compte inactif existe déjà avec cet e-mail.", help: "C'est souvent une invitation précédente qui n'a pas abouti. Reprends-le : il devient membre de l'équipe avec le rôle choisi, et un nouveau lien est créé." };
-  return { code: "email_autre_compte", title: "Cet e-mail est déjà utilisé par un autre compte de l'application.", help: "Utilise une autre adresse e-mail pour ce membre (par exemple son adresse professionnelle)." };
+  if (a.role === "agency" && a.permissions == null && !a.disabled) return { code: "email_autre_compte", title: "C'est l'adresse d'un administrateur de l'agence.", help: "Il ouvre déjà Marketing avec son compte : il n'y a personne à inviter." };
+  const app = accountApp(a);
+  return { code: "email_autre_compte", title: app ? takenIn(app, a.signedIn) : "Cette adresse a déjà un compte dans l'application.", help: ONE_APP };
 }
 
 const message = (err: unknown): string => {
