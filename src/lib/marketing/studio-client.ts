@@ -357,11 +357,13 @@ export function studioCard(v: { admin: boolean; signed: boolean; link: StudioLin
   if (link.kind === "relie") return card("fait", [link.client.name, stage].filter(Boolean).join(" · "), { href: `/studio/clients/${link.client.id}` });
   if (link.kind === "en_cours") return link.stuck ? card("alerte", "La création est restée bloquée", { actions: [{ do: "creer", label: "Débloquer et réessayer", main: true }] }) : card("attente", "Création du client en cours");
 
+  // Ce qui distingue deux clients : leur e-mail s'ils ont le même nom, leur nom et leur étape s'ils ont le même e-mail.
+  const which = (c: StudioClient, why: "nom" | "email") => (why === "nom" && c.email ? c.email : [`« ${c.name} »`, stageLabelOf(c, v.stages)].filter(Boolean).join(" · "));
   const verb = link.kind === "supprime" ? "Recréer le client" : v.lastError ? "Réessayer" : "Créer le client dans Studio";
   const next: Partial<StudioCard> = !plan || plan.kind === "creer" ? { actions: [{ do: "creer", label: verb, main: true }] }
     : plan.kind === "nom" ? { note: `${NAME_NEEDED}.`, completeContact: true }
     : plan.kind === "relier" ? { note: `Ce contact est déjà client : « ${plan.client.name} ».`, actions: [{ do: "relier", clientId: plan.client.id, label: "Relier à ce client", main: true }, { do: "autre", label: "Créer un autre client" }] }
-    : { note: `${blockedText(plan)}.`, actions: [...plan.candidates.slice(0, 4).map((c, i): StudioCardAction => ({ do: "relier", clientId: c.id, label: plan.candidates.length === 1 ? "Relier à ce client" : `Relier à « ${c.name} »${c.email ? ` (${c.email})` : ""}`, main: i === 0 })), { do: "autre", label: "Créer un autre client" }] };
+    : { note: `${blockedText(plan)}.`, actions: [...plan.candidates.slice(0, 4).map((c, i): StudioCardAction => ({ do: "relier", clientId: c.id, label: plan.candidates.length === 1 ? "Relier à ce client" : `Relier à ${which(c, plan.why)}`, main: i === 0 })), { do: "autre", label: "Créer un autre client" }] };
   if (v.lastError && next.actions?.length && !next.note) next.note = `Dernier essai en échec : ${v.lastError}`;
   if (link.kind === "supprime") return card("alerte", "Client supprimé dans Studio", next);
   if (link.kind === "ecarte") return card("attente", "Création du client écartée", next);

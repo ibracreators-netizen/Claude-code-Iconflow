@@ -170,9 +170,15 @@ type Fake = ReturnType<typeof fakeStudio>;
     const p2 = await w.lead({ name: "Zoé", email: "zoe@x.fr" }), gone = await w.admin(p2.id, { kind: "relier", clientId: "inconnu" });
     ok("client choisi supprimé entre-temps : refusé en clair, rien de réservé", gone.status === "bloque" && gone.reason === "Ce client n'existe plus dans Studio" && (await proposalOf(w.db, p2.id))!.decided_at === null);
   }
+  { const fake = fakeStudio([{ name: "Duo", slug: "duo", email: "un@duo.fr" }, { name: "Duo", slug: "duo-2", email: "deux@duo.fr" }]);
+    const w = await world(fake), p = await w.lead({ name: "Duo", email: "trois@duo.fr" }); await w.change(p.id, { outcome: "signe" });
+    const labels = (await w.card(p.id))!.actions.map((a) => a.label);
+    ok("deux clients au même nom : l'administrateur tranche, entre leurs e-mails", labels[0] === "Relier à un@duo.fr" && labels[1] === "Relier à deux@duo.fr", labels);
+  }
   { const fake = fakeStudio([{ name: "Studio A", email: "x@x.fr" }, { name: "Studio B", email: "X@x.fr" }]);
     const w = await world(fake), p = await w.lead({ name: "Studio C", email: "x@x.fr" }), r = await w.change(p.id, { outcome: "signe" });
-    ok("deux clients au même e-mail : l'administrateur tranche", r?.status === "bloque" && r.reason === "Plusieurs clients de Studio correspondent à ce contact" && (await w.card(p.id))!.actions.filter((a) => a.do === "relier").length === 2);
+    const labels = (await w.card(p.id))!.actions.filter((a) => a.do === "relier").map((a) => a.label);
+    ok("deux clients au même e-mail : l'administrateur tranche, entre leurs noms", r?.status === "bloque" && r.reason === "Plusieurs clients de Studio correspondent à ce contact" && labels.length === 2 && labels[0].startsWith("Relier à « Studio A »") && labels[1].startsWith("Relier à « Studio B »"), labels);
     const q = await w.lead({ name: "Studio B", email: "y@y.fr" }); await w.db.update("marketing_contacts", (await w.prospect(q.id)).contact_id!, { email: "X@X.fr" });
     ok("… sauf si l'un d'eux porte aussi le même nom", (await w.auto(q.id)).clientName === "Studio B");
   }

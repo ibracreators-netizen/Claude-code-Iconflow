@@ -51,8 +51,8 @@ export async function updateContactAction(id: string, patch: crm.ContactInput) {
     const c = await crmAction("marketing_contacts");
     const before = await c.db.get<Contact>("marketing_contacts", id), out = await crm.updateContact(c.db, id, patch);
     // Une vente signée attendait un nom ou un e-mail pour créer son client dans Studio : elle est reprise.
-    if (before) await automate(c, (sys, ctx) => afterContactChange(sys, before, out, ctx));
-    rev(); return out;
+    const studio = before ? await automate(c, (sys, ctx) => afterContactChange(sys, before, out, ctx)) : null;
+    rev(); return { id: out.id, studio };
   });
 }
 

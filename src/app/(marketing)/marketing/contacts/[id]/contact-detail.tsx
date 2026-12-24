@@ -7,6 +7,7 @@ import { Dropdown, DropdownContent, DropdownItem, DropdownTrigger } from "@/comp
 import { MkHeaderActions } from "@/components/marketing/chrome";
 import { MkEmpty, MkFieldLabel } from "@/components/marketing/ui";
 import { useAction } from "@/lib/hooks/use-action";
+import { toastSaved } from "@/components/marketing/studio-notice";
 import { updateContactAction } from "@/lib/actions/marketing-crm";
 import { contactFacetsAction } from "@/lib/actions/marketing-contacts";
 import { euro } from "@/lib/marketing/ui";
@@ -175,7 +176,7 @@ function ContactEditForm({ contact, onDone }: { contact: Contact; onDone: () => 
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault(); setTried(true);
     if (invalid) return;
-    exec(() => updateContactAction(contact.id, { name: f.name, email, phone, company: f.company, source: f.source, tags }), { success: "Contact enregistré.", onSuccess: onDone });
+    exec(() => updateContactAction(contact.id, { name: f.name, email, phone, company: f.company, source: f.source, tags }), { onSuccess: (r) => { toastSaved("Contact enregistré.", r.studio); onDone(); } });
   };
   return (
     <form id={formId} onSubmit={submit} noValidate className="space-y-4 lg:p-5">
