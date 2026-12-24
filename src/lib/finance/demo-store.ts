@@ -7,14 +7,14 @@ import { StoreError, type Session } from "@/lib/data/store";
 import { demoFinanceTables, demoPatchInvoice, demoSyncInvoice } from "@/lib/data/demo-store";
 import { cents, round2 } from "@/lib/data/money";
 import type { Client, Invoice } from "@/lib/data/types";
-import { assertAdmin, assertFinance, assertRead, assertWrite } from "./access";
+import { assertAdmin, assertFinance, assertRead, assertWrite, canRead, canWrite } from "./access";
 import { addDays, dayOf } from "./calc";
 import { financeSeed, type FinanceSeed } from "./demo-seed";
 import { refuse } from "./errors";
 import { cleanReceiptName, isReceiptPath, pathExt, RECEIPT_REFUSED, RECEIPT_TYPES, receiptExt, receiptPath, receiptProblem, sniffReceipt } from "./receipts";
 import type { FinanceStore, InvoiceGuard } from "./store";
 import {
-  EXPENSE_CATEGORIES, FINANCE_SCHEMA, PAYMENT_METHODS, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice,
+  EMPTY_ISSUER, EXPENSE_CATEGORIES, FINANCE_SCHEMA, PAYMENT_METHODS, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice,
   type FinancePrefs, type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale,
 } from "./types";
 
@@ -252,7 +252,7 @@ export class DemoFinance implements FinanceStore {
     if (!b) { b = { client_id: clientId, legal_name: null, address: null, postal_code: null, city: null, country: null, siren: null, vat_number: null, email: null, default_vat_pct: null, vat_note: null, payment_terms_days: null, note: null }; list.push(b); }
     return copy(Object.assign(b, patch));
   }
-  async settings(): Promise<FinanceSettings> { assertFinance(this.me); const d = demo(); return copy({ issuer: d.issuer, prefs: d.prefs, numbering: this.t.numbering }); }
+  async settings(): Promise<FinanceSettings> { assertFinance(this.me); const d = demo(), full = canRead(this.me, "factures") || canWrite(this.me, "reglages"); return copy({ issuer: full ? d.issuer : EMPTY_ISSUER, prefs: d.prefs, numbering: this.t.numbering }); }
   async saveSettings<K extends keyof FinanceSettings>(key: K, value: FinanceSettings[K]): Promise<void> {
     assertWrite(this.me, "reglages");
     const d = demo(), v = copy(value);

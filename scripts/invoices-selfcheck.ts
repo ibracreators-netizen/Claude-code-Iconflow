@@ -51,6 +51,7 @@ eq("champs de Studio seulement", studioFields({ number: "X", prospect_id: "p", o
 const none = { payments: false, credits: false };
 eq("rien ne change : rien à écrire", [invoiceChange(I(), { status: "envoyee", notes: null, lines: [line(1000)] }, none), invoiceChange(I(), { number: "X", origin_id: "o" }, none)], [null, null]);
 ok("payée : datée ; plus payée : sans date", !!invoiceChange(I(), { status: "payee" }, none)?.paid_at && invoiceChange(I({ status: "payee", paid_at: "x" }), { status: "envoyee" }, none)?.paid_at === null);
+eq("sans la migration 0030, un brouillon garde ses anciennes règles : son numéro n'arrête rien", (() => { const old = draft({ number: "F-2026-0009" }), ledger = buildLedger([old, I({ id: "z", number: "F-2026-0010" })], [], today); return [invoiceChange(old, { issue_date: "2027-01-05", due_date: "2027-02-05", status: "envoyee" }, none)?.issue_date, pieceActions(ledger.byId.get("i1")!, ledger).remove]; })(), ["2027-01-05", true]);
 eq("liens lus seulement quand ils comptent", [leavesIssued(I(), { status: "brouillon" }), leavesIssued(I(), { status: "annulee" }), leavesIssued(I(), { status: "payee" }), leavesIssued(draft(), { status: "annulee" }), leavesIssued(I(), { notes: "x" })], [true, true, false, false, false]);
 
 /* Mots */
@@ -119,6 +120,18 @@ async function demo() {
   ok("émise : numéro définitif, visible du client, comptée en retard sans statut posé à la main", /^F-\d{4}-\d{4}$/.test(number) && (await seen()).includes(f.id) && (await agency.shellCounts()).factures === before + 1);
   eq("contenu figé, suppression refusée", [await refused(agency.updateInvoice(f.id, { lines: [line(1)] })), await refused(agency.deleteInvoice(f.id))], ["invoice_locked", "invoice_locked"]);
   ok("repassée en brouillon puis réémise : même numéro", (await agency.updateInvoice(f.id, { status: "brouillon" })).number === number && !(await seen()).includes(f.id) && (await agency.updateInvoice(f.id, { status: "envoyee" })).number === number);
+  {
+    // Mêmes refus que Finance : pas de trou dans les numéros, pas de F-AAAA datée d'une autre année.
+    const next = await agency.createInvoice({ type: "facture", client_id: cid, lines: [line(10)], issue_date: f.issue_date }), n2 = (await agency.updateInvoice(next.id, { status: "envoyee" })).number, other = `${Number(f.issue_date.slice(0, 4)) + 1}-01-05`;
+    await agency.updateInvoice(f.id, { status: "brouillon" });
+    const l = await invoiceLedger(agency);
+    eq("supprimer un brouillon numéroté qui n'est pas le dernier : refusé, et pas proposé", [await refused(agency.deleteInvoice(f.id)), pieceActions(l.byId.get(f.id)!, l).remove], ["invoice_number_kept", false]);
+    eq("brouillon déjà numéroté : il garde son année", [await refused(agency.updateInvoice(f.id, { issue_date: other, due_date: other })), await refused(agency.updateInvoice(f.id, { status: "envoyee", issue_date: other, due_date: other }))], ["invoice_year_locked", "invoice_year_locked"]);
+    await agency.updateInvoice(f.id, { status: "envoyee" }); await agency.updateInvoice(next.id, { status: "brouillon" }); await agency.deleteInvoice(next.id);
+    const again = await agency.createInvoice({ type: "facture", client_id: cid, lines: [line(10)], issue_date: f.issue_date });
+    eq("le dernier se supprime, son numéro sert à la suivante", (await agency.updateInvoice(again.id, { status: "envoyee" })).number, n2);
+    await agency.updateInvoice(again.id, { status: "brouillon" }); await agency.deleteInvoice(again.id);
+  }
   demoFinanceTables().payments.push({ id: "p1", invoice_id: f.id, amount: 200, paid_on: addDays(today, -5), method: "virement", reference: null, note: "note interne", created_by: null, created_at: `${today}T10:00:00Z` }); demoSyncInvoice(f.id);
   const mine = await client.invoicePayments();
   ok("le client lit la date et le montant de ses paiements, rien d'autre", mine.length === 1 && Object.keys(mine[0]).sort().join() === "amount,invoice_id,paid_on");
@@ -142,5 +155,10 @@ async function demo() {
   const log = (await agency.activity({ limit: 20 })).map((x) => x.summary);
   ok("journal : aucun numéro provisoire", log.some((s) => s === `${number} envoyée`) && log.every((s) => !s.includes("Brouillon-")), log);
   ok("journal du client : ni retour en brouillon ni note interne", (await client.activity({ limit: 50 })).every((x) => !/repassée|remise/.test(x.summary)));
+  // Client supprimé définitivement : ses numéros ont pu être envoyés, ils ne resservent pas (comme en base).
+  const last = await agency.createInvoice({ type: "facture", client_id: cid, lines: [line(10)] }), sent = (await agency.updateInvoice(last.id, { status: "envoyee" })).number;
+  await agency.deleteClient(cid);
+  const next = await agency.createInvoice({ type: "facture", client_id: other.client_id, lines: [line(10)] });
+  eq("le numéro d'un client supprimé ne ressert pas", Number((await agency.updateInvoice(next.id, { status: "envoyee" })).number.slice(7)), Number(sent.slice(7)) + 1);
 }
 demo().then(() => { console.log(`${pass} vérifications réussies, ${fail} échec${fail > 1 ? "s" : ""}.`); if (fail) process.exit(1); }).catch((e) => { console.error(e); process.exit(1); });

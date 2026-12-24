@@ -4,7 +4,7 @@
  * lit ensemble factures, avoirs et paiements, et on nomme les états. Module pur : le magasin est passé en argument.
  */
 import { INVOICE_STATE, QUOTE_STATE, buildLedger, dayOf, isIssued, quoteState, type InvoiceState, type InvoiceView, type Ledger, type QuoteState } from "@/lib/finance/calc";
-import { changedFields, deleteError, isProvisional, patchError, statusError } from "@/lib/finance/rules";
+import { changedFields, datesError, deleteError, holeError, isProvisional, patchError, statusError } from "@/lib/finance/rules";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import { StoreError, type DataStore } from "./store";
 import { INVOICE_STATUS, type ActivityKind, type Invoice, type InvoiceStatus, type InvoiceType, type Profile } from "./types";
@@ -72,6 +72,12 @@ export function pieceLinks(v: PieceView, ledger: InvoiceLedger): PieceLinks {
   return { origin: (v.invoice.origin_id && ledger.byId.get(v.invoice.origin_id)?.invoice) || null, credits: from("avoir"), billed: from("facture") };
 }
 
+/**
+ * La base a la migration 0030 : la pièce en porte les colonnes. Avant elle, un brouillon a déjà son numéro : le supprimer ou
+ * changer son année reste permis, comme avant.
+ */
+const financeBase = (i: Invoice): boolean => i.paid_from_payments !== undefined;
+
 export interface PieceActions {
   /** Contenu modifiable (brouillon). Les notes et l'échéance le restent toujours. */
   edit: boolean;
@@ -90,7 +96,7 @@ export function pieceActions(v: PieceView, ledger: InvoiceLedger): PieceActions 
   return {
     edit: draft, settle: open && may("payee") && (i.type !== "facture" || v.due > 0),
     back: draft || open ? null : may("envoyee") ? "envoyee" : i.status === "annulee" && may("brouillon") ? "brouillon" : null,
-    reopen: open && may("brouillon"), cancel: open && may("annulee"), remove: draft && !deleteError(i, payments), payments, credits,
+    reopen: open && may("brouillon"), cancel: open && may("annulee"), remove: draft && !deleteError(i, payments) && !(financeBase(i) && holeError(i, ledger.views.map((x) => x.invoice.number))), payments, credits,
   };
 }
 
@@ -117,6 +123,10 @@ export function invoiceChange(cur: Invoice, patch: Partial<Invoice>, links: { pa
   const keys = changedFields(cur, input);
   if (!keys.length) return null;
   const values: Partial<Invoice> = Object.fromEntries(keys.map((k) => [k, input[k]]));
+  // Dates vérifiées quand elles changent et quand la pièce s'émet, comme dans Finance : un numéro F-2026 garde une date de 2026.
+  const issues = cur.status === "brouillon" && !!values.status && values.status !== "annulee";
+  const dates = financeBase(cur) && (issues || values.issue_date || values.due_date) ? datesError(cur, values.issue_date ?? cur.issue_date, values.due_date ?? cur.due_date) : null;
+  if (dates) throw new StoreError(dates);
   // Marquée payée à la main : la date du jour ; plus payée : plus de date.
   if (values.status) values.paid_at = values.status === "payee" ? new Date().toISOString() : null;
   return values;

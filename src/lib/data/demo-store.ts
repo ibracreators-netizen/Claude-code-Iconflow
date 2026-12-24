@@ -7,7 +7,7 @@ import { slugify, uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
 import { buildLedger, dayOf } from "@/lib/finance/calc";
-import { deleteError, issueError, numberFor, paidPatch } from "@/lib/finance/rules";
+import { deleteError, holeError, issueError, numberFor, numberParts, paidPatch } from "@/lib/finance/rules";
 import type { Numbering, Payment } from "@/lib/finance/types";
 import { invoiceChange, lateInvoices, readsAllPieces, statusEvent, studioFields } from "./invoices";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
@@ -594,7 +594,7 @@ export class DemoStore implements DataStore {
   async deleteInvoice(id: string) {
     this.agencyOnly();
     const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("invoice_not_found");
-    const refused = deleteError(i, this.paid(id)); if (refused) throw new StoreError(refused);
+    const refused = deleteError(i, this.paid(id)) ?? holeError(i, db().invoices.map((x) => x.number)); if (refused) throw new StoreError(refused);
     db().invoices = db().invoices.filter((x) => x.id !== id);
   }
   private paid(id: string) { return db().payments.some((p) => p.invoice_id === id); }
@@ -642,6 +642,8 @@ export class DemoStore implements DataStore {
     d.contacts = d.contacts.filter((x) => x.client_id !== id);
     d.documents = d.documents.filter((x) => x.client_id !== id);
     d.folders = d.folders.filter((x) => x.client_id !== id);
+    // Comme en base (invoices_keep_number) : les numéros des pièces supprimées avec leur client ne resservent pas.
+    for (const i of d.invoices) { const n = i.client_id === id ? numberParts(i.number) : null; if (n) { const years = (d.numbering[i.type] ??= {}); years[n.year] = Math.max(years[n.year] ?? 1, n.rank + 1); } }
     d.invoices = d.invoices.filter((x) => x.client_id !== id);
     d.payments = d.payments.filter((p) => d.invoices.some((i) => i.id === p.invoice_id));
     d.messages = d.messages.filter((x) => x.client_id !== id);

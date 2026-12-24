@@ -764,6 +764,7 @@ export class SupabaseStore implements DataStore {
     const cur = await this.invoice(id); if (!cur) throw new StoreError("invoice_not_found");
     const refused = deleteError(cur, cur.status === "brouillon" && (await this.invoicePayments({ invoiceIds: [id] })).length > 0);
     if (refused) throw new StoreError(refused);
+    // La base refuse en plus un brouillon numéroté qui n'est pas le dernier de sa série (0030, invoices_guard : invoice_number_kept).
     if (!must<Row[]>(await this.t("invoices").delete().eq("id", id).eq("status", "brouillon").select("id")).length) throw new StoreError("stale_revision");
   }
   async invoicePayments(opts?: { invoiceIds?: string[] }): Promise<InvoicePayment[]> {

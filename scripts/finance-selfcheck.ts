@@ -87,6 +87,48 @@ const parts = v(mixed, [P("m", 43.51, "2026-10-01"), P("m", 43.52, "2026-11-01")
 eq("acomptes : la TVA encaissée est celle de la facture", round2(parts.receipts.reduce((a, r) => a + r.tva, 0)), parts.tva);
 ok("acomptes : HT + TVA = montant reçu", parts.receipts.every((r) => cents(r.ht) + cents(r.tva) === cents(r.amount)));
 
+/* Avoir qui ne touche qu'un taux : la TVA encaissée est celle qui reste due, sans changer les mois déjà déclarés */
+const rated = I("2t", { issue_date: "2026-11-01", lines: [line(1000), line(1000, 0)] }), noTraining = I("2a", { type: "avoir", origin_id: "2t", lines: [line(1000, 0)], issue_date: "2026-12-10", created_at: "2026-12-10T09:00:00Z" });
+const cashVat = (list: Payment[], credits = [noTraining]) => { const l = buildLedger([rated, ...credits], list, today); return [collected(l, period("2026-11")!).tva, collected(l, period("2026-12")!).tva, collected(l, period("2026")!).ttc]; };
+eq("avoir à 0 % puis paiement du reste : 200 € de TVA", cashVat([P("2t", 1200, "2026-12-15")]), [0, 200, 1200]);
+eq("acompte avant l'avoir : novembre ne bouge pas, décembre porte l'écart", cashVat([P("2t", 600, "2026-11-20"), P("2t", 600, "2026-12-15")]), [54.55, 145.45, 1200]);
+eq("tout payé avant l'avoir : le remboursement ne reprend aucune TVA", [cashVat([P("2t", 2200, "2026-11-20")]), cashVat([P("2t", 2200, "2026-11-20"), P("2t", -1000, "2026-12-15")])], [[200, 0, 2200], [200, 0, 1200]]);
+eq("l'écart est dans les exports, à la date de l'avoir", (() => { const l = buildLedger([rated, noTraining], [P("2t", 600, "2026-11-20")], today), d = period("2026-12")!, none = { clients: [], billing: [] }, t = receiptsTable(l, none, d), x = vatTable(l, [], none, d, DEFAULT_PREFS); return [collected(l, d).tva, t.length, t[1]?.[0], t[1]?.[5], t[1]?.[7], x.slice(1).reduce((a, r) => a + cents(r[6] as number), 0) / 100]; })(), [45.45, 2, "10/12/2026", 0, 45.45, 45.45]);
+{
+  // Factures, avoirs et versements au hasard (toujours le même tirage) : soldée, la TVA encaissée est celle de la facture moins celle des avoirs.
+  let seed = 7; const rnd = (n: number) => (seed = (seed * 48271) % 2147483647) % n; let wrong = 0, split = 0;
+  for (let n = 0; n < 400; n++) {
+    const f = I("r", { issue_date: "2026-01-01", lines: [line(1 + rnd(200000) / 100), line(1 + rnd(200000) / 100, [0, 5.5, 10][rnd(3)])] }), list: FinanceInvoice[] = [], money: Payment[] = []; let net = cents(amounts(f.lines).ttc), got = 0;
+    for (let k = 0; k < 4; k++) {
+      const day = addDays("2026-01-02", k * 20 + rnd(20));
+      if (rnd(2) && list.length < 2) { const g = creditRoom(f, list).groups[rnd(2)]; if (g && g.ht > 1) { const c = I(`c${k}`, { type: "avoir", origin_id: "r", issue_date: day, lines: [line(round2(g.ht / (1 + rnd(3))), g.pct)] }); list.push(c); net -= cents(amounts(c.lines).ttc); } }
+      else { const a = 1 + rnd(Math.max(1, net - got)); money.push(P("r", a / 100, day, `p${k}`)); got += a; }
+    }
+    if (net !== got) money.push(P("r", (net - got) / 100, "2026-12-01", "solde"));
+    const l = buildLedger([f, ...list], money, today), all = collected(l, period("2026")!), due = round2(amounts(f.lines).tva - list.reduce((a, c) => a + amounts(c.lines).tva, 0));
+    if (cents(all.tva) !== cents(due) || cents(all.ht) + cents(all.tva) !== net) wrong++;
+    if (l.receipts.some((x) => cents(x.ht) + cents(x.tva) !== cents(x.amount))) split++;
+  }
+  eq("400 factures soldées, avoirs compris : TVA et HT encaissés exacts", [wrong, split], [0, 0]);
+}
+
+/* Marquée payée dans Studio, puis avoir le même jour : l'argent reçu ne disparaît pas */
+const paidByHand = I("1", { status: "payee", paid_at: "2026-12-10T09:00:00Z" }), at = (hour: string, day = "2026-12-10") => ({ ...credit("a", 1000, day), created_at: `2026-12-10T${hour}:00:00.123456+00:00` });
+const sameDay = v(paidByHand, [], [at("14")]);
+eq("avoir fait après, le même jour ou antidaté : tout est à rembourser", [[sameDay.paid, sameDay.refund, sameDay.due], v(paidByHand, [], [at("14", "2026-12-02")]).refund, paymentCheck(sameDay, -1200)], [[1200, 1200, 0], 1200, { error: null, confirm: null }]);
+eq("avoir fait avant : seul le reste a été reçu", v(paidByHand, [], [{ ...at("08"), lines: [line(250)] }]).undetailed, 900);
+/* … et la détailler en deux versements garde tout l'encaissé, en base comme à l'écran */
+{
+  const c = { ...at("14"), lines: [line(600)] }, one = [P("1", 500, "2026-12-09")], both = [...one, P("1", 700, "2026-12-10")], seen = v(paidByHand, one, [c]);
+  eq("premier versement détaillé : rien ne se perd, le second passe sans question", [paidPatch(paidByHand, one, [c]), seen.paid, seen.undetailed, seen.refund, paymentCheck(seen, 700).confirm], [null, 1200, 700, 720, null]);
+  eq("tout est détaillé : les versements font foi", [paidPatch(paidByHand, both, [c])?.paid_from_payments, v(paidByHand, both, [c]).paid], [true, 1200]);
+}
+/* Plusieurs avoirs arrondissent chacun leur TVA : la facture entièrement annulée ne garde pas un centime dû */
+{
+  const f = I("1", { due_date: "2026-12-10", lines: [line(541.36, 20, 1.5), line(1058.89, 20, 1.5), line(100)] }), a = I("a", { type: "avoir", origin_id: "1", lines: [line(882.91)] }), b = I("b", { type: "avoir", origin_id: "1", lines: creditLines(f, [a], null, (n) => `z${n}`) }), x = v(f, [], [a, b]);
+  eq("annulée par deux avoirs : zéro dû, jamais en retard", [cents(x.ttc) - cents(x.credited) !== 0, x.state, x.due, v(f, [P("1", 100, "2026-12-05")], [a, b]).refund], [true, "creditee", 0, 100]);
+}
+
 /* Période */
 const ledger = buildLedger([
   I("1", { status: "payee", paid_from_payments: true, paid_at: "2026-12-05T11:00:00Z" }), I("2", { issue_date: "2026-11-20", due_date: "2026-12-10" }), I("3", { status: "brouillon", issue_date: "2026-12-15" }),
@@ -100,6 +142,11 @@ eq("brouillon dont la date est arrivée", draftsToIssue(ledger).map((x) => x.inv
 const costs = [E("a"), E("b", { status: "a_payer", paid_on: null, amount_ht: 50, vat_amount: 10, amount_ttc: 60 }), E("c", { reverse_charge: true, vat_amount: 0, amount_ttc: 300, amount_ht: 300, category: "publicite" }), E("d", { expense_date: "2026-11-30", paid_on: "2026-12-02" })];
 eq("dépenses du mois", [spent(costs, dec, DEFAULT_PREFS).cost, spent(costs, dec, DEFAULT_PREFS).paidCost, spent(costs, dec, DEFAULT_PREFS).toPay], [450, 500, 60]);
 eq("en franchise, une dépense coûte son TTC", spent([E("a")], dec, { vat_exempt: true }).cost, 120);
+{
+  const abroad = [E("c", { reverse_charge: true, vat_amount: 0, amount_ttc: 1000, amount_ht: 1000 }), E("a")], free = { ...DEFAULT_PREFS, vat_exempt: true }, empty = buildLedger([], [], today), x = vatReport(empty, abroad, dec, free), t = vatTable(empty, abroad, { clients: [] }, dec, free);
+  eq("en franchise, la TVA autoliquidée est à payer et entre dans le coût", [x.reverseVat, x.net, spent(abroad, dec, free).cost, spent(abroad, dec, DEFAULT_PREFS).cost, vatReport(empty, abroad, dec, DEFAULT_PREFS).net], [200, 200, 1320, 1100, -20]);
+  eq("en franchise, l'export la montre à payer", t.slice(1).map((r) => [r[0], r[4], r[5], r[6]]), [["Autoliquidée : à payer", "20 %", 1000, 200]]);
+}
 const vat = vatReport(ledger, costs, dec, DEFAULT_PREFS);
 eq("TVA sur encaissements", [vat.salesVat, vat.purchasesVat, vat.net, vat.reverseHt, vat.reverseVat], [200, 40, 160, 300, 60]);
 eq("TVA sur les débits : facturé moins avoirs", vatReport(ledger, costs, dec, { ...DEFAULT_PREFS, vat_basis: "debits" }).salesVat, 180);
@@ -118,7 +165,11 @@ eq("un avoir rouvre la vente", saleView(sale, buildLedger([inSale("1", { lines: 
 
 /* À faire */
 const C = (id: string, o: Partial<FinanceClient> = {}): FinanceClient => ({ id, name: id, status: "active", contact_email: null, retainer: 1500, contract_end: null, created_at: "2026-01-01T00:00:00Z", ...o });
-eq("forfaits à facturer", retainersToInvoice([C("c1"), C("c2"), C("c3", { status: "paused" }), C("c4", { contract_end: "2026-11-30" }), C("c5", { retainer: 0 })], [I("1")], "2026-12").map((c) => c.id), ["c2"]);
+eq("forfaits à facturer", retainersToInvoice([C("c1"), C("c2"), C("c3", { status: "paused" }), C("c4", { contract_end: "2026-11-30" }), C("c5", { retainer: 0 })], [I("1", { lines: [line(1500)] })], "2026-12").map((c) => c.id), ["c2"]);
+{
+  const small = I("1", { lines: [line(80)] }), full = I("2", { lines: [line(1500)] }), left = (list: FinanceInvoice[], month = "2026-12") => retainersToInvoice([C("c1")], list, month);
+  eq("une petite facture libre ne cache pas le forfait, elle est rendue avec ; une facture du montant du forfait vaut forfait", [left([small]).map((c) => c.others.map((i) => i.id)), left([small, full]).length, left([]).map((c) => c.others.length)], [["1"].map((x) => [x]), 0, [0]]);
+}
 eq("une facture de vente ne vaut pas forfait", retainersToInvoice([C("c1")], [inSale("1")], "2026-12").length, 1);
 eq("dépenses régulières à ressaisir", recurringDue([E("a", { recurrence: "mensuelle", expense_date: "2026-11-15" }), E("b", { supplier: "Loyer", recurrence: "mensuelle", expense_date: "2026-12-01" }), E("c", { supplier: "Arrêté", recurrence: "mensuelle", expense_date: "2026-09-01" }), E("d", { supplier: "Arrêté", expense_date: "2026-10-01" })], today).map((r) => r.next), ["2026-12-15"]);
 
@@ -303,9 +354,9 @@ async function exportChecks() {
   // Toutes les périodes de l'année : chaque mois, chaque trimestre, l'année.
   const spans = [year, ...[1, 2, 3, 4].map((q) => period(`${year.key}-T${q}`)!), ...Array.from({ length: 12 }, (_, m) => period(`${year.key}-${String(m + 1).padStart(2, "0")}`)!)];
   ok("factures : totaux de chaque période", spans.every((p) => { const t = invoicesTable(books, names, p), x = invoiced(books, p); return everyRow(t) && column(t, "Total HT") === x.ht && column(t, "TVA") === x.tva && column(t, "Total TTC") === x.ttc && x.groups.every((g) => column(t, `Base HT ${String(g.pct).replace(".", ",")} %`) === g.ht && column(t, `TVA ${String(g.pct).replace(".", ",")} %`) === g.tva); }));
-  ok("encaissements : totaux de chaque période", spans.every((p) => { const t = receiptsTable(books, names, p), x = collected(books, p); return everyRow(t) && t.length - 1 === x.count && column(t, "Montant TTC") === x.ttc && column(t, "Dont HT") === x.ht && column(t, "Dont TVA") === x.tva; }));
+  ok("encaissements : totaux de chaque période", spans.every((p) => { const t = receiptsTable(books, names, p), x = collected(books, p); return everyRow(t) && t.slice(1).filter((l) => l[5] !== 0).length === x.count && column(t, "Montant TTC") === x.ttc && column(t, "Dont HT") === x.ht && column(t, "Dont TVA") === x.tva; }));
   ok("dépenses : totaux de chaque période", spans.every((p) => { const t = expensesTable(expenses, { clients }, p); return everyRow(t) && column(t, "Montant TTC") === spent(expenses, p, { vat_exempt: false }).ttc && column(t, "Montant HT") === spent(expenses, p, { vat_exempt: false }).cost; }));
-  ok("détail de la TVA : le calcul de l'écran", spans.every((p) => ([["encaissements", false], ["debits", false], ["encaissements", true]] as const).every(([vat_basis, vat_exempt]) => { const o = { ...prefs, vat_basis, vat_exempt }, t = vatTable(books, expenses, { clients }, p, o), x = vatReport(books, expenses, p, o), is = (word: string) => (r: readonly (string | number | null)[]) => String(r[0]).startsWith(word); return everyRow(t) && column(t, "TVA", is("Collectée")) === x.salesVat && column(t, "TVA", is("Récupérable")) === x.purchasesVat && (vat_exempt || round2(column(t, "Base HT", is("Récupérable")) + column(t, "Base HT", is("Achat sans TVA"))) === x.purchasesHt) && column(t, "Base HT", is("Autoliquidée")) === x.reverseHt; })));
+  ok("détail de la TVA : le calcul de l'écran", spans.every((p) => ([["encaissements", false], ["debits", false], ["encaissements", true]] as const).every(([vat_basis, vat_exempt]) => { const o = { ...prefs, vat_basis, vat_exempt }, t = vatTable(books, expenses, { clients }, p, o), x = vatReport(books, expenses, p, o), is = (word: string) => (r: readonly (string | number | null)[]) => String(r[0]).startsWith(word); return everyRow(t) && column(t, "TVA", is("Collectée")) === x.salesVat && column(t, "TVA", is("Récupérable")) === x.purchasesVat && (vat_exempt || round2(column(t, "Base HT", is("Récupérable")) + column(t, "Base HT", is("Achat sans TVA"))) === x.purchasesHt) && column(t, "Base HT", is("Autoliquidée")) === x.reverseHt && column(t, "TVA", is("Autoliquidée")) === (vat_exempt ? x.reverseVat : 0) && round2(column(t, "TVA", is("Collectée")) - column(t, "TVA", is("Récupérable")) + column(t, "TVA", is("Autoliquidée"))) === x.net; })));
   const ventes = await read("ventes"), sold = salesTotals((await store.sales()).map((x) => saleView(x, books)));
   eq("ventes : fichier relu", [ventes.filename, ventes.rows.length - 1, column(ventes.rows, "Montant HT"), column(ventes.rows, "Facturé HT"), column(ventes.rows, "Encaissé TTC"), column(ventes.rows, "Reste à encaisser TTC")], [`ventes-${year.key}.csv`, sold.count, sold.amountHt, sold.invoicedHt, sold.collectedTtc, sold.due]);
   ok("vente sans montant : vide, jamais 0", ventes.rows.some((r) => r[ventes.rows[0].indexOf("Montant HT")] === "" && r[ventes.rows[0].indexOf("Reste à facturer HT")] === ""));
@@ -366,6 +417,7 @@ async function flows() {
   ok("démo : une dépense régulière à ressaisir, une autoliquidée, une à payer", recurringDue(seedExpenses, now).length > 0 && seedExpenses.some((e) => e.reverse_charge && e.vat_amount === 0) && seedExpenses.some((e) => e.status === "a_payer"));
   const { issuer } = await admin.settings();
   ok("démo : émetteur en partie rempli, sans IBAN ni SIRET", issuer.legal_name !== "" && issuer.iban === "" && issuer.siret === "");
+  eq("émetteur (IBAN) : vide sans page qui montre les factures ni Réglages", [(await new DemoFinance(account(["finance_depenses"])).settings()).issuer.legal_name, (await new DemoFinance(account(["finance_encaissements"])).settings()).issuer.legal_name === issuer.legal_name], ["", true]);
   ok("démo : Studio voit les mêmes factures", demoFinanceTables().invoices.length === seedInvoices.length);
 
   /* Brouillon → émission → acompte → solde → paiement retiré → avoir */
@@ -393,6 +445,12 @@ async function flows() {
   eq("acompte", [first.invoice.state, first.invoice.paid, first.invoice.due, (await admin.invoice(id))!.status], ["partielle", 400, 800, "envoyee"]);
   const tooMuch = await pay(900);
   ok("au-delà du reste dû : question, rien n'est écrit", !tooMuch.done && (await admin.payments({ invoiceId: id })).length === 1, tooMuch);
+  const twin = await pay(400, { reference: "VIR 9" });
+  ok("même montant, même jour, autre saisie : question, rien n'est écrit", !twin.done && /déjà saisi/.test(twin.confirm.join()) && (await admin.payments({ invoiceId: id })).length === 1, twin);
+  const sure2 = await pay(400, { confirm: true }); if (!sure2.done) throw new Error("second paiement confirmé non saisi"); await op.removePayment(admin, { id: sure2.payment_id }, ctx);
+  const race = await Promise.allSettled([pay(300), pay(300)]), kept = await admin.payments({ invoiceId: id });
+  ok("deux personnes saisissent le même acompte au même instant : jamais compté deux fois", kept.filter((p) => p.amount === 300).length <= 1 && race.some((x) => x.status === "rejected" || !x.value.done), race);
+  for (const p of kept.filter((x) => x.amount === 300)) await op.removePayment(admin, { id: p.id }, ctx);
   const twice = uuid(), balance = await pay(800, { id: twice }), same = await pay(800, { id: twice });
   if (!balance.done || !same.done) throw new Error("solde non saisi");
   eq("solde : payée, journal, double clic sans doublon", [balance.invoice.state, balance.invoice.due, (await admin.invoice(id))!.status, (await admin.payments({ invoiceId: id })).length, log.at(-1), log.length], ["payee", 0, "payee", 2, `invoice.paid ${sent.piece.number}`, 2]);
@@ -483,6 +541,13 @@ async function flows() {
   eq("forfait : brouillon du mois demandé, une seule fois", [r1.piece.issue_date, amounts((await admin.invoice(r1.piece.id))!.lines).ht, r2.existing, r2.piece.id === r1.piece.id], [`${month}-01`, seedClients.find((c) => c.id === DEMO_IDS.nova)!.retainer, true, true]);
   const asked = await op.createRetainerInvoice(admin, { ...retainer, id: uuid() }, ctx), sure = { ...retainer, id: uuid(), confirm: true }, s1b = await op.createRetainerInvoice(admin, sure, ctx), s2b = await op.createRetainerInvoice(admin, sure, ctx);
   eq("déjà une facture ce mois-ci : question, puis une seule de plus même en cliquant deux fois", [asked.done, s1b.done && !s1b.existing, s2b.done && s2b.existing, (await admin.invoices()).filter((i) => i.client_id === DEMO_IDS.nova && i.issue_date.startsWith(month)).length], [false, true, true, 2]);
+  {
+    // Forfait d'un mois émis le mois d'après : il compte pour son mois, pas pour celui de sa date.
+    const past = addMonths(`${now.slice(0, 7)}-01`, -3).slice(0, 7), next = addMonths(`${past}-01`, 1).slice(0, 7), made3 = await op.createRetainerInvoice(admin, { id: uuid(), client_id: DEMO_IDS.nova, month: past }, ctx); if (!made3.done) throw new Error("forfait passé non créé");
+    const own = (await admin.clients()).filter((c) => c.id === DEMO_IDS.nova).map((c) => ({ ...c, created_at: "2020-01-01T00:00:00Z", contract_end: null })), moved = { ...(await admin.invoice(made3.piece.id))!, issue_date: `${next}-04` };
+    eq("forfait émis le mois suivant : son mois est fait, le mois suivant reste proposé", [retainersToInvoice(own, [moved], past).length, retainersToInvoice(own, [moved], next).length], [0, 1]);
+    await op.deleteDraft(admin, { id: made3.piece.id });
+  }
   ok("client sans forfait actif", !(await op.createRetainerInvoice(admin, { id: uuid(), client_id: DEMO_IDS.bloom }, ctx)).done && (await refusal(() => op.createRetainerInvoice(admin, { id: uuid(), client_id: DEMO_IDS.vexa }, ctx))).includes("archivé"));
 
   /* Marquée payée à la main dans Studio */

@@ -74,6 +74,7 @@ export interface FinanceStore {
   billing(): Promise<ClientBilling[]>;
   saveBilling(clientId: string, patch: ClientBillingInput): Promise<ClientBilling>;
 
+  /** `issuer` est vide pour un compte qui ne voit ni les factures ni les Réglages : l'IBAN ne lui est pas donné. */
   settings(): Promise<FinanceSettings>;
   saveSettings<K extends keyof FinanceSettings>(key: K, value: FinanceSettings[K]): Promise<void>;
 }

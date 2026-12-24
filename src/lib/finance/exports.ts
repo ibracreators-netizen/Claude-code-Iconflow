@@ -12,7 +12,7 @@ import { CLIENT_STATUS, type InvoiceType } from "@/lib/data/types";
 import { canAccess } from "@/lib/permissions";
 import { fmt } from "@/lib/utils";
 import { canRead, FINANCE_READ } from "./access";
-import { buildLedger, clientTotals, csv, dayOf, inRange, INVOICE_STATE, isIssued, NO_TOTALS, SALE_STATE, saleView, type InvoiceView, type Ledger, type Period, type Range, type SaleView } from "./calc";
+import { buildLedger, clientTotals, csv, dayOf, inRange, INVOICE_STATE, isIssued, NO_TOTALS, reverseVat, REVERSE_PCT, SALE_STATE, saleView, vatShifts, type InvoiceView, type Ledger, type Period, type Range, type SaleView } from "./calc";
 import { FINANCE_ERRORS, financeError, refuse } from "./errors";
 import { formatCompany } from "./identifiers";
 import { pathExt } from "./receipts";
@@ -58,17 +58,24 @@ export function invoicesTable(ledger: Ledger, names: Names, r: Range): Table {
   ];
 }
 
-/** Encaissements de la période, à la date du paiement, avec la TVA de chaque paiement par taux. */
+/**
+ * Encaissements de la période, à la date du paiement, avec la TVA de chaque paiement par taux. Un avoir qui ne corrige pas tous
+ * les taux dans la même proportion ajoute une ligne à 0 € : la TVA de l'argent déjà reçu change, à la date de l'avoir.
+ */
 export function receiptsTable(ledger: Ledger, names: Names, r: Range): Table {
   const by = index(names), list = ledger.receipts.filter((x) => inRange(x.paid_on, r)).map((x) => ({ x, i: ledger.byId.get(x.invoice_id)!.invoice }))
     .sort((a, b) => a.x.paid_on.localeCompare(b.x.paid_on) || a.i.number.localeCompare(b.i.number, "fr", { numeric: true }));
-  const vat = rates(list.flatMap(({ x }) => x.groups));
+  const moved = vatShifts(ledger, r).sort((a, b) => a.day.localeCompare(b.day)), vat = rates([...list.map(({ x }) => x), ...moved].flatMap((x) => x.groups));
   return [
     ["Date", "Client", "Raison sociale", "Facture", "Date de la facture", "Montant TTC", "Dont HT", "Dont TVA", ...vat.heads, "Moyen de paiement", "Référence", "Note", "Origine"],
     ...list.map(({ x, i }) => [
       fr(x.paid_on), by.client.get(i.client_id)?.name ?? null, by.billing.get(i.client_id)?.legal_name ?? null, i.number, fr(i.issue_date), x.amount, x.ht, x.tva, ...vat.cells(x.groups),
       x.method ? PAYMENT_METHODS[x.method] : null, x.reference, x.note, x.implicit ? "Facture marquée payée, sans paiement saisi" : "Paiement saisi",
     ]),
+    ...moved.map((x) => {
+      const i = ledger.byId.get(x.invoice_id)!.invoice;
+      return [fr(x.day), by.client.get(i.client_id)?.name ?? null, by.billing.get(i.client_id)?.legal_name ?? null, i.number, fr(i.issue_date), 0, x.ht, x.tva, ...vat.cells(x.groups), null, null, null, `Avoir ${ledger.byId.get(x.credit_id)?.invoice.number ?? ""} : TVA de l'argent déjà reçu`];
+    }),
   ];
 }
 
@@ -124,13 +131,14 @@ export function vatTable(ledger: Ledger, expenses: readonly Expense[], names: Pi
   const client = new Map(names.clients.map((c) => [c.id, c.name]));
   const sales = prefs.vat_basis === "debits"
     ? ledger.views.filter((v) => v.invoice.type !== "devis" && isIssued(v.invoice) && inRange(v.invoice.issue_date, r)).map((v) => ({ day: v.invoice.issue_date, i: v.invoice, s: v.invoice.type === "avoir" ? -1 : 1, groups: v.groups }))
-    : ledger.receipts.filter((x) => inRange(x.paid_on, r)).map((x) => ({ day: x.paid_on, i: ledger.byId.get(x.invoice_id)!.invoice, s: 1, groups: x.groups }));
+    : ledger.receipts.filter((x) => inRange(x.paid_on, r)).map((x) => ({ day: x.paid_on, i: ledger.byId.get(x.invoice_id)!.invoice, s: 1, groups: x.groups }))
+      .concat(vatShifts(ledger, r).map((x) => ({ day: x.day, i: ledger.byId.get(x.credit_id)!.invoice, s: 1, groups: x.groups.filter((g) => g.ht !== 0 || g.tva !== 0) })));
   const buys = expenses.filter((e) => inRange(e.paid_on, r) && (e.reverse_charge || !prefs.vat_exempt)).sort((a, b) => a.paid_on!.localeCompare(b.paid_on!) || a.id.localeCompare(b.id));
   return [
     ["Sens", "Date", "Pièce", "Client ou fournisseur", "Taux", "Base HT", "TVA"],
     ...sales.sort((a, b) => a.day.localeCompare(b.day) || a.i.number.localeCompare(b.i.number, "fr", { numeric: true })).flatMap(({ day, i, s, groups }) => groups.map((g) => ["Collectée", fr(day), i.number, client.get(i.client_id) ?? null, pct(g.pct), s * g.ht, s * g.tva])),
     ...buys.filter((e) => !e.reverse_charge).map((e) => [e.vat_amount ? "Récupérable" : "Achat sans TVA", fr(e.paid_on), e.label, e.supplier, null, e.amount_ht, e.vat_amount]),
-    ...buys.filter((e) => e.reverse_charge).map((e) => ["Autoliquidée : due et récupérée", fr(e.paid_on), e.label, e.supplier, null, e.amount_ht, null]),
+    ...buys.filter((e) => e.reverse_charge).map((e) => (prefs.vat_exempt ? ["Autoliquidée : à payer", fr(e.paid_on), e.label, e.supplier, pct(REVERSE_PCT), e.amount_ht, reverseVat(e)] : ["Autoliquidée : due et récupérée", fr(e.paid_on), e.label, e.supplier, null, e.amount_ht, null])),
   ];
 }
 

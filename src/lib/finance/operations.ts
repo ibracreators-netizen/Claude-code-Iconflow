@@ -19,7 +19,7 @@ import type { Invoice, InvoiceLine } from "@/lib/data/types";
 import { hasFullAccess } from "@/lib/permissions";
 import { fmt } from "@/lib/utils";
 import { canRead } from "./access";
-import { addDays, buildLedger, daysBetween, instalments, invoiceView, isIssued, monthLabel, overRefunded, paymentCheck, recurringDue, retainerDay, retainersToInvoice, saleView, type InvoiceState, type InvoiceView } from "./calc";
+import { addDays, buildLedger, daysBetween, instalments, invoiceView, isIssued, monthInvoices, monthLabel, overRefunded, paymentCheck, recurringDue, retainerDay, retainerLineId, retainersToInvoice, saleView, type InvoiceState, type InvoiceView } from "./calc";
 import { refuse } from "./errors";
 import { checkVat } from "./identifiers";
 import { cleanReceiptName, pathExt, RECEIPT_MAX_BYTES, RECEIPT_REFUSED, RECEIPT_TOO_BIG, sameKind, sniffReceipt } from "./receipts";
@@ -327,12 +327,12 @@ export async function createRetainerInvoice(store: FinanceStore, v: In<typeof S.
   const month = v.month ?? ctx.today.slice(0, 7), [client, invoices, d] = await Promise.all([clientOf(store, v.client_id), store.invoices(), defaultsFor(store, v.client_id)]);
   if (!(client.retainer > 0)) throw refuse(`${client.name} n'a pas de forfait mensuel dans Studio : renseigne-le sur sa fiche, ou crée une facture libre.`);
   if (client.status === "archived") throw refuse(`${client.name} est archivé dans Studio.`);
-  const mine = invoices.filter((i) => i.type === "facture" && i.client_id === client.id && i.status !== "annulee" && !i.prospect_id && i.issue_date.startsWith(month)), had = madeBy(v.id, mine)[0];
+  const mine = monthInvoices(client.id, invoices, month), had = madeBy(v.id, mine)[0];
   if (had) return { done: true, piece: pieceRef(had), existing: true };
-  if (mine.length && !v.confirm) return { done: false, confirm: [`${client.name} a déjà ${mine.length > 1 ? `${mine.length} factures` : "une facture"} en ${monthLabel(month).toLowerCase()} (${mine.map((i) => `${displayNumber(i)}, ${eur(amounts(i.lines).ht)} HT`).join(" ; ")}). Créer quand même celle du forfait ?`] };
+  if (mine.length && !v.confirm) return { done: false, confirm: [`${client.name} a déjà ${mine.length > 1 ? `${mine.length} factures` : "une facture"} pour ${monthLabel(month).toLowerCase()} (${mine.map((i) => `${displayNumber(i)}, ${eur(amounts(i.lines).ht)} HT`).join(" ; ")}). Créer quand même celle du forfait ?`] };
   if (!mine.length && client.status !== "active" && !v.confirm) return { done: false, confirm: [`${client.name} n'est pas un client actif dans Studio. Créer quand même la facture de son forfait ?`] };
   const id = freeId(invoices, "forfait", client.id, month), day = retainerDay(month, ctx.today);
-  const { row, existing } = await once(() => store.createInvoice({ id, type: "facture", client_id: client.id, issue_date: day, due_date: addDays(day, d.terms), lines: [{ id: `${v.id}-1`, label: `Forfait mensuel · ${monthLabel(month).toLowerCase()}`, qty: 1, unit_price: client.retainer, vat_pct: d.vat_pct }] }), () => store.invoice(id));
+  const { row, existing } = await once(() => store.createInvoice({ id, type: "facture", client_id: client.id, issue_date: day, due_date: addDays(day, d.terms), lines: [{ id: retainerLineId(v.id, month), label: `Forfait mensuel · ${monthLabel(month).toLowerCase()}`, qty: 1, unit_price: client.retainer, vat_pct: d.vat_pct }] }), () => store.invoice(id));
   return { done: true, piece: pieceRef(row), existing };
 }
 /** Clients au forfait sans facture ce mois-ci, prêts à passer à createRetainerInvoice. */
@@ -347,7 +347,12 @@ async function settle(store: FinanceStore, before: Invoice["status"], invoiceId:
   if (before !== "payee" && after.invoice.status === "payee") await ctx.journal?.("invoice.paid", after.invoice);
   return paidState(after);
 }
-/** Enregistre un paiement reçu (positif) ou un remboursement (négatif). Au-delà du reste dû : seulement confirmé. */
+/** Le même mouvement est déjà saisi (même montant, même jour) : la question à poser, ou null. `view` : la facture sans celui qu'on saisit. */
+function twinPayment(view: InvoiceView, amount: number, day: string): string | null {
+  const twin = view.receipts.find((r) => !r.implicit && cents(r.amount) === cents(amount) && r.paid_on === day);
+  return twin ? `Un ${amount < 0 ? "remboursement" : "paiement"} de ${eur(Math.abs(amount))} du ${fmt.dateLong(`${day}T12:00:00Z`)} est déjà saisi sur cette facture${twin.reference ? ` (référence ${twin.reference})` : ""}. C'en est un autre ?` : null;
+}
+/** Enregistre un paiement reçu (positif) ou un remboursement (négatif). Au-delà du reste dû, ou déjà saisi : seulement confirmé. */
 export async function addPayment(store: FinanceStore, v: In<typeof S.paymentSchema>, ctx: Ctx): Promise<Confirmable<{ payment_id: string; invoice: PaidState }>> {
   const same = (p: Payment) => { if (p.invoice_id !== v.invoice_id || cents(p.amount) !== cents(v.amount) || p.paid_on !== v.paid_on) throw refuse(REUSED); };
   const had = await store.payment(v.id);
@@ -356,12 +361,14 @@ export async function addPayment(store: FinanceStore, v: In<typeof S.paymentSche
   if (i.type !== "facture" || !isIssued(i)) throw new StoreError("payment_needs_issued_invoice");
   if (v.paid_on > ctx.today) throw refuse(FUTURE);
   const { error, confirm } = paymentCheck(view, v.amount); if (error) throw refuse(error);
-  if (confirm && !v.confirm) return { done: false, confirm: [confirm] };
+  const ask = [twinPayment(view, v.amount, v.paid_on), confirm].filter((x) => x !== null);
+  if (ask.length && !v.confirm) return { done: false, confirm: ask };
   const { row, existing } = await once(() => store.addPayment({ id: v.id, invoice_id: v.invoice_id, amount: v.amount, paid_on: v.paid_on, method: v.method, reference: v.reference ?? null, note: v.note ?? null }), () => store.payment(v.id));
   if (existing) same(row);
   // Deux personnes saisissent le même virement au même instant : chacune a vu la facture encore due. On relit après avoir
   // écrit ; si l'autre paiement a pris la place, celui-ci est retiré. Au pire les deux le sont, jamais l'argent compté deux fois.
-  if (!v.confirm && !existing && paymentCheck(await paidView(store, v.invoice_id, ctx.today, row.id), v.amount).confirm) {
+  const rest = v.confirm || existing ? null : await paidView(store, v.invoice_id, ctx.today, row.id);
+  if (rest && (paymentCheck(rest, v.amount).confirm || twinPayment(rest, v.amount, v.paid_on))) {
     await store.deletePayment(row.id).catch((e) => { if (!isCode(e, "payment_not_found")) throw e; });
     throw refuse("Un autre paiement vient d'être saisi sur cette facture, au même moment : celui-ci n'a pas été enregistré. Vérifie la liste avant de recommencer.");
   }
