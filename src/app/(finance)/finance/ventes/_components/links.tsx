@@ -26,7 +26,7 @@ function LinkForm({ prospectId, invoices, onClose }: { prospectId: string; invoi
   );
 }
 export function UnlinkInvoice({ id, name }: { id: string; name: string }) {
-  return <ActionButton variant="ghost" run={() => linkSale({ invoice_id: id, prospect_id: null })} success="Facture détachée" ask={{ title: `Détacher ${name} ?`, description: "La facture reste telle quelle. Elle ne compte simplement plus dans cette vente.", confirmLabel: "Détacher" }}>Détacher</ActionButton>;
+  return <ActionButton variant="ghost" run={() => linkSale({ invoice_id: id, prospect_id: null })} success="Facture détachée" ask={{ title: "Détacher de la vente ?", description: `${name} reste comme avant, mais ne compte plus dans cette vente.`, confirmLabel: "Détacher" }}>Détacher</ActionButton>;
 }
 
 type Clients = React.ComponentProps<typeof ClientField>["clients"];

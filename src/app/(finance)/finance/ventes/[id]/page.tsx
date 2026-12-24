@@ -7,7 +7,7 @@ import { InfoTip } from "@/components/shared/info-tip";
 import { PageHeader } from "@/components/ui/misc";
 import { pieceName, pieceState } from "@/lib/data/invoices";
 import { canWrite } from "@/lib/finance/access";
-import { buildLedger, saleView } from "@/lib/finance/calc";
+import { buildLedger, isIssued, saleView } from "@/lib/finance/calc";
 import { invoiceDefaults } from "@/lib/finance/operations";
 import { displayNumber } from "@/lib/finance/rules";
 import { requireFinance } from "@/lib/finance/session";
@@ -61,7 +61,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           <StatCard label="Signé HT" amount={sale.amount_ht} />
           <StatCard label="Facturé HT" info="Factures émises, avoirs déduits." {...figure(view, (v) => v.invoicedHt)} />
           <StatCard label="En brouillon HT" info="Factures préparées, pas encore émises." {...figure(view, (v) => v.draftHt)} />
-          <StatCard label="Reste à facturer HT" info="Montant signé, moins ce qui est facturé ou en brouillon." {...figure(view, (v) => (sale.amount_ht === null ? null : v.leftHt))} />
+          <StatCard label="À facturer HT" info="Montant signé, moins ce qui est facturé ou en brouillon." {...figure(view, (v) => (sale.amount_ht === null ? null : v.leftHt))} />
           <StatCard label="Encaissé TTC" info="Paiements reçus sur les factures de cette vente." {...figure(view, (v) => v.collectedTtc)} />
           <StatCard label="À encaisser TTC" info="Reste dû sur ses factures émises." {...figure(view, (v) => v.due)} />
         </StatGrid>
@@ -69,7 +69,7 @@ export default async function SalePage({ params }: { params: Promise<{ id: strin
           aside={bills && pieces.ok ? <><LinkInvoice prospectId={id} invoices={free} />{ready ? <CreateInvoices today={today} sale={{ prospect_id: id, name, client_id: sale.client_id, client_name: sale.client_name, left }} clients={pickable} base={base} byClient={byClient} /> : null}</> : null}
           columns={[
             { key: "n", head: "Pièce", className: "whitespace-nowrap", cell: (v) => pieceName(v.invoice) }, { key: "date", head: "Date", className: "whitespace-nowrap", cell: (v) => dateFr(v.invoice.issue_date) }, { key: "due", head: "Échéance", wide: true, className: "whitespace-nowrap", cell: (v) => (v.invoice.type === "facture" ? dateFr(v.invoice.due_date) : NONE) },
-            { key: "etat", head: "État", cell: (v) => <StatePill state={pieceState(v, ledger)} /> }, { key: "ht", head: "HT", align: "right", cell: (v) => euros(v.ht) }, { key: "ttc", head: "TTC", align: "right", cell: (v) => euros(v.ttc) }, { key: "reste", head: "Reste dû", align: "right", cell: (v) => (v.invoice.type === "facture" ? euros(v.due) : NONE) },
+            { key: "etat", head: "État", cell: (v) => <StatePill state={pieceState(v, ledger)} /> }, { key: "ht", head: "HT", align: "right", cell: (v) => euros(v.ht) }, { key: "ttc", head: "TTC", align: "right", cell: (v) => euros(v.ttc) }, { key: "reste", head: "Reste dû", align: "right", cell: (v) => (v.invoice.type === "facture" && isIssued(v.invoice) ? euros(v.due) : NONE) },
           ]}
           phone={(v) => ({ title: pieceName(v.invoice), sub: `${dateFr(v.invoice.issue_date)} · ${euros(v.ht)} HT`, value: euros(v.ttc), note: <StatePill state={pieceState(v, ledger)} /> })}
           action={bills && own.some((v) => v.invoice.status !== "annulee") ? (v) => (v.invoice.type !== "avoir" && v.invoice.status !== "annulee" ? <UnlinkInvoice id={v.invoice.id} name={pieceName(v.invoice)} /> : null) : undefined}

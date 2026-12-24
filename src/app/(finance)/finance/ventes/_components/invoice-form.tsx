@@ -41,11 +41,11 @@ function InvoiceForm({ sale, today, clients, base, byClient, onClose }: Props & 
   };
   return (
     <FormSheet open onOpenChange={(o) => { if (!o) onClose(); }} title="Créer la facture" description={sale.client_name ? `${sale.name} · au nom de ${sale.client_name}` : sale.name} action={a} submitLabel={count > 1 ? `Créer ${count} brouillons` : "Créer le brouillon"} onSubmit={send}>
-      {sale.client_id ? null : <ClientField label="Client à facturer" clients={clients} value={client} onChange={setClient} />}
+      {sale.client_id ? null : <ClientField label="Client à facturer" clients={clients} value={client} onChange={(v) => { a.clear(); setClient(v); }} />}
       <SegmentField label="Règlement" value={mode} onChange={setMode} options={[{ value: "une", label: "En une fois" }, { value: "plusieurs", label: "En plusieurs fois" }]} />
       {mode === "plusieurs" ? <SelectField label="Nombre d'échéances" value={parts} onChange={(v) => setParts(v || "2")} options={PARTS} /> : null}
       <div className="grid grid-cols-2 items-start gap-3">
-        <AmountField label="Total HT" value={total} onChange={setTotal} hint={`Reste ${euros(sale.left)}`} error={over ? `Plus que le reste : ${euros(sale.left)}` : null} />
+        <AmountField label="Total HT" value={total} onChange={(v) => { a.clear(); setTotal(v); }} hint={`Reste ${euros(sale.left)}`} error={over ? `Plus que le reste : ${euros(sale.left)}` : null} />
         <VatField value={rate} onChange={setRate} />
       </div>
       <TextField label="Désignation" value={label} onChange={setLabel} autoComplete="off" maxLength={300} />
@@ -55,7 +55,7 @@ function InvoiceForm({ sale, today, clients, base, byClient, onClose }: Props & 
           <ol className="divide-y divide-mk-line">
             {plan.map((x) => (
               <li key={x.rank} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[14px] tabular-nums">
-                <span className="min-w-0"><span className="block font-medium text-mk-strong">{count > 1 ? `${x.rank}/${count} · ` : ""}{dateFr(x.day)}</span><span className="block text-[13px] text-mk-sub">À payer avant le {dateFr(x.due)}</span></span>
+                <span className="min-w-0"><span className="block font-medium text-mk-strong">{count > 1 ? `${x.rank}/${count} · ` : ""}{dateFr(x.day)}</span><span className="block text-[13px] text-mk-sub">Échéance le {dateFr(x.due)}</span></span>
                 <span className="shrink-0 text-right"><span className="block font-medium text-mk-strong">{euros(x.amount)} HT</span><span className="block text-[13px] text-mk-sub">{euros(x.ttc)} TTC</span></span>
               </li>
             ))}

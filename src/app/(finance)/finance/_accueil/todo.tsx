@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import type { Profile } from "@/lib/data/types";
 import { draftsToIssue, monthLabel, recurringDue, retainersToInvoice, salesToInvoice, saleView, tally, type Ledger } from "@/lib/finance/calc";
+import { displayNumber } from "@/lib/finance/rules";
 import { ISSUER_REQUIRED, type Expense, type FinanceClient, type FinanceSettings, type Sale } from "@/lib/finance/types";
 import { euros, plural } from "../_lib/format";
 import { together, type Part } from "../_lib/part";
@@ -15,10 +16,11 @@ export interface TodoParts { today: string; pieces: Part<Ledger>; sales: Part<Sa
 export function tasks({ today, pieces, sales, expenses, clients, settings }: TodoParts, me: Pick<Profile, "role" | "permissions">): Task[] {
   const out: Task[] = [], month = today.slice(0, 7), one = (list: { invoice: { id: string } }[], href: string) => (list.length === 1 ? `/finance/factures/${list[0].invoice.id}` : href);
   if (pieces.ok) {
-    const { views } = pieces.data, late = views.filter((v) => v.state === "en_retard"), l = tally(late, (v) => v.due), drafts = draftsToIssue(pieces.data), d = tally(drafts, (v) => v.ttc), over = views.filter((v) => v.refund > 0), r = tally(over, (v) => v.refund);
+    const { views } = pieces.data, late = views.filter((v) => v.state === "en_retard"), l = tally(late, (v) => v.due), drafts = draftsToIssue(pieces.data), d = tally(drafts, (v) => v.ttc), over = views.filter((v) => v.refund > 0);
     if (l.count) out.push({ key: "late", icon: TriangleAlert, late: true, title: plural(l.count, "facture en retard", "factures en retard"), detail: `${euros(l.amount)} à relancer`, href: one(late, "/finance/factures?etat=en_retard"), module: "finance_factures" });
-    if (d.count) out.push({ key: "drafts", icon: FilePenLine, title: plural(d.count, "brouillon à émettre", "brouillons à émettre"), detail: `${euros(d.amount)} TTC`, href: one(drafts, "/finance/factures?etat=brouillon"), module: "finance_factures" });
-    if (r.count) out.push({ key: "over", icon: Undo2, title: plural(r.count, "trop-perçu", "trop-perçus"), detail: `${euros(r.amount)} à rembourser`, href: one(over, "/finance/factures?etat=payee"), module: "finance_factures" });
+    if (d.count) out.push({ key: "drafts", icon: FilePenLine, title: plural(d.count, "brouillon à émettre", "brouillons à émettre"), detail: `${euros(d.amount)} TTC · ${d.count > 1 ? "leur" : "sa"} date est arrivée`, href: one(drafts, "/finance/factures?etat=brouillon"), module: "finance_factures" });
+    // Rares, et sans filtre commun dans la liste des factures : une ligne chacun, qui ouvre la bonne facture.
+    for (const v of over) out.push({ key: `over-${v.invoice.id}`, icon: Undo2, title: `Trop-perçu sur ${displayNumber(v.invoice)}`, detail: `${euros(v.refund)} à rembourser`, href: `/finance/factures/${v.invoice.id}`, module: "finance_factures" });
   }
   const both = together<[Sale[], Ledger]>(sales, pieces);
   if (both.ok) {
@@ -29,12 +31,12 @@ export function tasks({ today, pieces, sales, expenses, clients, settings }: Tod
   }
   if (clients.ok && pieces.ok) {
     const left = tally(retainersToInvoice(clients.data, pieces.data.views.map((v) => v.invoice), month), (c) => c.retainer);
-    if (left.count) out.push({ key: "retainers", icon: Repeat, title: plural(left.count, "forfait à facturer", "forfaits à facturer"), detail: `${euros(left.amount)} HT · ${monthLabel(month)}`, href: "/finance/factures#forfaits", module: "finance_factures" });
+    if (left.count) out.push({ key: "retainers", icon: Repeat, title: plural(left.count, "forfait à facturer", "forfaits à facturer"), detail: `${euros(left.amount)} HT · ${monthLabel(month)}`, href: "/finance/factures", module: "finance_factures" });
   }
   if (expenses.ok) {
     const owed = expenses.data.filter((e) => e.status === "a_payer"), p = tally(owed, (e) => e.amount_ttc), past = owed.filter((e) => e.due_date && e.due_date < today).length, again = tally(recurringDue(expenses.data, today), (x) => x.last.amount_ttc);
-    if (p.count) out.push({ key: "pay", icon: Receipt, late: past > 0, title: plural(p.count, "dépense à payer", "dépenses à payer"), detail: `${euros(p.amount)} TTC${past ? ` · ${past} en retard` : ""}`, href: "/finance/depenses?statut=a_payer", module: "finance_depenses" });
-    if (again.count) out.push({ key: "again", icon: RefreshCw, title: plural(again.count, "dépense régulière à ressaisir", "dépenses régulières à ressaisir"), detail: `${euros(again.amount)} TTC`, href: "/finance/depenses#regulieres", module: "finance_depenses" });
+    if (p.count) out.push({ key: "pay", icon: Receipt, late: past > 0, title: plural(p.count, "dépense à payer", "dépenses à payer"), detail: `${euros(p.amount)} TTC${past ? ` · ${past} en retard` : ""}`, href: "/finance/depenses?p=tout&etat=a_payer", module: "finance_depenses" });
+    if (again.count) out.push({ key: "again", icon: RefreshCw, title: plural(again.count, "dépense régulière à ressaisir", "dépenses régulières à ressaisir"), detail: `${euros(again.amount)} TTC`, href: "/finance/depenses", module: "finance_depenses" });
   }
   if (settings.ok) {
     const missing = ISSUER_REQUIRED.filter((f) => !settings.data.issuer[f.key]);

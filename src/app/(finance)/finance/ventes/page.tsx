@@ -54,7 +54,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
         <PeriodNav period={p} today={today} all />
         <StatGrid>
           <StatCard label="Signé HT" info="Montant signé des ventes affichées ci-dessous, hors taxes. Une vente sans montant n'est pas comptée." {...figure(total, (t) => t.amountHt)} detail={total.ok ? (total.data.withoutAmount ? `${plural(total.data.withoutAmount, "vente")} sans montant` : plural(total.data.count, "vente")) : undefined} />
-          <StatCard label="Reste à facturer HT" info="Ce qui n'est ni facturé, ni préparé en brouillon, sur les ventes affichées." {...figure(total, (t) => t.leftHt)} detail={total.ok && total.data.draftHt ? `${euros(total.data.draftHt)} en brouillon` : undefined} />
+          <StatCard label="À facturer HT" info="Ce qui n'est ni facturé, ni préparé en brouillon, sur les ventes affichées." {...figure(total, (t) => t.leftHt)} detail={total.ok && total.data.draftHt ? `${euros(total.data.draftHt)} en brouillon` : undefined} />
           <StatCard label="Encaissé TTC" info="Paiements reçus à ce jour sur les factures de ces ventes." {...figure(total, (t) => t.collectedTtc)} />
           <StatCard label="À encaisser TTC" info="Reste dû aujourd'hui sur les factures déjà émises de ces ventes." {...figure(total, (t) => t.due)} />
         </StatGrid>
@@ -67,19 +67,19 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
           columns={[
             { key: "vente", head: "Vente", cell: (v) => saleName(v.sale) }, { key: "date", head: "Signée le", className: "whitespace-nowrap", cell: (v) => dateFr(v.sale.signed_at) }, { key: "closer", head: "Closer", wide: true, cell: (v) => v.sale.closer_name ?? NONE },
             { key: "ht", head: "Montant HT", align: "right", cell: (v) => euros(v.sale.amount_ht) }, { key: "facture", head: "Facturé HT", align: "right", cell: (v) => euros(v.invoicedHt) }, { key: "encaisse", head: "Encaissé TTC", align: "right", cell: (v) => euros(v.collectedTtc) },
-            { key: "reste", head: "Reste à facturer HT", align: "right", cell: (v) => (v.sale.amount_ht === null ? NONE : euros(v.leftHt)) }, { key: "etat", head: "État", cell: (v) => <StatePill state={saleStateOf(v)} /> },
+            { key: "reste", head: "À facturer HT", align: "right", cell: (v) => (v.sale.amount_ht === null ? NONE : euros(v.leftHt)) }, { key: "etat", head: "État", cell: (v) => <StatePill state={saleStateOf(v)} /> },
           ]}
           phone={(v) => ({ title: saleName(v.sale), sub: [dateFr(v.sale.signed_at), v.sale.closer_name].filter(Boolean).join(" · "), value: v.sale.amount_ht === null ? NONE : `${euros(v.sale.amount_ht)} HT`, note: <StatePill state={saleStateOf(v)} /> })}
           total={total.ok ? { label: plural(rows.length, "vente"), cells: { ht: euros(total.data.amountHt), facture: euros(total.data.invoicedHt), encaisse: euros(total.data.collectedTtc), reste: euros(total.data.leftHt) } } : undefined}
           filters={posed(params, ["etat", "closer", "q"])} empty={{ icon: Handshake, title: p ? "Aucune vente signée sur cette période" : "Aucune vente signée", description: p ? "Choisis une autre période, ou « Tout »." : "Une vente apparaît ici dès qu'un prospect est signé dans Marketing." }} />
-        <DataList label={`Par closer, ${periodTitle(p)}`} title={<>Par closer<InfoTip label={WHY} className="text-mk-sub" /></>} aside={verdict ? <p className="max-w-xl text-[14px] leading-5 text-mk-text tabular-nums">{verdict}</p> : <span className="inline-flex items-center gap-1.5 text-[14px] text-mk-sub">Déclaré dans les KPI : {NONE}<InfoTip label={nobody} /></span>}
+        <DataList label={`Par closer, ${periodTitle(p)}`} title={<span className="inline-flex items-center gap-2">Par closer<InfoTip label={WHY} className="text-mk-sub" /></span>} aside={verdict ? <p className="max-w-xl text-[14px] leading-5 text-mk-text tabular-nums">{verdict}</p> : <span className="inline-flex items-center gap-1.5 text-[14px] text-mk-sub">Déclaré dans les KPI : {NONE}<InfoTip label={nobody} /></span>}
           rows={team} rowKey={(r) => r.key} error={problem(both)}
           columns={[
             { key: "nom", head: "Closer", cell: (r) => r.name ?? "Sans closer" }, { key: "n", head: "Ventes", align: "right", cell: (r) => (r.sales ? r.sales.count : NONE) },
             { key: "signe", head: "Signé HT", align: "right", cell: (r) => euros(r.sales?.signedHt) }, { key: "facture", head: "Facturé HT", align: "right", cell: (r) => euros(r.sales?.invoicedHt) },
             { key: "recu", head: "Reçu TTC", align: "right", cell: (r) => euros(r.sales?.collectedTtc) }, { key: "dit", head: "Déclaré (KPI)", align: "right", cell: (r) => said(r, (x) => x.declared, euros) }, { key: "ecart", head: "Écart", align: "right", cell: (r) => said(r, (x) => x.gap, signed) },
           ]}
-          phone={(r) => ({ title: r.name ?? "Sans closer", sub: r.sales ? `${plural(r.sales.count, "vente")} · ${euros(r.sales.signedHt)} signés · ${euros(r.sales.invoicedHt)} facturés` : "Aucune vente dans Finance", value: `${euros(r.sales?.collectedTtc)} reçus`, note: <span className="text-[13px] text-mk-sub tabular-nums">{r.declared === null ? `Déclaré ${NONE}` : `Déclaré ${euros(r.declared)}`}</span> })}
+          phone={(r) => ({ title: r.name ?? "Sans closer", sub: r.sales ? `${plural(r.sales.count, "vente")} · ${euros(r.sales.signedHt)} signés · ${euros(r.sales.invoicedHt)} facturés` : "Aucune vente dans Finance", value: r.sales ? `${euros(r.sales.collectedTtc)} reçus` : NONE, note: <span className="text-[13px] text-mk-sub tabular-nums">{r.declared === null ? `Déclaré ${NONE}` : `Déclaré ${euros(r.declared)}`}</span> })}
           empty={{ icon: UsersRound, title: "Rien par closer sur cette période", description: "Ni vente signée, ni facture, ni paiement." }} />
         {declared.available && declared.warning ? <p className="text-[14px] text-mk-sub">{declared.warning}</p> : null}
       </div>
