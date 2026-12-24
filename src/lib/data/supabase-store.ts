@@ -764,8 +764,8 @@ export class SupabaseStore implements DataStore {
   async invoicePayments(opts?: { invoiceIds?: string[] }): Promise<InvoicePayment[]> {
     const ids = opts?.invoiceIds;
     if (ids && !ids.length) return [];
-    // Un compte client passe par une fonction qui ne rend que la date et le montant de ses propres factures.
-    if (!this.isAgency) {
+    // Un compte client passe par une fonction qui ne rend que la date et le montant de ses propres factures. L'agence et un comptable lisent la table, selon leurs droits.
+    if (this.session.profile.role === "client") {
       const mine = await allPages<Row>((from, to) => orNone(this.sb.rpc("my_invoice_payments").order("paid_on").order("amount").order("invoice_id").range(from, to)));
       return mine.filter((p) => !ids || ids.includes(p.invoice_id)).map((p) => ({ invoice_id: p.invoice_id, amount: Number(p.amount), paid_on: p.paid_on }));
     }

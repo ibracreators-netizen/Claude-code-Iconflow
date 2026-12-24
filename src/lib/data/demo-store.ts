@@ -2,7 +2,7 @@
  * DemoStore — implémentation en mémoire du DataStore.
  * Persisté dans globalThis le temps du processus (dev/preview). Reset au redémarrage.
  */
-import { isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
+import { canAccess, isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
 import { uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
@@ -555,12 +555,14 @@ export class DemoStore implements DataStore {
   async fileUrl() { return null; }
 
   // Facturation
+  /** Comme en base (0030) : l'agence et les pages de Finance qui montrent des factures lisent toutes les pièces ; un client, les siennes une fois émises. */
+  private get books() { return this.isAgency || (["finance_accueil", "finance_ventes", "finance_factures", "finance_encaissements", "finance_clients", "finance_exports"] as const).some((m) => canAccess(this.session.profile, m)); }
   async invoices(opts?: { clientId?: string }) {
-    let rows = this.visible(db().invoices as Array<Invoice & { client_id: string }>, opts?.clientId);
-    if (!this.isAgency) rows = rows.filter((i) => i.status !== "brouillon");
+    let rows = this.books ? db().invoices.filter((i) => !opts?.clientId || i.client_id === opts.clientId) : this.visible(db().invoices as Array<Invoice & { client_id: string }>, opts?.clientId);
+    if (!this.books) rows = rows.filter((i) => i.status !== "brouillon");
     return rows.sort((a, b) => b.issue_date.localeCompare(a.issue_date));
   }
-  async invoice(id: string) { const i = db().invoices.find((x) => x.id === id); if (!i) return null; this.scope(i.client_id); if (!this.isAgency && i.status === "brouillon") return null; return i; }
+  async invoice(id: string) { const i = db().invoices.find((x) => x.id === id); if (!i || this.books) return i ?? null; return i.client_id === this.myClient && i.status !== "brouillon" ? i : null; }
   async createInvoice(input: Parameters<DataStore["createInvoice"]>[0]) {
     this.agencyOnly();
     const lines = input.lines ?? [], refused = input.status && input.status !== "brouillon" ? issueError({ ...input, status: "brouillon", number: "", lines }) : null;
@@ -588,7 +590,7 @@ export class DemoStore implements DataStore {
   private paid(id: string) { return db().payments.some((p) => p.invoice_id === id); }
   async invoicePayments(opts?: { invoiceIds?: string[] }): Promise<InvoicePayment[]> {
     const mine = new Set((await this.invoices()).map((i) => i.id)), ids = opts?.invoiceIds;
-    return db().payments.filter((p) => mine.has(p.invoice_id) && (!ids || ids.includes(p.invoice_id))).map((p) => (this.isAgency ? p : { invoice_id: p.invoice_id, amount: p.amount, paid_on: p.paid_on }));
+    return db().payments.filter((p) => mine.has(p.invoice_id) && (!ids || ids.includes(p.invoice_id))).map((p) => (this.books ? p : { invoice_id: p.invoice_id, amount: p.amount, paid_on: p.paid_on }));
   }
 
   // Étapes du pipeline
