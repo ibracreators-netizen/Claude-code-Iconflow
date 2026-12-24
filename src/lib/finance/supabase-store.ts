@@ -53,7 +53,7 @@ export class SupabaseFinance implements FinanceStore {
     const { data, error } = await this.sb.from("finance_settings").select("value").eq("key", "schema").maybeSingle();
     // Table absente : la migration n'est pas passée. Toute autre erreur (réseau, accès) remonte : ce n'est pas « 0 ».
     if (error) { if (error.code === "42P01" || error.code === "PGRST205") return 0; throw fail(error); }
-    if (!data) throw new StoreError("forbidden_module", "42501"); // la ligne existe toujours : ne pas la voir, c'est ne pas y avoir droit
+    if (!data) throw new StoreError("forbidden_module"); // la ligne existe toujours : ne pas la voir, c'est ne pas y avoir droit
     return num(object(data.value).version);
   }
 
@@ -216,7 +216,7 @@ export class SupabaseFinance implements FinanceStore {
     const { data, error } = await this.sb.from("finance_settings").select("key,value");
     if (error) throw fail(error);
     const all = new Map((data ?? []).map((r) => [r.key as string, object(r.value)]));
-    if (!all.has("schema")) throw new StoreError("forbidden_module", "42501"); // même raison que schemaVersion()
+    if (!all.has("schema")) throw new StoreError("forbidden_module"); // même raison que schemaVersion()
     return { issuer: readIssuer(all.get("issuer")), prefs: readPrefs(all.get("prefs")), numbering: readNumbering(all.get("numbering")) };
   }
   async saveSettings<K extends keyof FinanceSettings>(key: K, value: FinanceSettings[K]): Promise<void> {

@@ -1,10 +1,21 @@
 /**
- * Vérification hors ligne d'IconFlow Finance (montants, états, encaissements, TVA, ventes, droits, exports).
+ * Vérification hors ligne d'IconFlow Finance : montants, états, encaissements, TVA, ventes, droits, identifiants, règles
+ * d'émission et d'avoir, puis des parcours complets sur la démo (les mêmes opérations que celles des actions).
  * Lancer : pnpm dlx tsx scripts/finance-selfcheck.ts
  */
+import { DEMO_IDS } from "../src/lib/data/demo-data";
+import { demoFinanceTables, resetDemoDb } from "../src/lib/data/demo-store";
 import { amounts, cents, round2, splitAmount } from "../src/lib/data/money";
-import { addDays, addMonths, buildLedger, collected, csv, dayOf, draftsToIssue, invoiced, invoiceView, outstanding, period, quoteState, recurringDue, retainersToInvoice, saleView, shiftPeriod, spent, vatReport } from "../src/lib/finance/calc";
-import { definitiveNumber, deleteError, displayNumber, editError, issueError, numberFor, paidPatch, reopenError } from "../src/lib/finance/rules";
+import type { Session } from "../src/lib/data/store";
+import { addDays, addMonths, buildLedger, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, saleView, shiftPeriod, spent, vatReport } from "../src/lib/finance/calc";
+import { samplePdf } from "../src/lib/finance/demo-seed";
+import { DemoFinance } from "../src/lib/finance/demo-store";
+import { FINANCE_ERRORS, financeError } from "../src/lib/finance/errors";
+import { checkBic, checkCompany, checkIban, checkSiren, checkSiret, checkVat, formatCompany, formatIban, frenchVat, type Check } from "../src/lib/finance/identifiers";
+import * as op from "../src/lib/finance/operations";
+import { cleanReceiptName, isReceiptPath, receiptExt, receiptProblem, sniffReceipt } from "../src/lib/finance/receipts";
+import { creditError, creditLines, creditRoom, datesError, definitiveNumber, deleteError, displayNumber, editError, holeError, issueError, issueWarnings, lastNumber, numberFor, paidPatch, reopenError } from "../src/lib/finance/rules";
+import * as S from "../src/lib/finance/schemas";
 import { DEFAULT_PREFS, type Expense, type FinanceClient, type FinanceInvoice, type Payment, type Sale } from "../src/lib/finance/types";
 import { canAccess, canAccessSpace, canManageAccount, homeFor, normalizePermissions, sanitizeFinancePermissions } from "../src/lib/permissions";
 
@@ -133,5 +144,233 @@ eq("seul l'administrateur gère un comptable", [canManageAccount({ id: "a", role
 /* Export */
 eq("CSV", csv([["Libellé", "Montant"], ["=SOMME(A1)", -1234.5], ["Dupont ; fils", 0.1], ['Dit "le"', null]]), '\uFEFFLibellé;Montant\r\n\'=SOMME(A1);-1234,5\r\n"Dupont ; fils";0,1\r\n"Dit ""le""";\r\n');
 
-console.log(`\n${pass} vérifications réussies, ${fail} échec${fail > 1 ? "s" : ""}.`);
-if (fail) process.exit(1);
+/* Dates d'émission et suite des numéros */
+const draft = (o: Partial<FinanceInvoice> = {}) => I("9", { number: "Brouillon-ab12cd34", status: "brouillon", ...o });
+eq("dates", [datesError(draft(), "2026-12-24", "2026-12-24"), datesError(draft(), "2026-02-30", "2026-03-30"), datesError(draft(), "2026-12-24", "2026-12-23"), datesError(draft({ number: "F-2026-0007" }), "2027-01-02", "2027-02-01")], [null, "invoice_bad_date", "invoice_bad_due", "invoice_year_locked"]);
+const issued = [I("a", { number: "F-2026-0041", issue_date: "2026-12-10" }), I("b", { number: "F-2026-0042", issue_date: "2026-12-20" }), I("c", { number: "D-2026-0009", type: "devis", issue_date: "2026-12-23" })];
+eq("date dans l'ordre : rien à confirmer", issueWarnings(draft(), "2026-12-20", issued, today), []);
+ok("date avant la dernière facture émise : à confirmer", issueWarnings(draft(), "2026-12-19", issued, today)[0]?.includes("F-2026-0042") === true, issueWarnings(draft(), "2026-12-19", issued, today));
+ok("date à venir : à confirmer", issueWarnings(draft(), "2026-12-26", issued, today).length === 1);
+eq("pièce reprise : comparée à ses voisines", [issueWarnings(draft({ number: "F-2026-0040" }), "2026-12-15", issued, today).length, issueWarnings(draft({ number: "F-2026-0040" }), "2026-12-05", issued, today).length], [1, 0]);
+eq("supprimer un brouillon numéroté : seulement le dernier de sa série", [holeError(draft({ number: "F-2026-0041" }), issued.map((x) => x.number)), holeError(draft({ number: "F-2026-0043" }), issued.map((x) => x.number)), holeError(draft(), issued.map((x) => x.number))], ["invoice_number_kept", null, null]);
+eq("dernier numéro d'une série", [lastNumber("facture", "2026", issued.map((x) => x.number)), lastNumber("avoir", "2026", issued.map((x) => x.number)), lastNumber("facture", "2025", issued.map((x) => x.number))], [42, 0, 0]);
+
+/* Avoirs */
+const twoRates = I("1", { lines: [line(33.33, 20, 3), line(10.01, 5.5)] }), partial = I("p", { type: "avoir", origin_id: "1", lines: creditLines(twoRates, [], 50, (n) => `x${n}`) });
+eq("avoir total : les lignes de la facture", creditLines(twoRates, [], null, (n) => `x${n}`).map((l) => [l.id, l.qty, l.unit_price, l.vat_pct]), [["x0", 3, 33.33, 20], ["x1", 1, 10.01, 5.5]]);
+eq("avoir partiel : réparti entre les taux, au centime", [amounts(partial.lines).ht, partial.lines.length], [50, 2]);
+const rest = I("r", { type: "avoir", origin_id: "1", lines: creditLines(twoRates, [partial], null, (n) => `y${n}`) });
+eq("avoir du solde : la facture ne vaut plus rien HT", creditRoom(twoRates, [partial, rest]).ht, 0);
+eq("avoir du solde accepté, un de plus refusé", [creditError(rest, twoRates, [partial]), creditError(I("z", { type: "avoir", lines: [line(1)] }), twoRates, [partial, rest])], [null, "credit_too_big"]);
+eq("avoir refusé", [creditError(partial, I("1", { status: "brouillon" }), []), creditError(I("p", { type: "avoir", client_id: "c2" }), twoRates, []), creditError(partial, null, []), issueError(draft({ type: "avoir", lines: [line(-10)] })), issueError(draft({ lines: [line(-10)] }))], ["credit_needs_invoice", "credit_wrong_client", "credit_needs_invoice", "credit_negative", "invoice_negative"]);
+
+/* Échéances, saisie d'un paiement ou d'une dépense */
+eq("échéances mensuelles à partir du 31", instalments(1000, 3, "2026-12-31"), [{ rank: 1, amount: 333.34, day: "2026-12-31" }, { rank: 2, amount: 333.33, day: "2027-01-31" }, { rank: 3, amount: 333.33, day: "2027-02-28" }]);
+const check = (view: ReturnType<typeof v>, amount: number) => { const r = paymentCheck(view, amount); return r.error ? "refusé" : r.confirm ? "à confirmer" : "oui"; };
+eq("paiement : reste exact, trop-perçu, remboursements", [check(v(I("1")), 1200), check(v(I("1")), 1200.01), check(v(I("1")), 0), check(v(I("1")), -10), check(over, -300), check(over, -301), check(over, -1201)], ["oui", "à confirmer", "refusé", "refusé", "oui", "à confirmer", "refusé"]);
+eq("marquée payée à la main : ses paiements la détaillent sans question", [check(hand, 1200), check(hand, 1201)], ["oui", "à confirmer"]);
+eq("TTC vers HT, HT vers TTC", [fromTtc(100, 20), fromHt(83.33, 20), fromTtc(-12, 20)], [{ ht: 83.33, tva: 16.67, ttc: 100 }, { ht: 83.33, tva: 16.67, ttc: 100 }, { ht: -10, tva: -2, ttc: -12 }]);
+eq("date d'un forfait", [retainerDay("2026-12", today), retainerDay("2027-01", today), retainerDay("2026-11", today)], [today, "2027-01-01", "2026-11-30"]);
+
+/* Identifiants d'entreprise : seuls des numéros publics ou d'exemple */
+const value = (c: Check) => (c.ok ? c.value : null);
+eq("SIREN", [value(checkSiren("732 829 320")), value(checkSiren("732829321")), value(checkSiren("73282932")), value(checkSiren(""))], ["732829320", null, null, ""]);
+eq("SIRET", [value(checkSiret("732 829 320 00074")), value(checkSiret("73282932000075"))], ["73282932000074", null]);
+eq("SIRET de La Poste : siège (Luhn) et bureau (somme multiple de 5)", [value(checkSiret("35600000000048")), value(checkSiret("35600000049837")), value(checkSiret("35600000049838"))], ["35600000000048", "35600000049837", null]);
+eq("numéro d'un client : SIREN ou SIRET", [value(checkCompany("732829320")), value(checkCompany("73282932000074")), value(checkCompany("7328293200")), value(checkCompany("CHE-123"))], ["732829320", "73282932000074", null, null]);
+eq("TVA française : clé et SIREN", [frenchVat("732829320"), value(checkVat("FR 44 732829320")), value(checkVat("FR45732829320")), value(checkVat("44732829320"))], ["FR44732829320", "FR44732829320", null, null]);
+eq("TVA : cohérente avec le SIREN ou le SIRET", [value(checkVat("FR44732829320", "73282932000074")), value(checkVat("FR44732829320", "123456782"))], ["FR44732829320", null]);
+eq("TVA étrangère : acceptée sans contrôle de clé", [value(checkVat("DE 123456789", "732829320")), value(checkVat("BE0123456789")), value(checkVat("DE"))], ["DE123456789", "BE0123456789", null]);
+eq("IBAN (exemples publics de la norme)", [value(checkIban("FR14 2004 1010 0505 0001 3M02 606")), value(checkIban("FR1420041010050500013M02607")), value(checkIban("DE89 3704 0044 0532 0130 00")), value(checkIban("FR14 2004"))], ["FR1420041010050500013M02606", null, "DE89370400440532013000", null]);
+eq("BIC", [value(checkBic("abcdfrpp")), value(checkBic("ABCDFRPPXXX")), value(checkBic("ABCDFRP"))], ["ABCDFRPP", "ABCDFRPPXXX", null]);
+eq("affichage", [formatCompany("73282932000074"), formatCompany("732829320"), formatIban("FR1420041010050500013M02606")], ["732 829 320 00074", "732 829 320", "FR14 2004 1010 0505 0001 3M02 606"]);
+
+/* Justificatifs */
+const pdf = samplePdf("Essai (été)");
+eq("type lu dans le fichier", [sniffReceipt(pdf), sniffReceipt(new TextEncoder().encode("<html>%PDF")), sniffReceipt(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), sniffReceipt(new Uint8Array(3))], ["pdf", null, "jpg", null]);
+eq("type annoncé", [receiptExt({ name: "a.HEIC", type: "" }), receiptExt({ name: "a.pdf", type: "text/html" }), receiptExt({ name: "photo.jpeg", type: "image/jpeg" })], ["heic", null, "jpg"]);
+ok("taille et format refusés", receiptProblem({ name: "a.pdf", type: "application/pdf", size: 0 }) !== null && receiptProblem({ name: "a.pdf", type: "application/pdf", size: 16 * 1024 * 1024 }) !== null && receiptProblem({ name: "a.zip", type: "application/zip", size: 10 }) !== null && receiptProblem({ name: "a.pdf", type: "application/pdf", size: 10 }) === null);
+eq("nom d'origine nettoyé", [cleanReceiptName("../../etc/Reçu : été\u202E 2026.PDF", "pdf"), cleanReceiptName("C:\\Temp\\ticket.jpeg", "jpg"), cleanReceiptName(".pdf", "pdf")], ["Reçu été 2026.pdf", "ticket.jpg", "justificatif.pdf"]);
+eq("chemin : un seul endroit possible", [isReceiptPath("receipts/2026/00000000-0000-4000-8000-000000000001.pdf"), isReceiptPath("receipts/2026/../../x.pdf"), isReceiptPath("autre/2026/00000000-0000-4000-8000-000000000001.pdf")], [true, false, false]);
+
+/* Saisie */
+eq("montants écrits à la main", ["1 500,50", "1\u202F500,50 €", "1500.5", "1.500,50", "−12", "1.500", "abc", ""].map(S.parseAmount), [1500.5, 1500.5, 1500.5, 1500.5, -12, null, null, null]);
+const says = (f: () => unknown): string => { try { f(); return "accepté"; } catch (e) { return (e as Error).message; } };
+const pay0 = { id: "7f3b2d1c-1c1d-4e5f-8a9b-0c1d2e3f4a5b", invoice_id: "i-1", amount: "10", paid_on: "2026-12-24", method: "carte" };
+eq("messages de saisie", [says(() => S.parse(S.paymentSchema, pay0)), says(() => S.parse(S.paymentSchema, { ...pay0, amount: "" })), says(() => S.parse(S.paymentSchema, { ...pay0, paid_on: "2026-02-30" })), says(() => S.parse(S.paymentSchema, { ...pay0, method: "constructor" })), says(() => S.parse(S.paymentSchema, null))],
+  ["accepté", "Saisis le montant reçu.", "Cette date n'est pas valide.", "Choisis un moyen de paiement.", "La saisie n'est pas complète : vérifie les champs, puis recommence."]);
+ok("la ligne en cause est nommée", says(() => S.parse(S.draftSchema, { id: pay0.id, type: "facture", client_id: "c", lines: [{ label: "A", qty: 1, unit_price: 1, vat_pct: 20 }, { label: "B", qty: 1, unit_price: "x", vat_pct: 20 }] })).startsWith("Ligne 2 : "));
+ok("un message technique n'arrive jamais à l'écran", String((financeError({ message: 'new row violates row-level security policy for table "invoices"', code: "42501" }) as Error).message) === "Ton compte n'a pas le droit de faire cette modification.");
+ok("chaque code a son message", ["changed", "invoice_locked", "forbidden_module", "sale_not_found", "credit_too_big"].every((c) => FINANCE_ERRORS[c]?.length > 10));
+
+/* ─── Parcours complets sur la démo ─── */
+const now = dayOf(new Date()), uuid = () => globalThis.crypto.randomUUID();
+const account = (permissions: string[] | null, role: "agency" | "finance" = "finance", id = "comptable"): Session => ({ user: { id, email: `${id}@demo.invalid` }, demo: true, profile: { id, role, client_id: null, display_name: "Compte d'essai", email: null, avatar_url: null, title: null, permissions, disabled_at: null, invited_by: null, created_at: "2026-01-01T00:00:00Z" } });
+/** Ce que l'opération refuse : le message montré à l'écran, ou « accepté ». */
+const refusal = async (f: () => Promise<unknown>): Promise<string> => { try { await f(); return "accepté"; } catch (e) { return ((e as Error).message in FINANCE_ERRORS ? (e as Error).message : (financeError(e) as Error).message); } };
+
+async function flows() {
+  resetDemoDb();
+  const admin = new DemoFinance(account(null, "agency", DEMO_IDS.ibra)), log: string[] = [], ctx: op.Ctx = { today: now, journal: async (kind, i) => { log.push(`${kind} ${i.number}`); } };
+  const state = async (id: string) => { const view = invoiceView((await admin.invoice(id))!, await admin.payments({ invoiceId: id }), await admin.invoices({ originId: id }), now); return [view.state, view.paid, view.due]; };
+
+  /* Données d'essai : cohérentes entre elles et avec Studio */
+  const [seedInvoices, seedPayments, seedSales, seedExpenses, seedClients] = await Promise.all([admin.invoices(), admin.payments(), admin.sales(), admin.expenses(), admin.clients()]);
+  const seed = buildLedger(seedInvoices, seedPayments, now), names = seedInvoices.map((i) => i.number);
+  eq("démo : numéros uniques", new Set(names).size, names.length);
+  ok("démo : chaque paiement a sa facture, chaque facture son client", seedPayments.every((p) => seed.byId.has(p.invoice_id)) && seedInvoices.every((i) => seedClients.some((c) => c.id === i.client_id)));
+  ok("démo : aucun trop-perçu, chaque « payée » l'est vraiment", seed.views.every((x) => x.refund === 0 && (x.invoice.type !== "facture" || x.invoice.status !== "payee" || x.due === 0)), seed.views.filter((x) => x.refund).map((x) => x.invoice.number));
+  const states = new Set(seed.views.filter((x) => x.invoice.type === "facture").map((x) => x.state)), sales = seedSales.map((x) => saleView(x, seed).state);
+  ok("démo : une facture dans chaque état utile", (["brouillon", "envoyee", "partielle", "en_retard", "payee"] as const).every((x) => states.has(x)), [...states]);
+  ok("démo : une vente dans chaque état", (["sans_montant", "a_facturer", "en_cours", "encaissee"] as const).every((x) => sales.includes(x)), sales);
+  ok("démo : une dépense régulière à ressaisir, une autoliquidée, une à payer", recurringDue(seedExpenses, now).length > 0 && seedExpenses.some((e) => e.reverse_charge && e.vat_amount === 0) && seedExpenses.some((e) => e.status === "a_payer"));
+  const { issuer } = await admin.settings();
+  ok("démo : émetteur en partie rempli, sans IBAN ni SIRET", issuer.legal_name !== "" && issuer.iban === "" && issuer.siret === "");
+  ok("démo : Studio voit les mêmes factures", demoFinanceTables().invoices.length === seedInvoices.length);
+
+  /* Brouillon → émission → acompte → solde → paiement retiré → avoir */
+  const id = uuid(), create = { id, type: "facture" as const, client_id: DEMO_IDS.lashea, prospect_id: undefined, notes: undefined };
+  const made = await op.createDraft(admin, create, ctx), again = await op.createDraft(admin, create, ctx);
+  eq("brouillon : numéro provisoire, délai du client (15 jours)", [made.piece.number, made.piece.status, made.piece.due_date, made.existing], ["Brouillon", "brouillon", addDays(now, 15), false]);
+  eq("double clic : le même brouillon", [again.piece.id, again.existing, (await admin.invoices()).length], [id, true, seedInvoices.length + 1]);
+  eq("vide : pas d'émission", await refusal(() => op.issueInvoice(admin, { id, updated_at: made.piece.updated_at, issue_date: now, due_date: now }, ctx)), "invoice_no_line");
+  const saved = await op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: made.piece.updated_at, lines: [{ label: "Sprint", qty: 2, unit_price: "500", vat_pct: 20 }], notes: " Merci. " }));
+  eq("brouillon enregistré", [(await admin.invoice(id))!.lines.length, (await admin.invoice(id))!.notes], [1, "Merci."]);
+  eq("fiche périmée : rien n'est écrit", [await refusal(() => op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: made.piece.updated_at, notes: "x" }))), (await admin.invoice(id))!.notes], ["changed", "Merci."]);
+  const late = await op.issueInvoice(admin, { id, updated_at: saved.piece.updated_at, issue_date: addDays(now, -60), due_date: now }, ctx);
+  ok("date plus ancienne que la dernière émise : question, rien n'est fait", !late.done && late.confirm.length === 1 && (await admin.invoice(id))!.status === "brouillon", late);
+  const sent = await op.issueInvoice(admin, { id, updated_at: saved.piece.updated_at, issue_date: now, due_date: addDays(now, 10) }, ctx);
+  if (!sent.done) throw new Error("émission non faite");
+  eq("émise : numéro à la suite, journal de Studio", [sent.piece.number, sent.piece.status, log.at(-1)], [definitiveNumber("facture", now, names), "envoyee", `invoice.sent ${sent.piece.number}`]);
+  eq("émise deux fois : la même", [(await op.issueInvoice(admin, { id, updated_at: saved.piece.updated_at, issue_date: now, due_date: addDays(now, 10) }, ctx)).done, log.length], [true, 1]);
+  eq("émise : contenu figé", [await refusal(() => op.saveDraft(admin, S.parse(S.saveDraftSchema, { id, updated_at: sent.piece.updated_at, notes: "x" }))), await refusal(() => op.deleteDraft(admin, { id }))], ["invoice_locked", "invoice_locked"]);
+  const pay = (amount: number, over: Record<string, unknown> = {}) => op.addPayment(admin, S.parse(S.paymentSchema, { id: uuid(), invoice_id: id, amount, paid_on: now, method: "virement", ...over }), ctx);
+  const first = await pay(400); if (!first.done) throw new Error("acompte non saisi");
+  eq("acompte", [first.invoice.state, first.invoice.paid, first.invoice.due, (await admin.invoice(id))!.status], ["partielle", 400, 800, "envoyee"]);
+  const tooMuch = await pay(900);
+  ok("au-delà du reste dû : question, rien n'est écrit", !tooMuch.done && (await admin.payments({ invoiceId: id })).length === 1, tooMuch);
+  const twice = uuid(), balance = await pay(800, { id: twice }), same = await pay(800, { id: twice });
+  if (!balance.done || !same.done) throw new Error("solde non saisi");
+  eq("solde : payée, journal, double clic sans doublon", [balance.invoice.state, balance.invoice.due, (await admin.invoice(id))!.status, (await admin.payments({ invoiceId: id })).length, log.at(-1), log.length], ["payee", 0, "payee", 2, `invoice.paid ${sent.piece.number}`, 2]);
+  ok("même identifiant, autre montant : refusé", (await refusal(() => pay(1, { id: twice }))).startsWith("Ce formulaire a déjà servi"));
+  ok("paiement à venir : refusé", (await refusal(() => pay(1, { paid_on: addDays(now, 3) }))).includes("à venir"));
+  eq("payée : ni brouillon, ni suppression", [await refusal(() => op.reopenInvoice(admin, { id })), await refusal(() => op.undoManualPaid(admin, { id }, ctx))].map((x) => x.slice(0, 14)), ["invoice_locked", "Cette facture "]);
+  const removed = await op.removePayment(admin, { id: twice }, ctx), gone = await op.removePayment(admin, { id: twice }, ctx);
+  eq("paiement retiré : la facture se rouvre", [removed.invoice?.state, removed.invoice?.due, (await admin.invoice(id))!.status, (await admin.invoice(id))!.paid_at, gone.invoice], ["partielle", 800, "envoyee", null, null]);
+  eq("avec un paiement : pas de retour en brouillon", await refusal(() => op.reopenInvoice(admin, { id })), "invoice_has_payments");
+  const edited = await op.updatePayment(admin, S.parse(S.updatePaymentSchema, { id: first.payment_id, seen: { amount: 400, paid_on: now }, amount: 500, reference: "VIR 1" }), ctx);
+  eq("paiement corrigé", edited.done ? [edited.invoice.paid, edited.invoice.due] : edited, [500, 700]);
+  eq("paiement corrigé depuis une fiche périmée", await refusal(() => op.updatePayment(admin, S.parse(S.updatePaymentSchema, { id: first.payment_id, seen: { amount: 400, paid_on: now }, amount: 300 }), ctx)), "changed");
+  const credited = await op.createCreditNote(admin, { invoice_id: id, amount_ht: 100, notes: undefined }, ctx), second = await op.createCreditNote(admin, { invoice_id: id, amount_ht: null, notes: undefined }, ctx);
+  eq("avoir partiel en brouillon, un seul à la fois, sans effet", [credited.existing, second.existing, second.piece.id === credited.piece.id, await state(id)], [false, true, true, ["partielle", 500, 700]]);
+  const creditSent = await op.issueInvoice(admin, { id: credited.piece.id, updated_at: credited.piece.updated_at, issue_date: now, due_date: now }, ctx);
+  eq("avoir émis : il compte en moins", [creditSent.done && creditSent.piece.number.startsWith("A-"), await state(id)], [true, ["partielle", 500, 580]]);
+  ok("avoir trop grand : refusé", (await refusal(() => op.createCreditNote(admin, { invoice_id: id, amount_ht: 901, notes: undefined }, ctx))).includes("900,00"));
+  const total = await op.createCreditNote(admin, { invoice_id: id, notes: undefined }, ctx), totalSent = await op.issueInvoice(admin, { id: total.piece.id, updated_at: total.piece.updated_at, issue_date: now, due_date: now }, ctx);
+  const after = invoiceView((await admin.invoice(id))!, await admin.payments({ invoiceId: id }), await admin.invoices({ originId: id }), now);
+  eq("avoir du solde : annulée par avoir, reçu à rembourser", [totalSent.done, after.state, after.due, after.refund], [true, "creditee", 0, 500]);
+  eq("remboursement : tout est soldé", await (async () => { const r = await pay(-500); return r.done ? [r.invoice.state, r.invoice.paid, r.invoice.refund] : r; })(), ["creditee", 0, 0]);
+  ok("plus rien à annuler", (await refusal(() => op.createCreditNote(admin, { invoice_id: id, notes: undefined }, ctx))).includes("entièrement annulée"));
+
+  /* Retour en brouillon, suppression, copie */
+  const copyId = uuid(), copied = await op.duplicateInvoice(admin, { id, new_id: copyId }, ctx);
+  eq("copie : brouillon du jour, sans la vente ni les paiements", [copied.piece.status, copied.piece.issue_date, (await admin.invoice(copyId))!.prospect_id, (await op.duplicateInvoice(admin, { id, new_id: copyId }, ctx)).existing], ["brouillon", now, null, true]);
+  const c1 = await op.issueInvoice(admin, { id: copyId, updated_at: copied.piece.updated_at, issue_date: now, due_date: now }, ctx); if (!c1.done) throw new Error("copie non émise");
+  const back = await op.reopenInvoice(admin, { id: copyId });
+  eq("repassée en brouillon : elle garde son numéro", [back.piece.status, back.piece.number], ["brouillon", c1.piece.number]);
+  const other = uuid(); await op.createDraft(admin, { ...create, id: other, lines: [{ id: "x", label: "Autre", qty: 1, unit_price: 10, vat_pct: 20 }] }, ctx);
+  const o1 = await op.issueInvoice(admin, { id: other, updated_at: (await admin.invoice(other))!.updated_at, issue_date: now, due_date: now }, ctx);
+  eq("un numéro suivant existe : supprimer laisserait un trou", [o1.done && o1.piece.number > c1.piece.number, await refusal(() => op.deleteDraft(admin, { id: copyId }))], [true, "invoice_number_kept"]);
+  await op.reopenInvoice(admin, { id: other }); await op.deleteDraft(admin, { id: other });
+  eq("dernier numéro : la suppression passe, deux fois aussi", [await admin.invoice(other), await op.deleteDraft(admin, { id: other })], [null, { id: other }]);
+
+  /* Vente signée en trois parts */
+  const target = seedSales.find((x) => x.client_id && saleView(x, seed).state === "a_facturer")!, form = uuid(), left = target.amount_ht!;
+  const bill = (o: Record<string, unknown> = {}) => op.createSaleInvoices(admin, S.parse(S.saleInvoicesSchema, { id: form, prospect_id: target.prospect_id, parts: 3, first_date: "2026-12-31", label: "Creative Sprint", seen_left: left, ...o }), ctx);
+  const before = (await admin.invoices()).length, three = await bill(), repeat = await bill();
+  const threePieces = await Promise.all(three.pieces.map(async (x) => (await admin.invoice(x.id))!));
+  eq("trois brouillons datés, au centime, reliés à la vente", [threePieces.map((i) => i.issue_date), round2(threePieces.reduce((a, i) => a + amounts(i.lines).ht, 0)), threePieces.every((i) => i.status === "brouillon" && i.prospect_id === target.prospect_id && i.client_id === target.client_id), threePieces[1].lines[0].label], [["2026-12-31", "2027-01-31", "2027-02-28"], left, true, "Creative Sprint · échéance 2/3"]);
+  eq("double clic : les mêmes trois factures", [repeat.existing, repeat.pieces.map((x) => x.id), (await admin.invoices()).length], [true, three.pieces.map((x) => x.id), before + 3]);
+  ok("autre personne, même vente : refusé", (await refusal(() => bill({ id: uuid() }))).includes("déjà préparé ou facturé"));
+  await op.deleteDraft(admin, { id: three.pieces[2].id });
+  const third = round2(amounts(threePieces[2].lines).ht);
+  ok("page périmée : refusé, avec le vrai reste", (await refusal(() => bill({ id: uuid() }))).includes("a changé"));
+  ok("au-delà du reste : refusé", (await refusal(() => bill({ id: uuid(), seen_left: third, total_ht: third + 0.01, parts: 1 }))).includes("le dépasse"));
+  eq("le reste se facture", (await bill({ id: uuid(), seen_left: third, parts: 1 })).total_ht, third);
+  const twoAtOnce = async () => { // deux personnes au même instant, sur une vente encore vierge
+    resetDemoDb(); const r = await Promise.allSettled([bill({ id: uuid() }), bill({ id: uuid(), parts: 2 })]);
+    return [r.filter((x) => x.status === "fulfilled").length, saleView(target, buildLedger(await admin.invoices(), [], now)).leftHt];
+  };
+  eq("deux personnes en même temps : une seule passe", await twoAtOnce(), [1, 0]);
+  resetDemoDb();
+  const noClient = seedSales.find((x) => x.client_id === null && x.amount_ht)!, noAmount = seedSales.find((x) => x.amount_ht === null)!;
+  eq("vente sans client, sans montant", [(await refusal(() => bill({ prospect_id: noClient.prospect_id, seen_left: noClient.amount_ht }))).includes("choisis le client"), (await refusal(() => bill({ prospect_id: noAmount.prospect_id, seen_left: 0 }))).includes("dans Marketing")], [true, true]);
+  eq("le client choisi suffit", (await bill({ prospect_id: noClient.prospect_id, seen_left: noClient.amount_ht, client_id: DEMO_IDS.vexa, parts: 1 })).pieces.length, 1);
+  const linked = await op.linkSale(admin, { invoice_id: "i-8", prospect_id: target.prospect_id }, ctx);
+  ok("relier une facture existante : avertit si la vente est dépassée", linked.warning !== null && (await op.linkSale(admin, { invoice_id: "i-8", prospect_id: null }, ctx)).warning === null, linked);
+  ok("relier au client d'une autre vente : refusé", (await refusal(() => op.linkSale(admin, { invoice_id: "i-1", prospect_id: target.prospect_id }, ctx))).includes("au nom de ce client"));
+  eq("relier une vente à son client de Studio", [(await op.linkSaleClient(admin, { prospect_id: noAmount.prospect_id, client_id: DEMO_IDS.vexa })).client_id, (await admin.sales()).find((x) => x.prospect_id === noAmount.prospect_id)!.client_id], [DEMO_IDS.vexa, DEMO_IDS.vexa]);
+  ok("sauf si ses factures sont au nom d'un autre", (await refusal(() => op.linkSaleClient(admin, { prospect_id: noClient.prospect_id, client_id: DEMO_IDS.nova }))).includes("autre client"));
+
+  /* Devis → facture */
+  eq("devis : refusé, remis en attente, accepté", [(await op.refuseQuote(admin, { id: "i-6" }, ctx)).piece.status, (await op.reopenQuote(admin, { id: "i-6" }, ctx)).piece.status, (await op.acceptQuote(admin, { id: "i-6" }, ctx)).piece.status], ["annulee", "envoyee", "payee"]);
+  const born = await op.quoteToInvoice(admin, { id: "i-6" }, ctx), bornAgain = await op.quoteToInvoice(admin, { id: "i-6" }, ctx), fromQuote = (await admin.invoice(born.piece.id))!, q = (await admin.invoice("i-6"))!;
+  eq("devis → facture : mêmes montants, une seule fois", [fromQuote.type, fromQuote.status, fromQuote.origin_id, amounts(fromQuote.lines).ttc === amounts(q.lines).ttc, bornAgain.existing, bornAgain.piece.id === born.piece.id, quoteState(q, [fromQuote], now)], ["facture", "brouillon", "i-6", true, true, true, "facture"]);
+  ok("devis facturé : il ne se refuse plus", (await refusal(() => op.refuseQuote(admin, { id: "i-6" }, ctx))).includes("déjà sa facture"));
+  await op.deleteDraft(admin, { id: born.piece.id });
+  eq("facture supprimée : le devis se facture de nouveau", (await op.quoteToInvoice(admin, { id: "i-6" }, ctx)).existing, false);
+
+  /* Forfait mensuel */
+  const month = addMonths(`${now.slice(0, 7)}-01`, 1).slice(0, 7), retainer = { id: uuid(), client_id: DEMO_IDS.nova, month }, r1 = await op.createRetainerInvoice(admin, retainer, ctx), r2 = await op.createRetainerInvoice(admin, retainer, ctx);
+  if (!r1.done || !r2.done) throw new Error("forfait non créé");
+  eq("forfait : brouillon du mois demandé, une seule fois", [r1.piece.issue_date, amounts((await admin.invoice(r1.piece.id))!.lines).ht, r2.existing, r2.piece.id === r1.piece.id], [`${month}-01`, seedClients.find((c) => c.id === DEMO_IDS.nova)!.retainer, true, true]);
+  const asked = await op.createRetainerInvoice(admin, { ...retainer, id: uuid() }, ctx), sure = { ...retainer, id: uuid(), confirm: true }, s1b = await op.createRetainerInvoice(admin, sure, ctx), s2b = await op.createRetainerInvoice(admin, sure, ctx);
+  eq("déjà une facture ce mois-ci : question, puis une seule de plus même en cliquant deux fois", [asked.done, s1b.done && !s1b.existing, s2b.done && s2b.existing, (await admin.invoices()).filter((i) => i.client_id === DEMO_IDS.nova && i.issue_date.startsWith(month)).length], [false, true, true, 2]);
+  ok("client sans forfait actif", !(await op.createRetainerInvoice(admin, { id: uuid(), client_id: DEMO_IDS.bloom }, ctx)).done && (await refusal(() => op.createRetainerInvoice(admin, { id: uuid(), client_id: DEMO_IDS.vexa }, ctx))).includes("archivé"));
+
+  /* Marquée payée à la main dans Studio */
+  eq("« payée » posé à la main se retire", await (async () => { const was = await state("i-8"), r = await op.undoManualPaid(admin, { id: "i-8" }, ctx); return [was[0], r.state, r.paid]; })(), ["payee", "en_retard", 0]);
+
+  /* Dépenses et justificatifs */
+  const cost = { id: uuid(), supplier: "Outil (essai)", category: "logiciels", expense_date: now, amount_ht: "49,90", vat_amount: "9,98", status: "payee", paid_on: now, method: "carte", recurrence: "mensuelle" };
+  const file = new File([pdf], "Facture été.pdf", { type: "application/pdf" }), up = await admin.uploadReceipt(file);
+  const spend = (o: Record<string, unknown> = {}) => op.createExpense(admin, S.parse(S.expenseSchema, { ...cost, ...o }), ctx), e1 = await spend({ receipt: up }), e2 = await spend({ receipt: up });
+  eq("dépense : TTC calculé, justificatif, double clic", [e1.expense.amount_ttc, e1.expense.receipt_name, e2.existing, e2.expense.id === e1.expense.id], [59.88, "Facture été.pdf", true, true]);
+  eq("dépenses refusées", await Promise.all([refusal(() => spend({ id: uuid(), paid_on: "" })), refusal(() => spend({ id: uuid(), reverse_charge: true })), refusal(() => spend({ id: uuid(), amount_ht: -10 })), refusal(() => spend({ id: uuid(), amount_ht: 0, vat_amount: 0 })), refusal(() => spend({ id: uuid(), receipt: up }))]).then((l) => l.map((x) => x.split(" ").slice(0, 2).join(" "))), ["Choisis la", "Un achat", "Le montant", "Saisis le", "Ce justificatif"]);
+  const wrong = await admin.uploadReceipt(new File([pdf], "x.pdf", { type: "application/pdf" }));
+  eq("fichier déguisé : refusé au dépôt", await refusal(() => admin.uploadReceipt(new File(["<script>"], "x.pdf", { type: "application/pdf" }))), "Ce fichier n'est pas accepté : dépose un PDF ou une photo (JPEG, PNG, WebP, HEIC).");
+  const swapped = await op.attachReceipt(admin, { expense_id: e1.expense.id, path: wrong.path, name: "Nouveau.pdf" });
+  eq("justificatif remplacé : l'ancien fichier est supprimé", [swapped.expense.receipt_path, await refusal(() => admin.receiptBytes(up.path))], [wrong.path, "receipt_not_found"]);
+  ok("justificatif ouvert", (await op.openReceipt(admin, { id: e1.expense.id })).url.startsWith("data:application/pdf;base64,"));
+  eq("un fichier rattaché ne se jette pas", [await op.discardReceipt(admin, { path: wrong.path }), (await op.discardReceipt(admin, { path: up.path })).removed], [{ removed: false }, true]);
+  const owed = await spend({ id: uuid(), supplier: "Monteur (essai)", status: "a_payer", paid_on: "", recurrence: "aucune" }), paid = await op.payExpense(admin, { id: owed.expense.id, paid_on: now }, ctx);
+  eq("marquée payée", [owed.expense.paid_on, paid.expense.status, paid.expense.paid_on], [null, "payee", now]);
+  const due = recurringDue(await admin.expenses(), now)[0], next1 = await op.repeatExpense(admin, { id: due.last.id }, ctx), next2 = await op.repeatExpense(admin, { id: due.last.id }, ctx);
+  eq("dépense régulière ressaisie une seule fois, à payer, sans justificatif", [next1.expense.expense_date, next1.expense.status, next1.expense.receipt_path, next1.existing, next2.existing, next2.expense.id === next1.expense.id], [due.next, "a_payer", null, false, true, true]);
+  await op.deleteExpense(admin, { id: e1.expense.id });
+  eq("dépense supprimée avec son fichier", [await admin.expense(e1.expense.id), await refusal(() => admin.receiptBytes(wrong.path)), await op.deleteExpense(admin, { id: e1.expense.id })], [null, "receipt_not_found", { id: e1.expense.id }]);
+
+  /* Coordonnées, émetteur, numérotation */
+  eq("coordonnées : TVA d'une autre entreprise refusée", (await refusal(() => op.saveClientBilling(admin, S.parse(S.billingSchema, { client_id: DEMO_IDS.lashea, vat_number: "FR44732829320" })))).includes("ne correspond pas au SIREN"), true);
+  const contact = await op.saveClientBilling(admin, S.parse(S.billingSchema, { client_id: DEMO_IDS.nova, address: "3 rue de l'Essai", siren: "732 829 320", vat_number: "" }));
+  eq("coordonnées : seuls les champs envoyés changent", [contact.legal_name, contact.address, contact.siren, contact.vat_number], ["NovaSkin SARL (exemple)", "3 rue de l'Essai", "732829320", null]);
+  eq("émetteur : seuls les champs envoyés changent", await (async () => { const x = await op.saveIssuer(admin, S.parse(S.issuerSchema, { siret: "73282932000074", phone: "" })); return [x.legal_name, x.siret, x.phone]; })(), ["IconFlow (exemple)", "73282932000074", ""]);
+  const year = now.slice(0, 4), top = lastNumber("facture", year, (await admin.invoices()).map((i) => i.number)), numbering = (nextNumber: number | null, confirm = false) => op.saveNumbering(admin, { type: "facture", year, next: nextNumber, confirm });
+  ok("numérotation : jamais en dessous du dernier donné", (await refusal(() => numbering(top))).includes(`au moins le ${top + 1}`));
+  eq("numérotation : un saut se confirme, puis s'applique", [(await numbering(top + 10)).done, (await numbering(top + 10, true)).done, await (async () => { const n = uuid(), p = await op.createDraft(admin, { ...create, id: n, lines: [{ id: "x", label: "Y", qty: 1, unit_price: 5, vat_pct: 20 }] }, ctx), r = await op.issueInvoice(admin, { id: n, updated_at: p.piece.updated_at, issue_date: now, due_date: now }, ctx); return r.done && r.piece.number; })()], [false, true, `F-${year}-${String(top + 10).padStart(4, "0")}`]);
+
+  /* Droits : un compte limité à une page n'a que ce que sa page demande */
+  resetDemoDb();
+  const only = (...m: string[]) => new DemoFinance(account(m)), cash = only("finance_encaissements"), sell = only("finance_ventes"), out = only("finance_exports"), member = new DemoFinance(account(["factures", "finance_factures"], "agency", DEMO_IDS.sarah));
+  const got = await op.addPayment(cash, S.parse(S.paymentSchema, { ...pay0, id: uuid(), invoice_id: "i-4", amount: 3600, paid_on: now }), ctx);
+  eq("encaissements seuls : le paiement passe et la facture devient payée", got.done ? [got.invoice.state, (await admin.invoice("i-4"))!.status] : got, ["payee", "payee"]);
+  eq("encaissements seuls : ni dépenses, ni nouvelle facture", [await refusal(() => cash.expenses()), await refusal(() => op.createDraft(cash, { ...create, id: uuid() }, ctx)), await refusal(() => cash.sales())], ["forbidden_module", "forbidden_module", "forbidden_module"]);
+  eq("ventes seules : lit les ventes, ne facture pas", [(await sell.sales()).length > 0, await refusal(() => sell.createInvoice({ type: "facture", client_id: DEMO_IDS.lashea })), await refusal(() => op.linkSaleClient(sell, { prospect_id: "vente-oree", client_id: DEMO_IDS.vexa }))], [true, "forbidden_module", "admin_only"]);
+  eq("exports seuls : lit les dépenses et les justificatifs, n'écrit rien", [(await out.expenses()).length > 0, await refusal(() => out.deleteExpense("fd-1")), await refusal(() => out.saveSettings("prefs", DEFAULT_PREFS)), await refusal(() => out.removeReceipt("receipts/2026/00000000-0000-4000-8000-000000000001.pdf"))], [true, "forbidden_module", "forbidden_module", "forbidden_module"]);
+  eq("membre limité de Studio : rien, même avec la clé", await Promise.all([refusal(() => member.invoices()), refusal(() => member.clients()), refusal(() => member.settings()), refusal(() => member.expenses())]), ["forbidden_module", "forbidden_module", "forbidden_module", "forbidden_module"]);
+}
+
+flows().catch((e) => { fail++; console.log("ÉCHEC parcours interrompu", e); }).then(() => {
+  console.log(`\n${pass} vérifications réussies, ${fail} échec${fail > 1 ? "s" : ""}.`);
+  if (fail) process.exit(1);
+});

@@ -46,8 +46,8 @@ export function receiptProblem(file: { name: string; type?: string | null; size:
 
 /** Nom d'origine, gardé pour l'affichage : sans chemin, sans caractère invisible ni réservé, 120 caractères au plus. */
 export function cleanReceiptName(name: string, ext: ReceiptExt): string {
-  const base = name.normalize("NFC").split(/[\\/]/).pop()!.replace(/[\p{Cc}\p{Cf}<>:"|?*]/gu, " ").replace(/\s+/g, " ").trim().replace(/^\.+/, "");
-  const stem = base.replace(/\.[a-z0-9]{2,5}$/i, "").trim().slice(0, 110).trim() || "justificatif";
+  const base = name.normalize("NFC").split(/[\\/]/).pop()!.replace(/[\p{Cc}\p{Cf}<>:"|?*]/gu, " ").replace(/\s+/g, " ").trim();
+  const stem = base.replace(/\.[a-z0-9]{2,5}$/i, "").replace(/^\.+/, "").trim().slice(0, 110).trim() || "justificatif";
   return `${stem}.${ext}`;
 }
 /** Chemin dans le bucket : le nom d'origine n'y figure pas, il ne peut donc ni être deviné ni en cacher un autre. */

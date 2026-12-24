@@ -31,10 +31,11 @@ export const FINANCE_WRITE = {
 export const canRead = (p: Rights, what: keyof typeof FINANCE_READ): boolean => FINANCE_READ[what].some((m) => canAccess(p, m));
 export const canWrite = (p: Rights, what: keyof typeof FINANCE_WRITE): boolean => FINANCE_WRITE[what].some((m) => canAccess(p, m));
 
-const refused = () => new StoreError("forbidden_module", "42501");
+/** Sans code Postgres : ce n'est pas une panne de la base, l'écran ne doit pas proposer d'appliquer une migration. */
+const refused = () => new StoreError("forbidden_module");
 export function assertRead(p: Rights, what: keyof typeof FINANCE_READ): void { if (!canRead(p, what)) throw refused(); }
 export function assertWrite(p: Rights, what: keyof typeof FINANCE_WRITE): void { if (!canWrite(p, what)) throw refused(); }
 /** Clients, membres et réglages : tout compte qui a au moins une page de Finance. */
 export function assertFinance(p: Rights): void { if (!canAccessSpace(p, "finance")) throw refused(); }
 /** Relier une vente à un client de Studio : réservé à l'administrateur, comme dans Marketing. */
-export function assertAdmin(p: Rights): void { if (!hasFullAccess(p)) throw new StoreError("admin_only", "42501"); }
+export function assertAdmin(p: Rights): void { if (!hasFullAccess(p)) throw new StoreError("admin_only"); }
