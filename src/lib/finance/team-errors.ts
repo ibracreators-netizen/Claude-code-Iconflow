@@ -66,7 +66,8 @@ export function financeAccountProblem(a: { id: string; role: string; client_id: 
 export function explainFinanceError(err: unknown, ctx: { redirect: string }): InviteProblem {
   const p = explainInviteError(err, ctx);
   if (p.code !== "base_pas_a_jour") return p;
-  return { ...p, title: /profiles_role_check/i.test(p.technical ?? "") ? "La base n'accepte pas encore les comptes Comptable." : "La base n'est pas à jour pour Finance.",
+  // Le nom du fichier suffit : le détail technique n'aiderait plus.
+  return { ...p, technical: null, title: /profiles_role_check/i.test(p.technical ?? "") ? "La base n'accepte pas encore les comptes Comptable." : "La base n'est pas à jour pour Finance.",
     help: `Il manque la migration ${FINANCE_MIGRATION} (dossier supabase/migrations). Une fois appliquée, réessaie. Aucun compte n'a été créé.` };
 }
 
