@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, BookOpenText, Clapperboard, ExternalLink, FileText, FolderOpen, MessageSquare, Plus, Receipt } from "lucide-react";
 import { requireAgency } from "@/lib/auth/session";
 import { allowedModules, hasFullAccess, type ModuleKey } from "@/lib/permissions";
+import { marketingOrigins } from "@/lib/marketing/studio-client-server";
 import { fmt } from "@/lib/utils";
 import { BRIEF_KIND, DOC_KIND, LIVRABLE_KIND, INVOICE_TYPE, SEGMENTS, computeKpis } from "@/lib/data/types";
 import { emptyLedger, invoiceLedger, pieceState } from "@/lib/data/invoices";
@@ -22,6 +23,7 @@ import { ContactsPanel } from "./contacts-panel";
 import { AvatarsPanel } from "./avatars-panel";
 import { SharesPanel } from "./shares-panel";
 import { ClientChart } from "./client-chart";
+import { MarketingOriginCard } from "./marketing-origin";
 import { StageBadge } from "../_components/stage-badge";
 import { daysAgoIso, weeklySeries } from "../../_lib/insights";
 
@@ -44,11 +46,11 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
   const client = await store.client(id);
   if (!client) notFound();
   const only = <T,>(ok: boolean, load: () => Promise<T[]>) => (ok ? load() : Promise.resolve([] as T[]));
-  const [management, contacts, briefs, livrables, documents, files, invoices, activity, messages, metrics, profiles, stages, avatars, shares] = await Promise.all([
+  const [management, contacts, briefs, livrables, documents, files, invoices, activity, messages, metrics, profiles, stages, avatars, shares, origins] = await Promise.all([
     store.management(), store.contacts(id), only(can("briefs"), () => store.briefs({ clientId: id, includeArchived: true })), only(can("livrables"), () => store.livrables({ clientId: id })),
     only(can("documents"), () => store.documents({ clientId: id })), only(can("fichiers"), () => store.files({ clientId: id })), can("factures") ? invoiceLedger(store, { clientId: id }) : emptyLedger(),
     store.activity({ clientId: id, limit: 30 }), only(can("messages"), () => store.messages(id, 5)), only(can("performance"), () => store.metrics({ clientId: id, from: daysAgoIso(90) })), store.profiles(),
-    store.stages(), store.avatars(id), store.shareLinks(id),
+    store.stages(), store.avatars(id), store.shareLinks(id), tab === "apercu" ? marketingOrigins(store.session, id) : Promise.resolve([]),
   ]);
   const firstStage = stages[0]?.key ?? "onboarding";
   const saved = management.find((m) => m.client_id === id);
@@ -135,6 +137,7 @@ export default async function ClientPage({ params, searchParams }: { params: Pro
                 </dl>
               </CardBody>
             </Card>
+            <MarketingOriginCard deals={origins} />
             <Card>
               <CardHeader title="Contacts" action={<Link href={href("contacts")} className="text-[13px] font-medium text-accent-2 hover:underline">Gérer</Link>} />
               <CardBody className="space-y-2">

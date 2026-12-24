@@ -61,6 +61,8 @@ export async function ensureStages(db: Db): Promise<Stage[]> {
   for (const s of DEFAULT_STAGES) await db.insert<Stage>(T.stages, { ...s, is_system: true, active: true });
   return listStages(db);
 }
+/** Affaire signée : l'issue de l'appel le dit, ou l'affaire est à une étape de type « gagné » (même règle que les indicateurs). */
+export const isSigned = (p: Pick<Prospect, "outcome" | "stage_id">, stages: Stage[]): boolean => p.outcome === "signe" || stages.some((s) => s.kind === "gagne" && s.id === p.stage_id);
 const slug = (name: string) => name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "etape";
 
 export async function createStage(db: Db, input: { name: string; kind?: StageKind }): Promise<Stage> {
@@ -244,10 +246,10 @@ export interface ProspectPatch {
   notes?: string | null; besoin?: string | null; budget?: string | null; next_action_at?: string | null; next_action_note?: string | null;
 }
 const CALL_RESULTS: CallResult[] = ["a_venir", "present", "absent", "annule", "reporte"], OUTCOMES: Outcome[] = ["signe", "non_signe", "en_reflexion"];
-const amount = (v: unknown): number | null => { if (v === null || v === undefined || v === "") return null; const n = typeof v === "number" ? v : Number(String(v).replace(/\s/g, "").replace(",", ".")); if (!Number.isFinite(n) || n < 0 || n > 1e9) throw new Error("Montant invalide."); return Math.round(n * 100) / 100; };
+export const amount = (v: unknown): number | null => { if (v === null || v === undefined || v === "") return null; const n = typeof v === "number" ? v : Number(String(v).replace(/\s/g, "").replace(",", ".")); if (!Number.isFinite(n) || n < 0 || n > 1e9) throw new Error("Montant invalide."); return Math.round(n * 100) / 100; };
 
-/** Met à jour l'affaire et écrit chaque changement dans la chronologie, avec son auteur. */
-export async function updateProspect(db: Db, id: string, patch: ProspectPatch, names: Record<string, string> = {}): Promise<{ before: Prospect; after: Prospect }> {
+/** Met à jour l'affaire et écrit chaque changement dans la chronologie, avec son auteur. `mark` : précision ajoutée à la ligne « appel ». */
+export async function updateProspect(db: Db, id: string, patch: ProspectPatch, names: Record<string, string> = {}, mark: Record<string, unknown> = {}): Promise<{ before: Prospect; after: Prospect }> {
   const before = await db.get<Prospect>(T.prospects, id); if (!before) throw new Error("Prospect introuvable.");
   const values: Record<string, unknown> = {};
   let stage: Stage | null = null, from: Stage | null = null;
@@ -269,7 +271,7 @@ export async function updateProspect(db: Db, id: string, patch: ProspectPatch, n
   if (stage) await logEvent(db, id, "etape", { de: from?.name ?? null, vers: stage.name, cle: stage.key });
   for (const [k, role] of [["setter_id", "setter"], ["closer_id", "closer"]] as const) if (k in values && before[k] !== after[k]) await logEvent(db, id, "attribution", { role, membre: after[k] ?? null, nom: who(after[k]), avant: who(before[k]) });
   if (("call_result" in values && before.call_result !== after.call_result) || ("outcome" in values && before.outcome !== after.outcome) || ("signed_amount" in values && before.signed_amount !== after.signed_amount) || ("call_note" in values && before.call_note !== after.call_note))
-    await logEvent(db, id, "appel", { resultat: after.call_result ?? null, issue: after.outcome ?? null, montant_signe_ht: after.signed_amount ?? null, note: after.call_note ? String(after.call_note).slice(0, 200) : null });
+    await logEvent(db, id, "appel", { resultat: after.call_result ?? null, issue: after.outcome ?? null, montant_signe_ht: after.signed_amount ?? null, note: after.call_note ? String(after.call_note).slice(0, 200) : null, ...mark });
   if (("value" in values && before.value !== after.value) || ("title" in values && before.title !== after.title)) await logEvent(db, id, "valeur", { valeur: after.value ?? null, titre: after.title ?? null });
   if (("besoin" in values && before.besoin !== after.besoin) || ("budget" in values && before.budget !== after.budget)) await logEvent(db, id, "qualification", { besoin: after.besoin ?? null, budget: after.budget ?? null });
   if (("next_action_at" in values && before.next_action_at !== after.next_action_at) || ("next_action_note" in values && before.next_action_note !== after.next_action_note)) await logEvent(db, id, "prochaine_action", { next_action_at: after.next_action_at ?? null, note: after.next_action_note ?? null });

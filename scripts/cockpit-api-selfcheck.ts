@@ -54,7 +54,7 @@ function makeCtx(opts: { store?: DataStore; tables?: MemoryTables; demo?: boolea
   const tables = opts.tables ?? {}, bag: Record<string, unknown> = {};
   return {
     account: { id: ADMIN, name: "Ibra" }, demo: opts.demo ?? true, appUrl: "https://studio.exemple.fr", now: opts.now ?? (() => new Date()), logError: opts.logError,
-    store: opts.store ?? new DemoStore(session, { via: VIA }),
+    store: opts.store ?? new DemoStore(session, { via: VIA }), studioStore: opts.store ? undefined : (via) => new DemoStore(session, { via }),
     db: withVia(new MemoryDb(tables, ADMIN, bag)), systemDb: new MemoryDb(tables, null, bag),
     members: async () => members, upcomingCalls: async () => [], timezone: async () => "Europe/Paris",
   };
@@ -330,6 +330,61 @@ async function main() {
   ok("PATCH /taches-marketing/{id} (faite)", r.status === 200 && r.json.data.statut === "faite" && !!r.json.data.faite_le);
   r = await call("GET", "/api/v1/prospects?etape=proposition");
   ok("GET /prospects filtré par étape", r.status === 200 && r.json.pagination.total === 1);
+
+  console.log("Prospect signé : client dans Studio");
+  {
+    const studioClients = async () => (await call("GET", "/api/v1/clients?archives=oui&limit=100")).json.pagination.total as number;
+    const before = await studioClients();
+    r = await call("GET", `/api/v1/prospects/${pid}`);
+    ok("fiche pas encore signée : client_studio vide (null)", r.status === 200 && r.json.data.client_studio === null);
+    r = await call("PATCH", `/api/v1/prospects/${pid}`, { issue: "signe", montant_signe: 4200 });
+    const linked = r.json?.data?.client_studio;
+    ok("PATCH « issue: signe » : client créé dans Studio, en Onboarding, rendu sur la fiche", r.status === 200 && r.json.data.etape_cle === "gagne" && r.json.data.montant_signe === 4200
+      && !!linked && Object.keys(linked).join() === "id,nom,etape" && linked.nom === "Paul Durand" && linked.etape === "onboarding" && await studioClients() === before + 1, r.text.slice(0, 300));
+    r = await call("GET", `/api/v1/clients/${linked.id}`);
+    ok("… le même client dans GET /clients/{id}", r.status === 200 && r.json.data.nom === "Paul Durand" && r.json.data.email_contact === "paul@exemple.fr" && r.json.data.segment === "autre" && r.json.data.etape === linked.etape, r.text.slice(0, 300));
+    r = await call("GET", `/api/v1/taches?client_id=${linked.id}`);
+    ok("… avec ses 4 tâches d'onboarding", r.status === 200 && r.json.pagination.total === 4);
+    const log = (await call("GET", "/api/v1/activite?limit=50")).json.data as Array<{ resume: string }>;
+    ok("… et le journal de Studio dit d'où il vient (closer, puis cockpit)", log.some((a) => a.resume === `Paul Durand créé · onboarding · via IconFlow Marketing (signé par Closer (essai)) · ${VIA}`), JSON.stringify(log.slice(0, 4)));
+    await call("PATCH", `/api/v1/prospects/${pid}`, { issue: "non_signe" });
+    r = await call("PATCH", `/api/v1/prospects/${pid}`, { issue: "signe" });
+    ok("signer à nouveau : même client, rien de plus", r.json.data.client_studio.id === linked.id && await studioClients() === before + 1);
+    r = await call("POST", "/api/v1/prospects", { nom: "Marie Martin", email: "PAUL@Exemple.fr", etape: "gagne" });
+    const other = r.json?.data;
+    ok("création directe à « gagne », même e-mail : issue « signe », relié au même client", r.status < 300 && other.id !== pid && other.issue === "signe" && other.client_studio?.id === linked.id && await studioClients() === before + 1, r.text.slice(0, 300));
+    r = await call("POST", "/api/v1/prospects", { nom: "Paul Durand", email: "autre@exemple.fr" });
+    const twin = r.json.data.id;
+    r = await call("PATCH", `/api/v1/prospects/${twin}`, { etape: "gagne" });
+    ok("étape « gagne », même nom et autre e-mail : signé, rien n'est deviné (client_studio null)", r.status === 200 && r.json.data.issue === "signe" && r.json.data.client_studio === null && await studioClients() === before + 1);
+    r = await call("POST", "/api/v1/prospects", { email: "sans.nom@exemple.fr", etape: "gagne" });
+    const nameless = r.json.data;
+    ok("sans nom ni entreprise : signé, aucun client créé", r.status === 201 && nameless.issue === "signe" && nameless.client_studio === null && await studioClients() === before + 1);
+    await call("PATCH", `/api/v1/contacts/${nameless.contact_id}`, { entreprise: "Maison Sans Nom" });
+    r = await call("GET", `/api/v1/prospects/${nameless.id}`);
+    ok("… l'entreprise ajoutée au contact : le client est créé", r.json.data.client_studio?.nom === "Maison Sans Nom" && await studioClients() === before + 2, r.text.slice(0, 300));
+    await ctx.store.deleteClient(r.json.data.client_studio.id);
+    r = await call("GET", `/api/v1/prospects/${nameless.id}`);
+    ok("client supprimé dans Studio : la fiche reste lisible, client_studio null", r.status === 200 && r.json.data.issue === "signe" && r.json.data.client_studio === null);
+    r = await call("PATCH", `/api/v1/prospects/${pid}`, { client_studio: null });
+    ok("client_studio en lecture seule : refusé à l'écriture", r.status === 400);
+    // Studio en panne : la signature passe, l'erreur est notée sans rien rendre à l'appelant.
+    const lines: string[] = [], down = makeCtx({ logError: (l) => lines.push(l) });
+    down.studioStore = () => new Proxy({} as DataStore, { get: (_t, k) => (k === "then" ? undefined : async () => { throw new Error("Studio injoignable"); }) });
+    d = deps({ authenticate: async () => down });
+    r = await call("POST", "/api/v1/prospects", { nom: "Panne Studio", email: "panne@exemple.fr", etape: "gagne", valeur: 100 });
+    ok("Studio en panne : la signature est enregistrée, l'erreur est notée côté serveur", r.status === 201 && r.json.data.issue === "signe" && r.json.data.client_studio === null && !r.text.includes("injoignable") && lines.some((l) => l.includes("Studio injoignable")), r.text.slice(0, 300));
+    // Réglage coupé : une proposition, aucun client.
+    const off2 = makeCtx();
+    await off2.systemDb.saveSetting("automations", { signed: { create_client: false } });
+    d = deps({ authenticate: async () => off2 });
+    r = await call("POST", "/api/v1/prospects", { nom: "Réglage Coupé", email: "coupe@exemple.fr", etape: "gagne" });
+    const waiting = await off2.systemDb.list<{ prospect_id: string; status: string }>("marketing_client_proposals");
+    ok("réglage désactivé : une proposition en attente, aucun client", r.status === 201 && r.json.data.client_studio === null && waiting.length === 1 && waiting[0].status === "en_attente" && await studioClients() === before + 1);
+    d = deps();
+    r = await call("PATCH", `/api/v1/prospects/${pid}`, { etape: "proposition", issue: null });
+    ok("sortir de « gagne » ne supprime pas le client", r.status === 200 && r.json.data.client_studio?.id === linked.id);
+  }
 
   console.log("Résumé du fondateur : rien d'inventé");
   const empty = new Proxy({} as DataStore, { get: (_t, k) => (k === "session" ? { user: { id: ADMIN, email: "" }, profile: profile(), demo: true } : async () => []) });

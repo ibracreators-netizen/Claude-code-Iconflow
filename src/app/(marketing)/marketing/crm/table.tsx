@@ -6,15 +6,16 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Dropdown, DropdownContent, DropdownItem, DropdownTrigger } from "@/components/ui/dropdown";
 import { Field, NativeSelect } from "@/components/ui/input";
+import { toastSaved } from "@/components/marketing/studio-notice";
 import { MkInitials } from "@/components/marketing/ui";
 import { useAction } from "@/lib/hooks/use-action";
-import { toast } from "sonner";
-import { bulkUpdateProspectsAction, updateProspectAction } from "@/lib/actions/marketing-crm";
+import { bulkUpdateProspectsAction } from "@/lib/actions/marketing-crm";
 import type { ProspectRow } from "@/lib/marketing/crm-server";
 import type { Member, Stage } from "@/lib/marketing/types";
 import { stageHex } from "@/lib/marketing/ui";
 import { cn } from "@/lib/utils";
 import { LeadMenu, type CardActions } from "./board";
+import { useProspectChange } from "./sale-dialog";
 import { amountOf, assignable, dealName, money, nameOf, phoneOf, plural, StagePill, type Prefs, type SortKey, type SortState } from "./shared";
 
 const SIZES = [20, 50, 100] as const;
@@ -33,6 +34,7 @@ export function TableView({ rows, stages, members, memberName, prefs, onSort, up
   const [picked, setPicked] = React.useState<Set<string>>(new Set());
   const [assigning, setAssigning] = React.useState(false);
   const { exec, pending } = useAction();
+  const { change, dialog: saleDialog } = useProspectChange(stages);
   const fmtDay = React.useMemo(() => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: timezone }), [timezone]);
   const fmtShort = React.useMemo(() => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: timezone }), [timezone]);
   const stageById = React.useMemo(() => new Map(stages.map((s) => [s.id, s])), [stages]);
@@ -44,7 +46,7 @@ export function TableView({ rows, stages, members, memberName, prefs, onSort, up
   const toggle = (id: string) => setPicked((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const togglePage = () => setPicked((s) => { const n = new Set(s); for (const r of slice) { if (allOnPage) n.delete(r.id); else n.add(r.id); } return n; });
   const bulk = (patch: { stage_id?: string; setter_id?: string | null; closer_id?: string | null }, done?: () => void) =>
-    exec(() => bulkUpdateProspectsAction(selected.map((r) => r.id), patch), { onSuccess: (r) => { setPicked(new Set()); done?.(); toast.success(`${plural(r.done, "prospect")} mis à jour.`); } });
+    exec(() => bulkUpdateProspectsAction(selected.map((r) => r.id), patch), { onSuccess: (r) => { setPicked(new Set()); done?.(); toastSaved(`${plural(r.done, "prospect")} mis à jour.`, r.studio); } });
   const c = prefs.columns, sort = prefs.sort;
   const th = (k: SortKey | null, label: string, className?: string, desc?: boolean) => <Th key={label} k={k} sort={sort} onSort={onSort} desc={desc} className={className}>{label}</Th>;
 
@@ -115,7 +117,7 @@ export function TableView({ rows, stages, members, memberName, prefs, onSort, up
                       {c.tags ? <td className="max-w-[200px] px-3"><span className="block truncate text-[13px] text-mk-text">{(p.contact?.tags ?? []).join(", ") || <span className="text-mk-sub">—</span>}</span></td> : null}
                       {c.created ? <td className="whitespace-nowrap px-2.5 text-mk-text tabular">{fmtDay.format(new Date(p.created_at))}</td> : null}
                       {c.task ? <td className="whitespace-nowrap px-2.5">{p.openTasks ? <span className={cn("text-[13.5px] tabular", late ? "font-semibold text-mk-warn" : "text-mk-text")}>{p.nextTaskDue ? fmtShort.format(new Date(p.nextTaskDue)) : "Sans date"}{p.openTasks > 1 ? <span className="font-normal text-mk-sub"> · {p.openTasks} tâches</span> : null}</span> : <span className="text-mk-sub">—</span>}</td> : null}
-                      <td className={cn("sticky right-0 bg-surface pr-3 text-right transition", picked.has(p.id) ? STICKY_PICKED : "group-hover/row:bg-bg")}><LeadMenu p={p} actions={actions} stages={stages} onMove={(to) => exec(() => updateProspectAction(p.id, { stage_id: to }), { success: `Déplacé vers « ${stages.find((s) => s.id === to)?.name ?? "l'étape"} ».` })} /></td>
+                      <td className={cn("sticky right-0 bg-surface pr-3 text-right transition", picked.has(p.id) ? STICKY_PICKED : "group-hover/row:bg-bg")}><LeadMenu p={p} actions={actions} stages={stages} onMove={(to) => change({ prospect: p, contact: p.contact, patch: { stage_id: to }, done: `Déplacé vers « ${stages.find((s) => s.id === to)?.name ?? "l'étape"} ».` })} /></td>
                     </tr>
                   );
                 })}
@@ -134,6 +136,7 @@ export function TableView({ rows, stages, members, memberName, prefs, onSort, up
           </div>
         ) : null}
       </div>
+      {saleDialog}
       <BulkAssignDialog open={assigning} count={selected.length} members={members} pending={pending} onClose={() => setAssigning(false)} onApply={(patch) => bulk(patch, () => setAssigning(false))} />
     </div>
   );

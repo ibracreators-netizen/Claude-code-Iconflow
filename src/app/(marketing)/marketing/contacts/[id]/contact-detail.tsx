@@ -7,12 +7,13 @@ import { Dropdown, DropdownContent, DropdownItem, DropdownTrigger } from "@/comp
 import { MkHeaderActions } from "@/components/marketing/chrome";
 import { MkEmpty, MkFieldLabel } from "@/components/marketing/ui";
 import { useAction } from "@/lib/hooks/use-action";
+import { toastSaved } from "@/components/marketing/studio-notice";
 import { updateContactAction } from "@/lib/actions/marketing-crm";
 import { contactFacetsAction } from "@/lib/actions/marketing-contacts";
 import { euro } from "@/lib/marketing/ui";
 import type { Contact } from "@/lib/marketing/types";
 import { cn } from "@/lib/utils";
-import { agoLabel, ContactAvatar, contactName, createdLabel, EMAIL_OK, MK_FIELD, TagPill } from "../contact-ui";
+import { agoLabel, ClientPill, ContactAvatar, contactName, createdLabel, EMAIL_OK, MK_FIELD, TagPill } from "../contact-ui";
 import { TagInput } from "../tag-input";
 
 export interface ContactDeal { id: string; title: string; stage: string; color: string; value: number | null; created_at: string }
@@ -23,8 +24,8 @@ type Tab = "infos" | "prospects" | "historique";
  * Téléphone : carte d'identité, ronds d'action, puis onglets Informations / Prospects / Historique.
  * Ordinateur : deux colonnes, les informations à gauche, les onglets Prospects / Historique à droite.
  */
-export function ContactDetail({ contact, deals, timezone, now, canProspects, history }: {
-  contact: Contact; deals: ContactDeal[]; timezone: string; now: string; canProspects: boolean; history: React.ReactNode;
+export function ContactDetail({ contact, client, deals, timezone, now, canProspects, history }: {
+  contact: Contact; /** Client dans Studio. */ client: boolean; deals: ContactDeal[]; timezone: string; now: string; canProspects: boolean; history: React.ReactNode;
 }) {
   const [tab, setTab] = React.useState<Tab>("infos");
   const [editing, setEditing] = React.useState(false);
@@ -47,7 +48,7 @@ export function ContactDetail({ contact, deals, timezone, now, canProspects, his
             <div className="flex items-center gap-4">
               <ContactAvatar contact={contact} seed={contact.id} size={56} className="text-[19px]" />
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-[20px] font-semibold leading-tight text-mk-strong">{name}</h1>
+                <div className="flex items-center gap-2"><h1 className="min-w-0 truncate text-[20px] font-semibold leading-tight text-mk-strong">{name}</h1>{client ? <ClientPill /> : null}</div>
                 {contact.phone ? <p className="mt-1 truncate text-[15px] text-mk-sub lg:text-[14px]">{contact.phone}</p> : null}
                 {contact.email ? <p className="truncate text-[15px] text-mk-sub lg:text-[14px]">{contact.email}</p> : null}
               </div>
@@ -175,7 +176,7 @@ function ContactEditForm({ contact, onDone }: { contact: Contact; onDone: () => 
   const submit = (e?: React.FormEvent) => {
     e?.preventDefault(); setTried(true);
     if (invalid) return;
-    exec(() => updateContactAction(contact.id, { name: f.name, email, phone, company: f.company, source: f.source, tags }), { success: "Contact enregistré.", onSuccess: onDone });
+    exec(() => updateContactAction(contact.id, { name: f.name, email, phone, company: f.company, source: f.source, tags }), { onSuccess: (r) => { toastSaved("Contact enregistré.", r.studio); onDone(); } });
   };
   return (
     <form id={formId} onSubmit={submit} noValidate className="space-y-4 lg:p-5">

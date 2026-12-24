@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Lock, Plus, Search, UserPlus, X } from "lucide-react";
 import { NativeSelect } from "@/components/ui/input";
 import { MkHeaderActions } from "@/components/marketing/chrome";
+import { toastSaved } from "@/components/marketing/studio-notice";
 import { MkFieldLabel, MkInitials } from "@/components/marketing/ui";
 import { useAction } from "@/lib/hooks/use-action";
 import { createProspectAction } from "@/lib/actions/marketing-crm";
@@ -64,7 +65,7 @@ export function NewProspectForm({ stages, members, initialStage, salesRole }: { 
     }), {
       refresh: false,
       onSuccess: (r) => {
-        if (r.createdProspect) toast.success("Prospect ajouté.");
+        if (r.createdProspect) toastSaved("Prospect ajouté.", r.studio);
         else toast.info("Ce contact avait déjà un prospect en cours : il a été complété, rien n'a été écrasé.");
         router.push(`/marketing/crm/${r.prospectId}`);
       },

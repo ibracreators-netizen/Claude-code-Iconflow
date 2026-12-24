@@ -7,8 +7,9 @@
  * fois pour un même prospect ou un même rendez-vous, même si le planificateur repasse dix fois.
  */
 import type { Db } from "./db";
-import { closeOpenTasks, ensureTask, listStages, logEvent, moveToStage, type LeadResult } from "./crm";
-import type { Appointment, Contact, MarketingTask, Member, Prospect, Stage } from "./types";
+import { closeOpenTasks, ensureTask, isSigned, listStages, logEvent, moveToStage, updateProspect, type LeadResult } from "./crm";
+import { proposalOf, propose, studioResult, studioRuns, type StudioResult } from "./studio-client";
+import type { Appointment, Contact, MarketingTask, Member, Prospect, ProspectEvent, Stage } from "./types";
 
 export type RuleKey = "new_lead" | "no_booking" | "booked" | "no_result" | "no_show" | "signed";
 export interface AutomationSettings {
@@ -22,8 +23,8 @@ export interface AutomationSettings {
   no_result: { enabled: boolean; delay_hours: number };
   /** 5. Absent au rendez-vous : tâche de relance pour le setter. */
   no_show: { enabled: boolean; due_in_hours: number };
-  /** 6. Signé : passage en « Gagné », puis proposition de créer le client dans Studio (à valider). */
-  signed: { enabled: boolean; propose_client: boolean };
+  /** 6. Signé : issue « Signé » et étape « Gagné » vont ensemble, puis le client est créé dans Studio (`create_client`), ou seulement proposé à l'administrateur. */
+  signed: { enabled: boolean; propose_client: boolean; create_client: boolean };
 }
 /**
  * Réglages de départ. Tout ce qui écrit à un prospect est ÉTEINT (règle 2, rappels de la règle 3) :
@@ -35,7 +36,7 @@ export const DEFAULT_AUTOMATIONS: AutomationSettings = {
   booked: { enabled: true, reminders: false, reminder_hours: [24, 1] },
   no_result: { enabled: true, delay_hours: 2 },
   no_show: { enabled: true, due_in_hours: 2 },
-  signed: { enabled: true, propose_client: true },
+  signed: { enabled: true, propose_client: true, create_client: true },
 };
 export const RULES: Array<{ key: RuleKey; title: string; text: string }> = [
   { key: "new_lead", title: "1. Nouveau lead", text: "Une alerte part, et le lead est attribué à un setter, chacun son tour." },
@@ -43,7 +44,7 @@ export const RULES: Array<{ key: RuleKey; title: string; text: string }> = [
   { key: "booked", title: "3. Rendez-vous pris", text: "Le prospect passe en « Audit réservé ». Les rappels avant l'appel sont éteints par défaut : iClosed peut déjà envoyer les siens." },
   { key: "no_result", title: "4. Rendez-vous passé sans résultat", text: "Passé le délai, le closer reçoit un rappel et une tâche « Résultat à saisir »." },
   { key: "no_show", title: "5. Absent au rendez-vous", text: "Une tâche de relance est créée pour le setter du prospect." },
-  { key: "signed", title: "6. Signé", text: "Le prospect passe en « Gagné », puis l'app propose de créer le client dans Studio. Rien n'y est créé sans ta validation." },
+  { key: "signed", title: "6. Signé", text: "Le prospect passe en « Gagné », et son client est créé dans Studio, en Onboarding. Création automatique coupée : l'app propose, tu valides." },
 ];
 
 const num = (v: unknown, def: number, min: number, max: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def; };
@@ -58,17 +59,20 @@ export function mergeAutomations(raw: unknown): AutomationSettings {
     booked: { enabled: bool(r.booked?.enabled, d.booked.enabled), reminders: bool(r.booked?.reminders, d.booked.reminders), reminder_hours: hours },
     no_result: { enabled: bool(r.no_result?.enabled, d.no_result.enabled), delay_hours: num(r.no_result?.delay_hours, d.no_result.delay_hours, 0.25, 168) },
     no_show: { enabled: bool(r.no_show?.enabled, d.no_show.enabled), due_in_hours: num(r.no_show?.due_in_hours, d.no_show.due_in_hours, 0, 168) },
-    signed: { enabled: bool(r.signed?.enabled, d.signed.enabled), propose_client: bool(r.signed?.propose_client, d.signed.propose_client) },
+    // Réglage enregistré avant la création automatique : qui avait coupé les propositions ne reçoit pas de clients d'office.
+    signed: { enabled: bool(r.signed?.enabled, d.signed.enabled), propose_client: bool(r.signed?.propose_client, d.signed.propose_client), create_client: bool(r.signed?.create_client, bool(r.signed?.propose_client, d.signed.create_client)) },
   };
 }
 export async function automationSettings(db: Db): Promise<AutomationSettings> { return mergeAutomations(await db.setting("automations")); }
 /** Vrai si une règle allumée fait partir des emails vers les prospects : la file d'emails doit alors avancer. */
 export const sendsProspectEmails = (s: AutomationSettings) => (s.no_booking.enabled && s.no_booking.email) || (s.booked.enabled && s.booked.reminders);
 
-/** Ce que les règles font faire au monde extérieur (emails). Injecté : rien ne part pendant les vérifications. */
+/** Ce que les règles font faire au monde extérieur (emails, Studio). Injecté : rien ne part pendant les vérifications. */
 export interface Effects {
   /** Email interne à un membre de l'équipe (rappel au closer). */
   notifyMember(member: Member, subject: string, lines: Array<[string, string | null]>): Promise<{ status: string; error?: string }>;
+  /** Crée ou relie le client dans Studio (règle 6). Absent (import d'historique, lecture seule) : la signature n'écrit rien dans Studio. */
+  studioClient?(prospect: Prospect): Promise<StudioResult>;
   now(): Date;
 }
 export interface AutomationContext { settings: AutomationSettings; members: Member[]; effects: Effects }
@@ -138,7 +142,8 @@ export async function afterBooking(db: Db, prospect: Prospect, appointment: Pick
 }
 
 /* ─── Règles 5 et 6 : après une modification du prospect ─── */
-export async function afterProspectChange(db: Db, before: Prospect, after: Prospect, ctx?: AutomationContext): Promise<void> {
+/** Rend ce que la signature a donné dans Studio (null : ce changement n'est pas une signature). */
+export async function afterProspectChange(db: Db, before: Prospect, after: Prospect, ctx?: AutomationContext): Promise<StudioResult | null> {
   const c = ctx ?? await bareContext(db);
   // 5. Absent au rendez-vous : tâche de relance pour le setter.
   if (c.settings.no_show.enabled && after.call_result === "absent" && before.call_result !== "absent") {
@@ -149,17 +154,63 @@ export async function afterProspectChange(db: Db, before: Prospect, after: Prosp
       return { action: created ? `Tâche de relance créée${after.setter_id ? ` pour ${names(c)[after.setter_id] ?? "le setter"}` : " (aucun setter attribué)"}` : "Une tâche de relance existait déjà" };
     });
   }
-  // 6. Signé : passage en « Gagné », puis proposition de créer le client dans Studio.
-  if (c.settings.signed.enabled && after.outcome === "signe" && before.outcome !== "signe") {
-    await once(db, "signed", after.id, after.id, async () => {
-      const stages = await listStages(db, { includeInactive: true });
-      const won = stages.find((s) => s.id === after.stage_id)?.kind === "gagne";
-      if (!won) await moveToStage(db, after.id, "gagne");
-      let proposed = false;
-      if (c.settings.signed.propose_client) { try { await db.insert("marketing_client_proposals", { prospect_id: after.id, status: "en_attente" }); proposed = true; } catch { /* déjà proposé */ } }
-      return { action: [won ? "Déjà en « Gagné »" : "Passé en « Gagné »", proposed ? "création du client proposée dans Studio (en attente de validation)" : null].filter(Boolean).join(" · ") };
-    });
+  return c.settings.signed.enabled ? signedRule(db, before, after, c) : null;
+}
+/** Affaire créée directement (formulaire, API). Déjà à l'étape « Gagné », elle est signée comme les autres. */
+export const afterProspectCreated = (db: Db, prospect: Prospect, ctx?: AutomationContext) => afterProspectChange(db, { ...prospect, stage_id: null, outcome: null }, prospect, ctx);
+
+/**
+ * 6. Signé. L'issue « Signé » et l'étape « Gagné » disent la même chose : poser l'une pose l'autre (écrit directement,
+ * sans repasser par les règles : pas de boucle). Puis le client dans Studio. Rejouable : re-signer ne crée rien deux fois.
+ */
+async function signedRule(db: Db, before: Prospect, after: Prospect, c: AutomationContext): Promise<StudioResult | null> {
+  const stages = await listStages(db, { includeInactive: true }), won = (p: Prospect) => isWon(p, stages);
+  const title = RULES.find((r) => r.key === "signed")!.title;
+  if (!(after.outcome === "signe" && before.outcome !== "signe") && !(won(after) && !won(before))) {
+    // Carte ressortie de « Gagné » (glissée par erreur) : l'issue que l'app avait posée seule repart avec elle. Saisie par quelqu'un, elle reste.
+    if (won(before) && !won(after) && before.outcome === "signe" && after.outcome === "signe" && await outcomeFromStage(db, after.id)) {
+      await updateProspect(db, after.id, { outcome: null });
+      await logEvent(db, after.id, "automatisation", { regle: title, detail: "Sorti de « Gagné » : issue « Signé » retirée" });
+    }
+    return null;
   }
+  const { moved, marked } = await alignSigned(db, after, stages);
+
+  const { create_client, propose_client } = c.settings.signed;
+  const automatic = create_client && !!c.effects.studioClient;
+  let studio: StudioResult | null = null;
+  if (!automatic && propose_client) { try { if ((await propose(db, after.id)).status === "en_attente") studio = studioResult("propose", { teamReason: "L'administrateur doit valider le client" }); } catch { /* table absente : la signature reste enregistrée */ } }
+  await once(db, "signed", after.id, after.id, async () => ({ action: [moved ? "Passé en « Gagné »" : marked ? "Issue « Signé » posée" : "Déjà en « Gagné »", studio ? "création du client proposée dans Studio (en attente de validation)" : null].filter(Boolean).join(" · ") }));
+  if (automatic) studio = await c.effects.studioClient!(after);
+  return studio;
+}
+const isWon = (p: Prospect, stages: Stage[]) => stages.some((s) => s.kind === "gagne" && s.id === p.stage_id);
+/** Affaire signée : pose celui des deux qui manque, l'étape « Gagné » ou l'issue « Signé » (tracé dans la chronologie). */
+export async function alignSigned(db: Db, p: Prospect, stages: Stage[]): Promise<{ moved: boolean; marked: boolean }> {
+  const moved = !isWon(p, stages) && !!(await moveToStage(db, p.id, "gagne")), marked = p.outcome !== "signe";
+  if (marked) await updateProspect(db, p.id, { outcome: "signe" }, {}, { auto: true });
+  return { moved, marked };
+}
+/** L'issue « Signé » actuelle a-t-elle été posée par l'app, avec l'étape « Gagné » ? (Un montant corrigé depuis n'y change rien.) */
+async function outcomeFromStage(db: Db, prospectId: string): Promise<boolean> {
+  const calls = await db.list<ProspectEvent>("marketing_prospect_events", { where: [["eq", "prospect_id", prospectId], ["eq", "kind", "appel"]], order: ["created_at", "desc"], limit: 50 });
+  const since = calls.findIndex((e) => e.data?.issue !== "signe"), run = since < 0 ? calls : calls.slice(0, since);
+  return run.at(-1)?.data.auto === true;
+}
+/**
+ * Fiche contact complétée (nom, entreprise ou e-mail) : une signature dont la création était restée bloquée dans Studio
+ * est retentée. Une vente jamais tentée (import d'historique) n'est pas concernée.
+ */
+export async function afterContactChange(db: Db, before: Contact, after: Contact, c: AutomationContext): Promise<StudioResult | null> {
+  const gained = (["name", "company", "email"] as const).some((k) => !before[k]?.trim() && !!after[k]?.trim());
+  if (!gained || !c.settings.signed.enabled || !c.settings.signed.create_client || !c.effects.studioClient) return null;
+  const [stages, deals] = await Promise.all([listStages(db, { includeInactive: true }), db.list<Prospect>("marketing_prospects", { where: [["eq", "contact_id", after.id]] })]);
+  let studio: StudioResult | null = null;
+  for (const p of deals.filter((d) => isSigned(d, stages))) {
+    const row = await proposalOf(db, p.id), [last] = await studioRuns(db, { prospectId: p.id });
+    if (row?.status === "en_attente" && !row.decided_at && !row.client_id && last && !last.ok) studio = await c.effects.studioClient(p);
+  }
+  return studio;
 }
 
 /* ─── Règles 2 et 4 : celles qui attendent un délai (lancées par le planificateur) ─── */
