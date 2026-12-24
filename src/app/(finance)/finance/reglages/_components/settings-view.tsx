@@ -31,7 +31,7 @@ export function SettingsView({ settings, series, year, today }: { settings: Fina
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
       <div className="min-w-0 space-y-4 lg:space-y-5">
-        {missing.length ? <Notice tone="warn" icon={TriangleAlert} title="À compléter avant d'envoyer une facture" className="text-mk-warn-strong">{missing.join(", ")}.</Notice> : <Notice tone="success" icon={CircleCheck} className="text-accent-2">Tout y est : tes factures sont complètes.</Notice>}
+        {missing.length ? <Notice tone="warn" icon={TriangleAlert} title="À compléter avant d'envoyer une facture" className="text-mk-warn-strong">{missing.join(", ")}.</Notice> : <Notice tone="success" icon={CircleCheck} className="text-accent-2">Rien ne manque dans ces réglages.</Notice>}
         <IssuerForm issuer={issuer} saved={saved} exempt={prefs.vat_exempt} set={set} />
         <BankForm issuer={issuer} saved={saved} set={set} />
         <PrefsForm prefs={prefs} saved={settings.prefs} set={(patch) => setPrefs((p) => ({ ...p, ...patch }))} />
@@ -156,7 +156,7 @@ function NumberForm({ series: s, year, onClose }: { series: Series; year: string
     <FormSheet open onOpenChange={(o) => { if (!o) onClose(); }} title={`Prochain numéro : ${s.label.toLowerCase()}`} description={`Utile si tu as commencé l'année dans un autre logiciel. ${s.last ? `Le dernier donné ici est ${s.lastNumber}.` : ""}`} action={a} submitLabel="Enregistrer" onSubmit={() => (next === null ? a.fail("Le prochain numéro est un nombre entier.") : save(next))}
       aside={s.chosen ? <Button type="button" variant="ghost" className="h-12 px-3 text-[14px] text-mk-text lg:h-10" onClick={() => save(null)}>Reprendre à la suite</Button> : undefined}>
       <TextField label="Prochain numéro" inputMode="numeric" value={text} onChange={setText} maxLength={7} autoComplete="off" hint={next !== null ? `La prochaine pièce portera le numéro ${prefix}${String(next).padStart(4, "0")}.` : undefined} />
-      {next !== null && next > s.last + 1 ? <p className="text-[14px] leading-relaxed text-mk-sub">{plural(next - s.last - 1, "numéro sera sauté", "numéros seront sautés")}.</p> : null}
+      {!a.question && next !== null && next > s.last + 1 ? <p className="text-[14px] leading-relaxed text-mk-sub">{plural(next - s.last - 1, "numéro sera sauté", "numéros seront sautés")}.</p> : null}
     </FormSheet>
   );
 }

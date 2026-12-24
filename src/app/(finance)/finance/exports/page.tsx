@@ -31,7 +31,7 @@ export default async function ExportsPage({ searchParams }: { searchParams: Prom
           <Panel title={<>TVA<span className="font-medium text-mk-sub">{periodTitle(p)}</span></>}>
             {vat ? <Vat vat={vat} /> : problem(books) ? <ReadError message={problem(books)!} /> : <p className="text-[14px] text-mk-sub">Ton compte ne lit pas toutes les données nécessaires au calcul.</p>}
           </Panel>
-          {items.length ? <Panel flush title="Fichiers pour ton comptable"><Downloads items={items} period={p.key} /></Panel> : null}
+          {items.length ? <Panel flush title="Fichiers à télécharger"><Downloads items={items} period={p.key} /></Panel> : null}
         </div>
       </div>
     </>
