@@ -198,6 +198,14 @@ export function spent(expenses: readonly Expense[], r: Range, prefs: Pick<Financ
   };
 }
 
+/** Toutes les dates : pour totaliser une liste déjà filtrée avec `spent`, `invoiced` ou `collected`. */
+export const ALWAYS: Range = { from: "0001-01-01", to: "9999-12-31" };
+/** Dépenses qui restent à payer à ce jour, TTC, et la part dont l'échéance est passée. */
+export function expensesDue(expenses: readonly Expense[], today: string): { due: number; count: number; late: number; lateCount: number } {
+  const open = expenses.filter((e) => e.status === "a_payer"), late = open.filter((e) => !!e.due_date && e.due_date < today);
+  return { due: sum(open.map((e) => e.amount_ttc)), count: open.length, late: sum(late.map((e) => e.amount_ttc)), lateCount: late.length };
+}
+
 /** Encaissé HT, dépenses payées et résultat, mois par mois (le plus ancien d'abord). */
 export function monthlySeries(ledger: Ledger, expenses: readonly Expense[], prefs: Pick<FinancePrefs, "vat_exempt">, lastMonth: string, count: number): { key: string; label: string; collected: number; invoiced: number; spent: number; result: number }[] {
   return Array.from({ length: count }, (_, i) => {
@@ -345,6 +353,12 @@ export function clientTotals(ledger: Ledger, r: Range): Map<string, ClientTotals
   }));
 }
 
+/** Total de plusieurs clients : le pied de la liste. */
+export function sumClientTotals(list: readonly ClientTotals[]): ClientTotals {
+  const of = (k: keyof ClientTotals) => sum(list.map((t) => t[k]));
+  return { invoicedHt: of("invoicedHt"), collectedHt: of("collectedHt"), collectedTtc: of("collectedTtc"), due: of("due"), late: of("late"), refund: of("refund") };
+}
+
 /** Reste à encaisser rangé par retard, du moins au plus ancien ; les cinq tranches sont toujours là. */
 export const AGES = [
   { key: "a_venir", label: "Pas encore à échéance", max: 0 }, { key: "30", label: "1 à 30 jours de retard", max: 30 }, { key: "60", label: "31 à 60 jours", max: 60 },
@@ -406,6 +420,17 @@ export function fromTtc(ttc: number, pct: number): { ht: number; tva: number; tt
 export function fromHt(ht: number, pct: number): { ht: number; tva: number; ttc: number } {
   const H = cents(ht), tva = share(H, pct, 100);
   return { ht: H / 100, tva: tva / 100, ttc: (H + tva) / 100 };
+}
+
+/** Le TTC est sûr (c'est ce qui a été payé) : corriger le HT donne la TVA, corriger la TVA donne le HT. */
+export function fromTtcAnd(ttc: number, known: { ht: number } | { tva: number }): { ht: number; tva: number; ttc: number } {
+  const T = cents(ttc), ht = "ht" in known ? cents(known.ht) : T - cents(known.tva);
+  return { ht: ht / 100, tva: (T - ht) / 100, ttc: T / 100 };
+}
+/** Taux français qui explique cette TVA, au centime près ; null si aucun (plusieurs taux sur le même ticket, montant corrigé à la main). */
+export function rateOf(ht: number, tva: number): number | null {
+  const H = cents(ht), V = cents(tva);
+  return V === 0 ? 0 : [20, 10, 5.5, 2.1].find((pct) => Math.abs(share(H, pct, 100) - V) <= 1) ?? null;
 }
 
 /* ─── À faire ──────────────────────────────────────────────────────────── */

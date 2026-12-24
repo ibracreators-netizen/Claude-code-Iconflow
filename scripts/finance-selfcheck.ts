@@ -9,7 +9,7 @@ import { demoFinanceTables, resetDemoDb } from "../src/lib/data/demo-store";
 import { amounts, cents, round2, splitAmount } from "../src/lib/data/money";
 import type { Session } from "../src/lib/data/store";
 import { financeHome, nextFinancePage } from "../src/lib/finance/access";
-import { addDays, addMonths, aging, buildLedger, clientTotals, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, salesByCloser, salesTotals, saleView, shiftPeriod, spent, vatReport, cashResult, compareDeclared, declaredGap, monthlySeries, salesToInvoice, tally, pieceTotals, retainersTotal } from "../src/lib/finance/calc";
+import { addDays, addMonths, aging, buildLedger, clientTotals, collected, csv, dayOf, draftsToIssue, fromHt, fromTtc, instalments, invoiced, invoiceView, outstanding, paymentCheck, period, quoteState, recurringDue, retainerDay, retainersToInvoice, salesByCloser, salesTotals, saleView, shiftPeriod, spent, vatReport, cashResult, compareDeclared, declaredGap, monthlySeries, salesToInvoice, tally, pieceTotals, retainersTotal, ALWAYS, expensesDue, fromTtcAnd, rateOf, sumClientTotals } from "../src/lib/finance/calc";
 import { readDeclared } from "../src/lib/finance/declared";
 import { samplePdf } from "../src/lib/finance/demo-seed";
 import { DemoFinance } from "../src/lib/finance/demo-store";
@@ -106,6 +106,8 @@ const twelve = monthlySeries(buildLedger([I("1")], [P("1", 1200, "2026-12-04")],
 eq("résultat d'une période = colonne du graphique", [once12.collectedHt, once12.paidCost, once12.result], [twelve.collected, twelve.spent, twelve.result]);
 eq("nombre et total", tally([{ n: 0.1 }, { n: 0.2 }], (x) => x.n), { count: 2, amount: 0.3 });
 eq("en franchise, une dépense coûte son TTC", spent([E("a")], dec, { vat_exempt: true }).cost, 120);
+eq("à payer, dont en retard", expensesDue([...costs.filter((e) => e.status === "payee"), E("du", { status: "a_payer", paid_on: null, due_date: "2026-12-30" }), E("tard", { status: "a_payer", paid_on: null, due_date: "2026-12-01" })], "2026-12-24"), { due: 240, count: 2, late: 120, lateCount: 1 });
+ok("toutes les dates : rien n'est laissé de côté", spent(costs, ALWAYS, DEFAULT_PREFS).ttc === round2(costs.reduce((t, e) => t + e.amount_ttc, 0)));
 const vat = vatReport(ledger, costs, dec, DEFAULT_PREFS);
 eq("TVA sur encaissements", [vat.salesVat, vat.purchasesVat, vat.net, vat.reverseHt, vat.reverseVat], [200, 40, 160, 300, 60]);
 eq("TVA sur les débits : facturé moins avoirs", vatReport(ledger, costs, dec, { ...DEFAULT_PREFS, vat_basis: "debits" }).salesVat, 180);
@@ -185,10 +187,13 @@ const check = (view: ReturnType<typeof v>, amount: number) => { const r = paymen
 eq("paiement : reste exact, trop-perçu, remboursements", [check(v(I("1")), 1200), check(v(I("1")), 1200.01), check(v(I("1")), 0), check(v(I("1")), -10), check(over, -300), check(over, -301), check(over, -1201)], ["oui", "à confirmer", "refusé", "refusé", "oui", "à confirmer", "refusé"]);
 eq("marquée payée à la main : ses paiements la détaillent sans question", [check(hand, 1200), check(hand, 1201)], ["oui", "à confirmer"]);
 eq("TTC vers HT, HT vers TTC", [fromTtc(100, 20), fromHt(83.33, 20), fromTtc(-12, 20)], [{ ht: 83.33, tva: 16.67, ttc: 100 }, { ht: 83.33, tva: 16.67, ttc: 100 }, { ht: -10, tva: -2, ttc: -12 }]);
+eq("HT ou TVA corrigés à la main, le TTC ne bouge pas", [fromTtcAnd(120.1, { tva: 18.35 }), fromTtcAnd(120.1, { ht: 101.75 }), fromTtcAnd(-12, { tva: -2 })], [{ ht: 101.75, tva: 18.35, ttc: 120.1 }, { ht: 101.75, tva: 18.35, ttc: 120.1 }, { ht: -10, tva: -2, ttc: -12 }]);
+eq("taux retrouvé d'après les montants", [rateOf(83.33, 16.67), rateOf(84.55, 8.45), rateOf(54.99, 11), rateOf(100, 0), rateOf(-60, -12), rateOf(100, 15)], [20, 10, 20, 0, 20, null]);
 eq("date d'un forfait", [retainerDay("2026-12", today), retainerDay("2027-01", today), retainerDay("2026-11", today)], [today, "2027-01-01", "2026-11-30"]);
 
 /* Totaux par client, par closer, par ancienneté : les mêmes sommes que l'ensemble */
 const all26 = period("2026")!, byClient = clientTotals(ledger, all26), total26 = [...byClient.values()];
+eq("total de plusieurs clients", [sumClientTotals(total26).invoicedHt, sumClientTotals(total26).due, sumClientTotals([]).late], [invoiced(ledger, all26).ht, outstanding(ledger).due, 0]);
 eq("par client : la somme fait le total", [round2(total26.reduce((a, c) => a + c.invoicedHt, 0)), round2(total26.reduce((a, c) => a + c.collectedTtc, 0)), round2(total26.reduce((a, c) => a + c.due, 0)), round2(total26.reduce((a, c) => a + c.late, 0))], [invoiced(ledger, all26).ht, collected(ledger, all26).ttc, outstanding(ledger).due, outstanding(ledger).late]);
 const ages = aging(ledger);
 eq("par ancienneté : la somme fait le reste à encaisser", [round2(ages.reduce((a, x) => a + x.due, 0)), ages.reduce((a, x) => a + x.views.length, 0)], [outstanding(ledger).due, outstanding(ledger).dueCount]);
