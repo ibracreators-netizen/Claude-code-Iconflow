@@ -1,7 +1,7 @@
 "use client";
 import * as React from "react";
 import { Command } from "cmdk";
-import { Check, ChevronsUpDown, Search } from "lucide-react";
+import { Check, ChevronDown, ChevronsUpDown, Search } from "lucide-react";
 import { INPUT, SELECT } from "@/components/marketing/kit";
 import { Input, NativeSelect, Textarea } from "@/components/ui/input";
 import { PAYMENT_METHODS, saleName, type PaymentMethod, type Sale } from "@/lib/finance/types";
@@ -38,14 +38,23 @@ export function TextField({ value, onChange, label, optional, hint, error, class
 export function NoteField({ value, onChange, label = "Note", optional = true, hint, error, className, placeholder, rows = 2, disabled }: Partial<FieldProps> & { value: string; onChange: (value: string) => void; placeholder?: string; rows?: number; disabled?: boolean }) {
   return <FormField {...{ label, optional, hint, error, className }}><Textarea rows={rows} value={value} placeholder={placeholder} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cn(INPUT, "h-auto min-h-[76px] py-3 lg:h-auto lg:py-2.5", bad(error))} /></FormField>;
 }
+/** Liste du système, avec sa flèche (celle de NativeSelect ne se dessine pas : son image a des espaces, qu'une classe ne peut pas porter). */
+function Select({ className, ...props }: React.ComponentProps<typeof NativeSelect>) {
+  return (
+    <span className="relative block min-w-0">
+      <NativeSelect className={cn(SELECT, "truncate bg-none", className)} {...props} />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-mk-sub" aria-hidden />
+    </span>
+  );
+}
 /** Liste courte (catégorie, fréquence…) : la roue du système sur téléphone. `empty` : libellé du choix vide. */
 export function SelectField<K extends string>({ value, onChange, options, empty, label, optional, hint, error, className, disabled }: FieldProps & { value: K | ""; onChange: (value: K | "") => void; options: readonly { value: K; label: string }[]; empty?: string; disabled?: boolean }) {
   return (
     <FormField {...{ label, optional, hint, error, className }}>
-      <NativeSelect value={value} disabled={disabled} onChange={(e) => onChange(e.target.value as K | "")} className={cn(SELECT, "truncate", bad(error))}>
+      <Select value={value} disabled={disabled} aria-invalid={!!error || undefined} onChange={(e) => onChange(e.target.value as K | "")} className={bad(error)}>
         {empty !== undefined ? <option value="">{empty}</option> : null}
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </NativeSelect>
+      </Select>
     </FormField>
   );
 }
@@ -83,17 +92,17 @@ export function DateField({ value, onChange, min, max, label, optional, hint, er
 const RATES = ["20", "10", "5,5", "2,1", "0"];
 /** Taux de TVA, en texte (« 5,5 ») : les taux français, ou « Autre taux » qui ouvre une case. `readRate` le lit pour un aperçu. */
 export function VatField({ value, onChange, label = "TVA", optional, hint, error, className, disabled }: Partial<FieldProps> & { value: string; onChange: (value: string) => void; disabled?: boolean }) {
-  const known = RATES.find((r) => readRate(r) === readRate(value)), [other, setOther] = React.useState(() => value !== "" && !known);
+  const known = RATES.find((r) => readRate(r) === readRate(value)), [picked, setOther] = React.useState(false), other = picked || (value.trim() !== "" && !known);
   const shown = error ?? (other && value.trim() && readRate(value) === null ? "Le taux de TVA est entre 0 et 100 %." : null);
   return (
     <FormField {...{ label, optional, hint, className }} error={shown} group>
       <div className={cn("grid gap-2", other && "grid-cols-[minmax(0,1fr)_88px]")}>
-        <NativeSelect aria-label={label} disabled={disabled} value={other ? "autre" : known ?? ""} className={cn(SELECT, bad(shown))}
+        <Select aria-label={label} disabled={disabled} value={other ? "autre" : known ?? ""} className={bad(shown)}
           onChange={(e) => { const v = e.target.value; setOther(v === "autre"); onChange(v === "autre" ? "" : v); }}>
           {!known && !other ? <option value="">Choisir…</option> : null}
           {RATES.map((r) => <option key={r} value={r}>{r} %</option>)}
           <option value="autre">Autre taux</option>
-        </NativeSelect>
+        </Select>
         {other ? (
           <span className="relative block">
             <Input inputMode="decimal" autoComplete="off" aria-label="Autre taux de TVA" value={value} placeholder="8,5" disabled={disabled} onChange={(e) => onChange(e.target.value)} onBlur={() => { const n = readRate(value); if (n !== null) onChange(rateText(n)); }} className={cn(INPUT, "pr-8 tabular-nums", bad(shown))} />
@@ -122,24 +131,32 @@ export function PickField({ items, value, onChange, placeholder = "Choisir…", 
   items: readonly PickItem[]; value: string | null; onChange: (id: string | null) => void; placeholder?: string; search?: string; none?: string; nothing?: string; disabled?: boolean;
 }) {
   const [open, setOpen] = React.useState(false), [back, setBack] = React.useState(false), box = React.useRef<HTMLDivElement>(null);
-  const chosen = items.find((i) => i.id === value) ?? null;
+  const chosen = items.find((i) => i.id === value) ?? null, many = items.length > 8;
   const pick = (id: string | null) => { setOpen(false); setBack(true); if (id !== value) onChange(id); };
-  // La recherche vient d'ouvrir le clavier : une fois la place réduite, on remet le champ en haut pour voir la liste.
+  // Au doigt, une liste courte s'ouvre sans clavier : on choisit directement. Elle reste en vue quand le clavier réduit la place.
   React.useEffect(() => {
     if (!open) return;
-    const t = window.setTimeout(() => box.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 280);
-    return () => window.clearTimeout(t);
-  }, [open]);
+    if (many || window.matchMedia("(pointer: fine)").matches) box.current?.querySelector("input")?.focus({ preventScroll: true });
+    const view = window.visualViewport, show = () => window.setTimeout(() => box.current?.scrollIntoView({ block: view && window.innerHeight - view.height > 80 ? "start" : "nearest" }), 60), t = show();
+    view?.addEventListener("resize", show);
+    return () => { window.clearTimeout(t); view?.removeEventListener("resize", show); };
+  }, [open, many]);
+  const leave = (e: React.FocusEvent<HTMLDivElement>) => {
+    if (!e.relatedTarget || e.currentTarget.contains(e.relatedTarget as Node)) return;
+    // À la souris, on attend la fin du clic : fermer dès l'appui déplacerait le bouton visé sous le pointeur.
+    const close = () => window.setTimeout(() => setOpen(false));
+    if (document.querySelector(":active")) window.addEventListener("pointerup", close, { once: true }); else close();
+  };
   const line = "flex min-h-12 cursor-pointer items-center gap-3 rounded-[8px] px-3 py-2 text-[15px] text-mk-strong data-[selected=true]:bg-mk-chip lg:min-h-10 lg:text-[14px]";
   return (
     <FormField {...{ label, optional, hint, error, className }} group>
       {open ? (
-        <div ref={box} data-picker="" className="scroll-mt-10" onBlur={(e) => { if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget as Node)) setOpen(false); }}>
+        <div ref={box} data-picker="" className="scroll-mb-24 scroll-mt-2" onBlur={leave}>
           <Command label={label} loop filter={(_, q, words) => (plain(q).split(/\s+/).every((w) => plain((words ?? []).join(" ")).includes(w)) ? 1 : 0)}
             onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); setBack(true); } }} className="overflow-hidden rounded-[10px] border border-accent bg-surface ring-2 ring-accent/20 lg:rounded-[8px]">
             <div className="relative border-b border-mk-line">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 size-[18px] -translate-y-1/2 text-mk-sub" aria-hidden />
-              <Command.Input autoFocus placeholder={search} className="h-12 w-full bg-transparent pl-10 pr-20 text-[16px] text-mk-strong outline-none placeholder:text-mk-sub lg:h-10 lg:text-[14px]" />
+              <Command.Input placeholder={search} className="h-12 w-full bg-transparent pl-10 pr-20 text-[16px] text-mk-strong outline-none placeholder:text-mk-sub lg:h-10 lg:text-[14px]" />
               <button type="button" onClick={() => { setOpen(false); setBack(true); }} className="absolute right-1 top-1/2 inline-flex h-10 -translate-y-1/2 items-center rounded-[8px] px-3 text-[14px] font-medium text-mk-sub hover:text-mk-strong">Fermer</button>
             </div>
             <Command.List className="max-h-[232px] overflow-y-auto overscroll-contain p-1.5">

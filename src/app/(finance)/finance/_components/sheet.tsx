@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { TriangleAlert } from "lucide-react";
 import { BTN, BTN_LIGHT } from "@/components/marketing/kit";
 import { Button } from "@/components/ui/button";
@@ -87,10 +88,11 @@ export function FormSheet({ open, onOpenChange, title, description, action, onSu
   open: boolean; onOpenChange: (open: boolean) => void; title: string; description?: string; action: FinanceAction; onSubmit: () => void;
   submitLabel: string; confirmLabel?: string; danger?: boolean; aside?: React.ReactNode; wide?: boolean; children: React.ReactNode;
 }) {
-  const touched = React.useRef(false), locked = action.pending || !!action.question;
+  const router = useRouter(), touched = React.useRef(false), locked = action.pending || !!action.question;
   React.useEffect(() => { if (open) touched.current = false; }, [open]);
   const change = (o: boolean) => {
     if (action.pending) return; // la réponse arrive : fermer maintenant ferait manquer une erreur
+    if (!o && action.error) router.refresh(); // refusée : la page derrière est peut-être dépassée, on la relit
     if (!o) action.clear();
     onOpenChange(o);
   };

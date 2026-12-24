@@ -50,10 +50,13 @@ function useChoice(param: string, reset: readonly string[] | undefined, fallback
     onClick: (e: React.MouseEvent) => { if (plainClick(e)) { e.preventDefault(); url.go(patch(v), { first: () => show(v) }); } },
   }) };
 }
-/** Une pastille ou un onglet choisi mais hors de l'écran (téléphone) est ramené en vue. */
+/** Une pastille choisie mais hors de l'écran (téléphone) est ramenée en vue. Seule la rangée défile : scrollIntoView ferait aussi descendre la page. */
 function useInView() {
   const box = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => { box.current?.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest", inline: "center" }); }, []);
+  React.useEffect(() => {
+    const chosen = box.current?.querySelector<HTMLElement>("[aria-current=true]"), row = chosen?.parentElement;
+    if (chosen && row) row.scrollLeft += chosen.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - chosen.offsetWidth) / 2;
+  }, []);
   return box;
 }
 

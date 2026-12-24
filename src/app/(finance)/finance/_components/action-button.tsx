@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import type { ActionResult } from "@/lib/actions/result";
 import { BTN, BTN_GHOST, BTN_LIGHT } from "@/components/marketing/kit";
 import { Button, type ButtonProps } from "@/components/ui/button";
@@ -19,9 +20,10 @@ import { useFinanceAction, type ActionOptions } from "./use-action";
 export function ActionButton<T>({ run, success, onDone, refresh, ask, danger, children, className, variant = "outline", ...button }: Omit<ButtonProps, "onClick" | "loading"> & ActionOptions<T> & {
   run: (confirm: boolean, id: string) => Promise<ActionResult<T>>; ask?: { title: string; description?: string; confirmLabel: string }; danger?: boolean;
 }) {
-  const a = useFinanceAction(), [asking, setAsking] = React.useState(false), stopped = !!a.error || !!a.question;
+  const router = useRouter(), a = useFinanceAction(), [asking, setAsking] = React.useState(false), stopped = !!a.error || !!a.question;
   const send = () => a.run((confirm) => run(confirm, a.id), { success, refresh, onDone: (data) => { setAsking(false); onDone?.(data); } });
-  const close = () => { if (a.pending) return; a.clear(); setAsking(false); };
+  // Refusée : la page affichée est peut-être dépassée (« cette fiche a changé »), on la relit en fermant.
+  const close = () => { if (a.pending) return; if (a.error) router.refresh(); a.clear(); setAsking(false); };
   return (
     <>
       <Button type="button" variant={variant} className={cn(variant === "outline" ? BTN_LIGHT : variant === "ghost" ? BTN_GHOST : BTN, className)} loading={a.pending && !asking && !stopped} onClick={() => (ask ? setAsking(true) : send())} {...button}>{children}</Button>

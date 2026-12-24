@@ -1,27 +1,26 @@
 "use client";
 import * as React from "react";
-import { addPayment, updatePayment } from "@/lib/actions/finance";
+import { addPayment, removePayment, updatePayment } from "@/lib/actions/finance";
 import { BTN, BTN_GHOST, BTN_LIGHT, SHADOW } from "@/components/marketing/kit";
 import { Button, type ButtonProps } from "@/components/ui/button";
-import { INVOICE_STATE, paymentCheck, type Receipt } from "@/lib/finance/calc";
+import { INVOICE_STATE, paymentCheck } from "@/lib/finance/calc";
 import type { PaidState } from "@/lib/finance/operations";
 import type { PaymentMethod } from "@/lib/finance/types";
 import { cn } from "@/lib/utils";
 import { amountText, readAmount, UNREADABLE } from "../_lib/amount";
 import { dateFr, euros, plural } from "../_lib/format";
-import type { Payable } from "../_lib/payable";
+import type { EditablePayment, Payable } from "../_lib/payable";
+import { ActionButton } from "./action-button";
 import { AmountField, DateField, InvoiceField, MethodField, NoteField, TextField } from "./fields";
 import { FormSheet } from "./sheet";
 import { useFinanceAction, type FinanceAction } from "./use-action";
 
-/** Le paiement à corriger : une ligne de `view.receipts` (jamais une ligne `implicit`, qui n'est pas un paiement saisi). */
-export type EditablePayment = Pick<Receipt, "id" | "amount" | "paid_on" | "method" | "reference" | "note">;
 interface Common { today: string; onDone?: (state: PaidState) => void }
 interface SheetProps extends Common {
   open: boolean; onOpenChange: (open: boolean) => void;
   /** La facture payée. Absente : on la choisit dans `invoices`. */
   invoice?: Payable; invoices?: readonly Payable[];
-  /** Le paiement à modifier. Absent : on en ajoute un. */
+  /** Le paiement à modifier (`editable(receipt)`). Absent : on en ajoute un. */
   payment?: EditablePayment;
 }
 
@@ -101,8 +100,9 @@ function PaymentForm({ open, onOpenChange, invoice, invoices = [], payment, toda
 function Summary({ invoice: i }: { invoice: Payable }) {
   const rest = i.due > 0 ? ["Reste dû", i.due] as const : i.undetailed > 0 ? ["Payée sans détail", i.undetailed] as const : i.refund > 0 ? ["Trop-perçu", i.refund] as const : ["Reste dû", 0] as const;
   return (
-    <dl className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-[10px] bg-mk-chip px-3.5 py-3 text-[14px]">
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-[10px] bg-mk-chip px-3.5 py-3 text-[14px]">
       <dt className="text-mk-sub">Total TTC</dt><dd className="text-right font-medium text-mk-strong tabular-nums">{euros(i.ttc)}</dd>
+      {i.credited > 0 ? <><dt className="text-mk-sub">Avoir</dt><dd className="text-right font-medium text-mk-strong tabular-nums">{euros(-i.credited)}</dd></> : null}
       <dt className="text-mk-sub">Déjà reçu</dt><dd className="text-right font-medium text-mk-strong tabular-nums">{euros(i.paid)}</dd>
       <dt className="font-medium text-mk-text">{rest[0]}</dt><dd className="text-right font-semibold text-mk-strong tabular-nums">{euros(rest[1])}</dd>
       {i.due > 0 ? <><dt className="text-mk-sub">Échéance</dt><dd className={cn("text-right tabular-nums", i.lateDays > 0 ? "font-medium text-mk-logout" : "text-mk-text")}>{dateFr(i.due_date)}{i.lateDays > 0 ? `, ${plural(i.lateDays, "jour")} de retard` : ""}</dd></> : null}
@@ -114,7 +114,7 @@ function Summary({ invoice: i }: { invoice: Payable }) {
  * Bouton qui ouvre la fenêtre, à poser dans une page serveur :
  *   <PaymentButton invoice={payable(view, client.name)} today={today} />                       « Enregistrer un paiement »
  *   <PaymentButton invoices={awaiting(ledger.views).map(…)} today={today} variant="primary" />  la facture se choisit dans la fenêtre
- *   <PaymentButton invoice={…} payment={receipt} today={today} variant="ghost">Modifier</PaymentButton>
+ *   <PaymentButton invoice={…} payment={editable(receipt)!} today={today} variant="ghost" />    « Modifier »
  * À n'afficher que si canWrite(profile, "paiements").
  */
 export function PaymentButton({ invoice, invoices, payment, today, onDone, children, variant = "outline", className, ...button }: Omit<ButtonProps, "onClick"> & Common & Pick<SheetProps, "invoice" | "invoices" | "payment">) {
@@ -124,5 +124,14 @@ export function PaymentButton({ invoice, invoices, payment, today, onDone, child
       <Button type="button" variant={variant} className={cn(variant === "outline" ? BTN_LIGHT : variant === "ghost" ? BTN_GHOST : BTN, className)} onClick={() => setOpen(true)} {...button}>{children ?? (payment ? "Modifier" : "Enregistrer un paiement")}</Button>
       <PaymentSheet {...{ open, invoice, invoices, payment, today, onDone }} onOpenChange={setOpen} />
     </>
+  );
+}
+
+/** « Retirer » un paiement saisi par erreur, après confirmation. Aussi pour une page serveur : <RemovePaymentButton payment={editable(receipt)!} />. */
+export function RemovePaymentButton({ payment, onDone, children = "Retirer", ...button }: Omit<ButtonProps, "onClick" | "loading"> & { payment: Pick<EditablePayment, "id" | "amount" | "paid_on">; onDone?: () => void }) {
+  const back = payment.amount < 0, what = back ? "remboursement" : "paiement";
+  return (
+    <ActionButton run={() => removePayment({ id: payment.id })} onDone={onDone} danger success={(d) => (d.invoice ? said(back ? "Remboursement retiré" : "Paiement retiré", d.invoice) : `Ce ${what} était déjà retiré`)}
+      ask={{ title: `Retirer ce ${what} ?`, description: `${euros(Math.abs(payment.amount))}, le ${dateFr(payment.paid_on)}. L'état de la facture sera recalculé.`, confirmLabel: "Retirer" }} {...button}>{children}</ActionButton>
   );
 }
