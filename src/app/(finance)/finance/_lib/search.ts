@@ -1,5 +1,5 @@
-import { amounts } from "@/lib/data/money";
-import { INVOICE_STATUS, INVOICE_TYPE } from "@/lib/data/types";
+import { INVOICE_TYPE } from "@/lib/data/types";
+import { buildLedger, dayOf, INVOICE_STATE, QUOTE_STATE, quoteState, type Ledger } from "@/lib/finance/calc";
 import { displayNumber } from "@/lib/finance/rules";
 import type { FinanceStore } from "@/lib/finance/store";
 import { categoryLabel, saleName } from "@/lib/finance/types";
@@ -12,7 +12,7 @@ import { fmt } from "@/lib/utils";
  */
 export interface FinanceHit { id: string; href: string; title: string; sub: string; meta?: string }
 export interface FinanceSection { key: "factures" | "clients" | "ventes" | "depenses"; title: string; hits: FinanceHit[]; total: number; failed?: boolean }
-type Source = Pick<FinanceStore, "invoices" | "clients" | "sales" | "expenses">;
+type Source = Pick<FinanceStore, "invoices" | "payments" | "clients" | "sales" | "expenses">;
 
 export const MAX_HITS = 8;
 const norm = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
@@ -21,6 +21,13 @@ const join = (...parts: Array<string | null | undefined>) => parts.filter(Boolea
 
 /** Une ligne cherchable : `text` est ce qu'on fouille, `at` range les plus récentes d'abord. */
 interface Line extends FinanceHit { text: string; at: string }
+
+/** Où en est une pièce, avec les mots de son type, comme sur les pages : une facture se paie, un devis s'accepte, un avoir s'émet. */
+function stateOf({ invoice, state }: Ledger["views"][number], ledger: Ledger): string {
+  if (invoice.type === "devis") return QUOTE_STATE[quoteState(invoice, ledger.views.map((v) => v.invoice), ledger.today)];
+  if (invoice.type === "avoir" && state !== "brouillon") return state === "annulee" ? "Annulé" : state === "payee" ? "Réglé" : "Émis";
+  return INVOICE_STATE[state];
+}
 
 export async function searchFinance(store: Source, q: string, can: (m: ModuleKey) => boolean): Promise<FinanceSection[]> {
   const words = norm(q).split(/\s+/).filter(Boolean);
@@ -32,12 +39,13 @@ export async function searchFinance(store: Source, q: string, can: (m: ModuleKey
   };
   const jobs: Array<Promise<FinanceSection>> = [];
   if (can("finance_factures")) jobs.push(section("factures", "Factures et devis", async () => {
-    const [invoices, clients] = await Promise.all([store.invoices(), store.clients()]);
-    const name = new Map(clients.map((c) => [c.id, c.name]));
-    return invoices.map((i) => {
-      const client = name.get(i.client_id) ?? "Client supprimé", number = displayNumber(i);
-      return { id: i.id, href: `/finance/factures/${i.id}`, title: `${number} · ${client}`, sub: join(INVOICE_TYPE[i.type], INVOICE_STATUS[i.status], day(i.issue_date)), meta: fmt.eurCents(amounts(i.lines).ttc),
-        text: [number, client, INVOICE_TYPE[i.type], INVOICE_STATUS[i.status], i.notes, ...i.lines.map((l) => l.label)].join(" "), at: i.issue_date };
+    // Les paiements en plus des pièces : « En retard » ou « Payée en partie » se calculent, le statut enregistré ne le dit pas.
+    const [invoices, payments, clients] = await Promise.all([store.invoices(), store.payments(), store.clients()]);
+    const name = new Map(clients.map((c) => [c.id, c.name])), ledger = buildLedger(invoices, payments, dayOf(new Date()));
+    return ledger.views.map((v) => {
+      const i = v.invoice, client = name.get(i.client_id) ?? "Client supprimé", number = displayNumber(i), state = stateOf(v, ledger);
+      return { id: i.id, href: `/finance/factures/${i.id}`, title: `${number} · ${client}`, sub: join(INVOICE_TYPE[i.type], state === number ? null : state, day(i.issue_date)), meta: fmt.eurCents(i.type === "avoir" ? -v.ttc : v.ttc),
+        text: [number, client, INVOICE_TYPE[i.type], state, i.notes, ...i.lines.map((l) => l.label)].join(" "), at: i.issue_date };
     });
   }));
   if (can("finance_clients")) jobs.push(section("clients", "Clients", async () => (await store.clients())

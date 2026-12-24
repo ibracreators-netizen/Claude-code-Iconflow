@@ -104,10 +104,11 @@ const greedy: Who = { role: "finance", permissions: rights.ALL_MODULE_KEYS };
   const invoice = (id: string, day: string, over = {}) => ({ id, number: `F-2026-000${id}`, type: "facture", status: "envoyee", client_id: "c1", issue_date: day, notes: null, lines: [line("Création de contenu", 100)], ...over });
   const store = {
     invoices: async () => [invoice("1", "2026-11-01"), invoice("2", "2026-12-01"), invoice("3", "2026-10-01", { client_id: "disparu", lines: [line("Conseil", 50)] })],
+    payments: async () => [],
     clients: async () => [{ id: "c1", name: "Éclat Bijoux", contact_email: "bonjour@eclat.test", created_at: "2026-01-01" }],
     sales: async () => [{ prospect_id: "p1", signed_at: "2026-12-02", amount_ht: null, company: "Éclat Bijoux", contact_name: "Nora", client_name: null, email: null, closer_name: "Clara" }],
     expenses: async () => Array.from({ length: MAX_HITS + 3 }, (_, i) => ({ id: `e${i}`, supplier: "Éclat Studio", label: null, category: "autre", note: null, receipt_name: null, amount_ttc: 12, expense_date: `2026-12-${String(i + 1).padStart(2, "0")}` })),
-  } as unknown as Pick<FinanceStore, "invoices" | "clients" | "sales" | "expenses">;
+  } as unknown as Pick<FinanceStore, "invoices" | "payments" | "clients" | "sales" | "expenses">;
   const all = () => true, find = async (q: string, s = store, can: (m: rights.ModuleKey) => boolean = all) => Object.fromEntries((await searchFinance(s, q, can)).map((x) => [x.key, x]));
   const r = await find("ECLAT");
   ok("sans accent ni majuscule, dans les quatre familles", same(Object.values(r).map((x) => x.total), [2, 1, 1, MAX_HITS + 3]), Object.values(r).map((x) => [x.key, x.total]));
@@ -118,6 +119,20 @@ const greedy: Who = { role: "finance", permissions: rights.ALL_MODULE_KEYS };
   ok("seulement les familles permises", same(Object.keys(await find("eclat", store, (m) => m === "finance_clients")), ["clients"]));
   const broken = await find("eclat", { ...store, sales: async () => { throw new Error("panne"); } });
   ok("une lecture qui échoue se dit, sans gêner les autres", broken.ventes.failed === true && !broken.factures.failed && broken.factures.total === 2);
+
+  // L'état affiché est celui des pages (calculé avec les paiements), pas le statut enregistré, et avec les mots du type de pièce.
+  const far = "2099-01-01", past = "2026-01-31", pay = (invoice_id: string, amount: number) => ({ id: `p-${invoice_id}`, invoice_id, amount, paid_on: "2026-01-15" });
+  const pieces = { ...store, payments: async () => [pay("part", 20), pay("solde", 120)] as never, invoices: async () => [
+    invoice("retard", "2026-01-01", { due_date: past }), invoice("attente", "2026-01-02", { due_date: far }), invoice("part", "2026-01-03", { due_date: far }),
+    invoice("solde", "2026-01-04", { due_date: past, status: "payee", paid_from_payments: true }), invoice("projet", "2026-01-05", { due_date: far, status: "brouillon", number: "Brouillon-1" }),
+    invoice("devis", "2026-01-06", { due_date: past, type: "devis", status: "payee" }), invoice("avoir", "2026-01-07", { due_date: past, type: "avoir" }),
+  ] as never };
+  const shown = Object.fromEntries((await find("eclat", pieces, (m) => m === "finance_factures")).factures.hits.map((h) => [h.id, h]));
+  const states: Record<string, string> = { retard: "Facture · En retard", attente: "Facture · À encaisser", part: "Facture · Payée en partie", solde: "Facture · Payée", projet: "Facture · 5 janv. 2026", devis: "Devis · Accepté", avoir: "Avoir · Émis" };
+  for (const [id, words] of Object.entries(states)) ok(`état affiché : ${words}`, !!shown[id]?.sub.startsWith(words), shown[id]?.sub);
+  const plain = (v?: string) => (v ?? "").replace(/\s/g, " ").replace("−", "-");
+  ok("un avoir s'affiche en négatif, une facture en positif", plain(shown.avoir?.meta) === "-120,00 €" && plain(shown.solde?.meta) === "120,00 €", [shown.avoir?.meta, shown.solde?.meta]);
+  ok("« en retard » trouve les factures en retard, et elles seules", same((await find("en retard", pieces)).factures.hits.map((h) => h.id), ["retard"]));
 
   console.log("Démonstration");
   const demo = demoSession("finance");
