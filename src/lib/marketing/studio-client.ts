@@ -334,12 +334,14 @@ export interface StudioCard {
   href: string | null;
   /** Il manque un nom : la fiche contact est à compléter. */
   completeContact: boolean;
+  /** Pas encore signé et rien de fait : la carte se range sous les informations, au lieu d'ouvrir la fiche. */
+  early: boolean;
   actions: StudioCardAction[];
 }
 /** null : rien à montrer (équipe commerciale, prospect pas encore signé). */
 export function studioCard(v: { admin: boolean; signed: boolean; link: StudioLink; plan: StudioPlan | null; stages: StudioStage[]; lastError?: string | null }): StudioCard | null {
   const { admin, signed, link, plan } = v;
-  const card = (tone: StudioCard["tone"], title: string, more: Partial<StudioCard> = {}): StudioCard => ({ tone, title, note: null, href: null, completeContact: false, actions: [], ...more });
+  const card = (tone: StudioCard["tone"], title: string, more: Partial<StudioCard> = {}): StudioCard => ({ tone, title, note: null, href: null, completeContact: false, early: false, actions: [], ...more });
   const stage = link.kind === "relie" ? stageLabelOf(link.client, v.stages) : null;
   if (!admin) {
     switch (link.kind) {
@@ -363,7 +365,7 @@ export function studioCard(v: { admin: boolean; signed: boolean; link: StudioLin
   if (v.lastError && next.actions?.length && !next.note) next.note = `Dernier essai en échec : ${v.lastError}`;
   if (link.kind === "supprime") return card("alerte", "Client supprimé dans Studio", next);
   if (link.kind === "ecarte") return card("attente", "Création du client écartée", next);
-  if (!signed && link.kind === "aucun") return card("attente", "Pas encore signé", next);
+  if (!signed && link.kind === "aucun") return card("attente", "Pas encore signé", { ...next, early: true });
   const blocked = plan?.kind === "nom" || plan?.kind === "choix" || !!v.lastError;
   return card(blocked ? "alerte" : "attente", "Client pas encore créé", { ...next, actions: [...(next.actions ?? []), ...(signed ? [{ do: "ecarter", label: "Ignorer" } satisfies StudioCardAction] : [])] });
 }

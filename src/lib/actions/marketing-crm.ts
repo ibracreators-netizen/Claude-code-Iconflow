@@ -121,7 +121,10 @@ export async function bulkUpdateProspectsAction(ids: string[], patch: { stage_id
       if (studio) { if (isLinked(studio)) linked++; else waiting++; }
       done++;
     }
-    rev(); return { done, linked, waiting };
+    const clients = (n: number) => `${n} client${n > 1 ? "s" : ""}`;
+    const studio: StudioNotice | null = linked + waiting ? { ok: !waiting, text: [linked ? `${clients(linked)} dans Studio.` : null, waiting ? `${clients(waiting)} à finir${isAdmin(c.session) ? " dans Réglages › Intégrations" : " par l'administrateur"}.` : null].filter(Boolean).join(" ") } : null;
+    rev(); if (linked) revalidatePath("/studio", "layout");
+    return { done, studio };
   });
 }
 /**

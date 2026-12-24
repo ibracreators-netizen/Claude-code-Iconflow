@@ -82,7 +82,7 @@ export async function studioCardFor(crm: Crm, prospect: Prospect, contact: Conta
   } catch (e) {
     // La fiche s'ouvre toujours : sans réponse de Studio, l'administrateur le voit, les autres ne voient rien.
     console.error("[studio] lecture du client :", e instanceof Error ? e.message : e);
-    return admin ? { tone: "alerte", title: "Studio ne répond pas", note: `${humanError(e)}`, href: null, completeContact: false, actions: [] } : null;
+    return admin ? { tone: "alerte", title: "Studio ne répond pas", note: `${humanError(e)}`, href: null, completeContact: false, early: false, actions: [] } : null;
   }
 }
 
