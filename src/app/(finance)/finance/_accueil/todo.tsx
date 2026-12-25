@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Building2, ChevronRight, CircleCheck, FilePenLine, HandCoins, Handshake, PencilLine, Receipt, RefreshCw, Repeat, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, Building2, ChevronRight, CircleCheck, FilePenLine, HandCoins, Handshake, PencilLine, Receipt, RefreshCw, Repeat, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import type { Profile } from "@/lib/data/types";
@@ -7,14 +7,22 @@ import { draftsToIssue, monthLabel, recurringDue, retainersToInvoice, salesToInv
 import { displayNumber } from "@/lib/finance/rules";
 import { ISSUER_REQUIRED, type Expense, type FinanceClient, type FinanceSettings, type Sale } from "@/lib/finance/types";
 import { euros, plural } from "../_lib/format";
+import type { BankView } from "../_lib/load";
 import { together, type Part } from "../_lib/part";
+import { sumLeft, transferGroups } from "../_lib/transfers";
 
 interface Task { key: string; icon: LucideIcon; title: string; detail: string; href: string; module: ModuleKey; late?: boolean }
-export interface TodoParts { today: string; pieces: Part<Ledger>; sales: Part<Sale[]>; expenses: Part<Expense[]>; clients: Part<FinanceClient[]>; settings: Part<FinanceSettings> }
+export interface TodoParts { today: string; pieces: Part<Ledger>; sales: Part<Sale[]>; expenses: Part<Expense[]>; clients: Part<FinanceClient[]>; settings: Part<FinanceSettings>; bank: Part<BankView> }
 
 /** Ce qui attend quelqu'un, le plus pressé d'abord. Seulement ce que le compte peut ouvrir ; une partie illisible n'invente rien (la page le dit). */
-export function tasks({ today, pieces, sales, expenses, clients, settings }: TodoParts, me: Pick<Profile, "role" | "permissions">): Task[] {
+export function tasks({ today, pieces, sales, expenses, clients, settings, bank }: TodoParts, me: Pick<Profile, "role" | "permissions">): Task[] {
   const out: Task[] = [], month = today.slice(0, 7), one = (list: { invoice: { id: string } }[], href: string) => (list.length === 1 ? `/finance/factures/${list[0].invoice.id}` : href);
+  if (bank.ok && bank.data.shown && bank.data.bank) {
+    const g = transferGroups(bank.data.bank), to = { href: "/finance/encaissements?vue=virements", module: "finance_encaissements" as const };
+    if (g.taken.length) out.push({ key: "taken", icon: Undo2, late: true, title: plural(g.taken.length, "virement repris par la banque", "virements repris par la banque"), detail: "Un paiement à retirer", ...to });
+    if (g.open.length) out.push({ key: "transfers", icon: ArrowDownToLine, title: plural(g.open.length, "virement à rattacher", "virements à rattacher"), detail: `${euros(sumLeft(g.open))} reçus, sans facture encore`, ...to });
+    if (g.foreign.length) out.push({ key: "foreign", icon: ArrowDownToLine, title: plural(g.foreign.length, "virement dans une autre devise", "virements dans une autre devise"), detail: "À saisir en euros", ...to });
+  }
   if (pieces.ok) {
     const { views } = pieces.data, late = views.filter((v) => v.state === "en_retard"), l = tally(late, (v) => v.due), drafts = draftsToIssue(pieces.data), d = tally(drafts, (v) => v.ttc), over = views.filter((v) => v.refund > 0);
     if (l.count) out.push({ key: "late", icon: TriangleAlert, late: true, title: plural(l.count, "facture en retard", "factures en retard"), detail: `${euros(l.amount)} à relancer`, href: one(late, "/finance/factures?etat=en_retard"), module: "finance_factures" });

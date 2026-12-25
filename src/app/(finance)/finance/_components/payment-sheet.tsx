@@ -22,6 +22,8 @@ interface SheetProps extends Common {
   invoice?: Payable; invoices?: readonly Payable[];
   /** Le paiement à modifier (`editable(receipt)`). Absent : on en ajoute un. */
   payment?: EditablePayment;
+  /** Valeurs de départ d'un nouveau paiement (un virement en devise, déjà daté par la banque). */
+  preset?: { paid_on: string; reference: string | null; note?: string };
 }
 
 /** Ce qu'on propose de saisir : le reste dû, sinon ce qui manque à une facture « payée sans détail », sinon le trop-perçu à rendre. */
@@ -31,7 +33,7 @@ function proposed(i: Payable | null): { refund: boolean; amount: string } {
   return i.refund > 0 ? { refund: true, amount: amountText(i.refund) } : { refund: false, amount: "" };
 }
 /** « Paiement enregistré : il reste 600,00 € à recevoir », « … : facture payée ». */
-function said(what: string, i: PaidState): string {
+export function said(what: string, i: PaidState): string {
   if (i.refund > 0) return `${what} : ${euros(i.refund)} à rembourser au client`;
   return i.due > 0 ? `${what} : il reste ${euros(i.due)} à recevoir` : `${what} : facture ${INVOICE_STATE[i.state].toLowerCase()}`;
 }
@@ -48,19 +50,19 @@ export function PaymentSheet(props: SheetProps) {
   return props.open ? <PaymentForm key={`${props.invoice?.id ?? ""}:${props.payment?.id ?? ""}`} {...props} action={action} /> : null;
 }
 
-function PaymentForm({ open, onOpenChange, invoice, invoices = [], payment, today, onDone, action }: SheetProps & { action: FinanceAction }) {
+function PaymentForm({ open, onOpenChange, invoice, invoices = [], payment, preset, today, onDone, action }: SheetProps & { action: FinanceAction }) {
   const [chosenId, setChosenId] = React.useState<string | null>(invoice?.id ?? null);
   const target = invoice ?? invoices.find((i) => i.id === chosenId) ?? null, start = payment ? { refund: payment.amount < 0, amount: amountText(Math.abs(payment.amount)) } : proposed(target);
   const [refund, setRefund] = React.useState(start.refund), [amount, setAmount] = React.useState(start.amount);
-  const [day, setDay] = React.useState(payment?.paid_on ?? today), [method, setMethod] = React.useState<PaymentMethod | "">(payment ? payment.method ?? "" : "virement");
-  const [reference, setReference] = React.useState(payment?.reference ?? ""), [note, setNote] = React.useState(payment?.note ?? "");
+  const [day, setDay] = React.useState(payment?.paid_on ?? preset?.paid_on ?? today), [method, setMethod] = React.useState<PaymentMethod | "">(payment ? payment.method ?? "" : "virement");
+  const [reference, setReference] = React.useState(payment?.reference ?? preset?.reference?.slice(0, 120) ?? ""), [note, setNote] = React.useState(payment?.note ?? preset?.note ?? "");
 
   const typed = readAmount(amount), signed = typed === null ? null : refund ? -Math.abs(typed) : typed;
   // Averti pendant la saisie d'un nouveau paiement. Pour une correction, seul le serveur connaît la facture sans ce paiement.
   const check = !payment && target && signed ? paymentCheck(target, signed) : null;
   const canRefund = (payment?.amount ?? 0) < 0 || (target?.paid ?? 0) > 0;
 
-  const choose = (id: string | null) => { setChosenId(id); const next = proposed(invoices.find((i) => i.id === id) ?? null); setRefund(next.refund); setAmount(next.amount); action.clear(); };
+  const choose = (id: string | null) => { setChosenId(id); const next = proposed(invoices.find((i) => i.id === id) ?? null); setRefund(next.refund); setAmount(preset ? "" : next.amount); action.clear(); };
   const send = () => {
     if (!target) return action.fail("Choisis la facture payée.");
     if (!amount.trim()) return action.fail(refund ? "Saisis le montant remboursé." : "Saisis le montant reçu.");

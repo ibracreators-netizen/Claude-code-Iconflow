@@ -3,9 +3,11 @@ import { PageHeader } from "@/components/ui/misc";
 import { canRead } from "@/lib/finance/access";
 import { definitiveNumber, lastNumber } from "@/lib/finance/rules";
 import { requireFinance } from "@/lib/finance/session";
+import { hasFullAccess } from "@/lib/permissions";
 import { loadFinance } from "../_lib/load";
 import { problem } from "../_lib/part";
 import { ReadError } from "../_components/read-error";
+import { BankSection } from "./_components/bank-section";
 import { SettingsView, type Series } from "./_components/settings-view";
 
 export const metadata: Metadata = { title: "Réglages" };
@@ -14,7 +16,7 @@ const TYPES = [["facture", "Factures"], ["devis", "Devis"], ["avoir", "Avoirs"]]
 /** L'IBAN et le reste ne partent au navigateur qu'ici, derrière le droit finance_reglages. */
 export default async function SettingsPage() {
   const store = await requireFinance("finance_reglages");
-  const { today, settings, pieces } = await loadFinance(store, { settings: true, pieces: true }), year = today.slice(0, 4);
+  const { today, settings, pieces, bank } = await loadFinance(store, { settings: true, pieces: true, bank: true }), year = today.slice(0, 4);
   if (!settings.ok) return <><PageHeader title="Réglages" /><ReadError message={settings.message} /></>;
   const numbers = pieces.ok ? pieces.data.views.map((v) => v.invoice.number) : [], numbering = settings.data.numbering;
   // La numérotation se règle en voyant les pièces : sans ce droit, la section n'apparaît pas.
@@ -26,7 +28,7 @@ export default async function SettingsPage() {
     <>
       <PageHeader title="Réglages" />
       {problem(pieces) ? <ReadError className="mb-4" title="Numérotation : lecture impossible" message={problem(pieces)!} /> : null}
-      <SettingsView settings={settings.data} series={series} year={year} today={today} />
+      <SettingsView settings={settings.data} series={series} year={year} today={today} bank={hasFullAccess(store.session.profile) ? <BankSection part={bank} /> : undefined} />
     </>
   );
 }

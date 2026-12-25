@@ -44,7 +44,7 @@ export function SearchFilter({ placeholder = "Rechercher…", param = "q", class
 
 function useChoice(param: string, reset: readonly string[] | undefined, fallback: string) {
   const url = useUrl(), [value, show] = React.useOptimistic(url.get(param) || fallback);
-  const patch = (v: string) => ({ ...Object.fromEntries((reset ?? []).map((k) => [k, null])), [param]: v === fallback ? null : v });
+  const patch = (v: string) => ({ ...Object.fromEntries((reset ?? []).map((k) => [k, null])), [param]: v || null });
   return { value, pending: url.pending, select: (v: string) => url.go(patch(v), { first: () => show(v) }), link: (v: string) => ({
     href: url.href(patch(v)), scroll: false, prefetch: false, "aria-current": value === v ? ("true" as const) : undefined,
     onClick: (e: React.MouseEvent) => { if (plainClick(e)) { e.preventDefault(); url.go(patch(v), { first: () => show(v) }); } },
@@ -81,16 +81,17 @@ export function ChipFilter({ param, label, options, reset, className }: { param:
 
 /**
  * Onglets d'une page (?type=devis). `value` du premier onglet : "" (c'est celui sans paramètre). `reset` : les filtres propres à un
- * onglet, oubliés quand on en change.
+ * onglet, oubliés quand on en change. Au-delà de trois onglets, un téléphone ne garde que le
+ * nombre du premier : ils tiennent tous. `current` : l'onglet montré sans paramètre, quand aucun n'a la valeur "".
  *   <TabFilter param="type" label="Type de pièce" reset={["etat"]} options={[{ value: "", label: "Factures" }, { value: "devis", label: "Devis" }]} />
  */
-export function TabFilter({ param, label, options, reset, className }: { param: string; label: string; options: readonly FilterOption[]; reset?: readonly string[]; className?: string }) {
-  const c = useChoice(param, reset, "");
+export function TabFilter({ param, label, options, reset, current = "", className }: { param: string; label: string; options: readonly FilterOption[]; reset?: readonly string[]; current?: string; className?: string }) {
+  const c = useChoice(param, reset, current), many = options.length > 3;
   return (
-    <nav aria-label={label} aria-busy={c.pending} className={cn("grid auto-cols-fr grid-flow-col gap-1 rounded-[10px] bg-mk-chip p-1 lg:inline-grid", className)}>
-      {options.map((o) => (
-        <Link key={o.value} {...c.link(o.value)} className={cn("inline-flex h-10 min-w-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-[8px] px-2 text-[14px] font-medium transition sm:px-4 lg:h-9", c.value === o.value ? cn("bg-surface text-mk-strong", SHADOW) : "text-mk-sub hover:text-mk-strong")}>
-          {o.label}{o.count !== undefined ? <span className="tabular text-mk-sub">{o.count}</span> : null}
+    <nav aria-label={label} aria-busy={c.pending} className={cn("gap-1 rounded-[10px] bg-mk-chip p-1", many ? "flex overflow-x-auto [scrollbar-width:none] lg:inline-flex" : "grid auto-cols-fr grid-flow-col lg:inline-grid", className)}>
+      {options.map((o, n) => (
+        <Link key={o.value} {...c.link(o.value)} className={cn("inline-flex h-10 items-center justify-center gap-1 whitespace-nowrap rounded-[8px] text-[14px] font-medium transition sm:gap-1.5 sm:px-4 lg:h-9", many ? "flex-auto shrink-0 px-2" : "min-w-0 px-2", c.value === o.value ? cn("bg-surface text-mk-strong", SHADOW) : "text-mk-sub hover:text-mk-strong")}>
+          {o.label}{o.count !== undefined ? <span className={cn("tabular text-mk-sub", many && n > 0 && "max-sm:hidden")}>{o.count}</span> : null}
         </Link>
       ))}
     </nav>

@@ -11,11 +11,12 @@ import { fmt } from "@/lib/utils";
 import { PeriodNav } from "./_components/period-nav";
 import { ReadError, ReadErrors } from "./_components/read-error";
 import { StatCard, StatGrid } from "./_components/stat";
+import { BankStrip } from "./_accueil/bank";
 import { YearChart } from "./_accueil/chart";
 import { Categories } from "./_accueil/categories";
 import { tasks, TodoList } from "./_accueil/todo";
 import { euros, plural } from "./_lib/format";
-import { loadFinance } from "./_lib/load";
+import { loadFinance, wakeBank } from "./_lib/load";
 import { periodTitle, readPeriod, sinceName, type Params } from "./_lib/params";
 import { figure, mapPart, problem, together } from "./_lib/part";
 
@@ -25,7 +26,8 @@ export const metadata: Metadata = { title: { absolute: "Tableau de bord · IconF
 /** Accueil de Finance : l'argent de la période, ce qui attend quelqu'un, douze mois en un coup d'œil. */
 export default async function FinanceHome({ searchParams }: { searchParams: Promise<Params> }) {
   const store = await requireFinance("finance_accueil"), me = store.session.profile, can = (m: ModuleKey) => canAccess(me, m);
-  const parts = await loadFinance(store, { pieces: true, sales: true, expenses: true, clients: true, settings: true }), { today, pieces, expenses, settings } = parts;
+  const parts = await loadFinance(store, { pieces: true, sales: true, expenses: true, clients: true, settings: true, bank: true }), { today, pieces, expenses, settings, bank } = parts;
+  if (bank.ok && bank.data.shown) wakeBank(store);
   const p = readPeriod(await searchParams, today), before = shiftPeriod(p, -1), than = sinceName(before), to = (m: ModuleKey, href: string) => (can(m) ? href : undefined);
 
   const costs = together<[Expense[], FinanceSettings]>(expenses, settings), all = together<[Ledger, Expense[], FinanceSettings]>(pieces, expenses, settings);
@@ -40,6 +42,7 @@ export default async function FinanceHome({ searchParams }: { searchParams: Prom
     <>
       <PageHeader title="Tableau de bord" className="mk-keep-title" />
       <div className="space-y-4 lg:space-y-5">
+        {bank.ok && bank.data.shown ? <BankStrip view={bank.data} href={to("finance_encaissements", "/finance/encaissements?vue=virements") ?? null} /> : null}
         <PeriodNav period={p} today={today} />
         <ReadErrors parts={[pieces, parts.sales, expenses, parts.clients, settings]} />
         <StatGrid>
