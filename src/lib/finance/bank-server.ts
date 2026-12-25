@@ -96,7 +96,7 @@ async function run(sb: SupabaseClient, state: State, hold: string, until: number
     await part(async () => {
       const end = Date.now(), floor = end - HISTORY, last = state.last_sync_at ? Date.parse(state.last_sync_at) : null, waiting = await oldestPending(sb);
       const back = last === null ? end - SLICE : last - (dayOf(last) === today ? REREAD : REREAD_DAILY), from = Math.max(floor, Math.min(back, waiting ?? back));
-      for (let to = end + 5 * MINUTE; to > from; to -= SLICE) await slice(Math.max(from, to - SLICE), to);
+      for (let to = end; to > from; to -= SLICE) await slice(Math.max(from, to - SLICE), to);
       // L'historique se remplit en remontant. S'il manque de temps ou de réponse, le récent est déjà là : la suite viendra au prochain passage.
       try { while (readFrom! > dayOf(floor) && until - Date.now() > 12_000) { const to = Date.parse(`${readFrom!}T00:00:00Z`) + DAY; await slice(Math.max(floor, to - SLICE), to); } }
       catch (e) { if (!(e instanceof AirwallexError)) throw e; }

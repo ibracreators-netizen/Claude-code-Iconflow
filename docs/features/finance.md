@@ -10,7 +10,7 @@ La comptabilité de l'agence : ventes signées, factures, paiements, dépenses, 
 | Tableau de bord | `/finance` | Encaissé, facturé, à encaisser, en retard, dépenses, résultat et TVA à prévoir, par mois, trimestre ou année. La liste « À faire ». |
 | Ventes signées | `/finance/ventes` | Chaque prospect signé dans Marketing : montant, facturé, encaissé, reste. On y crée ses factures, en une ou plusieurs fois. |
 | Factures et devis | `/finance/factures` | Factures, devis et avoirs : préparer, émettre, corriger par un avoir, relancer. |
-| Encaissements | `/finance/encaissements` | Les paiements reçus, et les factures qui restent à encaisser. |
+| Encaissements | `/finance/encaissements` | Les paiements reçus, les virements de la banque à rattacher, et les factures qui restent à encaisser. |
 | Dépenses | `/finance/depenses` | Ce que l'agence paie, avec le justificatif en photo ou en PDF. |
 | Clients | `/finance/clients` | Ce que chaque client a payé et ce qu'il doit, ses coordonnées de facturation. |
 | TVA et exports | `/finance/exports` | La TVA de la période et les fichiers à télécharger (tableaux et justificatifs). |
@@ -62,9 +62,43 @@ partent avec lui, et sa vente revient « À facturer », sans client. Mieux vaut
 ## Mise en place
 
 Appliquer `supabase/migrations/0030_finance.sql` (voir [SETUP](../SETUP.md#iconflow-finance)). Sans elle, Studio, Marketing et l'espace
-client marchent comme avant, sans lien ni bloc Finance, et Finance dit que la base n'est pas à jour. Aucune variable d'environnement à ajouter.
+client marchent comme avant, sans lien ni bloc Finance, et Finance dit que la base n'est pas à jour. Aucune variable d'environnement à ajouter, sauf pour la banque (plus bas).
 
 Ensuite : remplir l'émetteur dans Finance › Réglages, puis inviter le comptable depuis Finance › Équipe et accès.
+
+## La banque (Airwallex)
+
+Quand un client paie par virement, l'argent arrive dans Finance tout seul. L'application relit Airwallex toutes les dix minutes,
+et tout de suite avec « Actualiser ».
+
+- **C'est certain** : la facture passe à « Payée » sans rien faire. Il faut trois choses à la fois : le libellé cite le numéro d'une
+  seule facture, cette facture est encore à payer, et le montant est exactement ce qui reste dû.
+- **Sinon**, Finance propose la facture la plus vraisemblable, et une personne confirme. Un paiement du même montant déjà saisi à la
+  main, à dix jours près, est relié au virement : il ne compte pas deux fois.
+- **Défaire** retire le paiement : la facture se rouvre, le virement redevient à rattacher, et la règle automatique n'y touche plus.
+- **« Ce n'est pas un revenu »** : virement de toi à toi, remboursement, prêt. Il sort de la liste, et on peut revenir dessus.
+- **Repris par la banque** après avoir payé une facture : Finance le signale. C'est à une personne de retirer le paiement.
+- **Une autre devise que l'euro** n'est jamais convertie : saisis le paiement en euros à la main, sur sa facture.
+
+L'argent reçu sans facture n'est pas du chiffre d'affaires : l'encaissé, la TVA et les exports ne comptent que les paiements rattachés.
+Le montant d'un paiement venu d'un virement ne se modifie pas : défais-le, puis rattache-le autrement.
+
+Le solde affiché est le solde disponible, comme dans Airwallex. Les virements et le solde se lisent avec les pages Tableau de bord et
+Encaissements ; la page Factures et devis donne les virements sans le solde. Rattacher demande Encaissements ou Factures et devis.
+Setters, closers, clients et membres de Studio à droits limités ne voient rien.
+
+### Relier Airwallex
+
+1. Appliquer `supabase/migrations/0032_finance_banque.sql`.
+2. Dans Airwallex (compte Owner, Admin ou Developer) : Settings, Developer, API keys, **New scoped API key**.
+3. Cocher deux permissions, et rien d'autre : **Balances : Read** et **Deposits : Read**.
+4. Copier l'identifiant (Client ID) et la clé. La clé n'est montrée qu'une fois.
+5. Chez l'hébergeur, ajouter `AIRWALLEX_CLIENT_ID` et `AIRWALLEX_API_KEY`, puis redéployer.
+
+Le premier passage lit un an en arrière. Cette clé peut lire, jamais envoyer d'argent, et l'application ne sait faire que deux lectures.
+Pour couper : supprimer la clé dans Airwallex, ou retirer les deux variables. Ce qui a déjà été lu reste.
+
+Si la lecture échoue, Finance garde ce qu'il a et dit pourquoi : clé refusée, permission manquante, Airwallex qui ne répond pas.
 
 ## Pour les développeurs
 
@@ -72,4 +106,10 @@ Ensuite : remplir l'émetteur dans Finance › Réglages, puis inviter le compta
 - Ce que Marketing et Studio montrent de Finance : `src/lib/finance/sync-server.ts` (`saleBilling`, `financeLinks`).
 - Vérifications, sans base ni réseau : `pnpm dlx tsx scripts/finance-selfcheck.ts` (calculs, et chiffres de Studio et de Finance
   identiques au centime) ; `pnpm dlx tsx scripts/finance-sync-selfcheck.ts` (les trois applications, de bout en bout).
-- Base : `supabase/tests/finance.sql`.
+- Banque : `airwallex.ts` lit (un jeton et deux adresses, rien d'autre), `bank-server.ts` range et lance la règle automatique,
+  `bank.ts` propose (fonctions pures), `operations.ts` agit (`matchTransfer`, `linkTransfer`, `setNotIncome`, `matchCertain`). La base
+  verrouille le virement et la facture : un double clic ou deux personnes ne paient jamais deux fois. Rien de ce que répond la banque
+  n'est écrit dans un journal.
+- `pnpm dlx tsx scripts/finance-bank-selfcheck.ts` : un faux Airwallex et les gestes sur la démo ; avec `BANK_DB_REST`, la même chose
+  et la lecture de bout en bout sur une base locale.
+- Base : `supabase/tests/finance.sql` et `supabase/tests/finance-banque.sql`.
