@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AccountList, MonthlySpend, PaidToMe, StarterAccounts } from "@/components/cockpit/accounts";
+import { BankOnly } from "@/components/cockpit/bank";
 import { BalancesButton } from "@/components/cockpit/balances";
 import { valueText } from "@/components/cockpit/format";
 import { Outages } from "@/components/cockpit/sources";
@@ -25,9 +26,9 @@ export default async function ArgentPage() {
                 <div><p className="text-[14px] font-medium text-white/70">Fortune nette</p><p className="mt-0.5 text-[42px] font-semibold leading-[50px] tracking-[-0.035em] tabular-nums">{valueText(w.net, "eur")}</p><p className="text-[14px] text-white/70">{valueText(w.liquid, "eur")} disponibles tout de suite</p></div>
                 <BalancesButton today={view.today} accounts={w.accounts} className="bg-brand text-[#07120a] hover:bg-brand hover:brightness-105" />
               </section>
-              <AccountList rows={w.accounts} today={view.today} />
+              <AccountList rows={w.accounts} today={view.today} bank={view.bank} />
             </>
-          ) : down ? null : <StarterAccounts />}
+          ) : <>{down ? null : <StarterAccounts linked={!!view.bank} />}{view.bank ? <BankOnly bank={view.bank} /> : null}</>}
         </div>
         {down ? null : <div className="min-w-0 space-y-4">
           <Panel title="Ce que l'agence t'a versé" description={metrics.verse.value !== null ? `${valueText(metrics.verse.value, "eur")} sur les 30 derniers jours.` : "Note chaque virement vers ton compte perso."}><PaidToMe today={view.today} /></Panel>
