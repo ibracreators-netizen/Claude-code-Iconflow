@@ -12,6 +12,12 @@ import type {
 export interface InvoiceGuard { status?: readonly Invoice["status"][]; updated_at?: string }
 
 /**
+ * `seen_paid` : total des paiements de la facture quand le reste dû a été vérifié ; s'il a changé au moment d'écrire, rien n'est
+ * écrit (« changed »). `auto` : la règle automatique du serveur, refusée à une personne et sur un virement déjà touché.
+ */
+export interface MatchInput { movement_id: string; invoice_id: string; amount: number; payment_id: string; seen_paid?: number; auto?: boolean }
+
+/**
  * Magasin d'IconFlow Finance. Deux implémentations : SupabaseFinance (RLS, session du compte) et DemoFinance (mémoire).
  *
  * Règles communes, à tenir dans les deux :
@@ -75,7 +81,7 @@ export interface FinanceStore {
   /** La banque reliée (0032). null : migration absente, ou compte sans droit de la lire. */
   bank(): Promise<Bank | null>;
   /** Un virement paie une facture : crée le paiement `payment_id`, ou relie celui-ci s'il est déjà saisi. La base tient les règles. */
-  matchMovement(input: { movement_id: string; invoice_id: string; amount: number; payment_id: string }): Promise<void>;
+  matchMovement(input: MatchInput): Promise<void>;
   /** « Ce n'est pas un revenu », ou null pour revenir dessus. */
   decideMovement(id: string, reason: NotIncome | null): Promise<void>;
 

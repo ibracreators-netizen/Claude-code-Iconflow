@@ -1,5 +1,6 @@
 /** Erreurs de Finance en français clair. Module pur : les actions, l'API et les vérifications s'en servent. */
 import { StoreError } from "@/lib/data/store";
+import { BANK_MIGRATION } from "./bank-types";
 import { INVOICE_ERRORS } from "./rules";
 import { FINANCE_MIGRATION } from "./types";
 
@@ -19,6 +20,17 @@ export const FINANCE_ERRORS: Record<string, string> = {
   receipt_not_found: "Ce justificatif n'est plus dans le stockage. Dépose-le de nouveau.",
   client_not_found: "Ce client n'existe plus dans Studio. Recharge la page.",
   sale_not_found: "Cette vente n'est plus signée dans Marketing, ou n'existe plus. Recharge la page.",
+  bank_not_ready: `La banque n'est pas encore en place dans Finance : l'administrateur doit appliquer la migration ${BANK_MIGRATION}.`,
+  movement_not_found: "Ce virement n'existe plus. Recharge la page.",
+  movement_not_received: "Ce virement n'est pas crédité sur le compte : la banque le contrôle encore, l'a refusé ou l'a repris.",
+  movement_not_income: "Ce virement est noté « pas un revenu » : annule d'abord ce choix pour le rattacher.",
+  movement_currency: "Ce virement n'est pas en euros : saisis le paiement en euros à la main, sur sa facture.",
+  movement_amount: "Ce montant dépasse ce qui reste à rattacher sur ce virement. Il a peut-être déjà été rattaché : recharge la page.",
+  movement_matched: "Ce virement paie déjà une facture : défais d'abord ce rattachement.",
+  movement_hands_off: "Ce virement a déjà été traité à la main.",
+  payment_already_matched: "Ce paiement est déjà relié à un autre virement.",
+  payment_mismatch: "Ce paiement a changé entre-temps, ou n'est pas sur cette facture. Recharge la page.",
+  payment_from_bank: "Ce paiement vient d'un virement : son montant ne change pas. Défais le rattachement, puis rattache le virement autrement.",
 };
 
 /** Codes PostgreSQL, PostgREST et stockage qui peuvent atteindre une action malgré les contrôles de saisie. */
@@ -31,6 +43,7 @@ function byCode(code: string, message: string): string | null {
   if (code === "22003") return "Ce montant est trop grand.";
   if (code === "22P02") return "Cette adresse n'est pas valide : reviens à la liste et ouvre la fiche de nouveau.";
   if (code === "PGRST301" || code === "PGRST303" || code === "401") return "Ta session a expiré. Reconnecte-toi.";
+  if (code === "40P01" || code === "40001") return "Quelqu'un modifiait la même chose au même moment. Recommence.";
   if (code === "57014") return "La base met trop de temps à répondre. Réessaie dans un instant.";
   if (/fetch failed|ECONNREFUSED|ENOTFOUND|network|socket hang up|timed out/i.test(message)) return "La base ne répond pas. Réessaie dans un instant.";
   return null;

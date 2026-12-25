@@ -7,6 +7,7 @@ import { z } from "zod";
 import { round2 } from "@/lib/data/money";
 import type { InvoiceLine } from "@/lib/data/types";
 import { cleanText } from "@/lib/marketing/payments";
+import { NOT_INCOME, type NotIncome } from "./bank-types";
 import { checkBic, checkCompany, checkIban, checkSiret, checkVat, type Check } from "./identifiers";
 import { isReceiptPath } from "./receipts";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, RECURRENCES, type ExpenseCategory, type PaymentMethod, type Recurrence } from "./types";
@@ -94,6 +95,12 @@ export const updatePaymentSchema = z.object({
   id: ref, seen: z.object({ amount: z.number(), paid_on: z.string() }, { error: "Recharge la page avant de recommencer." }), amount: money("Saisis le montant reçu.").refine((n) => n !== 0, "Saisis le montant reçu.").optional(),
   paid_on: day("Choisis la date du paiement.").optional(), method: method.optional(), reference, note: paymentNote, confirm: z.boolean().optional(),
 });
+
+/* ─── Virements de la banque ───────────────────────────────────────────── */
+
+export const matchTransferSchema = z.object({ id: newId, movement_id: ref, invoice_id: ref, amount: positive("Saisis le montant à rattacher."), confirm: z.boolean().optional() });
+export const linkTransferSchema = z.object({ movement_id: ref, payment_id: ref });
+export const notIncomeSchema = z.object({ movement_id: ref, reason: z.union([oneOf<NotIncome>(NOT_INCOME, "Choisis une raison."), z.null()]) });
 
 /* ─── Dépenses ─────────────────────────────────────────────────────────── */
 

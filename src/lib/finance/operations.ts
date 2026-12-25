@@ -19,6 +19,8 @@ import type { Invoice, InvoiceLine } from "@/lib/data/types";
 import { hasFullAccess } from "@/lib/permissions";
 import { fmt } from "@/lib/utils";
 import { canRead } from "./access";
+import { certain, isUntouched, SAME_MONEY_DAYS } from "./bank";
+import type { Bank, Movement } from "./bank-types";
 import { addDays, buildLedger, daysBetween, instalments, invoiceView, isIssued, monthInvoices, monthLabel, overRefunded, paymentCheck, recurringDue, retainerDay, retainerLineId, retainersToInvoice, saleView, type InvoiceState, type InvoiceView } from "./calc";
 import { refuse } from "./errors";
 import { checkVat } from "./identifiers";
@@ -397,6 +399,78 @@ export async function removePayment(store: FinanceStore, v: In<typeof S.idSchema
   const error = p.amount > 0 ? overRefunded(await paidView(store, p.invoice_id, ctx.today, p.id)) : null; if (error) throw refuse(error);
   await store.deletePayment(p.id).catch((e) => { if (!isCode(e, "payment_not_found")) throw e; });
   return { invoice: paidState(await paidView(store, p.invoice_id, ctx.today)) };
+}
+
+/* ─── Virements de la banque ───────────────────────────────────────────── */
+
+async function movementOf(store: FinanceStore, id: string): Promise<{ bank: Bank; m: Movement }> {
+  const bank = await store.bank(); if (!bank) throw new StoreError("bank_not_ready");
+  const m = bank.movements.find((x) => x.id === id); if (!m) throw new StoreError("movement_not_found");
+  return { bank, m };
+}
+/** Ce qui empêche ce virement de payer `amount` ; null s'il le peut. La base refait les mêmes contrôles au moment d'écrire. */
+function movementError(m: Movement, amount: number): string | null {
+  return m.status !== "recu" ? "movement_not_received" : m.reason ? "movement_not_income" : m.currency !== "EUR" ? "movement_currency" : cents(amount) > cents(m.left) ? "movement_amount" : null;
+}
+/** Total des paiements saisis sur une facture : s'il change avant l'écriture, la base n'écrit rien. */
+const entered = (v: InvoiceView): number => v.receipts.reduce((a, r) => a + (r.implicit ? 0 : cents(r.amount)), 0) / 100;
+
+/**
+ * Rattache un virement reçu à une facture : c'est un paiement, avec les mêmes contrôles qu'à la main (trop-perçu, paiement déjà
+ * saisi). Le virement n'est utilisé qu'une fois : la base le verrouille, et refuse si la facture a reçu un autre paiement entre-temps.
+ */
+export async function matchTransfer(store: FinanceStore, v: In<typeof S.matchTransferSchema>, ctx: Ctx): Promise<Confirmable<PaidState>> {
+  const had = await store.payment(v.id), { bank, m } = await movementOf(store, v.movement_id);
+  if (had) {
+    if (had.invoice_id !== v.invoice_id || cents(had.amount) !== cents(v.amount) || !m.matches.some((x) => x.payment_id === v.id)) throw refuse(REUSED);
+    return { done: true, ...paidState(await paidView(store, v.invoice_id, ctx.today)) };
+  }
+  const error = movementError(m, v.amount); if (error) throw new StoreError(error);
+  const view = await paidView(store, v.invoice_id, ctx.today), i = view.invoice;
+  if (i.type !== "facture" || !isIssued(i)) throw new StoreError("payment_needs_issued_invoice");
+  if (m.received_on > ctx.today) throw refuse(FUTURE);
+  const check = paymentCheck(view, v.amount); if (check.error) throw refuse(check.error);
+  // Le même argent déjà saisi à la main, à quelques jours près : le relier évite de le compter deux fois. Un paiement qui vient d'un autre virement n'est pas un doublon.
+  const linked = new Set(bank.movements.flatMap((x) => x.matches.map((y) => y.payment_id)));
+  const twin = view.receipts.find((r) => !r.implicit && !linked.has(r.id) && cents(r.amount) === cents(v.amount) && Math.abs(daysBetween(r.paid_on, m.received_on)) <= SAME_MONEY_DAYS);
+  const ask = [twin ? `Un paiement de ${eur(twin.amount)} du ${fmt.dateLong(`${twin.paid_on}T12:00:00Z`)} est déjà saisi à la main sur cette facture. Ce virement est-il un autre paiement ?` : null, check.confirm].filter((x) => x !== null);
+  if (ask.length && !v.confirm) return { done: false, confirm: ask };
+  await store.matchMovement({ movement_id: m.id, invoice_id: i.id, amount: v.amount, payment_id: v.id, seen_paid: entered(view) });
+  return { done: true, ...(await settle(store, i.status, i.id, ctx)) };
+}
+
+/** Relie un virement à un paiement déjà saisi à la main : rien n'est compté en plus. Déjà relié à ce virement : c'est fait. */
+export async function linkTransfer(store: FinanceStore, v: In<typeof S.linkTransferSchema>): Promise<{ payment_id: string }> {
+  const [p, { m }] = await Promise.all([store.payment(v.payment_id), movementOf(store, v.movement_id)]); if (!p) throw new StoreError("payment_not_found");
+  if (m.matches.some((x) => x.payment_id === p.id)) return { payment_id: p.id };
+  const error = p.amount <= 0 ? "payment_mismatch" : movementError(m, p.amount); if (error) throw new StoreError(error);
+  await store.matchMovement({ movement_id: m.id, invoice_id: p.invoice_id, amount: p.amount, payment_id: p.id });
+  return { payment_id: p.id };
+}
+
+/** « Ce n'est pas un revenu », avec sa raison ; `reason` null pour revenir dessus. */
+export async function setNotIncome(store: FinanceStore, v: In<typeof S.notIncomeSchema>): Promise<{ movement_id: string }> {
+  const { m } = await movementOf(store, v.movement_id);
+  if (m.reason !== v.reason) await store.decideMovement(m.id, v.reason);
+  return { movement_id: m.id };
+}
+
+/**
+ * La règle automatique, lancée par le serveur après chaque lecture de la banque : rattache seule ce qui est certain (bank.ts).
+ * Chaque facture est relue juste avant d'écrire, et l'identifiant du paiement est calculé : deux serveurs ne paient pas deux fois.
+ */
+export async function matchCertain(store: FinanceStore, ctx: Ctx, owners: readonly string[] = []): Promise<number> {
+  const bank = await store.bank(); if (!bank?.movements.some((m) => isUntouched(m) && m.reference)) return 0;
+  const [invoices, payments, { issuer }] = await Promise.all([store.invoices(), store.payments(), store.settings()]);
+  let done = 0;
+  for (const { movement, invoice_id, amount } of certain({ bank, ledger: buildLedger(invoices, payments, ctx.today), today: ctx.today, owners: [issuer.legal_name, ...owners], clientName: () => null })) {
+    const now = await paidView(store, invoice_id, ctx.today);
+    if (!isIssued(now.invoice) || cents(now.due) !== cents(amount)) continue;
+    try { await store.matchMovement({ movement_id: movement.id, invoice_id, amount, payment_id: stableId("virement", movement.id, invoice_id), seen_paid: entered(now), auto: true }); }
+    catch (e) { if (["changed", "movement_hands_off", "movement_amount", "movement_not_received", "movement_not_income", "payment_needs_issued_invoice", "already_exists"].some((c) => isCode(e, c))) continue; throw e; }
+    await settle(store, now.invoice.status, invoice_id, ctx); done++;
+  }
+  return done;
 }
 
 /* ─── Dépenses ─────────────────────────────────────────────────────────── */
