@@ -186,7 +186,8 @@ function adjust(x: Raw, facts: CockpitFacts, s: Sources, past: readonly Range[])
       if (lost(m)) { x.gap = "panne"; break; }
       if (x.value === null) x.gap = !m!.since ? "absent" : key === "signe" ? "montant" : "vide";
       else if (LEAD_RATES.includes(key)) {
-        if (x.of! < MIN_CASES) x.weak = "peu";
+        // Zéro, mais un seul cas de plus ramènerait à d'habitude ou au-dessus : c'est le hasard d'une petite période, pas une chute.
+        if (x.of! < MIN_CASES || (x.n === 0 && x.usual !== null && x.usual > 0 && 100 / x.of! >= x.usual)) x.weak = "peu";
         // En sept jours, personne n'a encore eu le temps de réserver ou de signer : zéro comme d'habitude n'est pas un arrêt.
         x.stopped = idle && (key === "taux_presence" || x.days >= 30);
       } else { x.stopped = idle && (key === "leads" || m!.deals.length > 0); if (key === "signe") rhythm(x, s, today, past); }

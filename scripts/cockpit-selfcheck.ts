@@ -465,7 +465,8 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
     const f = { window, now: at(today, hour), prospects: people.filter((p) => p.created_at <= at(today, hour)), appointments: calls, measures: views }, v = build(`agence régulière, ${window} j, ${hour} h`, f), m = v.metrics;
     eq(`régulière ${window} j ${hour} h : vues et leads comme d'habitude, au vert`, [m.ig_vues.pct, m.leads.pct], [67, 67]);
     if (window !== "7") { eq(`régulière ${window} j ${hour} h : rendez-vous et closing à délai égal`, [m.taux_rdv.pct, m.taux_closing.pct], [67, 67]); eq(`régulière ${window} j ${hour} h : aucun maillon inventé, aucun euro promis`, v.weak, null); }
-    else ok("sept jours ne suffisent pas pour signer : montré, pas mis à zéro", m.taux_closing.value !== 0 || m.taux_closing.pct === null, m.taux_closing);
+    if (window === "7") eq(`régulière 7 j ${hour} h : aucune étape de vente au rouge`, (["taux_rdv", "taux_presence", "taux_closing"] as const).filter((k) => m[k].zone === "rouge"), []);
+    if (window === "7") ok("sept jours ne suffisent pas pour signer : montré, pas mis à zéro", m.taux_closing.value !== 0 || m.taux_closing.pct === null, m.taux_closing);
     const ms = Date.parse(f.now), page = buildKpi({ prospects: f.prospects, appointments: calls, tasks: [], entries: [], members: [], stages: STAGES, from: new Date(ms - Number(window) * 864e5).toISOString(), to: new Date(ms + 6e4).toISOString(), now: f.now }).closing;
     eq(`régulière ${window} j ${hour} h : le même closing et la même présence que la page Marketing › KPI`, [m.taux_closing.value, m.taux_presence.value], [page.closeRate, page.showRate]);
   }
@@ -502,6 +503,8 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   // 9. Le hasard ne passe pas pour un lien.
   let seed = 11; const rnd = () => ((seed = (seed * 1_664_525 + 1_013_904_223) >>> 0) / 2 ** 32), gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(6.283185 * rnd());
   for (const n of [8, 12, 26]) { let any = 0; for (let t = 0; t < 400; t++) { const health = times(3, () => times(n, () => 7 + gauss() * 0.6)), out = times(2, () => times(n, () => Math.max(0, Math.round(3.5 + gauss() * 1.6)))); if (health.some((x) => out.some((y) => relate(x.map((v, i) => ({ health: v, outcome: y[i] })), 6)))) any++; } ok(`hasard pur, ${n} semaines : moins d'une fois sur douze`, any < 400 / 12, `${any} sur 400`); }
+  const zero = (calls: number, usual: number) => { const l = [1, 2, 3].flatMap((i) => times(20, (j) => { const p = lead(D(-30 * i - 5 - j / 4 | 0)); if (j < usual) signed(p, dayOf(p.created_at), 1000); return p; })), now = times(calls, () => lead(D(-5))); return build(`zéro vente sur ${calls}, habitude ${usual * 5} %`, { prospects: [...l, ...now], appointments: [...l, ...now].map((p) => rdv(p, dayOf(p.created_at), "present", { starts_at: at(dayOf(p.created_at), 11) })) }).metrics.taux_closing.pct; };
+  eq("zéro vente sur 6 appels quand on en signe 10 % : le hasard ; sur 20 : une vraie chute", [zero(6, 2), zero(20, 2)], [null, 0]);
   let trend = 0; for (let t = 0; t < 400; t++) if (relate(times(26, (i) => ({ health: 6 + (i * 1.2) / 26 + gauss() * 0.3, outcome: Math.max(0, Math.round(2 + (4 * i) / 26 + gauss())) })), 6)?.solid) trend++;
   ok("l'agence grandit pendant que le sommeil s'améliore : pas de « lien net »", trend <= 8, `${trend} sur 400`);
   let real = 0; for (let t = 0; t < 400; t++) if (relate(times(20, () => { const h = 7 + gauss() * 0.7; return { health: h, outcome: Math.max(0, Math.round(3.5 + (h - 7) * 2.5 + gauss() * 0.8)) }; }), 6)) real++;
