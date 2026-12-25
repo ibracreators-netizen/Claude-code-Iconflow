@@ -113,6 +113,7 @@ export function PaidToMe({ today }: { today: string }) {
   return (
     <ActionForm action={a} submitLabel="Noter ce versement" disabled={!amount.trim()} onSubmit={() => a.run(() => saveMeasure({ key: "verse", day, value: amount }), { success: "Versement noté", refresh: true, onDone: () => setAmount("") })}>
       <div className="grid grid-cols-2 gap-3"><AmountField label="Montant reçu" value={amount} onChange={setAmount} /><DateField label="Reçu le" value={day} max={today} onChange={setDay} /></div>
+      <p className="-mt-1 text-[13.5px] leading-snug text-mk-sub">Un montant par jour. Tu t&apos;es trompé ? Note le bon, à la même date : il remplace l&apos;autre.</p>
     </ActionForm>
   );
 }

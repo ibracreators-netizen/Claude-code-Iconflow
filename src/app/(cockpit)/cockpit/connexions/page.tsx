@@ -32,7 +32,7 @@ function HealthState({ link }: { link: Connection | null }) {
     <div className="space-y-1.5">
       {no ? <p data-zone="rouge" className="rounded-xl bg-(--z-soft) px-3.5 py-2.5 text-mk-strong"><b className="font-semibold">Dernier envoi refusé{link.updated_at ? ` ${moment(link.updated_at)}` : ""}.</b> {no}</p> : null}
       {ok ? <p className={no ? "text-[14px] text-mk-sub" : undefined}>{no ? "Le dernier bien reçu" : <b className="font-semibold text-mk-strong">Dernier envoi reçu</b>} {moment(ok)}{got ? ` : ${got}` : ""}.</p>
-        : no ? null : <p><b className="font-semibold text-mk-strong">Rien n&apos;est encore arrivé.</b> Deux causes possibles : ton iPhone était verrouillé pendant l&apos;envoi, ou la clé est mal collée.</p>}
+        : no ? null : <p><b className="font-semibold text-mk-strong">Rien n&apos;est encore arrivé.</b> Si tu as déjà lancé un envoi, deux causes possibles : ton iPhone était verrouillé, ou la clé est mal collée.</p>}
     </div>
   );
 }
