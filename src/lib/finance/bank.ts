@@ -34,7 +34,7 @@ const plain = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]
 /** Mots que les banques ou les clients collent devant le numéro : « FACTF20260012 », « REFF-2026-0012 ». */
 const GLUED = /^(?:FACTURES?|FACT|FAC|INVOICE|INV|REF|REFERENCE|NUMERO|NUM|NO|N|VIREMENT|VIR|PAIEMENT|REGLEMENT|SOLDE|ACOMPTE)*$/;
 const WORDS: Record<string, "F" | "D" | "A"> = { FACTURE: "F", FACTURES: "F", FACT: "F", FAC: "F", INVOICE: "F", INV: "F", DEVIS: "D", AVOIR: "A" };
-interface Token { type: "F" | "D" | "A" | null; year: string; rank: string; /** Rien ne laisse croire que c'est un morceau d'un autre numéro. */ clean: boolean }
+interface Token { type: "F" | "D" | "A" | null; year: string; rank: string; /** « 001 2 » : la banque a coupé le numéro, on ne sait pas lequel c'est. */ cut: boolean; /** Rien ne laisse croire que c'est un morceau d'un autre numéro. */ clean: boolean }
 /** Tout ce qui ressemble à un numéro de pièce : une année, puis un rang, avec ou sans lettre devant. */
 function tokens(text: string): Token[] {
   const out: Token[] = [], found = /(?<!\d)(20\d{2})[ \-._/]{0,3}(\d{1,8})(?!\d)/g;
@@ -43,7 +43,7 @@ function tokens(text: string): Token[] {
     before = before.replace(/(^|[^A-Z])(?:N|NO|NR|NUM|NUMERO)$/, "$1").replace(/[ \-._/:#]+$/, "");
     const run = /[A-Z]+$/.exec(before)?.[0] ?? "", last = run.slice(-1), after = text.slice(r.index + r[0].length);
     const type = WORDS[run] ?? ((last === "F" || last === "D" || last === "A") && GLUED.test(run.slice(0, -1)) ? last : null);
-    out.push({ type, year: r[1], rank: r[2], clean: !/\d$/.test(before.slice(0, before.length - run.length)) && !/^(?:[A-Z]|[-/._]\d)/.test(after) });
+    out.push({ type, year: r[1], rank: r[2], cut: r[2].length < 4 && /^ \d/.test(after), clean: !/\d$/.test(before.slice(0, before.length - run.length)) && !/^(?:[A-Z]|[-/._]\d)/.test(after) });
     found.lastIndex = r.index + 1; // « DÉCEMBRE 2026 2026-0012 » : l'année qui précède ne doit pas cacher le numéro
   }
   return out;
@@ -54,7 +54,7 @@ export function cited(reference: string | null, ledger: Ledger): { views: Invoic
   if (!text) return { views: [], sure: false };
   const byNumber = new Map(ledger.views.filter((v) => !isProvisional(v.invoice.number)).map((v) => [plain(v.invoice.number), v]));
   for (const t of tokens(text)) {
-    const exact = byNumber.get(`${t.type ?? "F"}-${t.year}-${t.rank}`), short = t.type && t.rank.length < 4 ? byNumber.get(`${t.type}-${t.year}-${t.rank.padStart(4, "0")}`) : undefined, v = exact ?? short;
+    const exact = byNumber.get(`${t.type ?? "F"}-${t.year}-${t.rank}`), short = t.type && t.rank.length < 4 && !t.cut ? byNumber.get(`${t.type}-${t.year}-${t.rank.padStart(4, "0")}`) : undefined, v = exact ?? short;
     if (!t.type && !v) continue; // une date, un montant : pas un numéro de pièce
     names.add(v ? v.invoice.number : `${t.type}-${t.year}-${t.rank}`);
     if (!t.type || !exact || !t.clean) clean = false;
