@@ -3,8 +3,8 @@ import { ZoneWord } from "@/components/cockpit/bits";
 import { CountedList, TargetsForm } from "@/components/cockpit/targets";
 import { ReadError } from "@/app/(finance)/finance/_components/read-error";
 import type { Zone } from "@/lib/cockpit/types";
-import { cockpitSession } from "../_lib/session";
-import { cockpitSetup, cockpitView } from "../_lib/view";
+import { requireCockpit } from "@/lib/cockpit/session";
+import { cockpitSetup, cockpitView } from "@/lib/cockpit/load";
 
 export const metadata: Metadata = { title: "Objectifs" };
 
@@ -12,7 +12,7 @@ const SCALE: { zone: Zone; range: string; w: string }[] = [{ zone: "rouge", rang
 
 /** Objectifs : ce que tu vises, et ce qui compte dans ton score. */
 export default async function ObjectifsPage() {
-  await cockpitSession();
+  await requireCockpit();
   const [view, setup] = await Promise.all([cockpitView("30"), cockpitSetup()]);
   return (
     <div className="mx-auto w-full max-w-[860px] space-y-8">

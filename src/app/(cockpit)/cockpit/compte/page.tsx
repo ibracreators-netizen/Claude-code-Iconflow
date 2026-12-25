@@ -2,13 +2,13 @@ import type { Metadata } from "next";
 import { PasswordForm } from "@/components/account/password-form";
 import { ProfileForm } from "@/components/marketing/profile-form";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { cockpitSession } from "../_lib/session";
+import { requireCockpit } from "@/lib/cockpit/session";
 
 export const metadata: Metadata = { title: "Mon profil" };
 
 /** « Mon profil » (depuis Paramètres) : le même que dans les autres applications. */
 export default async function ComptePage() {
-  const { profile, user } = await cockpitSession();
+  const { session: { profile, user } } = await requireCockpit();
   return (
     <div className="mx-auto w-full max-w-[560px]">
       <h1 className="sr-only">Mon profil</h1>

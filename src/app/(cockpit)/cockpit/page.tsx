@@ -9,8 +9,8 @@ import { ScorePanel } from "@/components/cockpit/score-panel";
 import { Outages, Sources } from "@/components/cockpit/sources";
 import { Weak } from "@/components/cockpit/weak";
 import { WINDOWS, type WindowKey } from "@/lib/cockpit/types";
-import { cockpitSession } from "./_lib/session";
-import { cockpitSetup, cockpitView } from "./_lib/view";
+import { requireCockpit } from "@/lib/cockpit/session";
+import { cockpitSetup, cockpitView } from "@/lib/cockpit/load";
 
 export const metadata: Metadata = { title: { absolute: "IconFlow Cockpit" } };
 
@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: { absolute: "IconFlow Cockpit" } };
  * viennent les chiffres. `?p=7|30|90` : la période de la chaîne.
  */
 export default async function CockpitPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await cockpitSession();
+  await requireCockpit();
   const p = (await searchParams).p, asked = typeof p === "string" && Object.hasOwn(WINDOWS, p) ? (p as WindowKey) : undefined;
   const [view, setup] = await Promise.all([cockpitView(asked), cockpitSetup()]);
   // Premier jour : sans score, les gestes à faire prennent la place du maillon faible, à côté du panneau.

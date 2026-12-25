@@ -7,8 +7,8 @@ import { ago } from "@/components/cockpit/format";
 import { Sources } from "@/components/cockpit/sources";
 import { CARD } from "@/components/marketing/kit";
 import { cn } from "@/lib/utils";
-import { cockpitSession } from "../_lib/session";
-import { cockpitSetup, cockpitView } from "../_lib/view";
+import { requireCockpit } from "@/lib/cockpit/session";
+import { cockpitSetup, cockpitView } from "@/lib/cockpit/load";
 
 export const metadata: Metadata = { title: "Connexions" };
 
@@ -23,7 +23,7 @@ function Block({ id, icon: Icon, title, children }: { id?: string; icon: LucideI
 
 /** Connexions : ce qui remplit le cockpit tout seul, ce qui se note à la main, et ce qui arrive. */
 export default async function ConnexionsPage() {
-  await cockpitSession();
+  await requireCockpit();
   const [view, setup] = await Promise.all([cockpitView("30"), cockpitSetup()]);
   if (!setup.ok) return <><h1 className="sr-only">Connexions</h1><ReadError message={setup.message} /></>;
   const { settings, connections, channels, sharing } = setup.data, sante = connections.find((c) => c.provider === "sante") ?? null, share = sharing.others.length || sharing.opened.length || sharing.from;

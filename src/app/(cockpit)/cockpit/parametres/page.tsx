@@ -6,13 +6,13 @@ import { AppearanceRow, InstallRow, SettingsBackdrop } from "@/components/market
 import { MkSettingsGroup, MkSettingsRow } from "@/components/marketing/ui";
 import { spaceLinks } from "@/lib/marketing/spaces";
 import pkg from "../../../../../package.json";
-import { cockpitSession } from "../_lib/session";
+import { requireCockpit } from "@/lib/cockpit/session";
 
 export const metadata: Metadata = { title: "Paramètres" };
 
 /** Paramètres de l'application (l'engrenage) : le profil, l'apparence sur cet appareil, l'application, la déconnexion. */
 export default async function ParametresPage() {
-  const { profile, user } = await cockpitSession();
+  const { session: { profile, user } } = await requireCockpit();
   const name = profile.display_name?.trim() || user.email;
   const others = (spaceLinks(profile, "cockpit") ?? []).filter((s) => !s.active);
   return (

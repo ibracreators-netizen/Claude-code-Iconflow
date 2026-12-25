@@ -4,7 +4,7 @@ import { cache } from "react";
 import { getSession } from "@/lib/auth/session";
 import { demoFinanceTables } from "@/lib/data/demo-store";
 import { StoreError, type Session } from "@/lib/data/store";
-import { hasFullAccess, homeFor } from "@/lib/permissions";
+import { canAccessSpace, hasFullAccess, homeFor } from "@/lib/permissions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
@@ -31,13 +31,13 @@ const cockpitFor = cache(async (): Promise<Cockpit | null> => {
 export async function requireCockpit(): Promise<Cockpit> {
   const c = await cockpitFor();
   if (!c) redirect("/login?next=/cockpit");
-  if (hasFullAccess(c.session.profile)) return c;
+  if (canAccessSpace(c.session.profile, "cockpit")) return c;
   redirect(c.session.profile.role === "agency" ? "/hub?refuse=cockpit" : homeFor(c.session.profile));
 }
-/** Magasin pour une server action : refuse au lieu de rediriger. */
+/** Le même droit, pour une server action : refuse au lieu de rediriger. */
 export async function getCockpitStore(): Promise<CockpitStore> {
   const c = await cockpitFor();
   if (!c) throw new StoreError("not_authenticated");
-  if (!hasFullAccess(c.session.profile)) throw new StoreError("admin_only");
+  if (!canAccessSpace(c.session.profile, "cockpit")) throw new StoreError("admin_only");
   return c.store;
 }

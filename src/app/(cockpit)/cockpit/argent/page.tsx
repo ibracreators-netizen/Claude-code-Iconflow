@@ -4,14 +4,14 @@ import { BalancesButton } from "@/components/cockpit/balances";
 import { valueText } from "@/components/cockpit/format";
 import { Outages } from "@/components/cockpit/sources";
 import { Panel } from "@/components/marketing/kit";
-import { cockpitSession } from "../_lib/session";
-import { cockpitSetup, cockpitView } from "../_lib/view";
+import { requireCockpit } from "@/lib/cockpit/session";
+import { cockpitSetup, cockpitView } from "@/lib/cockpit/load";
 
 export const metadata: Metadata = { title: "Mon argent" };
 
 /** Mon argent : les comptes et leurs soldes, ce que l'agence te verse, ce que tu dépenses pour vivre. */
 export default async function ArgentPage() {
-  await cockpitSession();
+  await requireCockpit();
   const [view, setup] = await Promise.all([cockpitView("30"), cockpitSetup()]), { wealth: w, metrics, sources } = view, down = sources.some((s) => s.key === "argent" && s.state === "panne");
   return (
     <div className="space-y-6">

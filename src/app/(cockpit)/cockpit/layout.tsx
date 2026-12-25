@@ -7,8 +7,8 @@ import { COCKPIT_MIGRATION } from "@/lib/cockpit/types";
 import { spaceLinks } from "@/lib/marketing/spaces";
 import { allowedModules } from "@/lib/permissions";
 import { isInfraError, setupChecks } from "@/lib/supabase/diagnostics";
-import { cockpitSession } from "./_lib/session";
-import { cockpitOutdated } from "./_lib/view";
+import { requireCockpit } from "@/lib/cockpit/session";
+import { cockpitOutdated } from "@/lib/cockpit/load";
 
 /* Le Cockpit est une application à part : son nom, son icône et son fichier d'installation (téléphone). */
 export const metadata: Metadata = {
@@ -28,7 +28,7 @@ export const viewport: Viewport = {
 export default async function CockpitLayout({ children }: { children: React.ReactNode }) {
   let session: Session, outdated = false;
   try {
-    session = await cockpitSession();
+    ({ session } = await requireCockpit());
     outdated = await cockpitOutdated().catch(() => false);
   } catch (e) {
     if (isInfraError(e)) return <SetupRequired digest={e.digest} checks={await setupChecks()} retryHref="/cockpit" />;
