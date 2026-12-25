@@ -66,7 +66,7 @@ export default async function ConnexionsPage() {
           <Block icon={Timer} title="Bientôt"><p><span className="font-medium text-mk-strong">Meta en direct.</span> Instagram et Facebook Ads se liront tout seuls, sans passer par Claude.</p></Block>
         </div>
       </div>
-      {share ? <section aria-labelledby="ck-share"><h2 id="ck-share" className="text-[19px] font-semibold tracking-[-0.01em] text-mk-strong">Ton second compte</h2><p className="mb-3 mt-0.5 max-w-[62ch] text-[15px] leading-relaxed text-mk-text">Ce cockpit n&apos;est visible que par toi. Tu peux l&apos;ouvrir à ton autre compte administrateur.</p><div className={cn(CARD, "px-4 py-1 lg:px-5")}><Sharing {...sharing} /></div></section> : null}
+      {share ? <section aria-labelledby="ck-share"><h2 id="ck-share" className="text-[19px] font-semibold tracking-[-0.01em] text-mk-strong">Ton second compte</h2><p className="mb-3 mt-0.5 max-w-[62ch] text-[15px] leading-relaxed text-mk-text">{sharing.from?.accepted ? "Tu regardes le cockpit d'un autre compte. Tu peux revenir au tien quand tu veux." : "Ce cockpit n'est visible que par toi. Tu peux l'ouvrir à ton autre compte administrateur."}</p><div className={cn(CARD, "px-4 py-1 lg:px-5")}><Sharing {...sharing} /></div></section> : null}
       <Sources view={view} />
     </div>
   );
