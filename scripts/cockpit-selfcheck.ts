@@ -536,7 +536,8 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   reads("trois rendez-vous déjà tenus ne sont plus à venir", evening.says, "Nuit courte (5 h), et tes rendez-vous du jour sont derrière toi : tu peux souffler."); eq("le décompte du jour reste entier", evening.day.appointments, 3);
   const loss = build("agence en perte, rien versé", { invoices: [invoice("F", 100, D(-12), D(5))], payments: [paid("F", 120, D(-10))], expenses: [cost(3000, D(-5))], measures: [40, 70, 100].map((x) => mes("verse", D(-x), 1500)) }).metrics.verse.says;
   ok("l'agence en perte ne « tourne » pas", /dépense plus qu'elle n'encaisse/.test(loss), loss);
-  ok("2 sur 5 se dit pareil partout", /tu te sens à plat/.test(plain(build("énergie basse", { measures: times(5, (i) => mes("energie", D(-i), 2)) }).metrics.energie.says)));
+  const low2 = build("énergie basse", { measures: times(5, (i) => mes("energie", D(-i), 2)) });
+  ok("2 sur 5 se dit pareil partout : le mot du bouton touché", /tu te sens fatigué/.test(plain(low2.metrics.energie.says)) && /^Tu te sens fatigué ce matin/.test(low2.says), [low2.metrics.energie.says, low2.says]);
 }
 {
   // La frise : chaque étape en un pourcentage, et le levier vise d'abord ce que tu as déjà fait.

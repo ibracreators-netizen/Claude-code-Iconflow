@@ -16,7 +16,7 @@ import { healthLinks } from "./links";
 import { HEALTH_KEYS, MIN_COVER, readAll, type Gap, type Raw } from "./metrics";
 import { HREF, missingFor } from "./missing";
 import { scores, stageScores, weakest, type Pace } from "./scores";
-import { FLAT, precise, say, type Around, type Said } from "./sentences";
+import { FLAT, lowEnergy, precise, say, type Around, type Said } from "./sentences";
 import { gather, type Sources } from "./sources";
 import { parisStart, rolling, shortDay, span, type Slice } from "./time";
 import { MEASURE_SOURCES, PILLARS, type Basis, type CockpitFacts, type CockpitView, type DailyRead, type MeasureKey, type Metric, type MetricKey, type Passage, type Pillar, type Score, type SourceState, type WeakLink, type WindowKey } from "./types";
@@ -177,7 +177,7 @@ interface Today {
 /** Elle part du corps et de l'agenda du jour, puis du pilier qui tient ou qui tire les autres. */
 export function dayLine(t: Today): string {
   const n = t.appointments, still = t.done ? "encore " : "", calls = `${still}${inWords(n)} rendez-vous`, today = n ? ` ${cap(calls)} aujourd'hui.` : "";
-  const tired = t.recovery !== null && t.recovery < 34 ? `Petite récupération ce matin (${pc(t.recovery)})` : t.checkin.sommeil !== null && t.checkin.sommeil < 6 ? `Nuit courte (${hm(t.checkin.sommeil)})` : t.checkin.energie !== null && t.checkin.energie <= FLAT ? "Tu te sens à plat ce matin" : null;
+  const tired = t.recovery !== null && t.recovery < 34 ? `Petite récupération ce matin (${pc(t.recovery)})` : t.checkin.sommeil !== null && t.checkin.sommeil < 6 ? `Nuit courte (${hm(t.checkin.sommeil)})` : t.checkin.energie !== null && t.checkin.energie <= FLAT ? `Tu te sens ${lowEnergy(t.checkin.energie)} ce matin` : null;
   if (tired) return n ? `${tired} et ${calls} aujourd'hui : garde ton énergie pour ${n >= 2 ? "eux" : "lui"}, le reste peut attendre.` : t.done ? `${tired}, et tes rendez-vous du jour sont derrière toi : tu peux souffler.` : `${tired}, et aucun rendez-vous à l'agenda : bonne journée pour souffler un peu.`;
   const { sante, business, argent } = t.pillars, green = (s: Score) => s.zone === "vert", weak = t.weak ? `« ${t.weak.label} »` : null;
   if (!t.personal) return `${business.value !== null ? `L'agence est notée : ${pc(business.value)}.` : t.marketing ? "Tes chiffres d'agence sont là." : "Peu de choses se lisent pour l'instant."}${today} Ta santé et ton argent reviendront dès qu'ils se liront.`;

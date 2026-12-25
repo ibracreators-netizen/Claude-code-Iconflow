@@ -60,7 +60,6 @@ export function ScorePanel({ view, className }: { view: CockpitView; className?:
         </div>
         <div className="flex w-full min-w-0 flex-1 flex-col gap-5 lg:gap-6">
           {read ? <ReadText body={read.body} by={read.source === "claude" ? "Claude" : null} /> : <p className="text-[17px] font-medium leading-[1.45] text-white max-lg:text-center lg:text-[19px]">{tidy(view.says)}</p>}
-          <Strip view={view} />
           <ul className="flex items-start max-lg:order-first" aria-label="Les trois piliers">
             {ORDER.map((k, i) => (
               <React.Fragment key={k}>
@@ -74,6 +73,7 @@ export function ScorePanel({ view, className }: { view: CockpitView; className?:
               </React.Fragment>
             ))}
           </ul>
+          <Strip view={view} />
           {/* Une base qui ne répond pas ne pourrait rien garder : on ne propose pas de saisir dans le vide. */}
           {closed ? null : <MorningButton today={view.today} day={day} />}
         </div>

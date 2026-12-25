@@ -45,8 +45,9 @@ const reached = (d: Said) => d.x.value! >= d.ref! || months(d.x.value!) === mont
 const barely = (d: Said, show: Show) => d.basis === "normale" && same(d, show);
 /** Sous ce niveau, « tu tiens » ne veut pas encore dire « tu choisis » : six mois pour toi, trois pour l'agence. */
 const FREE = { toi: 6, agence: 3 } as const;
-/** Énergie de 2 sur 5 ou moins : à plat, partout où l'on en parle. */
+/** Énergie de 2 sur 5 ou moins : les mots du point du matin (1 « à plat », 2 « fatigué »), partout où l'on en parle. */
 export const FLAT = 2;
+export const lowEnergy = (v: number): string => (v < 1.5 ? "à plat" : "fatigué");
 const names = (list: string[]) => (list.length > 2 ? `${list.length}\u00a0comptes` : join(list.map((n) => (n.trim() ? `« ${n.length > 22 ? `${n.slice(0, 21)}…` : n} »` : "un compte sans nom"))));
 /** Les vues, quand un compte vient d'arriver ou se tait : la comparaison se fait sans lui, et ça se dit. */
 function uneven(d: Said): string | null {
@@ -236,8 +237,8 @@ const LINES: Record<MetricKey, Lines> = {
     gap: { panne: "Ton énergie ne se lit pas pour le moment.", absent: "Comment tu te sens ce matin ? Une note sur 5, et je fais le lien avec tes ventes.", vide: "Pas de note d'énergie cette semaine. Une par matin suffit.", une: "Une seule note cette semaine. Encore une et je calcule ta moyenne." },
     bare: (d) => `${one(d.x.value!)} sur 5.`,
     vert: (d) => `${one(d.x.value!)} sur 5 : tu te sens en forme. Bonne semaine pour les appels importants.`,
-    orange: (d) => `${one(d.x.value!)} sur 5 : ${d.x.value! <= FLAT ? "tu te sens à plat" : "ça va, sans plus"}. Ta nuit de ce soir compte double.`,
-    rouge: (d) => `${one(d.x.value!)} sur 5 : tu te sens à plat. Regarde ce qui peut attendre la semaine prochaine.`,
+    orange: (d) => `${one(d.x.value!)} sur 5 : ${d.x.value! <= FLAT ? `tu te sens ${lowEnergy(d.x.value!)}` : "ça va, sans plus"}. Ta nuit de ce soir compte double.`,
+    rouge: (d) => `${one(d.x.value!)} sur 5 : tu te sens ${lowEnergy(d.x.value!)}. Regarde ce qui peut attendre la semaine prochaine.`,
   },
 };
 

@@ -113,7 +113,8 @@ async function main() {
   await op.createHealthKey(a, "x"); ok("clé remplacée : l'ancienne ne marche plus", (await post(key, night)).status === 401); await a.cutConnection("sante"); ok("connexion coupée", !(await a.personal(all)).connections.length && (await b.personal(all)).connections.length === 1); ok("rien au journal", !logs.length, logs);
 
   console.log("Clé service : un propriétaire dans chaque requête");
-  const loose = service.filter(({ url, body }) => !/owner_id=|cockpit_viewers|provider=eq\.sante&secret=eq/.test(url) && !/"owner_id":/.test(body) && !/\/cockpit_balances/.test(url)); ok(`${service.length} requêtes vers le cockpit, aucune sans propriétaire`, service.length > 40 && !loose.length, loose.slice(0, 3));
+  // Deux exceptions voulues : retrouver le propriétaire d'une clé santé, et lister les seules empreintes pendant un flot de fausses clés.
+  const loose = service.filter(({ url, body }) => !/owner_id=|cockpit_viewers|provider=eq\.sante&secret=eq|select=secret&provider=eq\.sante&limit=/.test(url) && !/"owner_id":/.test(body) && !/\/cockpit_balances/.test(url)); ok(`${service.length} requêtes vers le cockpit, aucune sans propriétaire`, service.length > 40 && !loose.length, loose.slice(0, 3));
   const wide = service.filter(({ url, body }) => /\/cockpit_balances/.test(url) && !/account_id=(in|eq)\./.test(url) && !/"account_id":/.test(body)); ok("les soldes : toujours par compte vérifié", !wide.length, wide.slice(0, 2));
 
   console.log("Marketing et Finance : mêmes chiffres par les tables et par la session");
