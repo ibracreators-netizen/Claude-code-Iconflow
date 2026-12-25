@@ -65,7 +65,7 @@ const READ: { [K in keyof FinanceParts]: (store: FinanceStore) => Promise<Part<F
     const bank = await s.bank();
     // PROVISOIRE (exemple) : à retirer avec _lib/bank-exemple.ts.
     if (s.session.demo && !bank) { const x = await bankExample(parisToday()); return { ...x, shown: !!x.bank && (x.configured || x.bank.movements.length > 0) }; }
-    const configured = bankConfigured();
+    const configured = s.session.demo || bankConfigured(); // la démo montre une banque reliée
     return { bank, configured, summary: bank && bankSummary(bank, parisToday()), shown: !!bank && (configured || bank.movements.length > 0 || bank.balances.length > 0) };
   })),
 };
