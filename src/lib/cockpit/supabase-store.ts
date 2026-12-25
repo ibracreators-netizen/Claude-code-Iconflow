@@ -32,7 +32,18 @@ const chunks = <T,>(list: readonly T[], n: number): T[][] => Array.from({ length
  */
 export async function ownerFor(admin: SupabaseClient, accountId: string): Promise<string> {
   const row = done(await admin.from("cockpit_viewers").select("owner_id").eq("viewer_id", accountId).eq("accepted", true).maybeSingle());
-  return row?.owner_id ?? accountId;
+  if (!row) return accountId;
+  // Un propriétaire parti ou sans accès complet ne peut plus couper : son cockpit se referme.
+  const p = done(await admin.from("profiles").select("role,permissions,disabled_at").eq("id", row.owner_id).maybeSingle());
+  return p && p.role === "agency" && p.permissions === null && !p.disabled_at ? row.owner_id : accountId;
+}
+/**
+ * Un compte perd l'accès complet, est désactivé ou supprimé : ses liens de cockpit tombent, dans les deux sens. Rétabli plus tard, il
+ * lui faudra une nouvelle invitation et un nouvel accord. Ne lève jamais : la gestion de l'équipe ne doit pas échouer pour ça
+ * (migration 0031 absente, base en panne) ; my_cockpit() vérifie de toute façon les droits à chaque lecture.
+ */
+export async function closeLinksOf(admin: SupabaseClient | null, memberId: string): Promise<void> {
+  try { if (admin) await Promise.all((["viewer_id", "owner_id"] as const).map((side) => admin.from("cockpit_viewers").delete().eq(side, memberId))); } catch { /* voir ci-dessus */ }
 }
 /** Le cockpit de la session : la base le dit, et rend null à qui n'est pas administrateur à accès complet. */
 export async function sessionOwner(sb: SupabaseClient): Promise<string> {
@@ -185,9 +196,9 @@ export class SupabaseCockpit implements CockpitStore {
     const mine = done(await this.sb.from("cockpit_viewers").select("viewer_id").eq("viewer_id", profileId).eq("owner_id", this.viewer).maybeSingle());
     if (!mine) throw refuse("Ce compte a déjà une autre invitation : il doit d'abord la couper.");
   }
-  async accept(): Promise<string> {
-    const row = done(await this.sb.from("cockpit_viewers").update({ accepted: true }).eq("viewer_id", this.viewer).select("owner_id").maybeSingle());
-    if (!row) throw refuse("Aucun cockpit ne t'est proposé. Recharge la page.");
+  async accept(ownerId: string): Promise<string> {
+    const row = done(await this.sb.from("cockpit_viewers").update({ accepted: true }).eq("viewer_id", this.viewer).eq("owner_id", ownerId).select("owner_id").maybeSingle());
+    if (!row) throw refuse("Cette invitation n'est plus là. Recharge la page.");
     this.found = null;
     return row.owner_id;
   }

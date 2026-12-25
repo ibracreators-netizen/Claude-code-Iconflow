@@ -1,4 +1,5 @@
 import { Cable, ChevronRight, MoonStar, Wallet } from "lucide-react";
+import { MORNING_HREF } from "@/lib/cockpit/missing";
 import type { CockpitView } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { AppLink } from "./bits";
@@ -7,8 +8,9 @@ import { AppLink } from "./bits";
 export function firstSteps(view: CockpitView) {
   const off = (k: string) => view.sources.some((s) => s.key === k && s.state === "absent");
   return [
-    off("argent") ? { icon: Wallet, title: "Ajoute tes comptes", text: "2 minutes. Tu vois ta fortune et combien de mois tu tiens.", href: "/cockpit/argent" } : null,
-    off("sante") ? { icon: MoonStar, title: "Relie ta santé", text: "Apple Santé remplit tes nuits. Ou note-les avec le bouton du matin.", href: "/cockpit/connexions#sante" } : null,
+    off("argent") ? (view.wealth.accounts.length ? { icon: Wallet, title: "Note tes soldes", text: "Tes comptes sont là, il leur manque un montant.", href: "/cockpit/argent" } : { icon: Wallet, title: "Ajoute tes comptes", text: "2 minutes. Tu vois ta fortune et combien de mois tu tiens.", href: "/cockpit/argent" })
+      : view.metrics.liberte.missing?.href === "/cockpit/objectifs" ? { icon: Wallet, title: "Dis ce que tu dépenses par mois", text: "Un seul nombre, et tes soldes deviennent des mois de liberté.", href: "/cockpit/objectifs" } : null,
+    off("sante") ? { icon: MoonStar, title: "Note ta nuit", text: "Dix secondes, là, maintenant. Tes pas, eux, peuvent arriver tout seuls.", href: MORNING_HREF } : null,
     off("instagram") || off("pub") ? { icon: Cable, title: "Relie Instagram et la pub", text: "Tu sauras ce que te coûte un lead.", href: "/cockpit/connexions#claude" } : null,
   ].filter((s) => s !== null);
 }

@@ -13,12 +13,16 @@ import type { MeasureKey } from "./types";
 
 export interface HealthLimits {
   calls: Limiter; key: Limiter; unknown: Limiter;
-  /** Empreintes déjà reconnues : un flot de fausses clés ne freine jamais les vrais envois. */
+  /** Empreintes déjà reconnues depuis le démarrage. */
   known: Set<string>;
+  /** Empreintes enregistrées, relues au plus toutes les dix secondes, et seulement pendant un flot de fausses clés. */
+  saved: { at: number; hashes: Set<string> };
 }
 export interface HealthDeps {
   /** Le propriétaire et l'empreinte enregistrée pour cette clé ; null si elle n'existe pas ou si le compte n'a plus le Cockpit. */
   find(hash: string): Promise<{ owner: string; hash: string } | null>;
+  /** Toutes les empreintes enregistrées (une par propriétaire). */
+  hashes(): Promise<string[]>;
   write(owner: string, rows: readonly HealthRow[]): Promise<void>;
   /** État de la connexion, pour l'écran Connexions. `error` null : envoi reçu, et `got` dit ce qu'il contenait (« sommeil, pas »). */
   mark(owner: string, hash: string, error: string | null, got: string | null): Promise<void>;
@@ -28,8 +32,8 @@ export interface HealthDeps {
 }
 /** Par adresse et par minute, par clé et par minute, et recherches de clés inconnues par minute pour tout le serveur. */
 export const CALLS_MAX = 60, KEY_MAX = 30, UNKNOWN_MAX = 300;
-const MINUTE = 60_000;
-export const newHealthLimits = (clock?: () => number): HealthLimits => ({ calls: boundedLimiter(2000, clock), key: boundedLimiter(200, clock), unknown: boundedLimiter(1, clock), known: new Set() });
+const MINUTE = 60_000, FRESH = 10_000;
+export const newHealthLimits = (clock?: () => number): HealthLimits => ({ calls: boundedLimiter(2000, clock), key: boundedLimiter(200, clock), unknown: boundedLimiter(1, clock), known: new Set(), saved: { at: 0, hashes: new Set() } });
 /** Une seule série par instance, même après un rechargement du module en développement. */
 export function healthLimits(): HealthLimits { const g = globalThis as { __iconflowHealthLimits?: HealthLimits }; return (g.__iconflowHealthLimits ??= newHealthLimits()); }
 
@@ -56,8 +60,13 @@ export async function handleHealth(req: Request, deps: HealthDeps): Promise<Resp
   let found: Awaited<ReturnType<HealthDeps["find"]>> = null;
   try {
     if (deps.limits.key(hash, KEY_MAX, MINUTE)) return slow();
-    // Clé jamais vue : au-delà d'un certain nombre par minute, tous visiteurs confondus, on ne va même plus voir en base.
-    if (!deps.limits.known.has(hash) && deps.limits.unknown("tous", UNKNOWN_MAX, MINUTE)) return slow();
+    // Trop de clés jamais vues en une minute, tous visiteurs confondus : on ne cherche plus chacune en base. Une seule liste, relue
+    // de temps en temps, laisse passer les vraies, même toute neuves ou juste après un redémarrage.
+    if (!deps.limits.known.has(hash) && deps.limits.unknown("tous", UNKNOWN_MAX, MINUTE)) {
+      const { saved } = deps.limits, t = deps.now().getTime();
+      if (!saved.hashes.has(hash) && Math.abs(t - saved.at) >= FRESH) { saved.at = t; saved.hashes = new Set(await deps.hashes()); }
+      if (!saved.hashes.has(hash)) return slow();
+    }
     found = await deps.find(hash);
     if (!found || !sameHash(found.hash, hash)) { deps.limits.known.delete(hash); return reply(401, NO_KEY); }
     if (deps.limits.known.size >= 100) deps.limits.known.clear();

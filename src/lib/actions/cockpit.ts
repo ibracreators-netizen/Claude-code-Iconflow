@@ -49,5 +49,6 @@ export async function createHealthKey(): Promise<ActionResult<{ key: string; url
 export async function cutConnection(input: { provider: Provider }): Promise<ActionResult<{ provider: Provider }>> { return checked(S.providerSchema, input, op.cutConnection); }
 /** Ouvrir mon cockpit à mon second compte administrateur ; l'accepter depuis ce compte ; couper le lien, d'un côté ou de l'autre. */
 export async function openCockpitTo(input: { profile_id: string }): Promise<ActionResult<{ profile_id: string }>> { return checked(S.profileSchema, input, op.openTo); }
-export async function acceptCockpit(): Promise<ActionResult<{ owner_id: string }>> { return act((store) => op.accept(store)); }
+/** `profile_id` : le compte dont l'invitation est affichée. */
+export async function acceptCockpit(input: { profile_id: string }): Promise<ActionResult<{ owner_id: string }>> { return checked(S.profileSchema, input, op.accept); }
 export async function cutCockpitLink(input: { profile_id: string }): Promise<ActionResult<{ profile_id: string }>> { return checked(S.profileSchema, input, op.cut); }

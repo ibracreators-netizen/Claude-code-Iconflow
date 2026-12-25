@@ -3,7 +3,7 @@
  *  - les trois couleurs de zone : --ck-* (trait, anneau) et --ck-*-ink (texte, lisible à 4,5:1), en clair, en sombre et sur le panneau sombre ;
  *  - des gris tirant sur le vert à la place des gris ardoise du thème : aucun bleu, même discret, dans les textes, les fonds et les ombres ;
  *  - un accent franchement vert : celui du thème tire sur le turquoise, surtout en sombre ;
- *  - l'anneau qui se remplit une fois, et le curseur du point du matin.
+ *  - l'anneau qui se remplit une fois.
  * Un élément porte data-zone="vert|orange|rouge" ; ses enfants lisent --z, --z-ink et --z-soft.
  */
 html:root[data-app="marketing"] {
@@ -45,12 +45,3 @@ html:root[data-app="marketing"] .ck-panel {
 @keyframes ck-ring { from { stroke-dasharray: 0 100; } }
 .ck-arc { animation: ck-ring 0.9s cubic-bezier(0.22, 0.8, 0.24, 1) both; animation-delay: var(--delay, 0ms); }
 @media (prefers-reduced-motion: reduce) { .ck-arc { animation: none; } }
-
-/* Curseur du sommeil : piste épaisse et poignée de 32 px, faciles à saisir du pouce. */
-.ck-range { -webkit-appearance: none; appearance: none; width: 100%; height: 48px; background: transparent; touch-action: pan-y; cursor: pointer; }
-.ck-range::-webkit-slider-runnable-track { height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--ck-track) var(--fill, 0%)); }
-.ck-range::-moz-range-track { height: 10px; border-radius: 999px; background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--ck-track) var(--fill, 0%)); }
-.ck-range::-webkit-slider-thumb { -webkit-appearance: none; width: 32px; height: 32px; margin-top: -11px; border-radius: 999px; border: 3px solid var(--surface); background: var(--accent); box-shadow: 0 0 0 1px var(--mk-input), 0 3px 8px rgb(0 0 0 / 0.22); }
-.ck-range::-moz-range-thumb { width: 28px; height: 28px; border-radius: 999px; border: 3px solid var(--surface); background: var(--accent); box-shadow: 0 0 0 1px var(--mk-input), 0 3px 8px rgb(0 0 0 / 0.22); }
-.ck-range[data-empty]::-webkit-slider-thumb { background: var(--mk-icon); }
-.ck-range[data-empty]::-moz-range-thumb { background: var(--mk-icon); }

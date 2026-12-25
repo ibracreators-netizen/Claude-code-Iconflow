@@ -143,9 +143,9 @@ export class DemoCockpit implements CockpitStore {
     if (old && old.owner !== this.viewer) throw refuse("Ce compte a déjà une autre invitation : il doit d'abord la couper.");
     if (!old) links.push({ viewer: profileId, owner: this.viewer, accepted: false });
   }
-  async accept() {
-    const l = demo().links.find((x) => x.viewer === this.viewer);
-    if (!l) throw refuse("Aucun cockpit ne t'est proposé. Recharge la page.");
+  async accept(ownerId: string) {
+    const l = demo().links.find((x) => x.viewer === this.viewer && x.owner === ownerId);
+    if (!l) throw refuse("Cette invitation n'est plus là. Recharge la page.");
     l.accepted = true;
     return l.owner;
   }

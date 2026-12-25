@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ZoneWord } from "@/components/cockpit/bits";
 import { CountedList, TargetsForm } from "@/components/cockpit/targets";
 import { ReadError } from "@/app/(finance)/finance/_components/read-error";
+import { METRIC_KEYS } from "@/lib/cockpit/catalogue";
 import type { Zone } from "@/lib/cockpit/types";
 import { requireCockpit } from "@/lib/cockpit/session";
 import { cockpitSetup, cockpitView } from "@/lib/cockpit/load";
@@ -24,7 +25,7 @@ export default async function ObjectifsPage() {
       {setup.ok ? (
         <>
           <TargetsForm targets={setup.data.settings.targets} metrics={view.metrics} />
-          <section aria-labelledby="ck-counted"><h2 id="ck-counted" className="text-[19px] font-semibold tracking-[-0.01em] text-mk-strong">Ce qui compte dans ton score</h2><p className="mb-3 mt-0.5 text-[15px] leading-relaxed text-mk-text">Éteins un chiffre qui ne te parle pas : il reste affiché, sans peser.</p><CountedList off={setup.data.settings.prefs.off} /></section>
+          <section aria-labelledby="ck-counted"><h2 id="ck-counted" className="text-[19px] font-semibold tracking-[-0.01em] text-mk-strong">Ce qui compte dans ton score</h2><p className="mb-3 mt-0.5 text-[15px] leading-relaxed text-mk-text">Éteins un chiffre qui ne te parle pas : il reste affiché, sans peser.</p><CountedList off={setup.data.settings.prefs.off} hidden={METRIC_KEYS.filter((k) => view.metrics[k].hidden)} /></section>
         </>
       ) : <ReadError message={setup.message} />}
     </div>

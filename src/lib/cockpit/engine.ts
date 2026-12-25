@@ -27,6 +27,7 @@ import { cash, gain, liquid, NO_WEALTH, wealth } from "./wealth";
 export const MONTHLY: readonly MetricKey[] = ["ig_vues", "leads", "signe", "encaisse", "verse", "epargne"];
 /** Un retard de paiement devient un maillon à partir de trois jours. */
 const LATE_DAYS = 3;
+const WATCH_ONLY: readonly MetricKey[] = ["recuperation", "vfc", "fc_repos", "activite"];
 const BY_ITSELF: readonly MetricKey[] = ["recuperation", "energie"];
 
 export function buildCockpit(facts: CockpitFacts): CockpitView {
@@ -35,8 +36,11 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
 
   const said = {} as Record<MetricKey, Said>, metrics = {} as Record<MetricKey, Metric>;
   const off = new Set(settings.prefs.off), used = (key: MetricKey) => raw[key].value !== null && !off.has(key), heart = used("recuperation");
+  // Sans montre, l'iPhone ne donne que les pas : ce qu'elle seule mesure n'existe pour personne tant que rien n'est jamais arrivé.
+  const never = (key: MetricKey) => WATCH_ONLY.includes(key) && !s.measure?.(key as MeasureKey).since;
   // Un même effort ne compte qu'une fois : l'activité si elle est mesurée, sinon les pas ; sans rien, une seule case à remplir.
-  const twice = (key: MetricKey) => (key === "vfc" || key === "fc_repos" ? heart : key === "pas" ? used("activite") || (!used("pas") && !off.has("activite")) : key === "activite" && !used("activite") && used("pas"));
+  const moves: MetricKey = used("activite") ? "activite" : used("pas") || never("activite") || off.has("activite") ? "pas" : "activite";
+  const twice = (key: MetricKey) => (key === "vfc" || key === "fc_repos" ? heart : (key === "pas" || key === "activite") && key !== moves);
   const watch = facts.personal.ok && facts.personal.data.connections.some((c) => c.provider === "sante" && c.last_sync_at);
   for (const key of METRIC_KEYS) {
     const x = raw[key], def = METRICS[key], target = targetOf(facts, key, x.days);
@@ -49,7 +53,7 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
       key, label: def.label, pillar: def.pillar, stage: def.stage, unit: def.unit, value: x.value, before: x.before, usual: x.usual, target, basis: pct === null ? null : basis, pct, zone,
       counts: x.of && ["taux_rdv", "taux_presence", "taux_closing"].includes(key) ? { n: x.n!, of: x.of } : null,
       asOf: x.asOf, detail: precise(d), says: say(d), rule: def.rule, history: x.history, source: sourceOf(key, facts, s), missing: missingFor(key, x.gap, common.pending > 0, watch),
-      counted: def.better !== null && !off.has(key) && !twice(key),
+      hidden: never(key), counted: def.better !== null && !off.has(key) && !twice(key) && !never(key),
     };
   }
 
@@ -59,7 +63,8 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
   const measuredOnce = HEALTH_KEYS.some((k) => (s.measure?.(k).days({ from: "0001-01-01", to: today }).length ?? 0) >= 2), { score, pillars } = scores(metrics, raw, weak, !m || !f, measuredOnce);
   const now = new Date(facts.now).toISOString(), next = parisStart(addDays(today, 1)), booked = m ? m.appointments.filter((a) => a.starts_at >= parisStart(today) && a.starts_at < next && a.status !== "annule" && a.result !== "annule" && a.result !== "reporte") : [], appointments = booked.length;
   const ahead = booked.filter((a) => a.starts_at >= now && a.result !== "present" && a.result !== "absent").length, body = HEALTH_KEYS.map((k) => metrics[k]).filter((x) => x.pct !== null && x.counted);
-  const noted = (key: MeasureKey) => s.measure?.(key).days({ from: today, to: today })[0]?.value ?? null, checkin = { sommeil: noted("sommeil"), energie: noted("energie"), activite: noted("activite") };
+  const noted = (key: MeasureKey, day: string) => s.measure?.(key).days({ from: day, to: day })[0]?.value ?? null, morning = (day: string) => ({ day, sommeil: noted("sommeil", day), energie: noted("energie", day), activite: noted("activite", day) });
+  const mornings = [0, -1, -2].map((n) => morning(addDays(today, n))), { sommeil, energie, activite } = mornings[0], checkin = { sommeil, energie, activite };
   const read = facts.personal.ok ? facts.personal.data.read : null, fresh: DailyRead | null = read && read.body.trim() && read.day <= today && read.day >= addDays(today, -1) ? read : null;
 
   return {
@@ -68,7 +73,7 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
     says: stops(dayLine({ score, pillars, weak, appointments: ahead, done: appointments - ahead, checkin, gaps: { fortune: raw.fortune.gap, liberte: raw.liberte.gap }, nights: s.measure?.("sommeil").days(span(today, 7)).length ?? 0, old: body.length && body.every((x) => x.asOf) ? body.map((x) => x.asOf!).sort().at(-1)! : null, silent: measuredOnce && pillars.sante.value === null, recovery: s.measure?.("recuperation").days(span(today, 1)).at(-1)?.value ?? null, marketing: !!m && !!m.since, personal: !!s.measure })),
     chain: chainOf(s, facts), passages: passagesOf(s, rolling(facts.now, W), raw), links: healthLinks(s.measure, m, today),
     wealth: s.books ? wealth(s.books, today, raw.fortune.history) : NO_WEALTH(raw.fortune.history),
-    day: { appointments, checkin }, sources: sourcesOf(facts, s),
+    day: { appointments, checkin, mornings, steps: !!s.measure?.("pas").since }, sources: sourcesOf(facts, s),
   };
 }
 

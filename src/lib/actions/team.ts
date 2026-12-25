@@ -1,5 +1,7 @@
 "use server";
 import { cutCockpitIfCreator } from "@/lib/api/auth-server";
+import { closeLinksOf } from "@/lib/cockpit/supabase-store";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getStoreFor } from "@/lib/auth/session";
@@ -27,6 +29,9 @@ async function manageable(store: Awaited<ReturnType<typeof getStoreFor>>, id: st
   return target;
 }
 
+/** Plus d'accès complet : son jeton de l'API s'éteint, et ses liens de cockpit (santé, argent) tombent des deux côtés. */
+const closeCockpit = async (id: string) => { await cutCockpitIfCreator(id); await closeLinksOf(createAdminClient(), id); };
+
 export async function inviteMember(input: z.infer<typeof inviteSchema>) {
   return run(async () => {
     const parsed = inviteSchema.safeParse(input);
@@ -50,7 +55,7 @@ export async function setMemberPermissions(id: string, permissions: string[] | n
     const next = normalizePermissions(permissions);
     if (!canGrant(store.session.profile, target.permissions, next)) throw new StoreError("cannot_grant");
     const p = await store.updateMemberAccess(id, { permissions: next });
-    if (next !== null) await cutCockpitIfCreator(id);
+    if (next !== null) await closeCockpit(id);
     revalidateTeam(id);
     return p;
   });
@@ -61,7 +66,7 @@ export async function setMemberDisabled(id: string, disabled: boolean) {
     const store = await getStoreFor("equipe");
     await manageable(store, id);
     const p = await store.updateMemberAccess(id, { disabled });
-    if (disabled) await cutCockpitIfCreator(id);
+    if (disabled) await closeCockpit(id);
     revalidateTeam(id);
     return p;
   });
@@ -93,7 +98,7 @@ export async function deleteMember(id: string) {
     if (!hasFullAccess(store.session.profile)) throw new StoreError("admin_only");
     await manageable(store, id); // existe, pas soi-même, compte gérable
     await store.deleteMember(id);
-    await cutCockpitIfCreator(id);
+    await closeCockpit(id);
     revalidateTeam();
     return { id };
   });

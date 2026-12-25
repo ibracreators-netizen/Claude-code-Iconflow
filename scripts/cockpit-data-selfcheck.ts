@@ -101,8 +101,11 @@ async function main() {
   await refused("soldes d'un compte qui n'est pas à lui", async () => second.putBalances([{ account_id: (await store.accounts())[0].id, day: today, amount: 1, source: "toi" }]), /n'existe plus/);
   await op.openTo(store, { profile_id: OTHER });
   ok("proposé, pas encore accepté : rien ne change", (await second.owner()) === OTHER && (await second.sharing()).from?.id === ME && (await store.sharing()).opened[0].accepted === false);
-  await op.accept(second); ok("accepté : il voit le cockpit du premier", (await second.owner()) === ME && (await second.accounts()).length > 0 && (await second.sharing()).from?.name === "Ibra");
+  let wrong = ""; await op.accept(second, { profile_id: "00000000-0000-4000-8000-00000000dead" }).catch((e) => { wrong = String((e as Error).message); });
+  ok("accepter l'invitation d'un autre que celui affiché : refusé, rien ne change", /plus là/.test(wrong) && (await second.owner()) !== ME, wrong);
+  await op.accept(second, { profile_id: ME }); ok("accepté : il voit le cockpit du premier", (await second.owner()) === ME && (await second.accounts()).length > 0 && (await second.sharing()).from?.name === "Ibra");
   await refused("pas de chaîne de cockpits", () => op.openTo(second, { profile_id: ME }), /coupe d'abord/);
+  await refused("la clé santé ne se crée pas chez un autre : elle survivrait à la coupure", () => op.createHealthKey(second, "x"), /celui d'un autre compte/);
   await op.cut(second, { profile_id: ME }); ok("coupé par le second compte", (await second.owner()) === OTHER && !(await store.sharing()).opened.length);
   await refused("pas à moi-même", () => op.openTo(store, { profile_id: ME }), /déjà ton compte/);
 
@@ -164,8 +167,8 @@ async function main() {
   /* ─── Lien santé : la porte ─── */
   const { key, url } = await op.createHealthKey(store, "https://exemple.fr/api/cockpit/sante"), clock = { t: Date.now() }, logs: string[] = [];
   ok("clé au bon format, jamais gardée en clair", looksLikeKey(key) && url.endsWith("/sante") && !JSON.stringify(await store.personal({ since: today, today })).includes(hashKey(key)) && demoHealthOwner(hashKey(key)) === ME);
-  let lookups = 0;
-  const deps = (): HealthDeps => ({ find: async (h) => { lookups++; const o = demoHealthOwner(h); return o ? { owner: o, hash: h } : null; }, write: async (o, rows) => { await new DemoCockpit(o).putMeasures(rows.map((r) => ({ key: r.key, account: "", day: r.day, value: r.value, max: r.max, fill: r.fill, source: "sante" as const }))); }, mark: async (o, h, e, got) => demoHealthMark(o, h, e, got), limits: newHealthLimits(() => clock.t), now: () => new Date(), logError: (l) => { logs.push(l); } });
+  let lookups = 0, lists = 0;
+  const deps = (): HealthDeps => ({ hashes: async () => { lists++; return [hashKey(key)]; }, find: async (h) => { lookups++; const o = demoHealthOwner(h); return o ? { owner: o, hash: h } : null; }, write: async (o, rows) => { await new DemoCockpit(o).putMeasures(rows.map((r) => ({ key: r.key, account: "", day: r.day, value: r.value, max: r.max, fill: r.fill, source: "sante" as const }))); }, mark: async (o, h, e, got) => demoHealthMark(o, h, e, got), limits: newHealthLimits(() => clock.t), now: () => new Date(), logError: (l) => { logs.push(l); } });
   const post = async (d: HealthDeps, body: unknown, headers: Record<string, string> = { authorization: `Bearer ${key}` }, address = "http://x/api/cockpit/sante", method = "POST") => { const r = await handleHealth(new Request(address, { method, headers: { "x-forwarded-for": "9.9.9.9", ...headers }, ...(method === "POST" ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) }), d); return { status: r.status, text: await r.text() }; };
   let d = deps(); const yesterday = { jour: day(-1), sommeil: 6.9, vfc: 51 };
   let r = await post(d, yesterday); ok("envoi accepté, par Authorization", r.status === 200 && /2 mesures/.test(r.text) && (await at("vfc", day(-1)))?.source === "sante", r);
@@ -177,7 +180,7 @@ async function main() {
   ok("connexion à jour", !!(await conn())?.last_sync_at && (await conn())?.last_error === null);
   ok("… et ce que contenait le dernier envoi, sans les valeurs", (await conn())?.account === "pas" && !!(await conn())?.updated_at, await conn());
   // Le Raccourci, deux matins de suite : hier matin partiel, ce matin complet ; avant-hier, coupé au milieu, ne change plus.
-  const L = (n: number, h: number) => `${day(n)}T${String(h).padStart(2, "0")}:00:00+01:00`; d = deps(); const old = [(await at("fc_repos", day(-2)))?.value, (await at("vfc", day(-2)))?.value];
+  const L = (n: number, h: number) => `${day(n)}T${String(h).padStart(2, "0")}:00:00+01:00`; d = deps(); await store.putMeasures([{ key: "fc_repos", account: "", day: day(-2), value: 55, source: "sante" }, { key: "vfc", account: "", day: day(-2), value: 48, source: "sante" }]); const old = [(await at("fc_repos", day(-2)))?.value, (await at("vfc", day(-2)))?.value];
   await post(d, { fc_repos: `${L(-2, 6)} | 50`, vfc: `${L(-2, 3)} | 40\n${L(-2, 5)} | 60`, activite: `${L(-1, 0)} | 5 min` });
   r = await post(d, { fc_repos: `${L(-2, 9)} | 70\n${L(-1, 6)} | 53`, vfc: `${L(-2, 5)} | 60`, activite: `${L(-1, 0)} | 41 min` });
   eq("envoi partiel puis complet", [(await at("activite", day(-1)))?.value, (await at("fc_repos", day(-1)))?.value, (await at("fc_repos", day(-2)))?.value, (await at("vfc", day(-2)))?.value], [41, 53, ...old]);
@@ -198,6 +201,8 @@ async function main() {
   d = deps(); for (let i = 0; i < CALLS_MAX; i++) await post(d, yesterday, {}); ok("débit par adresse", (await post(d, yesterday)).status === 429);
   d = deps(); await post(d, yesterday); for (let i = 0; i < UNKNOWN_MAX; i++) await post(d, yesterday, { "x-cle": newHealthKey(), "x-forwarded-for": `1.1.${i % 250}.${i}` }); lookups = 0;
   r = await post(d, yesterday, { "x-cle": newHealthKey(), "x-forwarded-for": "2.2.2.2" }); ok("flot de fausses clés : la base n'est plus interrogée", r.status === 429 && lookups === 0, r); ok("… et le vrai envoi passe toujours", (await post(d, yesterday, { authorization: `Bearer ${key}`, "x-forwarded-for": "3.3.3.3" })).status === 200);
+  d = deps(); lists = 0; for (let i = 0; i < UNKNOWN_MAX + 40; i++) await post(d, yesterday, { "x-cle": newHealthKey(), "x-forwarded-for": `7.1.${i % 250}.${i}` }); ok("… sans relire la liste à chaque fausse clé", lists <= 2, lists);
+  ok("la vraie clé, jamais vue depuis le démarrage, passe au milieu du flot", (await post(d, yesterday, { authorization: `Bearer ${key}`, "x-forwarded-for": "8.8.8.8" })).status === 200);
   d = deps(); d.write = async () => { throw new StoreError(`Failing row contains (${ME}, sommeil, 6.9)`, "23514"); }; r = await post(d, yesterday);
   ok("base en panne : 503, sans détail", r.status === 503 && !/Failing|sommeil/.test(r.text)); ok("journal : un code, jamais la clé ni une mesure", logs.length > 0 && !logs.join("\n").includes(key) && !/6\.9|Failing/.test(logs.join("\n")) && /23514/.test(logs.join("\n")), logs);
   const again = await op.createHealthKey(store, url); d = deps(); ok("nouvelle clé : l'ancienne ne marche plus", (await post(d, yesterday)).status === 401 && (await post(d, yesterday, { authorization: `Bearer ${again.key}` })).status === 200);

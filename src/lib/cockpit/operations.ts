@@ -126,6 +126,8 @@ export async function saveTargets(store: CockpitStore, v: Out<typeof S.targetsSc
 export async function savePrefs(store: CockpitStore, v: Out<typeof S.prefsSchema>): Promise<{ prefs: CockpitPrefs }> { return { prefs: await store.savePrefs(S.readPrefs(v)) }; }
 /** La clé n'existe en clair que dans cette réponse : seule son empreinte est gardée. */
 export async function createHealthKey(store: CockpitStore, url: string): Promise<{ key: string; url: string }> {
+  // La clé survivrait au lien : le compte invité continuerait d'écrire ici après la coupure.
+  if ((await store.owner()) !== store.viewer) throw refuse("Ce cockpit est celui d'un autre compte : c'est depuis lui que la clé se crée.");
   const key = newHealthKey();
   await store.saveHealthKey(hashKey(key));
   return { key, url };
@@ -138,5 +140,5 @@ export async function openTo(store: CockpitStore, v: { profile_id: string }): Pr
   await store.openTo(v.profile_id);
   return { profile_id: v.profile_id };
 }
-export async function accept(store: CockpitStore): Promise<{ owner_id: string }> { return { owner_id: await store.accept() }; }
+export async function accept(store: CockpitStore, v: { profile_id: string }): Promise<{ owner_id: string }> { return { owner_id: await store.accept(v.profile_id) }; }
 export async function cut(store: CockpitStore, v: { profile_id: string }): Promise<{ profile_id: string }> { await store.cut(v.profile_id); return { profile_id: v.profile_id }; }

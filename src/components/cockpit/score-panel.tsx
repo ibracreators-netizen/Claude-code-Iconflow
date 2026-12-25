@@ -2,16 +2,39 @@ import * as React from "react";
 import Link from "next/link";
 import { CalendarDays } from "lucide-react";
 import { InfoTip } from "@/components/shared/info-tip";
-import { PILLARS, type CockpitView, type Pillar } from "@/lib/cockpit/types";
+import { PILLARS, STAGES, type CockpitView, type Pillar, type StageKey } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { AppLink, Ring, ZoneWord } from "./bits";
-import { firstUp, longDay, tidy } from "./format";
+import { firstUp, longDay, tidy, ZONE_WORD } from "./format";
 import { MorningButton } from "./morning";
 import { ReadText } from "./read-text";
 
 const ORDER = ["sante", "business", "argent"] as const satisfies readonly Pillar[];
 const HASH: Record<Pillar, string> = { sante: "#sante", business: "#chaine", argent: "#argent" };
 const RULE = "Moyenne de tes trois piliers, tirée vers le plus bas des trois : c'est une chaîne, un pilier au rouge freine tout le reste. Vert à partir de 67 %, orange de 34 à 66 %, rouge en dessous.";
+
+/** La chaîne en un coup d'œil : quatre étapes, leur pourcentage, leur couleur. Un toucher y descend. */
+function Strip({ view }: { view: CockpitView }) {
+  if (!view.stages) return null;
+  return (
+    <nav aria-label="Les quatre étapes de la chaîne" className="max-lg:order-first">
+      <ol className="grid grid-cols-4 gap-1 lg:gap-2">
+        {(Object.keys(STAGES) as StageKey[]).map((k) => {
+          const { pct, zone } = view.stages![k];
+          return (
+            <li key={k} data-zone={zone ?? undefined}>
+              <Link href={`#etape-${k}`} className="flex min-h-[60px] flex-col justify-between rounded-xl bg-white/[0.06] px-2 pb-2 pt-1.5 transition hover:bg-white/[0.11] lg:px-3">
+                <span className="truncate text-[12.5px] font-medium leading-4 text-white/75 lg:text-[13px]">{STAGES[k]}</span>
+                <span className={cn("text-[17px] font-semibold leading-6 tabular-nums tracking-[-0.01em]", zone ? "text-(--z-ink)" : "text-white/50")}>{pct ?? "—"}{pct === null ? <span className="sr-only">pas encore de note</span> : <><span className="text-[12px] font-medium">&nbsp;%</span><span className="sr-only">, {ZONE_WORD[zone!].toLowerCase()}</span></>}</span>
+                <span aria-hidden className="h-1 overflow-hidden rounded-full bg-(--ck-track)">{pct ? <span className="block h-full rounded-full bg-(--z)" style={{ width: `${pct}%` }} /> : null}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ol>
+    </nav>
+  );
+}
 
 /**
  * Le score : ce qu'on lit en premier. Un grand anneau et son mot, la phrase du jour, puis les trois piliers reliés par un fil
@@ -37,6 +60,7 @@ export function ScorePanel({ view, className }: { view: CockpitView; className?:
         </div>
         <div className="flex w-full min-w-0 flex-1 flex-col gap-5 lg:gap-6">
           {read ? <ReadText body={read.body} by={read.source === "claude" ? "Claude" : null} /> : <p className="text-[17px] font-medium leading-[1.45] text-white max-lg:text-center lg:text-[19px]">{tidy(view.says)}</p>}
+          <Strip view={view} />
           <ul className="flex items-start max-lg:order-first" aria-label="Les trois piliers">
             {ORDER.map((k, i) => (
               <React.Fragment key={k}>
@@ -51,7 +75,7 @@ export function ScorePanel({ view, className }: { view: CockpitView; className?:
             ))}
           </ul>
           {/* Une base qui ne répond pas ne pourrait rien garder : on ne propose pas de saisir dans le vide. */}
-          {closed ? null : <MorningButton day={view.today} checkin={day.checkin} usualSleep={view.metrics.sommeil.usual} />}
+          {closed ? null : <MorningButton today={view.today} day={day} />}
         </div>
       </div>
     </section>

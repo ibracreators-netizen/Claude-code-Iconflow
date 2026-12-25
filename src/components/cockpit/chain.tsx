@@ -51,7 +51,7 @@ export function Chain({ view }: { view: CockpitView }) {
             const all = METRIC_KEYS.map((k) => view.metrics[k]).filter((m) => m.stage === stage), have = all.filter((m) => m.value !== null), miss = all.filter((m) => m.value === null);
             const pass = between(view, stage), last = i === KEYS.length - 1, { icon: Icon, ask } = STAGE[stage];
             return (
-              <li key={stage} className={cn("relative min-w-0 pl-[52px] lg:flex lg:flex-col lg:pl-0", !last && "lg:border-r lg:border-mk-line")}>
+              <li key={stage} id={`etape-${stage}`} className={cn("relative scroll-mt-20 min-w-0 pl-[52px] lg:flex lg:flex-col lg:pl-0", !last && "lg:border-r lg:border-mk-line")}>
                 {/* Téléphone : le fil, d'une étape à la suivante. */}
                 {last ? null : <span aria-hidden className="absolute bottom-0 left-[18px] top-9 w-[3px] bg-(--ck-thread) lg:hidden" />}
                 <div className="lg:px-5 lg:pt-5">

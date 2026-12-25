@@ -66,21 +66,38 @@ export function Channels({ all, off }: { all: string[]; off: string[] }) {
   );
 }
 
+/** En haut de chaque page, tant qu'on regarde le cockpit d'un autre compte : chez qui vont les saisies, et la sortie. */
+export function Elsewhere({ id, name, email }: { id: string; name: string; email: string | null }) {
+  const a = useFinanceAction();
+  return (
+    <div role="status" data-zone="orange" className="mb-4 rounded-2xl bg-(--z-soft) px-4 py-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <p className="min-w-0 flex-1 basis-64 text-[14px] leading-relaxed text-mk-strong [overflow-wrap:anywhere]"><b className="font-semibold">Tu regardes le cockpit de {name}{email ? ` (${email})` : ""}.</b> Ce que tu notes y va aussi.</p>
+        <Button type="button" variant="ghost" className={cn(BTN_GHOST, "-mx-3 shrink-0")} loading={a.pending} onClick={() => a.run(() => cutCockpitLink({ profile_id: id }), { success: "Tu es revenu sur ton cockpit", refresh: true })}>Revenir au mien</Button>
+      </div>
+      <ActionMessage action={a} className="mt-1" />
+    </div>
+  );
+}
+
 interface Who { id: string; name: string; email: string | null }
 /** Ouvrir son cockpit à son second compte, l'accepter depuis ce compte, couper le lien d'un côté ou de l'autre. */
 export function Sharing({ others, opened, from }: { others: Who[]; opened: (Who & { accepted: boolean })[]; from: (Who & { accepted: boolean }) | null }) {
-  const a = useFinanceAction(), [ask, setAsk] = React.useState<Who | null>(null);
+  const a = useFinanceAction(), [ask, setAsk] = React.useState<Who | null>(null), [join, setJoin] = React.useState<Who | null>(null), named = (w: Who | null) => (w ? `${w.name}${w.email ? ` (${w.email})` : ""}` : "");
   const row = (w: Who, note: string, button: React.ReactNode) => <li key={w.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"><span className="min-w-0"><span className="block text-[15px] font-medium text-mk-strong">{w.name}</span><span className="block text-[13.5px] text-mk-sub [overflow-wrap:anywhere]">{note}</span></span>{button}</li>;
   const cut = (w: Who, word: string) => <Button type="button" variant="ghost" className={cn(BTN_GHOST, "-mr-3 text-mk-logout hover:text-mk-logout")} disabled={a.pending} onClick={() => a.run(() => cutCockpitLink({ profile_id: w.id }), { success: "Lien coupé", refresh: true })}>{word}</Button>;
   return (
     <div>
       <ul className="divide-y divide-mk-line">
-        {from ? row(from, from.accepted ? "Tu regardes son cockpit. Tes saisies y vont aussi." : "Ce compte t'ouvre son cockpit.", from.accepted ? cut(from, "Revenir au mien") : <span className="flex items-center gap-2">{cut(from, "Refuser")}<Button type="button" className={BTN} loading={a.pending} onClick={() => a.run(() => acceptCockpit(), { success: "Tu vois maintenant ce cockpit", refresh: true })}>Accepter</Button></span>) : null}
+        {/* Le nom affiché se change librement : l'adresse, elle, dit vraiment qui c'est. */}
+        {from ? row(from, `${from.email ? `${from.email}. ` : ""}${from.accepted ? "Tu regardes son cockpit. Tes saisies y vont aussi." : "Ce compte t'ouvre son cockpit."}`, from.accepted ? cut(from, "Revenir au mien") : <span className="flex items-center gap-2">{cut(from, "Refuser")}<Button type="button" className={BTN} loading={a.pending} onClick={() => setJoin(from)}>Accepter</Button></span>) : null}
         {opened.map((w) => row(w, w.accepted ? "Voit ce cockpit" : "En attente : accepte depuis ce compte, sur cette même page", cut(w, "Couper")))}
         {others.map((w) => row(w, w.email ?? "Administrateur", <Button type="button" variant="outline" className={BTN_LIGHT} disabled={a.pending} onClick={() => setAsk(w)}>Lui ouvrir</Button>))}
       </ul>
       <ActionMessage action={a} className="mt-2" />
-      <ConfirmDialog open={ask !== null} onOpenChange={(o) => { if (!o) setAsk(null); }} title="Ouvrir ton cockpit à ce compte ?" description={`${ask?.name ?? ""} verra ta santé et ton argent perso, et pourra les modifier. Ne le fais que si ce compte est aussi le tien.`} confirmLabel="Ouvrir"
+      <ConfirmDialog open={join !== null} onOpenChange={(o) => { if (!o) setJoin(null); }} title="Regarder ce cockpit à la place du tien ?" description={`À partir de maintenant, ta santé, tes soldes et ce que Claude note iront dans le cockpit de ${named(join)}, qui les verra. Ce qui y est noté y reste, même si tu reviens au tien. N'accepte que si ce compte est aussi le tien.`} confirmLabel="Accepter"
+        onConfirm={() => { const w = join!; setJoin(null); a.run(() => acceptCockpit({ profile_id: w.id }), { success: "Tu vois maintenant ce cockpit", refresh: true }); }} />
+      <ConfirmDialog open={ask !== null} onOpenChange={(o) => { if (!o) setAsk(null); }} title="Ouvrir ton cockpit à ce compte ?" description={`${named(ask)} verra ta santé et ton argent perso, et pourra les modifier. Ne le fais que si ce compte est aussi le tien.`} confirmLabel="Ouvrir"
         onConfirm={() => { const w = ask!; setAsk(null); a.run(() => openCockpitTo({ profile_id: w.id }), { success: "C'est ouvert. Accepte depuis l'autre compte.", refresh: true }); }} />
     </div>
   );

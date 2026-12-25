@@ -26,7 +26,7 @@ function Block({ id, icon: Icon, title, children }: { id?: string; icon: LucideI
 
 /** Où en est le lien avec l'iPhone, en une phrase : ce qui est arrivé, ce qui a été refusé, ou pourquoi rien ne vient. */
 function HealthState({ link }: { link: Connection | null }) {
-  if (!link) return <p>Ton iPhone envoie tes nuits, ton cœur, ton activité et tes pas. Il te faut une clé, puis un Raccourci ou l&apos;app Health Auto Export.</p>;
+  if (!link) return <p>Ton iPhone compte déjà tes pas. Pour qu&apos;ils arrivent ici tout seuls, il te faut une clé, puis un Raccourci gratuit. Compte 5 minutes.</p>;
   const { last_sync_at: ok, last_error: no, account: got } = link;
   return (
     <div className="space-y-1.5">
@@ -50,7 +50,7 @@ export default async function ConnexionsPage() {
         <div className="space-y-4">
           <Block id="sante" icon={HeartPulse} title="Apple Santé">
             <HealthState link={sante} />
-            <AppleHealth linked={!!sante} url={`${await appUrl()}/api/cockpit/sante`} />
+            <AppleHealth mine={!sharing.from?.accepted} linked={!!sante} url={`${await appUrl()}/api/cockpit/sante`} />
           </Block>
           <Block icon={PenLine} title="Noter un chiffre à la main"><HandMeasure today={view.today} channels={channels} /></Block>
         </div>

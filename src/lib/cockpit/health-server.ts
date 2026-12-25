@@ -16,7 +16,7 @@ const check = <T,>({ data, error }: { data: T; error: { message: string; code?: 
  * Accès du lien santé. Pas de session ici : la clé service écrit, pour le seul propriétaire de la clé, et seulement des
  * mesures de santé. Le compte est relu à chaque envoi : un administrateur retiré n'a plus de lien santé.
  */
-export function healthAccess(admin: SupabaseClient | null, demo: boolean): Pick<HealthDeps, "find" | "write" | "mark"> {
+export function healthAccess(admin: SupabaseClient | null, demo: boolean): Pick<HealthDeps, "find" | "hashes" | "write" | "mark"> {
   const store = (owner: string): CockpitStore => (demo ? new DemoCockpit(owner) : new SupabaseCockpit(admin!, owner, async () => owner, () => null));
   const service = () => { if (!admin) throw new StoreError("service_key_missing"); return admin; };
   return {
@@ -27,6 +27,10 @@ export function healthAccess(admin: SupabaseClient | null, demo: boolean): Pick<
       const p = check(await service().from("profiles").select("role,permissions,disabled_at").eq("id", row.owner_id).maybeSingle());
       if (!p || p.disabled_at || !hasFullAccess({ role: p.role, permissions: sanitizePermissions(p.permissions) })) return null;
       return { owner: row.owner_id as string, hash: row.secret as string };
+    },
+    async hashes() {
+      if (demo) return [];
+      return (check(await service().from("cockpit_connections").select("secret").eq("provider", "sante").limit(200)) ?? []).map((r) => String(r.secret));
     },
     async write(owner, rows) {
       const health = rows.filter((r) => HEALTH_KEYS.includes(r.key));

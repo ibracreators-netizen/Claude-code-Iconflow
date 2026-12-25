@@ -63,7 +63,8 @@ export interface CockpitStore {
 
   sharing(): Promise<CockpitSharing>;
   openTo(profileId: string): Promise<void>;
-  accept(): Promise<string>;
+  /** Accepte l'invitation de CE compte. Une autre arrivée entre-temps n'est pas acceptée à sa place. */
+  accept(ownerId: string): Promise<string>;
   /** Coupe le lien entre les deux comptes, dans le sens où il existe. */
   cut(profileId: string): Promise<void>;
 }

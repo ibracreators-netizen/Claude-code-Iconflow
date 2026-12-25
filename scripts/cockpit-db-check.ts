@@ -16,7 +16,7 @@ import { handleHealth, newHealthLimits } from "../src/lib/cockpit/health-http";
 import { healthAccess } from "../src/lib/cockpit/health-server";
 import { financeFacts, gatherFacts, marketingFromTables, salesFromTables } from "../src/lib/cockpit/load-core";
 import * as op from "../src/lib/cockpit/operations";
-import { SupabaseCockpit, ownerFor, sessionOwner } from "../src/lib/cockpit/supabase-store";
+import { SupabaseCockpit, closeLinksOf, ownerFor, sessionOwner } from "../src/lib/cockpit/supabase-store";
 import type { MeasureInput } from "../src/lib/cockpit/store";
 import type { Session } from "../src/lib/data/store";
 import type { Profile } from "../src/lib/data/types";
@@ -92,9 +92,12 @@ async function main() {
   console.log("Second compte");
   await op.openTo(a, { profile_id: B }); ok("proposé : rien ne change encore", (await byUser(B).owner()) === B && (await ownerFor(admin, B)) === B && (await byUser(B).sharing()).from?.id === A);
   await refused("un membre limité n'est pas invitable", () => op.openTo(a, { profile_id: LIMITED }), /administrateur à accès complet/);
-  const b2 = byUser(B); await op.accept(b2); ok("accepté : même cockpit, par la session et par le jeton", (await b2.owner()) === A && (await byToken(B).owner()) === A && (await b2.accounts()).length === 2 && (await a.sharing()).opened[0]?.accepted === true && !(await a.sharing()).others.some((x) => x.id === B));
+  const b2 = byUser(B); await refused("accepter l'invitation d'un autre que celui affiché", () => op.accept(b2, { profile_id: LIMITED }), /plus là/); await op.accept(b2, { profile_id: A }); ok("accepté : même cockpit, par la session et par le jeton", (await b2.owner()) === A && (await byToken(B).owner()) === A && (await b2.accounts()).length === 2 && (await a.sharing()).opened[0]?.accepted === true && !(await a.sharing()).others.some((x) => x.id === B));
   await op.saveCheckin(b2, { day: addDays(today, -2), energie: 5 }, ctx); ok("ses saisies vont dans ce cockpit", (await a.personal(all)).measures.some((m) => m.key === "energie" && m.day === addDays(today, -2)));
-  await op.cut(b2, { profile_id: A }); ok("coupé : chacun chez soi", (await byUser(B).owner()) === B && (await byToken(B).owner()) === B); await refused("couper deux fois", () => op.cut(byUser(B), { profile_id: A }), /n'existe plus/);
+  await refused("l'invité ne crée pas de clé santé ici", () => op.createHealthKey(b2, "x"), /celui d'un autre compte/);
+  await must(admin.from("profiles").update({ disabled_at: new Date().toISOString() }).eq("id", A).select("id")); ok("propriétaire désactivé : son cockpit se referme, par la session et par le jeton", (await byUser(B).owner()) === B && (await byToken(B).owner()) === B); await must(admin.from("profiles").update({ disabled_at: null }).eq("id", A).select("id"));
+  await closeLinksOf(admin, B); ok("invité qui perd l'accès : son accord tombe, un retour ne le rétablit pas", (await byUser(B).owner()) === B && !(await a.sharing()).opened.length); await op.openTo(a, { profile_id: B }); await op.accept(byUser(B), { profile_id: A }); await closeLinksOf(null, B);
+  await op.cut(byUser(B), { profile_id: A }); ok("coupé : chacun chez soi", (await byUser(B).owner()) === B && (await byToken(B).owner()) === B); await refused("couper deux fois", () => op.cut(byUser(B), { profile_id: A }), /n'existe plus/);
 
   console.log("Lien santé");
   const key = newHealthKey(); await a.saveHealthKey(hashKey(key)); await b.saveHealthKey(hashKey(newHealthKey()));
@@ -106,6 +109,7 @@ async function main() {
   ok("… et rien chez l'autre", !(await b.personal(all)).measures.some((m) => m.day === d3));
   r = await post(newHealthKey(), night); ok("clé inconnue : 401", r.status === 401);
   await must(admin.from("profiles").update({ permissions: ["clients"] }).eq("id", A).select("id")); r = await post(key, night); await must(admin.from("profiles").update({ permissions: null }).eq("id", A).select("id")); ok("compte qui n'est plus administrateur : 401", r.status === 401);
+  ok("liste des empreintes, pour laisser passer la vraie clé pendant un flot de fausses", (await access.hashes()).includes(hashKey(key)));
   await op.createHealthKey(a, "x"); ok("clé remplacée : l'ancienne ne marche plus", (await post(key, night)).status === 401); await a.cutConnection("sante"); ok("connexion coupée", !(await a.personal(all)).connections.length && (await b.personal(all)).connections.length === 1); ok("rien au journal", !logs.length, logs);
 
   console.log("Clé service : un propriétaire dans chaque requête");

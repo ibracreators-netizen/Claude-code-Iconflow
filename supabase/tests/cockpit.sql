@@ -59,6 +59,13 @@ begin
   update public.cockpit_viewers set accepted = true where viewer_id = b;
   if my_cockpit() <> a or (select count(*) from public.cockpit_measures) <> 1 then raise exception 'FAIL second compte : ne voit pas le cockpit ouvert'; end if;
   insert into public.cockpit_measures (owner_id, key, day, value) values (a, 'pas', current_date, 8000);
+  reset role; update public.profiles set disabled_at = now() where id = a; perform pg_temp.be(b);
+  if my_cockpit() <> b or (select count(*) from public.cockpit_measures) <> 0 then raise exception 'FAIL propriétaire désactivé : son cockpit se lit encore'; end if;
+  reset role; update public.profiles set disabled_at = null, permissions = '["clients"]'::jsonb where id = a; perform pg_temp.be(b);
+  if my_cockpit() <> b then raise exception 'FAIL propriétaire sans accès complet : son cockpit se lit encore'; end if;
+  reset role; update public.profiles set permissions = null where id = a; perform pg_temp.be(b);
+  if my_cockpit() <> a then raise exception 'FAIL propriétaire rétabli'; end if;
+  raise notice 'PASS second compte : plus rien dès que le propriétaire n''est plus un administrateur actif';
   delete from public.cockpit_viewers where viewer_id = b;
   if my_cockpit() <> b or (select count(*) from public.cockpit_measures) <> 0 then raise exception 'FAIL le lien coupé laisse voir'; end if;
   raise notice 'PASS second compte : seulement après son accord, et jusqu''à ce qu''on coupe';

@@ -23,10 +23,13 @@ create table if not exists public.cockpit_viewers (
   constraint cockpit_viewers_other check (viewer_id <> owner_id)
 );
 
--- Le cockpit que voit le compte connecté : celui qu'on lui a ouvert et qu'il a accepté, sinon le sien. null pour qui n'est pas administrateur.
+-- Le cockpit que voit le compte connecté : celui qu'on lui a ouvert et qu'il a accepté, tant que son propriétaire est lui-même un
+-- administrateur actif (il doit pouvoir couper), sinon le sien. null pour qui n'est pas administrateur.
 create or replace function public.my_cockpit() returns uuid
 language sql stable security definer set search_path = public as $$
-  select case when my_is_full_access() then coalesce((select v.owner_id from public.cockpit_viewers v where v.viewer_id = auth.uid() and v.accepted), auth.uid()) end
+  select case when my_is_full_access() then coalesce((
+    select v.owner_id from public.cockpit_viewers v join public.profiles p on p.id = v.owner_id
+    where v.viewer_id = auth.uid() and v.accepted and p.role = 'agency' and p.permissions is null and p.disabled_at is null), auth.uid()) end
 $$;
 revoke all on function public.my_cockpit() from public, anon;
 grant execute on function public.my_cockpit() to authenticated, service_role;

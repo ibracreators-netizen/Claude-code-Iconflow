@@ -324,18 +324,20 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   eq("santé sans récupération : 69 sur 5 chiffres", [v.pillars.sante.value, v.pillars.sante.known, v.pillars.sante.total], [69, 5, 5]);
   const r = build("santé avec récupération", { measures: [...nights(0, 5, 6.5), ...times(28, (i) => mes("vfc", D(-i), i < 7 ? 50 : 60)), ...times(7, (i) => mes("recuperation", D(-i), 40, "", "whoop"))] });
   // (80×40 + 40×30) / 70 = 62,9 → 63 : la VFC est déjà dans la récupération.
-  eq("la récupération contient la VFC : comptée une fois", [r.pillars.sante.value, r.metrics.vfc.counted, r.metrics.vfc.pct, r.pillars.sante.known, r.pillars.sante.total], [63, false, 51, 2, 4]);
+  eq("la récupération contient la VFC : comptée une fois", [r.pillars.sante.value, r.metrics.vfc.counted, r.metrics.vfc.pct, r.pillars.sante.known, r.pillars.sante.total], [63, false, 51, 2, 4]); // sommeil, récupération, énergie, pas
   // Les pas : 5 600 sur 7 000 → 100 × 0,8^1,5 = 72. Ceux d'aujourd'hui, pas finis, attendent demain.
   const walk = (from: number, count: number, n: number) => times(count, (i) => mes("pas", D(from - i), n)), only = build("iPhone seul", { measures: [...nights(0, 5, 6.5), mes("pas", D(0), 40), ...walk(-1, 7, 5600)] });
   eq("pas : moyenne des journées entières", [only.metrics.pas.value, only.metrics.pas.pct, plain(only.metrics.pas.detail)], [5600, 72, "7 jours notés sur 7"]);
-  eq("sans activité, les pas comptent, et une seule fois", [only.metrics.pas.counted, only.metrics.activite.counted, only.pillars.sante.known, only.pillars.sante.total], [true, false, 2, 4]);
+  eq("sans activité, les pas comptent, et une seule fois", [only.metrics.pas.counted, only.metrics.activite.counted, only.pillars.sante.known, only.pillars.sante.total], [true, false, 2, 3]);
+  eq("iPhone seul : ce qu'une montre mesure ne se montre pas, et ne manque pas", (Object.keys(only.metrics) as MetricKey[]).filter((k) => only.metrics[k].hidden), ["recuperation", "vfc", "fc_repos", "activite"]);
+  eq("les pas arrivent : l'activité ne se demande plus ; trois matins à portée", [only.day.steps, v.day.steps, only.day.mornings?.map((x) => [x.day, x.sommeil])], [true, false, [[today, 6.5], [D(-1), 6.5], [D(-2), 6.5]]]);
   // (80×40 + 72×15) / 55 = 77,8 → 78.
   eq("santé avec les pas : 78", only.pillars.sante.value, 78);
   const both = build("pas et activité", { measures: [...times(7, (i) => mes("activite", D(-i), 15)), ...walk(-1, 7, 12_000)] });
   eq("activité mesurée : les pas s'affichent sans compter", [both.metrics.pas.pct, both.metrics.pas.counted, both.metrics.activite.counted, both.pillars.sante.value], [100, false, true, 59]);
   const swap = build("activité éteinte", { measures: [...times(7, (i) => mes("activite", D(-i), 15)), ...walk(-1, 7, 5600)], prefs: { off: ["activite"] } });
   eq("activité éteinte : les pas prennent la place", [swap.metrics.pas.counted, swap.pillars.sante.value], [true, 72]);
-  eq("ni pas ni activité : une seule place à remplir", [build("rien ne bouge", { measures: nights(0, 5, 6.5) }).pillars.sante.total, only.metrics.pas.missing], [4, null]);
+  eq("ni pas ni activité : une seule place à remplir", [build("rien ne bouge", { measures: nights(0, 5, 6.5) }).pillars.sante.total, only.metrics.pas.missing], [3, null]);
   eq("premier envoi, seulement aujourd'hui : on attend une journée entière", plain(build("premiers pas", { measures: [mes("pas", D(0), 900)] }).metrics.pas.says), "Tes premiers pas arrivent. Encore une journée entière et je calcule ta moyenne.");
   const single = build("une seule nuit", { measures: nights(0, 1, 7) });
   eq("une nuit : pas de moyenne", [single.metrics.sommeil.value, single.day.checkin.sommeil, single.pillars.sante.value], [null, 7, null]);

@@ -2,6 +2,7 @@
  * Données d'essai du Cockpit : six mois inventés, qui se tiennent d'un bout à l'autre. Elles ne servent que sans base reliée,
  * et chaque nom porte « (exemple) » ou « .exemple ». Tout est calculé à partir d'aujourd'hui, toujours de la même façon.
  *
+ * La santé est celle d'un iPhone seul, sans montre : les pas arrivent tout seuls, le sommeil et l'énergie se notent le matin.
  * L'histoire : les semaines où il dort bien, il tient plus de rendez-vous et signe plus (le lien santé et ventes est dans les
  * données, pas dans l'écran). Depuis un mois, les leads tombent de moitié alors que la pub coûte autant,
  * et un client paie en retard.
@@ -95,12 +96,10 @@ export function cockpitSeed(now = new Date()): CockpitSeed {
   for (let w = 0, i = 0; w < WEEKS; w++) for (let k = 0; k < 7; k++, i++) {
     const day = addDays(start, i); if (day > today) break;
     const s = SLEEP[w], sleep = Math.round(about(s, 0.55) * 100) / 100, form = (s - 5.8) / 2;
-    if (roll() > 0.06) put("sommeil", day, sleep, "sante");
-    if (roll() > 0.08) { put("recuperation", day, Math.round(Math.min(97, Math.max(18, about(38 + form * 38, 12)))), "claude"); put("vfc", day, Math.round(about(46 + form * 16, 6)), "sante"); put("fc_repos", day, Math.round(about(58 - form * 5, 1.6)), "sante"); }
-    put("pas", day, Math.round(about(7200, 2600)), "sante");
-    if (k % 2 === 0 || roll() > 0.7) put("activite", day, pick(18, 48), "sante");
-    // Le point du matin d'aujourd'hui reste à faire.
-    if (day < today && roll() > 0.35) put("energie", day, Math.min(5, Math.max(1, Math.round(about(2.4 + form * 2, 0.7)))), "toi");
+    put("pas", day, Math.round(about(6600, 2600)), "sante");
+    // Le point du matin d'aujourd'hui reste à faire, et celui d'avant-hier a été oublié.
+    if (day === D(-2) || day >= today) { roll(); roll(); } else if (roll() > 0.08) put("sommeil", day, Math.round(sleep * 6) / 6, "toi");
+    if (day < D(-2) && roll() > 0.2 || day === D(-1)) put("energie", day, Math.min(5, Math.max(1, Math.round(about(2.4 + form * 2, 0.7)))), "toi");
     if (day < today) for (const a of ACCOUNTS_IG) { put("ig_vues", day, Math.round(about(a.views * (w > WEEKS - 5 ? 1.15 : 1), a.views * 0.35)), "claude", a.name); if (k === 0 || day === D(-1)) put("ig_abonnes", day, Math.round(a.base + a.grow * i * 0.5 + pick(0, 9)), "claude", a.name); }
   }
   for (let m = 0; m < 8; m++) { const day = addDays(addMonths(firstMonth, m), 6); if (day <= today) put("verse", day, [2500, 2500, 3000, 2500, 3000, 3000, 2500, 2800][m], "toi"); }
@@ -117,6 +116,6 @@ export function cockpitSeed(now = new Date()): CockpitSeed {
   return {
     marketing: { prospects, appointments, stages, insights }, finance: { ledger: buildLedger(invoices, payments, today), expenses, sales, prefs: DEFAULT_PREFS }, measures, accounts, balances,
     settings: { targets: { leads: 60, encaisse: 12000, verse: 3500 }, prefs: { off: [], accounts_off: [], monthly_spend: 2200, claude_private: false } },
-    connections: [{ provider: "sante", account: "sommeil, variabilité cardiaque, cœur au repos, activité, pas", expires_at: null, last_sync_at: past(at(today, 6, 30)) ? at(today, 6, 30) : now.toISOString(), last_error: null, created_at: opened }],
+    connections: [{ provider: "sante", account: "pas", expires_at: null, last_sync_at: past(at(today, 6, 30)) ? at(today, 6, 30) : now.toISOString(), last_error: null, created_at: opened }],
   };
 }

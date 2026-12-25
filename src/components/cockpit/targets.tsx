@@ -34,7 +34,7 @@ export function TargetsForm({ targets, metrics }: { targets: Targets; metrics: R
         <section key={g}>
           <h2 className="mb-2 text-[16px] font-semibold text-mk-strong">{g}</h2>
           <ul className={cn(CARD, "divide-y divide-mk-line")}>
-            {TARGETABLE.filter((k) => group(k) === g).map((k) => {
+            {TARGETABLE.filter((k) => group(k) === g && !metrics[k].hidden).map((k) => {
               const d = METRICS[k], m = metrics[k];
               return (
                 <li key={k} className="grid grid-cols-[minmax(0,1fr)_132px] items-center gap-x-4 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_160px] lg:px-5">
@@ -62,17 +62,18 @@ export function TargetsForm({ targets, metrics }: { targets: Targets; metrics: R
 }
 
 /** Ce qui compte dans les scores : un interrupteur par chiffre noté. Un chiffre éteint reste affiché. */
-export function CountedList({ off }: { off: MetricKey[] }) {
+export function CountedList({ off, hidden }: { off: MetricKey[]; /** Mesuré par une montre, jamais reçu. */ hidden: MetricKey[] }) {
   const a = useFinanceAction(), [mine, setMine] = React.useState(off), [from, setFrom] = React.useState(off);
   if (from !== off) { setFrom(off); setMine(off); }
   const flip = (k: MetricKey, on: boolean) => { const was = mine, next = on ? mine.filter((x) => x !== k) : [...mine, k]; setMine(next); a.run(async () => { const r = await saveCockpitPrefs({ off: next }).catch((e: unknown) => { setMine(was); throw e; }); if (!r.ok) setMine(was); return r; }, { refresh: true }); };
+  const list = JUDGED.filter((k) => !hidden.includes(k)), on = list.filter((k) => !mine.includes(k)).length;
   return (
     <div>
       <ActionMessage action={a} className="mb-3" />
       <details className="group">
-      <summary className="inline-flex min-h-11 list-none items-center gap-1.5 text-[15px] font-semibold text-accent-2 [&::-webkit-details-marker]:hidden">{mine.length ? `${JUDGED.length - mine.length} chiffres sur ${JUDGED.length} comptent` : `Les ${JUDGED.length} chiffres comptent`}<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary>
+      <summary className="inline-flex min-h-11 list-none items-center gap-1.5 text-[15px] font-semibold text-accent-2 [&::-webkit-details-marker]:hidden">{on < list.length ? `${on} chiffres sur ${list.length} comptent` : `Les ${list.length} chiffres comptent`}<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary>
       <ul className={cn(CARD, "mt-2 overflow-hidden sm:grid sm:grid-cols-2")}>
-        {JUDGED.map((k) => <li key={k} className="border-b border-mk-line last:border-b-0"><label className="flex min-h-[52px] items-center justify-between gap-4 px-4 transition hover:bg-mk-chip/60 lg:px-5"><span className="min-w-0"><span className="block text-[15px] font-medium leading-5 text-mk-text">{METRICS[k].label}</span><span className="block text-[13px] leading-4 text-mk-sub">{PILLARS[METRICS[k].pillar]}</span></span><Switch checked={!mine.includes(k)} disabled={a.pending} onCheckedChange={(on) => flip(k, on)} /></label></li>)}
+        {list.map((k) => <li key={k} className="border-b border-mk-line last:border-b-0"><label className="flex min-h-[52px] items-center justify-between gap-4 px-4 transition hover:bg-mk-chip/60 lg:px-5"><span className="min-w-0"><span className="block text-[15px] font-medium leading-5 text-mk-text">{METRICS[k].label}</span><span className="block text-[13px] leading-4 text-mk-sub">{PILLARS[METRICS[k].pillar]}</span></span><Switch checked={!mine.includes(k)} disabled={a.pending} onCheckedChange={(on) => flip(k, on)} /></label></li>)}
       </ul>
       </details>
     </div>
