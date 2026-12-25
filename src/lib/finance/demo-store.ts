@@ -246,6 +246,11 @@ export class DemoFinance implements FinanceStore {
   async receiptBytes(path: string): Promise<Uint8Array> { assertRead(this.me, "justificatifs"); return demo().receipts.get(this.path(path))!.slice(); }
 
   /* ─── Coordonnées de facturation, réglages ─── */
+  // Contrat de la banque (0032) : à écrire.
+  async bank() { return null; }
+  async matchMovement() { throw new StoreError("bank_not_ready"); }
+  async decideMovement() { throw new StoreError("bank_not_ready"); }
+
   async billing(): Promise<ClientBilling[]> { assertRead(this.me, "coordonnees"); return copy(demo().billing); }
   async saveBilling(clientId: string, patch: ClientBillingInput): Promise<ClientBilling> {
     assertWrite(this.me, "coordonnees");

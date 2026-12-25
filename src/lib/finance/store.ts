@@ -1,5 +1,6 @@
 import type { Session } from "@/lib/data/store";
 import type { Invoice } from "@/lib/data/types";
+import type { Bank, NotIncome } from "./bank-types";
 import type {
   ClientBilling, ClientBillingInput, Expense, ExpenseInput, FinanceClient, FinanceInvoice, FinanceSettings, InvoiceInput, InvoicePatch, Payment, PaymentInput, PaymentPatch, Sale,
 } from "./types";
@@ -70,6 +71,13 @@ export interface FinanceStore {
   receiptUrl(path: string): Promise<string>;
   /** Contenu d'un justificatif, pour l'export groupé. */
   receiptBytes(path: string): Promise<Uint8Array>;
+
+  /** La banque reliée (0032). null : migration absente, ou compte sans droit de la lire. */
+  bank(): Promise<Bank | null>;
+  /** Un virement paie une facture : crée le paiement `payment_id`, ou relie celui-ci s'il est déjà saisi. La base tient les règles. */
+  matchMovement(input: { movement_id: string; invoice_id: string; amount: number; payment_id: string }): Promise<void>;
+  /** « Ce n'est pas un revenu », ou null pour revenir dessus. */
+  decideMovement(id: string, reason: NotIncome | null): Promise<void>;
 
   billing(): Promise<ClientBilling[]>;
   saveBilling(clientId: string, patch: ClientBillingInput): Promise<ClientBilling>;

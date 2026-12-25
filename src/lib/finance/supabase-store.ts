@@ -206,6 +206,11 @@ export class SupabaseFinance implements FinanceStore {
   }
 
   /* ─── Coordonnées de facturation, réglages ─── */
+  // Contrat de la banque (0032) : à écrire.
+  async bank() { return null; }
+  async matchMovement() { throw new StoreError("bank_not_ready"); }
+  async decideMovement() { throw new StoreError("bank_not_ready"); }
+
   async billing(): Promise<ClientBilling[]> { assertRead(this.me, "coordonnees"); return this.rows(() => this.sb.from("finance_client_billing").select("*").order("client_id"), toBilling); }
   async saveBilling(clientId: string, patch: ClientBillingInput): Promise<ClientBilling> {
     assertWrite(this.me, "coordonnees");
