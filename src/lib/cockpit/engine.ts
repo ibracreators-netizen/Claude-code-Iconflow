@@ -13,18 +13,20 @@ import { addDays, dayOf, daysBetween } from "@/lib/finance/calc";
 import { METRIC_KEYS, METRICS } from "./catalogue";
 import { grade, median, round, zoneOf } from "./grade";
 import { healthLinks } from "./links";
-import { HEALTH_KEYS, lastDay, readAll, type Raw } from "./metrics";
+import { HEALTH_KEYS, MIN_COVER, readAll, type Gap, type Raw } from "./metrics";
 import { HREF, missingFor } from "./missing";
-import { scores, weakest, type Pace } from "./scores";
-import { precise, say, type Around, type Said } from "./sentences";
+import { scores, stageScores, weakest, type Pace } from "./scores";
+import { FLAT, precise, say, type Around, type Said } from "./sentences";
 import { gather, type Sources } from "./sources";
-import { parisStart, shortDay, span } from "./time";
+import { parisStart, rolling, shortDay, span, type Slice } from "./time";
 import { MEASURE_SOURCES, PILLARS, type Basis, type CockpitFacts, type CockpitView, type DailyRead, type MeasureKey, type Metric, type MetricKey, type Passage, type Pillar, type Score, type SourceState, type WeakLink, type WindowKey } from "./types";
-import { cap, eur, hm, inWords, pc, pl, some, stops, whole } from "./words";
+import { cap, eur, hm, inWords, join, pc, pl, some, stops, whole } from "./words";
 import { cash, gain, liquid, NO_WEALTH, wealth } from "./wealth";
 
 /** Objectifs fixés « par mois » : ramenés à la durée de la période. */
 export const MONTHLY: readonly MetricKey[] = ["ig_vues", "leads", "signe", "encaisse", "verse", "epargne"];
+/** Un retard de paiement devient un maillon à partir de trois jours. */
+const LATE_DAYS = 3;
 const BY_ITSELF: readonly MetricKey[] = ["recuperation", "energie"];
 
 export function buildCockpit(facts: CockpitFacts): CockpitView {
@@ -39,26 +41,32 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
   for (const key of METRIC_KEYS) {
     const x = raw[key], def = METRICS[key], target = targetOf(facts, key, x.days);
     const ref = BY_ITSELF.includes(key) ? null : (target ?? def.reference?.value ?? x.usual), basis: Basis | null = BY_ITSELF.includes(key) ? "mesure" : target !== null ? "objectif" : def.reference ? "repere" : x.usual !== null ? "normale" : null;
-    const pct = x.weak || !basis ? null : grade(key, x.value, { basis, ref }), zone = zoneOf(pct);
-    const d: Said = { x, ref, basis, zone, pct, around: { ...common, ...seen(key, s, raw) }, noted: (HEALTH_KEYS as readonly MetricKey[]).includes(key) ? (s.measure?.(key as MeasureKey).days(span(lastDay(key, today), 7)).length ?? 0) : 0 };
+    // Ton objectif porte sur tous tes comptes ; ta normale, sur ceux qu'on peut comparer.
+    const pct = x.weak || !basis ? null : basis === "normale" && x.stopped ? 0 : grade(key, basis === "normale" ? x.judged : x.value, { basis, ref }), zone = zoneOf(pct);
+    const d: Said = { x, ref, basis, zone, pct, around: { ...common, ...seen(key, s, raw) }, noted: (HEALTH_KEYS as readonly MetricKey[]).includes(key) ? (s.measure?.(key as MeasureKey).days(x.r).length ?? 0) : 0 };
     said[key] = d;
     metrics[key] = {
       key, label: def.label, pillar: def.pillar, stage: def.stage, unit: def.unit, value: x.value, before: x.before, usual: x.usual, target, basis: pct === null ? null : basis, pct, zone,
       counts: x.of && ["taux_rdv", "taux_presence", "taux_closing"].includes(key) ? { n: x.n!, of: x.of } : null,
-      detail: precise(d), says: say(d), rule: def.rule, history: x.history, source: sourceOf(key, facts, s), missing: missingFor(key, x.gap, common.pending > 0, watch),
+      asOf: x.asOf, detail: precise(d), says: say(d), rule: def.rule, history: x.history, source: sourceOf(key, facts, s), missing: missingFor(key, x.gap, common.pending > 0, watch),
       counted: def.better !== null && !off.has(key) && !twice(key),
     };
   }
 
-  const pace = paceOf(s, today), weak = weakest(metrics, said, pace, common.late), { score, pillars } = scores(metrics, weak, !m || !f);
-  const now = parisStart(today), next = parisStart(addDays(today, 1)), appointments = m ? m.appointments.filter((a) => a.starts_at >= now && a.starts_at < next && a.status !== "annule" && a.result !== "annule" && a.result !== "reporte").length : 0;
+  // Un ou deux jours de retard sont un virement en route, pas un maillon qui casse.
+  const pace = paceOf(s, facts), weak = weakest(metrics, said, pace, common.late, f?.lateFor(LATE_DAYS) ?? 0);
+  // Une santé déjà notée, puis plus rien depuis plus de deux semaines : elle manque, et la note le dit.
+  const measuredOnce = HEALTH_KEYS.some((k) => (s.measure?.(k).days({ from: "0001-01-01", to: today }).length ?? 0) >= 2), { score, pillars } = scores(metrics, raw, weak, !m || !f, measuredOnce);
+  const now = new Date(facts.now).toISOString(), next = parisStart(addDays(today, 1)), booked = m ? m.appointments.filter((a) => a.starts_at >= parisStart(today) && a.starts_at < next && a.status !== "annule" && a.result !== "annule" && a.result !== "reporte") : [], appointments = booked.length;
+  const ahead = booked.filter((a) => a.starts_at >= now && a.result !== "present" && a.result !== "absent").length, body = HEALTH_KEYS.map((k) => metrics[k]).filter((x) => x.pct !== null && x.counted);
   const noted = (key: MeasureKey) => s.measure?.(key).days({ from: today, to: today })[0]?.value ?? null, checkin = { sommeil: noted("sommeil"), energie: noted("energie"), activite: noted("activite") };
   const read = facts.personal.ok ? facts.personal.data.read : null, fresh: DailyRead | null = read && read.body.trim() && read.day <= today && read.day >= addDays(today, -1) ? read : null;
 
   return {
     today, window: facts.window, score, pillars, read: fresh, weak, metrics, speed,
-    says: dayLine({ score, pillars, weak, appointments, checkin, recovery: s.measure?.("recuperation").days(span(today, 1)).at(-1)?.value ?? null, marketing: !!m && !!m.since, personal: !!s.measure }),
-    chain: chainOf(s, today), passages: passagesOf(s, today, W, raw), links: healthLinks(s.measure, m, today),
+    stages: stageScores(metrics),
+    says: stops(dayLine({ score, pillars, weak, appointments: ahead, done: appointments - ahead, checkin, gaps: { fortune: raw.fortune.gap, liberte: raw.liberte.gap }, nights: s.measure?.("sommeil").days(span(today, 7)).length ?? 0, old: body.length && body.every((x) => x.asOf) ? body.map((x) => x.asOf!).sort().at(-1)! : null, silent: measuredOnce && pillars.sante.value === null, recovery: s.measure?.("recuperation").days(span(today, 1)).at(-1)?.value ?? null, marketing: !!m && !!m.since, personal: !!s.measure })),
+    chain: chainOf(s, facts), passages: passagesOf(s, rolling(facts.now, W), raw), links: healthLinks(s.measure, m, today),
     wealth: s.books ? wealth(s.books, today, raw.fortune.history) : NO_WEALTH(raw.fortune.history),
     day: { appointments, checkin }, sources: sourcesOf(facts, s),
   };
@@ -91,29 +99,30 @@ function speedOf(s: Sources, today: string): CockpitView["speed"] {
 
 /** « Pour 10 leads : 4 rendez-vous, 3 présents, 1 vente, 1 500 € signés. » Sur 90 jours, chaque lead suivi jusqu'où il est allé. */
 export const MIN_CHAIN = 10;
-function chainOf(s: Sources, today: string): string | null {
-  const m = s.marketing, r = span(today, 90); if (!m) return null;
+function chainOf(s: Sources, facts: CockpitFacts): string | null {
+  const m = s.marketing, r = rolling(facts.now, 90); if (!m) return null;
   const x = m.funnel(r), n = x.leads; if (n < MIN_CHAIN) return null;
   // Rien ne doit disparaître dans l'arrondi : si une étape tombe sous 1 pour 10 leads, on compte sur 100, ou sur les vrais leads.
   const met = m.firstAppointment !== null || x.booked > 0, seen = x.showed > 0 || m.closing(r).noShow > 0, parts = [met ? x.booked : 0, seen ? x.showed : 0, x.signed].filter((v) => v > 0);
   const base = parts.some((v) => (v / n) * 10 < 0.95) ? (n >= 100 ? 100 : n) : 10, per = (v: number) => (v / n) * base;
   const list = [met ? pl(per(x.booked), "rendez-vous", "rendez-vous") : "", met && seen ? pl(per(x.showed), "présent") : "", met || x.signed ? (x.signed ? pl(per(x.signed), "vente") : "pas encore de vente") : "", x.signed && x.amount > 0 ? `${eur(Math.round(per(x.amount)))} signés` : ""].filter(Boolean);
   if (!list.length) return null;
-  const spend = s.spend(r), per100 = spend && spend > 0 ? (100 * n) / spend : null;
-  const ads = per100 === null ? "" : per100 >= 1.5 ? ` Et 100\u00a0€ de pub t'amènent ${pl(per100, "lead")}.` : ` Chaque lead te coûte ${eur(Math.round(spend! / n))} de pub.`;
+  // Seulement les leads arrivés pendant que la dépense était connue, et au moins une semaine.
+  const pub = s.adCost(span(s.spendEnd, 90)), came = pub && pub.days >= MIN_COVER ? (pub.leads ?? 0) : 0, spend = pub?.spent ?? 0, per100 = came > 0 && spend > 0 ? (100 * came) / spend : null;
+  const ads = per100 === null ? "" : per100 >= 1.5 ? ` Et 100\u00a0€ de pub t'amènent ${pl(per100, "lead")}.` : ` Chaque lead te coûte ${eur(Math.round(spend / came))} de pub.`;
   return `${base === n && n !== 10 ? `Sur tes ${whole(n)} leads` : `Pour ${base} leads`} : ${list.join(", ")}.${ads}`;
 }
 
 /** Les quatre passages, sur la période affichée. `rate` : la part qui passe, de 0 à 1 ; null quand il n'y a personne à faire passer. */
-function passagesOf(s: Sources, today: string, W: number, raw: Record<MetricKey, Raw>): Passage[] {
+function passagesOf(s: Sources, t: Slice, raw: Record<MetricKey, Raw>): Passage[] {
   const step = (from: Passage["from"], to: Passage["to"], n: number, of: number): Passage => ({ from, to, n, of, rate: of > 0 ? round(n / of, 3) : null });
-  const of = (k: MetricKey) => [raw[k].n ?? 0, raw[k].of ?? 0] as const, deals = s.marketing?.dealsIn(span(today, W)) ?? [];
+  const of = (k: MetricKey) => [raw[k].n ?? 0, raw[k].of ?? 0] as const, deals = s.marketing?.dealsIn(t) ?? [];
   return [step("leads", "rdv", ...of("taux_rdv")), step("rdv", "presents", ...of("taux_presence")), step("presents", "ventes", ...of("taux_closing")), step("ventes", "encaisse", s.finance ? deals.filter((d) => s.finance!.firstPaid(d.id)).length : 0, s.finance ? deals.length : 0)];
 }
 
 /** Le rythme des 90 derniers jours, pour estimer ce que rapporterait un maillon remis en état. */
-function paceOf(s: Sources, today: string): Pace {
-  const r = span(today, 90), covered = (since: string | null | undefined) => (since ? Math.min(90, Math.max(30, daysBetween(since, today) + 1)) / 30 : 3), deals = s.marketing?.dealsIn(r).filter((d) => d.amount !== null) ?? [], verse = s.measure?.("verse");
+function paceOf(s: Sources, { today, now }: CockpitFacts): Pace {
+  const r = span(today, 90), covered = (since: string | null | undefined) => (since ? Math.min(90, Math.max(30, daysBetween(since, today) + 1)) / 30 : 3), deals = s.marketing?.dealsIn(rolling(now, 90)).filter((d) => d.amount !== null) ?? [], verse = s.measure?.("verse");
   const books = s.finance?.since ? s.finance.result(r) : null;
   return { months: covered(s.marketing?.since), cashMonths: covered(s.finance?.since), signed: deals.length ? deals.reduce((a, d) => a + d.amount!, 0) : null, collected: books ? books.collectedHt : null, result: books && s.finance!.sinceExpenses ? books.result : null, paid: verse?.since ? verse.days(r).reduce((a, d) => a + d.value, 0) : null };
 }
@@ -121,20 +130,20 @@ function paceOf(s: Sources, today: string): Pace {
 /* ─── Ce que les phrases savent ────────────────────────────────────────── */
 
 function around(facts: CockpitFacts, s: Sources, raw: Record<MetricKey, Raw>, speed: CockpitView["speed"]): Around {
-  const { today } = facts, W = Number(facts.window), r = span(today, W), { marketing: m, finance: f, books: b, measure } = s, closing = m?.closing(r), deals = m?.dealsIn(r) ?? [], owed = f?.owed(today), burn = f?.burn(today) ?? null, now = new Date(facts.now).toISOString();
+  const { today } = facts, t = rolling(facts.now, Number(facts.window)), r = raw.encaisse.r, { marketing: m, finance: f, books: b, measure } = s, closing = m?.closing(t), deals = m?.dealsIn(t) ?? [], owed = f?.owed(today), burn = f?.burn(today) ?? null, now = new Date(facts.now).toISOString();
   const billed = new Set(f?.ledger.views.filter((v) => v.invoice.type === "facture" && v.invoice.status !== "annulee").map((v) => v.invoice.prospect_id)), verse = measure?.("verse");
   return {
-    sign: speed.sign, cash: speed.cash, leads: raw.leads.value, spend: s.spend(r), deals: deals.length, noAmount: deals.filter((d) => d.amount === null).length, toBill: f ? (m?.deals.filter((d) => !billed.has(d.id)).length ?? 0) : 0, signedEver: m?.deals.length ?? 0,
+    sign: speed.sign, cash: speed.cash, leads: raw.leads.value, spend: null, since: null, deals: deals.length, noAmount: deals.filter((d) => d.amount === null).length, toBill: f ? (m?.deals.filter((d) => !billed.has(d.id)).length ?? 0) : 0, signedEver: m?.deals.length ?? 0,
     payments: f?.collected(r).count ?? 0, pending: closing?.pending ?? 0, absent: closing?.noShow ?? 0, upcoming: m?.appointments.filter((a) => a.starts_at >= now && a.status !== "annule" && a.result !== "annule" && a.result !== "reporte" && a.result !== "present" && a.result !== "absent").length ?? 0,
     due: owed?.due ?? 0, late: owed?.late ?? 0, result: f && f.sinceExpenses ? f.result(r).result : null,
-    burn: burn?.month ?? null, held: b ? cash(b, today) : null, liquid: b ? liquid(b, today) : null, monthly: facts.settings.prefs.monthly_spend, debts: b ? wealth(b, today, []).debts : 0, added: b ? gain(b, r).added : [],
-    month: verse?.days(span(today, 30)).reduce((a, d) => a + d.value, 0) ?? 0, transfers: verse?.days(r).filter((d) => d.value > 0).length ?? 0, subscribers: null, accounts: 0, lastSeen: null,
+    burn: burn?.month ?? null, held: b ? cash(b, today) : null, liquid: b ? liquid(b, today) : null, monthly: facts.settings.prefs.monthly_spend, debts: b ? wealth(b, today, []).debts : 0, ...(b ? (({ added, owed }) => ({ added, owed }))(gain(b, r)) : { added: [], owed: [] }), transfers: verse?.days(r).filter((d) => d.value > 0).length ?? 0, subscribers: null, accounts: 0, lastSeen: null,
   };
 }
 /** Ce qui dépend du relevé lui-même : combien de comptes, jusqu'à quand. */
 function seen(key: MetricKey, s: Sources, raw: Record<MetricKey, Raw>): Partial<Around> {
   if (key === "ig_vues" || key === "ig_abonnes") { const x = s.measure?.(key); return { accounts: x?.accounts ?? 0, lastSeen: x?.last ?? null, subscribers: raw.ig_abonnes.value !== null && raw.ig_abonnes.before !== null ? raw.ig_abonnes.value - raw.ig_abonnes.before : null }; }
-  return key === "pub_depense" || key === "cout_lead" ? { lastSeen: s.spendLast } : {};
+  if (key !== "pub_depense" && key !== "cout_lead") return {};
+  const { r } = raw[key], x = s.adCost(r); return { lastSeen: s.spendLast, spend: x?.spent ?? null, leads: x ? x.leads : raw.leads.value, since: x && x.from > r.from ? x.from : null };
 }
 
 function sourceOf(key: MetricKey, facts: CockpitFacts, s: Sources): Metric["source"] {
@@ -150,26 +159,41 @@ function sourceOf(key: MetricKey, facts: CockpitFacts, s: Sources): Metric["sour
 
 /* ─── La phrase du jour ────────────────────────────────────────────────── */
 
-interface Today { score: Score; pillars: Record<Pillar, Score>; weak: WeakLink | null; appointments: number; checkin: CockpitView["day"]["checkin"]; recovery: number | null; marketing: boolean; /** Santé et argent se lisent. */ personal: boolean }
+interface Today {
+  score: Score; pillars: Record<Pillar, Score>; weak: WeakLink | null; checkin: CockpitView["day"]["checkin"]; recovery: number | null; marketing: boolean;
+  /** Rendez-vous d'aujourd'hui encore à venir, et ceux déjà passés. */
+  appointments: number; done?: number;
+  /** Santé et argent se lisent. */ personal: boolean;
+  /** Ce qui manque à l'argent, et combien de nuits sont notées cette semaine : le geste proposé est le bon, pas un geste déjà fait. */
+  gaps?: { fortune: Gap | null; liberte: Gap | null }; nights?: number;
+  /** Santé plus notée : depuis ce jour (elle garde sa dernière note), ou depuis si longtemps qu'elle n'en a plus. */
+  old?: string | null; silent?: boolean;
+}
 /** Elle part du corps et de l'agenda du jour, puis du pilier qui tient ou qui tire les autres. */
 export function dayLine(t: Today): string {
-  const n = t.appointments, calls = `${inWords(n)} rendez-vous`, today = n ? ` ${cap(calls)} aujourd'hui.` : "";
-  const tired = t.recovery !== null && t.recovery < 34 ? `Petite récupération ce matin (${pc(t.recovery)})` : t.checkin.sommeil !== null && t.checkin.sommeil < 6 ? `Nuit courte (${hm(t.checkin.sommeil)})` : t.checkin.energie !== null && t.checkin.energie <= 2 ? "Tu te sens à plat ce matin" : null;
-  if (tired) return n ? `${tired} et ${calls} aujourd'hui : garde ton énergie pour ${n >= 2 ? "eux" : "lui"}, le reste peut attendre.` : `${tired}, et aucun rendez-vous à l'agenda : bonne journée pour souffler un peu.`;
+  const n = t.appointments, still = t.done ? "encore " : "", calls = `${still}${inWords(n)} rendez-vous`, today = n ? ` ${cap(calls)} aujourd'hui.` : "";
+  const tired = t.recovery !== null && t.recovery < 34 ? `Petite récupération ce matin (${pc(t.recovery)})` : t.checkin.sommeil !== null && t.checkin.sommeil < 6 ? `Nuit courte (${hm(t.checkin.sommeil)})` : t.checkin.energie !== null && t.checkin.energie <= FLAT ? "Tu te sens à plat ce matin" : null;
+  if (tired) return n ? `${tired} et ${calls} aujourd'hui : garde ton énergie pour ${n >= 2 ? "eux" : "lui"}, le reste peut attendre.` : t.done ? `${tired}, et tes rendez-vous du jour sont derrière toi : tu peux souffler.` : `${tired}, et aucun rendez-vous à l'agenda : bonne journée pour souffler un peu.`;
   const { sante, business, argent } = t.pillars, green = (s: Score) => s.zone === "vert", weak = t.weak ? `« ${t.weak.label} »` : null;
   if (!t.personal) return `${business.value !== null ? `L'agence est notée : ${pc(business.value)}.` : t.marketing ? "Tes chiffres d'agence sont là." : "Peu de choses se lisent pour l'instant."}${today} Ta santé et ton argent reviendront dès qu'ils se liront.`;
+  if (t.score.value !== null && t.old) return `Ta santé n'est plus notée depuis le ${shortDay(t.old)}. Je garde ta dernière note (${pc(sante.value!)}), le temps que tu reprennes : dix secondes ce matin.${today}`;
+  if (t.score.value !== null && t.silent) return `Ta santé n'est plus notée : sans elle, je ne peux pas te dire que tout va bien. Note ta nuit, dix secondes suffisent.${today}`;
   if (t.score.value === null) {
-    const todo = [argent.value === null ? "ajoute tes comptes" : null, sante.value === null ? "note ta nuit" : null].filter((x): x is string => !!x);
+    const money = argent.value !== null ? null : t.gaps?.fortune === "solde" || (t.gaps?.liberte === "solde" && t.gaps.fortune !== null) ? "note le solde de tes comptes" : t.gaps?.liberte === "budget" ? "dis-moi ce que tu dépenses par mois" : t.gaps && t.gaps.fortune === null ? "ajoute ton compte courant" : "ajoute tes comptes";
+    const night = sante.value !== null ? null : t.checkin.sommeil === null && t.checkin.energie === null ? (t.nights ? "note encore ta nuit" : "note ta nuit") : "note encore ta nuit demain";
+    const todo = [money, night].filter((x): x is string => !!x);
     if (business.value !== null) return `L'agence est notée : ${pc(business.value)}.${today} ${cap(todo.join(" ou "))}, et je te dirai comment tout ça se tient.`;
     if (!todo.length) return `Santé et argent sont là. Il manque l'agence pour relier les deux.${today}`;
     return `${t.marketing ? "Tes premiers chiffres d'agence sont là." : "Tout est prêt, il manque les chiffres."}${today} ${cap(todo.join(", "))} : je relierai le reste au fil des jours.`;
   }
   const list = (Object.keys(PILLARS) as Pillar[]).filter((p) => t.pillars[p].value !== null), low = list.reduce((a, p) => (t.pillars[p].value! < t.pillars[a].value! ? p : a));
-  if (green(t.pillars[low])) return `${list.length === 3 ? "Tout est au vert : ta santé porte l'agence, et l'agence remplit ta poche." : "Tout ce que je vois est au vert."}${today}`;
-  if (low === "sante") return green(business) ? `L'agence va bien, mais c'est toi qui la portes, et ta santé est à ${pc(sante.value!)}. Commence par là.${today}` : `Ta santé est à ${pc(sante.value!)}, et c'est elle qui porte le reste.${today || " Une bonne nuit, et on reparle des ventes."}`;
+  if (green(t.pillars[low]) && !green(t.score)) return `${cap(join(list.map((p) => MINE[p])))} : au vert. Dans l'agence, regarde ${weak ?? "ce qui bloque"} avant tout.${today}`;
+  if (green(t.pillars[low])) return `${list.length === 3 ? "Tout est au vert : ta santé, ton agence et ton argent." : `${cap(join(list.map((p) => MINE[p])))} : au vert.`}${today}`;
+  if (low === "sante") return green(business) ? `L'agence va bien. Toi, un peu moins : ta santé est à ${pc(sante.value!)}. Commence par là.${today}` : `Ta santé est à ${pc(sante.value!)}, le plus bas de tes piliers. Commence par là.${today}`;
   if (low === "argent") return green(business) ? `L'agence va bien, mais l'argent n'arrive pas encore assez jusqu'à toi (${pc(argent.value!)}).${today}` : weak ? `Ton argent perso est à ${pc(argent.value!)}, et la source est plus haut : regarde ${weak} dans l'agence.${today}` : `${green(sante) ? "Tu es en forme, mais" : "Aujourd'hui,"} ton argent perso est à ${pc(argent.value!)}. C'est lui qui retient ta note.${today}`;
   return `${green(sante) ? "Tu es en forme, c'est l'agence qui freine" : "C'est l'agence qui freine"} (${pc(business.value!)}).${weak ? ` À regarder d'abord : ${weak}.` : ""}${today}`;
 }
+const MINE: Record<Pillar, string> = { sante: "ta santé", business: "ton agence", argent: "ton argent" };
 
 /* ─── D'où viennent les chiffres ───────────────────────────────────────── */
 

@@ -2,8 +2,9 @@
 import { cents } from "@/lib/data/money";
 import { METRICS, STAGE_WEIGHT } from "./catalogue";
 import { twoDigits, zoneOf } from "./grade";
+import type { Raw } from "./metrics";
 import type { Said } from "./sentences";
-import { PILLARS, STAGES, type Metric, type MetricKey, type Pillar, type Score, type StageKey, type WeakLink } from "./types";
+import { PILLARS, STAGES, ZONE_FROM, type Metric, type MetricKey, type Pillar, type Score, type StageKey, type WeakLink, type Zone } from "./types";
 import { eur, inWords, join, pc, pl, whole } from "./words";
 
 type Metrics = Record<MetricKey, Metric>;
@@ -17,7 +18,22 @@ const judged = (list: readonly Metric[]) => list.filter((m) => m.pct !== null).m
 const BUSINESS = Object.keys(STAGE_WEIGHT) as Exclude<StageKey, "toi">[];
 export const MIN_BUSINESS = { metrics: 3, stages: 2 } as const;
 
-function pillarScore(metrics: Metrics, pillar: Pillar, weak: WeakLink | null, broken: boolean): Score {
+/** Les quatre étapes en un coup d'œil : la moyenne pondérée de leurs chiffres jugés et comptés. */
+export function stageScores(metrics: Metrics): Record<StageKey, { pct: number | null; zone: Zone | null; known: number }> {
+  return Object.fromEntries((Object.keys(STAGES) as StageKey[]).map((stage) => { const l = judged(Object.values(metrics).filter((m) => m.stage === stage && m.counted)), pct = l.length ? Math.round(mean(l)) : null; return [stage, { pct, zone: zoneOf(pct), known: l.length }]; })) as Record<StageKey, { pct: number | null; zone: Zone | null; known: number }>;
+}
+
+/** Rien à noter dans ton argent ou ta santé : ce qui manque vraiment, jamais un geste déjà fait. */
+function waitingFor(pillar: "sante" | "argent", raw: Record<MetricKey, Raw>, silent: boolean): string {
+  if (pillar === "sante") return silent ? "Plus rien de noté depuis deux semaines. Deux nuits, et ta santé revient dans la chaîne." : raw.sommeil.gap === "une" || raw.energie.gap === "une" ? "Un premier matin est noté. Encore un et ta santé entre dans la chaîne." : "Note deux nuits et ta santé entre dans la chaîne.";
+  const { fortune, liberte } = raw;
+  if (fortune.gap === "solde") return "Tes comptes sont là. Donne-leur un solde et ton argent entre dans la chaîne.";
+  if (liberte.gap === "budget") return "Tes soldes sont là. Dis-moi ce que tu dépenses par mois pour vivre et je te donne une note.";
+  if (fortune.gap === null) return "Il me faut le solde de ton compte courant ou de ton épargne pour te donner une note.";
+  return "Ajoute tes comptes et l'argent que tu gardes entre dans la chaîne.";
+}
+
+function pillarScore(metrics: Metrics, raw: Record<MetricKey, Raw>, pillar: Pillar, weak: WeakLink | null, broken: boolean, silent: boolean): Score {
   const all = eligible(metrics, pillar), known = judged(all), base = { known: known.length, total: all.length };
   if (pillar === "business") {
     const stages = BUSINESS.flatMap((stage) => { const l = known.filter((x) => x.m.stage === stage); return l.length ? [{ stage, pct: mean(l), weight: STAGE_WEIGHT[stage] }] : []; });
@@ -31,24 +47,29 @@ function pillarScore(metrics: Metrics, pillar: Pillar, weak: WeakLink | null, br
       : strong ? `« ${STAGES[high.stage]} » va bien. Ce qui freine : ${brake}.` : `Ce qui freine le plus : ${brake}.`;
     return { ...base, value, zone: z, says };
   }
-  if (!known.length) return { ...base, value: null, zone: null, says: pillar === "sante" ? "Note deux nuits et ta santé entre dans la chaîne." : "Ajoute tes comptes et l'argent que tu gardes entre dans la chaîne." };
+  if (!known.length) return { ...base, value: null, zone: null, says: waitingFor(pillar, raw, silent) };
   const value = Math.round(mean(known)), low = [...known].sort((a, b) => a.pct - b.pct)[0], zone = zoneOf(value);
   const name = low.m.label.toLowerCase();
   const says = known.length === 1 ? `Un seul chiffre pour l'instant : ${name}, à ${pc(low.pct)}.`
-    : low.pct >= 67 ? (pillar === "sante" ? "Tout suit : le corps porte l'agence." : "L'agence arrive bien jusqu'à toi.")
+    : low.pct >= 67 ? (pillar === "sante" ? "Tous tes chiffres de santé sont au vert." : "Ton argent suit, du versement à la réserve.")
     : zone === "vert" ? `L'ensemble tient. Le point à surveiller : ${name} (${pc(low.pct)}).` : `Ce qui tire vers le bas : ${name} (${pc(low.pct)}).`;
   return { ...base, value, zone, says };
 }
 
-/** `broken` : Marketing ou Finance ne se lit pas aujourd'hui. */
-export function scores(metrics: Metrics, weak: WeakLink | null, broken: boolean): { score: Score; pillars: Record<Pillar, Score> } {
-  const pillars = Object.fromEntries((Object.keys(PILLARS) as Pillar[]).map((p) => [p, pillarScore(metrics, p, weak, broken)])) as Record<Pillar, Score>;
+/** `broken` : Marketing ou Finance ne se lit pas aujourd'hui. `once` : ta santé a déjà été notée un jour. */
+export function scores(metrics: Metrics, raw: Record<MetricKey, Raw>, weak: WeakLink | null, broken: boolean, once: boolean): { score: Score; pillars: Record<Pillar, Score> } {
+  const pillars = Object.fromEntries((Object.keys(PILLARS) as Pillar[]).map((p) => [p, pillarScore(metrics, raw, p, weak, broken, once)])) as Record<Pillar, Score>;
   const list = (Object.keys(PILLARS) as Pillar[]).flatMap((p) => (pillars[p].value === null ? [] : [{ p, v: pillars[p].value! }])), known = Object.values(pillars).reduce((a, s) => a + s.known, 0), total = Object.values(pillars).reduce((a, s) => a + s.total, 0);
   if (list.length < 2) {
     const wait = (Object.keys(PILLARS) as Pillar[]).filter((p) => pillars[p].value === null).map((p) => PILLARS[p]);
     return { pillars, score: { value: null, zone: null, known, total, says: list.length ? `${PILLARS[list[0].p]} est noté. Il me faut un deuxième pilier pour te donner ta note d'ensemble : ${wait.join(" ou ")}.` : "Il me faut deux piliers sur trois pour te donner une note d'ensemble." } };
   }
-  const low = [...list].sort((a, b) => a.v - b.v)[0], value = Math.round((list.reduce((a, x) => a + x.v, 0) / list.length + low.v) / 2), zone = zoneOf(value);
+  const low = [...list].sort((a, b) => a.v - b.v)[0], full = Math.round((list.reduce((a, x) => a + x.v, 0) / list.length + low.v) / 2);
+  // Ta santé était notée et ne l'est plus : arrêter de regarder ne met pas au vert.
+  if (once && pillars.sante.value === null && full >= ZONE_FROM.vert) return { pillars, score: { value: ZONE_FROM.vert - 1, zone: "orange", known, total, says: "Le reste est au vert, mais ta santé n'est plus notée. Sans elle, ta note ne passe pas au vert." } };
+  // L'agence n'a pas assez de chiffres pour être notée, mais l'un d'eux est au rouge : pas de vert au-dessus.
+  if (pillars.business.value === null && weak && zoneOf(weak.pct) === "rouge" && full >= ZONE_FROM.vert) return { pillars, score: { value: ZONE_FROM.vert - 1, zone: "orange", known, total, says: `Le reste est au vert, mais dans l'agence « ${weak.label} » est au rouge (${pc(weak.pct)}). Ta note attend que ça reparte.` } };
+  const value = full, zone = zoneOf(value);
   const missing = list.length === 2 ? ` Il manque encore ${PILLARS[(Object.keys(PILLARS) as Pillar[]).find((p) => pillars[p].value === null)!]}.` : "";
   const says = low.v >= 67 ? `Tes ${inWords(list.length)} piliers sont au vert.${missing}` : list.every((x) => x.v === low.v) ? `Tes piliers sont au même niveau.${missing}` : `Le plus bas de tes piliers tire la note vers lui : ${PILLARS[low.p]}, ${pc(low.v)}.${missing}`;
   return { pillars, score: { value, zone, known, total, says } };
@@ -70,8 +91,11 @@ export interface Pace {
 /** Au-delà, l'estimation ne veut plus rien dire. */
 export const MAX_LIFT = 3;
 
-export function weakest(metrics: Metrics, said: Record<MetricKey, Said>, pace: Pace, late: number): WeakLink | null {
-  const list = LINKS.map((k) => metrics[k]).filter((m) => m.counted && m.pct !== null && m.pct < 67);
+/** `settled` : ce qui est en retard depuis au moins trois jours. */
+export function weakest(metrics: Metrics, said: Record<MetricKey, Said>, pace: Pace, late: number, settled: number): WeakLink | null {
+  // Un seul rendez-vous ou une seule vente d'écart n'est pas un maillon qui casse.
+  const oneAway = (m: Metric) => m.counts !== null && m.basis === "normale" && m.usual !== null && m.counts.n > 0 && (100 * (m.counts.n + 1)) / m.counts.of >= m.usual;
+  const list = LINKS.map((k) => metrics[k]).filter((m) => m.counted && m.pct !== null && m.pct < 67 && (m.key !== "retard" || settled > 0) && !oneAway(m));
   if (!list.length) return null;
   const m = list.reduce((low, x) => (x.pct! < low.pct! ? x : low)), key = m.key as LinkKey;
   return { key, label: m.label, pct: m.pct!, says: BRAKE[key](m, said[key]), lever: lever(key, m, said[key], pace, late), href: ACT[key] };
@@ -79,7 +103,8 @@ export function weakest(metrics: Metrics, said: Record<MetricKey, Said>, pace: P
 
 const per = (n: number | null, months: number) => (n === null ? null : n / months);
 function lever(key: LinkKey, m: Metric, d: Said, pace: Pace, late: number): WeakLink["lever"] {
-  const from = m.value!, to = d.ref; if (to === null) return null;
+  // Ta normale d'abord : tu l'as déjà faite. L'objectif seulement si tu es déjà à ton niveau habituel ou au-dessus.
+  const from = m.value!, back = m.usual !== null && m.usual > 0 && (key === "cout_lead" ? m.usual < from : m.usual > from), to = back ? m.usual : d.ref; if (to === null) return null;
   if (key === "retard") return late > 0 ? { from, to, signed: null, cash: late, you: null, says: `${eur(late)} TTC à encaisser tout de suite, sans signer une vente de plus.` } : null;
   const up = key === "cout_lead" ? from / to : to / from;
   if (!Number.isFinite(up) || up <= 1 || up > MAX_LIFT) return null;
@@ -87,15 +112,15 @@ function lever(key: LinkKey, m: Metric, d: Said, pace: Pace, late: number): Weak
   const share = pace.collected && pace.collected > 0 && pace.result && pace.result > 0 && pace.paid !== null ? Math.min(pace.paid, pace.result) / pace.collected : null;
   const tidy = (n: number | null) => (n === null ? null : twoDigits(cents(n) / 100));
   if (key === "marge") {
-    const monthly = per(pace.collected, pace.cashMonths); if (!monthly || monthly <= 0) return null;
+    const monthly = per(pace.collected, pace.cashMonths); if (!monthly || monthly <= 0 || to <= from) return null;
     const cash = (monthly * (to - from)) / 100, you = pace.result && pace.result > 0 && pace.paid !== null ? cash * Math.min(1, pace.paid / pace.result) : null;
-    return { from, to, signed: null, cash: tidy(cash), you: tidy(you), says: `Garder ${pc(to)} de ce qui entre laisserait environ ${eur(tidy(cash)!)} de plus par mois à l'agence, sur tes chiffres.` };
+    return { from, to, signed: null, cash: tidy(cash), you: tidy(you), says: `Garder ${pc(to)} de ce qui entre, ${back ? "comme d'habitude" : "ton objectif"}, laisserait environ ${eur(tidy(cash)!)} de plus par mois à l'agence, sur tes chiffres.` };
   }
   const monthly = per(pace.signed, pace.months); if (!monthly || monthly <= 0) return null;
   const signed = monthly * (up - 1), cash = pace.collected === null ? null : signed * Math.min(1, Math.max(0, pace.collected) / pace.signed!), you = cash === null || share === null ? null : cash * share;
-  const s = tidy(signed)!, c = tidy(cash), y = tidy(you), back = d.basis === "objectif" ? "Atteindre ton objectif" : "Revenir à ton niveau habituel";
+  const s = tidy(signed)!, c = tidy(cash), y = tidy(you), aim = back ? "Revenir à ton niveau habituel" : "Atteindre ton objectif";
   const tail = [c ? `environ ${eur(c)} encaissés` : "", y ? `${eur(y)} pour toi` : ""].filter(Boolean);
-  return { from, to, signed: s, cash: c, you: y, says: `${back} (${GOAL[key](to)}), c'est environ ${eur(s)} signés de plus par mois sur tes chiffres${tail.length ? `, dont ${join(tail)}` : ""}.` };
+  return { from, to, signed: s, cash: c, you: y, says: `${aim} (${GOAL[key](to)}), c'est environ ${eur(s)} signés de plus par mois sur tes chiffres${tail.length ? `, dont ${join(tail)}` : ""}.` };
 }
 const GOAL: Record<Exclude<LinkKey, "retard" | "marge">, (n: number) => string> = { leads: (n) => pl(n, "lead"), cout_lead: (n) => `${eur(n)} le lead`, taux_rdv: pc, taux_presence: pc, taux_closing: pc };
 

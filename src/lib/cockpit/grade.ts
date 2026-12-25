@@ -2,7 +2,8 @@
  * De la valeur au pourcentage, du pourcentage à la couleur. Tout le cockpit passe par ici.
  *
  *  - face à un objectif ou à un repère : 100 % quand il est atteint, vert dès les trois quarts environ, rouge sous la moitié ;
- *  - face à ta normale : 67 % quand tu fais comme d'habitude, c'est-à-dire juste au vert.
+ *  - face à ta normale : 67 % quand tu fais comme d'habitude (à moins de 5 % près), c'est-à-dire juste au vert ;
+ *  - quand ta normale est une perte : perdre moins est orange, perdre autant ou plus reste rouge.
  */
 import { ZONE_FROM, type Basis, type MetricKey, type Zone } from "./types";
 import { METRICS, type MetricDef } from "./catalogue";
@@ -18,6 +19,8 @@ export function ratio(value: number, ref: number, better: MetricDef["better"]): 
   return value > 0 ? Infinity : ref < 0 || value < 0 ? 0 : null;
 }
 
+/** En dessous de 5 % d'écart, c'est comme d'habitude. */
+export const SAME = 0.05;
 export interface Reference { basis: Basis; ref: number | null }
 /** Note de 0 à 100. `value` et `ref` dans la même unité et sur la même durée. */
 export function grade(key: MetricKey, value: number | null, against: Reference | null): number | null {
@@ -27,9 +30,12 @@ export function grade(key: MetricKey, value: number | null, against: Reference |
   if (against.ref === null) return null;
   const floor = curve?.floor;
   if (against.basis !== "normale" && floor !== undefined && against.ref > floor) return Math.round(clamp((100 * (value - floor)) / (against.ref - floor)));
+  if (against.basis === "normale" && better === "plus" && against.ref < 0 && value <= 0) { const gained = (value - against.ref) / -against.ref; return gained < SAME ? 0 : Math.round(34 + 32 * gained); }
   const r = ratio(value, against.ref, better);
   if (r === null) return null;
-  return Math.round(clamp(against.basis === "normale" ? 67 * r ** (curve?.power ?? 1) : 100 * r ** 1.5));
+  if (against.basis !== "normale") return Math.round(clamp(100 * r ** 1.5));
+  const kept = r ** (curve?.power ?? 1);
+  return Math.abs(kept - 1) < SAME ? 67 : Math.round(clamp(67 * kept));
 }
 
 /** Deux chiffres significatifs : 1 637 → 1 600. Une estimation ne se donne pas à l'euro près. */

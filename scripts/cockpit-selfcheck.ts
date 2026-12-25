@@ -8,7 +8,7 @@ import { METRIC_KEYS, METRICS } from "../src/lib/cockpit/catalogue";
 import { buildCockpit, dayLine, defaultWindow } from "../src/lib/cockpit/engine";
 import { grade, median, ratio, twoDigits, zoneOf } from "../src/lib/cockpit/grade";
 import { chance, ranks, relate, spearman } from "../src/lib/cockpit/links";
-import { fullWeeks, instants, mondayOf, parisStart, span, spanLabel } from "../src/lib/cockpit/time";
+import { fullWeeks, instants, mondayOf, monthly, parisStart, rolling, span, spanLabel } from "../src/lib/cockpit/time";
 import { DEFAULT_COCKPIT_PREFS, type Account, type AccountKind, type Balance, type CockpitFacts, type CockpitPrefs, type CockpitView, type Measure, type MeasureKey, type MetricKey, type Targets } from "../src/lib/cockpit/types";
 import type { Gap } from "../src/lib/cockpit/metrics";
 import { HREF, missingFor } from "../src/lib/cockpit/missing";
@@ -18,7 +18,7 @@ import { eur, hm, lacking, months, pl } from "../src/lib/cockpit/words";
 import { round2 } from "../src/lib/data/money";
 import { DEMO_IDS } from "../src/lib/data/demo-data";
 import { demoSession } from "../src/lib/data/demo-store";
-import { addDays, buildLedger, cashResult, collected, dayOf, monthlySeries, outstanding } from "../src/lib/finance/calc";
+import { addDays, addMonths, buildLedger, cashResult, collected, dayOf, monthlySeries, outstanding } from "../src/lib/finance/calc";
 import { DemoFinance } from "../src/lib/finance/demo-store";
 import { DEFAULT_PREFS, type Expense, type FinanceInvoice, type Payment } from "../src/lib/finance/types";
 import { sampleMarketingData } from "../src/lib/marketing/demo-sample";
@@ -50,11 +50,11 @@ const mes = (key: MeasureKey, day: string, value: number, account = "", source: 
 const account = (name: string, kind: AccountKind, closed_on: string | null = null): Account => ({ id: name, name, kind, position: ++n, closed_on, created_at: at(D(-400)), updated_at: at(D(-400)) });
 const bal = (account_id: string, day: string, amount: number): Balance => ({ account_id, day, amount, source: "toi", updated_at: at(day) });
 
-interface Kit { window?: CockpitFacts["window"]; today?: string; prospects?: FactProspect[]; appointments?: FactAppointment[]; insights?: AdInsight[]; invoices?: FinanceInvoice[]; payments?: Payment[]; expenses?: Expense[]; measures?: Measure[]; accounts?: Account[]; balances?: Balance[]; targets?: Targets; prefs?: Partial<CockpitPrefs>; down?: ("marketing" | "finance" | "personal")[]; read?: { day: string; body: string } }
+interface Kit { now?: string; window?: CockpitFacts["window"]; today?: string; prospects?: FactProspect[]; appointments?: FactAppointment[]; insights?: AdInsight[]; invoices?: FinanceInvoice[]; payments?: Payment[]; expenses?: Expense[]; measures?: Measure[]; accounts?: Account[]; balances?: Balance[]; targets?: Targets; prefs?: Partial<CockpitPrefs>; down?: ("marketing" | "finance" | "personal")[]; read?: { day: string; body: string } }
 function facts(k: Kit = {}): CockpitFacts {
   const day = k.today ?? today, bad = { ok: false as const, message: "La base ne répond pas." };
   return {
-    today: day, now: at(day, 11), window: k.window ?? "30", settings: { targets: k.targets ?? {}, prefs: { ...DEFAULT_COCKPIT_PREFS, ...k.prefs } },
+    today: day, now: k.now ?? at(day, 11), window: k.window ?? "30", settings: { targets: k.targets ?? {}, prefs: { ...DEFAULT_COCKPIT_PREFS, ...k.prefs } },
     marketing: k.down?.includes("marketing") ? bad : { ok: true, data: { prospects: k.prospects ?? [], appointments: k.appointments ?? [], stages: STAGES, insights: k.insights ?? [] } },
     finance: k.down?.includes("finance") ? bad : { ok: true, data: { ledger: buildLedger(k.invoices ?? [], k.payments ?? [], day), expenses: k.expenses ?? [], sales: [], prefs: DEFAULT_PREFS } },
     personal: k.down?.includes("personal") ? bad : { ok: true, data: { measures: k.measures ?? [], accounts: k.accounts ?? [], balances: k.balances ?? [], connections: [], read: k.read ? { ...k.read, source: "claude", updated_at: at(k.read.day) } : null } },
@@ -70,7 +70,7 @@ function sound(where: string, v: CockpitView): CockpitView {
     ok(`${where} : ${key} parle`, t.trim().length > 0 && t.length <= 140, `${t.length} signes : ${t}`);
     ok(`${where} : ${key} sans trou`, !/NaN|undefined|null|Infinity|-0|  | ,|\.\./.test(t + (m.detail ?? "")), t + m.detail);
     ok(`${where} : ${key} nombres finis`, [m.value, m.before, m.usual, m.target, m.pct].every((x) => x === null || Number.isFinite(x)), m);
-    ok(`${where} : ${key} 12 périodes`, m.history.length === 12 && m.history.at(-1)!.value === m.value);
+    ok(`${where} : ${key} 12 périodes`, m.history.length === 12 && (m.history.at(-1)!.value === m.value || (!!m.asOf && m.history.at(-1)!.value === null)));
     ok(`${where} : ${key} note et couleur`, (m.pct === null) === (m.zone === null) && (m.pct === null) === (m.basis === null) && (m.pct === null || (m.pct >= 0 && m.pct <= 100 && Number.isInteger(m.pct))), m.pct);
     ok(`${where} : ${key} vide = un geste`, m.value !== null ? m.missing === null : m.pct === null && (m.missing !== null || (key === "retard" && plain(t) === "Personne ne te doit d'argent.")), m);
     ok(`${where} : ${key} un espace insécable devant € et %`, !/\d (€|%|h\b|leads?\b)/.test(t), t);
@@ -115,7 +115,9 @@ eq("cœur au repos : 58 contre 55 → 67 × (55/58)^4 = 54", grade("fc_repos", 5
 eq("VFC : 50 contre 60 → 67 × (50/60)^1,5 = 51", grade("vfc", 50, vs("normale", 60)), 51);
 eq("récupération et énergie : leur propre mesure", [grade("recuperation", 71.4, { basis: "mesure", ref: null }), grade("energie", 3.4, { basis: "mesure", ref: null }), grade("energie", 3, { basis: "mesure", ref: null })], [71, 68, 60]);
 eq("sans repère, ou information : pas de note", [grade("leads", 4, null), grade("fortune", 4, vs("normale", 2)), grade("leads", null, vs("normale", 2))], [null, null, null]);
-eq("d'habitude zéro : rien contre rien ne se juge pas ; quelque chose, si", [grade("leads", 0, vs("normale", 0)), grade("leads", 3, vs("normale", 0)), grade("marge", -10, vs("normale", -20)), grade("marge", 5, vs("normale", -20)), grade("marge", -10, vs("normale", 30))], [null, 100, 0, 100, 0]);
+eq("d'habitude zéro : rien contre rien ne se juge pas ici ; quelque chose, si ; perdre deux fois moins : 34 + 32 × 0,5 = 50", [grade("leads", 0, vs("normale", 0)), grade("leads", 3, vs("normale", 0)), grade("marge", -10, vs("normale", -20)), grade("marge", 5, vs("normale", -20)), grade("marge", -10, vs("normale", 30))], [null, 100, 50, 100, 0]);
+eq("moins de 5 % d'écart : comme d'habitude ; au-delà, ça compte", [grade("leads", 96, vs("normale", 100)), grade("leads", 104, vs("normale", 100)), grade("leads", 94, vs("normale", 100)), grade("leads", 96, vs("objectif", 100))], [67, 67, 63, 94]);
+eq("habitude négative : pareil ou pire = 0, revenu à zéro = 66, gagner = 100", [-500, -900, 0, 10].map((v) => grade("epargne", v, vs("normale", -500))), [0, 0, 66, 100]);
 eq("zéro lead face à une normale : 0, sans division par zéro", [grade("leads", 0, vs("normale", 12)), ratio(0, 12, "plus")], [0, 0]);
 eq("deux chiffres significatifs", [1637, 85, 7, 0, 12345, -1637].map(twoDigits), [1600, 85, 7, 0, 12000, -1600]);
 eq("médiane", [median([]), median([3]), median([1, 9]), median([5, 1, 3])], [null, 3, 5, 3]);
@@ -213,14 +215,14 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
 {
   // Un rendez-vous à 23 h 30 à Paris un 24 décembre est bien du 24 ; un lead à 0 h 10 est du 25.
   const p = lead(today, { created_at: "2026-12-24T22:30:00+00:00" }), q = lead(today, { created_at: "2026-12-24T23:10:00+00:00" });
-  eq("minuit à Paris", [buildCockpit(facts({ prospects: [p, q] })).metrics.leads.value, buildCockpit(facts({ prospects: [p, q], today: "2026-12-25", window: "7" })).metrics.leads.value], [1, 2]);
+  eq("minuit à Paris", [buildCockpit(facts({ prospects: [p, q], now: "2026-12-24T22:50:00Z" })).metrics.leads.value, buildCockpit(facts({ prospects: [p, q], today: "2026-12-25", window: "7" })).metrics.leads.value], [1, 2]);
   const v = buildCockpit(facts({ prospects: [p], appointments: [rdv(p, today, "a_venir", { starts_at: "2026-12-24T07:00:00Z" }), rdv(p, today, "a_venir", { starts_at: "2026-12-24T22:59:00Z" }), rdv(p, today, "a_venir", { starts_at: "2026-12-24T23:01:00Z" }), rdv(p, today, "annule")] }));
   eq("rendez-vous du jour : deux, l'annulé et celui de demain à part", v.day.appointments, 2);
 }
 
 /* ─── Publicité et Instagram ───────────────────────────────────────────── */
 {
-  const base = mix(...steady, flow(0, 20, 10, 8, 2, 2000)), daily = times(120, (i) => ad(D(-i), i < 30 ? 20 : 10));
+  const base = mix(...steady, flow(0, 20, 10, 8, 2, 2000)), daily = times(121, (i) => ad(D(-i), i <= 30 ? 20 : 10)); // les 30 jours lus s'arrêtent hier
   const v = build("pub reliée", { ...base, insights: daily, measures: [mes("pub_depense", D(-2), 999, "act_1")] });
   eq("pub reliée : 600 €, jamais additionnée au relevé", [v.metrics.pub_depense.value, v.metrics.pub_depense.source.label], [600, "Publicité"]);
   eq("coût par lead : 600/20 = 30 € contre 900/60 = 15 € → 67 × 0,5 = 34", [v.metrics.cout_lead.value, v.metrics.cout_lead.usual, v.metrics.cout_lead.pct], [30, 15, 34]);
@@ -235,7 +237,7 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   eq("vues : deux comptes additionnés, le troisième écarté", [ig.metrics.ig_vues.value, ig.metrics.ig_vues.usual, ig.metrics.ig_vues.pct, plain(ig.metrics.ig_vues.detail)], [4500, 4500, 67, "2 comptes"]);
   eq("abonnés : 6 120, mais +120 seulement (le second compte vient d'arriver)", [ig.metrics.ig_abonnes.value, ig.metrics.ig_abonnes.before, plain(ig.metrics.ig_abonnes.detail)], [6120, 6000, "+120 en 30 jours"]);
   const old = build("instagram arrêté", { ...base, measures: times(100, (i) => mes("ig_vues", D(-12 - i), 100, "@un")) });
-  eq("relevé arrêté depuis 12 jours : montré, pas jugé", [old.metrics.ig_vues.value, old.metrics.ig_vues.pct, old.sources.find((s) => s.key === "instagram")?.state], [1800, null, "ancien"]);
+  eq("relevé arrêté depuis 12 jours : montré, pas jugé", [old.metrics.ig_vues.value, old.metrics.ig_vues.pct, old.sources.find((s) => s.key === "instagram")?.state], [1900, null, "ancien"]);
   const monthly = buildCockpit(facts({ measures: times(6, (i) => mes("ig_vues", D(-20 - 30 * i), 3000, "@un")) }));
   eq("relevé une fois par mois : normal, donc jugé", [monthly.metrics.ig_vues.value, monthly.metrics.ig_vues.pct], [3000, 67]);
 }
@@ -248,8 +250,8 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   const v = build("finance", { invoices, payments, expenses }), m = v.metrics;
   eq("encaissé HT : 2 400 contre 3 000 → 67 × 0,8 = 54", [m.encaisse.value, m.encaisse.usual, m.encaisse.pct], [2400, 3000, 54]);
   eq("marge : 600/2 400 = 25 % contre 50 % → 34", [m.marge.value, m.marge.usual, m.marge.pct, plain(m.marge.detail)], [25, 50, 34, "600 € de résultat"]);
-  // Dû : 1 200 + 3 600 = 4 800 TTC, dont 1 200 en retard → 75 % à l'heure → 100 × 0,75^1,5 = 65.
-  eq("payé à l'heure : 75 % → 65", [m.retard.value, m.retard.pct, m.retard.basis, plain(m.retard.detail)], [75, 65, "repere", "4 800 € TTC à recevoir"]);
+  // Payé depuis un mois : 2 880 TTC. Dû : 1 200 + 3 600 = 4 800, dont 1 200 en retard → 6 480 / 7 680 = 84,4 % → 100 × 0,844^1,5 = 78.
+  eq("payé à l'heure : 84,4 % → 78", [m.retard.value, m.retard.pct, m.retard.basis, plain(m.retard.detail)], [84.4, 78, "repere", "4 800 € TTC à recevoir"]);
   eq("retard d'il y a 30 jours : R1 et la dernière facture n'étaient pas en retard", m.retard.before, 100);
   const slow = build("retard en maillon", { invoices: [invoice("R1", 1000, D(-40), D(-10))], payments: [], expenses: [] });
   eq("tout en retard : 0 %, et 1 200 € à encaisser tout de suite", [slow.metrics.retard.pct, slow.weak?.key, slow.weak?.lever?.cash, slow.weak?.lever?.signed], [0, "retard", 1200, null]);
@@ -270,11 +272,11 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
 }
 {
   // Trésorerie : dépenses de sept., oct., nov. = 1 000, 2 000, 3 000 → 2 000 par mois ; décembre ne compte pas. 5 000 € → 2,5 mois.
-  const expenses = [cost(1000, "2026-09-10"), cost(2000, "2026-10-10"), cost(3000, "2026-11-10"), cost(9000, "2026-12-10")], agence = account("Agence", "pro");
+  const expenses = [cost(1000, "2026-09-03"), cost(2000, "2026-10-10"), cost(3000, "2026-11-10"), cost(9000, "2026-12-10")], agence = account("Agence", "pro");
   const v = build("trésorerie", { expenses, accounts: [agence], balances: [bal("Agence", D(-1), 5000)] });
   eq("trésorerie : 2,5 mois → 100 × (2,5/3)^1,5 = 76", [v.metrics.treso.value, v.metrics.treso.pct, v.metrics.treso.basis], [2.5, 76, "repere"]);
   eq("le compte de l'agence n'est pas ta fortune", [v.metrics.fortune.value, v.wealth.net, v.wealth.accounts.length], [null, null, 1]);
-  const young = buildCockpit(facts({ expenses: [cost(3000, "2026-11-20")], accounts: [agence], balances: [bal("Agence", D(-1), 6000)] }));
+  const young = buildCockpit(facts({ expenses: [cost(3000, "2026-11-03")], accounts: [agence], balances: [bal("Agence", D(-1), 6000)] }));
   eq("dépenses connues depuis novembre : un mois, pas trois dont deux vides", young.metrics.treso.value, 2);
   eq("aucun mois complet de dépenses", buildCockpit(facts({ expenses: [cost(3000, "2026-12-02")], accounts: [agence], balances: [bal("Agence", D(-1), 6000)] })).metrics.treso.missing?.href, "/finance/depenses");
   build("découvert", { expenses, accounts: [agence], balances: [bal("Agence", D(-1), -300)] });
@@ -365,13 +367,14 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   near("Student : rho 0,8 sur 5 semaines, p = 0,1041", chance(0.8, 5), 0.10409, 1e-4);
   near("Student : rho 0,707107 sur 10, p = 0,02217", chance(Math.SQRT1_2, 10), 0.02217, 2e-4);
   near("rho nul : p = 1", chance(0, 12), 1);
-  const w = times(10, (i) => ({ health: 6 + i / 10, outcome: i < 5 ? 2 : 4 }));
-  // Rangs de 2 et 4 : 3 et 8 ; rho = 0,870. Moitié haute : 4, basse : 2.
+  const w = times(10, (i) => ({ health: (i % 2 ? 7 : 6) + i / 100, outcome: i % 2 ? 4 : 2 }));
+  // Une semaine sur deux. Rangs de 2 et 4 : 3 et 8 ; rho = 0,870. Moitié haute : 4, basse : 2.
   const r = relate(w, 6)!;
   eq("moitié haute contre moitié basse", [r.high.outcome, r.low.outcome, r.weeks, r.strength], [4, 2, 10, 0.87]);
   eq("solide seulement après division par les essais : p = 0,0011 × 6 = 0,0066 oui, × 12 non", [relate(w, 6)?.solid, relate(w, 12)?.solid], [true, false]);
   eq("moins de 8 semaines : rien", relate(w.slice(0, 7), 1), null);
-  eq("moins de 20 % d'écart : rien", relate(times(10, (i) => ({ health: i, outcome: 100 + i })), 1), null);
+  eq("moins de 20 % d'écart : rien", relate(times(10, (i) => ({ health: (i * 7) % 10, outcome: 100 + ((i * 7) % 10) })), 1), null);
+  eq("deux choses qui ne font que monter avec le temps : rien", relate(times(16, (i) => ({ health: 6 + i / 10, outcome: 2 + i })), 1), null);
   // 12 semaines : une sur deux, 7 h 30 de sommeil et 4 rendez-vous tenus ; sinon 6 h et 2.
   const weeks = fullWeeks(today, 12), first = lead(weeks[0].from), people: FactProspect[] = [first], calls: FactAppointment[] = [];
   weeks.forEach((x, i) => times(i % 2 ? 4 : 2, () => { const p = lead(x.from); people.push(p); calls.push(rdv(p, addDays(x.from, 2))); }));
@@ -386,15 +389,15 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
 
 /* ─── Chaque phrase possible, et des situations tirées au sort ─────────── */
 {
-  const calm: Around = { sign: null, cash: null, leads: 20, spend: 400, deals: 2, noAmount: 0, toBill: 0, signedEver: 3, payments: 2, pending: 0, upcoming: 0, absent: 2, due: 0, late: 0, result: 500, burn: 1000, held: 4000, liquid: 5000, monthly: 1500, debts: 0, added: [], month: 1500, transfers: 1, subscribers: 12, accounts: 1, lastSeen: D(-3) };
-  const busy: Around = { ...calm, sign: 118, cash: 132, noAmount: 1, toBill: 2, signedEver: 1, pending: 12, upcoming: 14, due: 1_234_567, late: 234_567, result: -1_234_567, debts: 987_654, added: ["Assurance-vie de la banque de famille", "PEA"], subscribers: -12_345, accounts: 3, lastSeen: today };
+  const calm: Around = { sign: null, cash: null, leads: 20, spend: 400, deals: 2, noAmount: 0, toBill: 0, signedEver: 3, payments: 2, pending: 0, upcoming: 0, absent: 2, due: 0, late: 0, result: 500, burn: 1000, held: 4000, liquid: 5000, monthly: 1500, debts: 0, added: [], owed: ["Prêt"], since: null, transfers: 1, subscribers: 12, accounts: 1, lastSeen: D(-3) };
+  const busy: Around = { ...calm, sign: 118, cash: 132, noAmount: 1, toBill: 2, signedEver: 1, pending: 12, upcoming: 14, due: 1_234_567, late: 234_567, result: -1_234_567, debts: 987_654, added: ["Assurance-vie de la banque de famille", "PEA"], owed: ["Un prêt immobilier au nom interminable", "Autre"], since: D(-3), subscribers: -12_345, accounts: 3, lastSeen: today };
   const refs: Record<string, number> = { ig_vues: 12_345_678, ig_abonnes: 1000, pub_depense: 12_345, leads: 1234, cout_lead: 42.5, taux_rdv: 40, taux_presence: 40, taux_closing: 25, signe: 1_234_567, encaisse: 1_234_567, retard: 100, marge: 50, treso: 3, verse: 123_456, epargne: 123_456, liberte: 6, fortune: 1, sommeil: 7, recuperation: 0, vfc: 60, fc_repos: 55, activite: 150, pas: 7000, energie: 0 };
   const WEAK: Partial<Record<MetricKey, Said["x"]["weak"]>> = { verse: "semaine", epargne: "transfert", ig_vues: "ancien", cout_lead: "ancien" };
   let texts = 0;
   const check = (name: string, d: Said) => { const t = say(d) + "|" + (precise(d) ?? ""); texts++; every.push({ where: "chaque cas", key: d.x.key, text: plain(say(d)) }); ok(name, say(d).trim().length > 0 && say(d).length <= 140 && !/NaN|undefined|null|Infinity|  | ,|\.\.|«\s*»/.test(t), `${say(d).length} : ${t}`); };
   for (const key of METRIC_KEYS) for (const window of ["7", "90"] as const) for (const around of [calm, busy]) {
-    const days = METRICS[key].pillar === "sante" ? 7 : Number(window), raw = (value: number | null, gap: Gap | null = null, weak: Said["x"]["weak"] = null): Said["x"] => ({ key, days, value, before: null, usual: null, n: value === null ? null : Math.round(value / 5), of: value === null ? null : 20, gap, weak, history: [] });
-    for (const gap of ["panne", "absent", "vide", "solde", "depenses", "budget", "compte", "montant", "rien_du", "une", "resultats", "maj"] as Gap[]) check(`${key} · ${gap}`, { x: raw(null, gap), ref: null, basis: null, zone: null, pct: null, around, noted: 0 });
+    const days = METRICS[key].pillar === "sante" ? 7 : Number(window), raw = (value: number | null, gap: Gap | null = null, weak: Said["x"]["weak"] = null): Said["x"] => ({ key, days, value, before: null, usual: null, n: value === null ? null : Math.round(value / 5), of: value === null ? null : 20, gap, weak, history: [], r: span(today, days), judged: value, stopped: false, asOf: null, month: 1500, lastDay: D(-31), fresh: [], silent: [] });
+    for (const gap of ["panne", "absent", "vide", "solde", "depenses", "budget", "compte", "montant", "rien_du", "une", "resultats", "maj", "dette"] as Gap[]) check(`${key} · ${gap}`, { x: raw(null, gap), ref: null, basis: null, zone: null, pct: null, around, noted: 0 });
     const self = key === "recuperation" || key === "energie", bases = METRICS[key].better === null ? [] : self ? (["mesure"] as const) : (["objectif", "repere", "normale"] as const).filter((b) => (b !== "objectif" || METRICS[key].target) && (b !== "repere" || METRICS[key].reference) && (b !== "normale" || !METRICS[key].reference));
     for (const f of [0, 0.02, 0.2, 0.45, 0.6, 0.72, 0.8, 0.97, 1, 1.02, 1.3, 1.45, 2.4, 6]) {
       const value = round2(self ? Math.min(key === "energie" ? 5 : 100, f * (key === "energie" ? 1.6 : 40)) : refs[key] * f);
@@ -417,6 +420,130 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
       targets: { leads: int(0, 40), signe: int(0, 9000), taux_rdv: int(0, 90), epargne: int(0, 900), sommeil: int(4, 9), liberte: int(0, 12) }, prefs: { monthly_spend: pick([null, 0, 1800]), off: some(3, () => pick(METRIC_KEYS)), accounts_off: some(1, () => "@b") }, down: some(1, () => pick(["marketing", "finance", "personal"] as const)),
     });
   }
+}
+
+/* ─── Relecture du 25/12 : chaque cas a donné un mauvais chiffre une fois ──── */
+{
+  // 1. La pub reliée depuis trois jours ne se compare pas à trente jours de leads.
+  const daily = times(120, (i) => lead(D(-i))), three = [1, 2, 3].map((i) => ad(D(-i), 60));
+  const c = build("pub reliée il y a 3 jours", { prospects: daily, insights: three, targets: { cout_lead: 30 } });
+  eq("coût par lead : 180 € pour les 3 leads de ces jours-là, montré sans note", [c.metrics.cout_lead.value, c.metrics.cout_lead.pct, plain(c.metrics.cout_lead.detail)], [60, null, "180 € pour 3 leads"]);
+  reads("et la phrase dit pourquoi", c.metrics.cout_lead.says, "Autour de 60 € le lead, sur quelques jours de pub seulement (depuis le 21 déc.). Il me faut une semaine pour juger.");
+  ok("la chaîne ne promet rien sur trois jours de pub", !plain(c.chain).includes("pub"), c.chain);
+  const c2 = build("pub saisie, puis reliée", { prospects: daily, insights: three, measures: times(120, (i) => mes("pub_depense", D(-1 - i), i < 3 ? 999 : 60, "act")), targets: { cout_lead: 30 } });
+  eq("les deux sources se relaient jour par jour, sans s'additionner", [c2.metrics.pub_depense.value, c2.metrics.cout_lead.value, c2.metrics.cout_lead.usual, c2.metrics.cout_lead.pct], [1800, 60, 60, 35]);
+  const week = build("pub reliée il y a 10 jours", { prospects: daily, appointments: daily.slice(0, 40).map((p) => rdv(p, D(0), "present", { starts_at: at(today, 9) })), insights: times(10, (i) => ad(D(-1 - i), 60)), targets: { cout_lead: 30 } });
+  eq("dix jours de pub : jugé, sur dix leads", [week.metrics.cout_lead.value, week.metrics.cout_lead.pct], [60, 35]); ok("et la chaîne dit le vrai prix", plain(week.chain).endsWith("Et 100 € de pub t'amènent 2 leads."), week.chain);
+  const now = build("première dépense saisie aujourd'hui", { prospects: daily, measures: [mes("pub_depense", D(0), 40, "act"), mes("ig_vues", D(0), 900, "@un")] });
+  eq("ce qu'il vient de saisir se voit tout de suite", [now.metrics.pub_depense.value, now.metrics.ig_vues.value], [40, 900]);
+}
+{
+  // 2, 14, 13. La fortune gagnée.
+  const loan = build("prêt reçu", { targets: { epargne: 1000 }, accounts: [account("Courant", "courant"), account("Prêt", "dette")], balances: [bal("Courant", D(-60), 3000), bal("Courant", D(-5), 23000), bal("Prêt", D(-5), 20000)], prefs: { monthly_spend: 2000 } });
+  eq("un prêt n'est pas un gain : inconnu, sans note, et la fortune n'a pas « bondi »", [loan.metrics.epargne.value, loan.metrics.epargne.pct, loan.metrics.epargne.missing?.text, loan.metrics.fortune.value, loan.metrics.fortune.before], [null, null, "Une dette ajoutée pendant la période", 3000, null]);
+  const repaid = build("prêt déjà connu qui grossit", { accounts: [account("Courant", "courant"), account("Prêt", "dette")], balances: [bal("Courant", D(-60), 3000), bal("Prêt", D(-60), 5000), bal("Courant", D(-5), 23000), bal("Prêt", D(-5), 25000)] });
+  eq("dette déjà suivie : +20 000 − 20 000 = 0", repaid.metrics.epargne.value, 0);
+  eq("livret vidé et fermé : jamais 10 000 € gagnés, quel que soit le jour", [27, 28, 29, 30, 31, 32].map((w) => buildCockpit(facts({ accounts: [account("Courant", "courant"), account("Livret", "epargne", D(-w))], balances: [bal("Courant", D(-80), 1000), bal("Livret", D(-80), 10000), bal("Courant", D(-w), 11000)] })).metrics.epargne.value || 0), [0, 0, 0, 0, 0, 0]);
+  const falls = (last: number) => build(`fortune qui baissait, ${last}`, { accounts: [account("C", "courant")], balances: [bal("C", D(-125), 10000), bal("C", D(-95), 9500), bal("C", D(-64), 9000), bal("C", D(-34), 8500), bal("C", D(-1), last)] }).metrics.epargne;
+  eq("mieux qu'une perte habituelle : orange, pas rouge", [falls(8500), falls(8400), falls(7900)].map((x) => [x.value, x.usual, x.pct]), [[0, -500, 66], [-100, -500, 60], [-600, -500, 0]]);
+  reads("et ça se dit", falls(8500).says, "Ta fortune n'a pas bougé en 30 jours, contre 500 € de baisse d'habitude. C'est déjà mieux.");
+}
+{
+  // 3. Quarante euros notés le 28 ne font pas un mois.
+  const cash = (day: string, amount: number, k: Expense[]) => build(`trésorerie ${day}`, { expenses: k, accounts: [account("Pro", "pro")], balances: [bal("Pro", D(-1), amount)] }).metrics.treso;
+  eq("premier mois entamé : pas « 20 ans » d'avance", [cash("a", 10000, [cost(40, "2026-11-28"), cost(3000, "2026-12-05")]).value, cash("b", 6000, [cost(40, "2026-10-30"), cost(3000, "2026-11-05")]).value, cash("c", 6000, [cost(3000, "2026-11-06")]).value, cash("d", 6000, [cost(3000, "2026-11-05")]).value], [null, 2, null, 2]);
+}
+{
+  // 4, 5, 15. Une agence régulière, lue à toute heure : 1 000 vues, 2 leads par jour, un rendez-vous trois jours après, une vente huit jours après l'appel.
+  const people: FactProspect[] = [], calls: FactAppointment[] = []; let k = 0, h = 0;
+  for (let i = 400; i >= 0; i--) for (let j = 0; j < 2; j++) { const p = lead(D(-i)); people.push(p); if (++k % 2 || i < 3) continue; const r = i - 6, came = (k / 2) % 5 !== 0; calls.push(rdv(p, D(-r), r > 0 ? (came ? "present" : "absent") : "a_venir", { created_at: at(D(3 - i)) })); if (r > 0 && came && ++h % 4 === 0 && r >= 9) signed(p, D(8 - r), 1500); }
+  const views = times(400, (i) => mes("ig_vues", D(-1 - i), 1000, "@un", "claude"));
+  for (const window of ["7", "30", "90"] as const) for (const hour of [6, 21]) {
+    const f = { window, now: at(today, hour), prospects: people.filter((p) => p.created_at <= at(today, hour)), appointments: calls, measures: views }, v = build(`agence régulière, ${window} j, ${hour} h`, f), m = v.metrics;
+    eq(`régulière ${window} j ${hour} h : vues et leads comme d'habitude, au vert`, [m.ig_vues.pct, m.leads.pct], [67, 67]);
+    if (window !== "7") { eq(`régulière ${window} j ${hour} h : rendez-vous et closing à délai égal`, [m.taux_rdv.pct, m.taux_closing.pct], [67, 67]); eq(`régulière ${window} j ${hour} h : aucun maillon inventé, aucun euro promis`, v.weak, null); }
+    else ok("sept jours ne suffisent pas pour signer : montré, pas mis à zéro", m.taux_closing.value !== 0 || m.taux_closing.pct === null, m.taux_closing);
+    const ms = Date.parse(f.now), page = buildKpi({ prospects: f.prospects, appointments: calls, tasks: [], entries: [], members: [], stages: STAGES, from: new Date(ms - Number(window) * 864e5).toISOString(), to: new Date(ms + 6e4).toISOString(), now: f.now }).closing;
+    eq(`régulière ${window} j ${hour} h : le même closing et la même présence que la page Marketing › KPI`, [m.taux_closing.value, m.taux_presence.value], [page.closeRate, page.showRate]);
+  }
+}
+{
+  // 6. Une agence à l'arrêt ne redevient jamais verte.
+  const stop = (since: number): Kit => {
+    const people: FactProspect[] = [], calls: FactAppointment[] = [], invoices: FinanceInvoice[] = [], payments: Payment[] = [];
+    for (let i = 300; i >= since; i--) { const p = lead(D(-i)); people.push(p); if (i % 2) continue; calls.push(rdv(p, D(-i), i % 10 ? "present" : "absent")); if (i % 6 === 0) { signed(p, D(-i), 1500); invoices.push(invoice(`f${since}-${i}`, 1500, D(-i), D(-i + 5))); payments.push(paid(`f${since}-${i}`, 1800, D(-i))); } }
+    return { prospects: people, appointments: calls, invoices, payments, measures: times(7, (i) => mes("sommeil", D(-i), 7.5)), accounts: [account("C", "courant")], balances: [bal("C", D(-100), 14000)], prefs: { monthly_spend: 2000 } };
+  };
+  for (const window of ["7", "30"] as const) for (const since of [29, 31, 34, 38, 61, 91, 121, 200]) { const v = build(`arrêt depuis ${since} j, vue ${window}`, { ...stop(since), window }); if (window === "7" || since > 30) ok(`arrêt depuis ${since} jours, vue ${window} : jamais au vert`, v.score.zone !== "vert" && !/Tout est au vert/.test(v.says), [v.score, v.says]); if (since > 90) eq(`arrêt depuis ${since} jours, vue ${window} : l'agence compte, à 0 %`, v.pillars.business.value, 0); }
+  eq("jamais eu de vente : toujours pas de note, et rien de rouge", (({ signe, encaisse }) => [signe.pct, encaisse.pct])(build("jamais vendu", { prospects: times(100, (i) => lead(D(-i))) }).metrics), [null, null]);
+}
+{
+  // 7. Ne plus noter sa santé ne fait pas monter la note.
+  const body = (gone: number): Kit => ({ measures: times(10, (i) => [mes("sommeil", D(-gone - i), 5.5), mes("energie", D(-gone - i), 2)]).flat(), accounts: [account("C", "courant")], balances: [bal("C", D(-1), 12000)], prefs: { monthly_spend: 2000 }, prospects: times(200, (i) => lead(D(-i), { call_result: "present" })), invoices: times(6, (i) => invoice(`g${gone}-${i}`, 5000, D(-30 * i - 2), D(-30 * i + 10))), payments: times(6, (i) => paid(`g${gone}-${i}`, 6000, D(-30 * i - 2))), expenses: times(6, (i) => cost(1000, D(-30 * i - 2))) });
+  const seen = [0, 6, 7, 14, 15, 30].map((g) => build(`santé plus notée depuis ${g} j`, body(g)));
+  ok("la note ne passe jamais au vert parce qu'il a cessé de noter", seen.every((v) => v.score.zone !== "vert"), seen.map((v) => v.score.value));
+  eq("deux semaines avec la dernière note connue, puis plus de note", seen.map((v) => v.pillars.sante.value), [40, 40, 40, 40, 40, null]);
+  reads("la phrase du jour le dit d'abord", seen[1].says, "Ta santé n'est plus notée depuis le 18 déc. Je garde ta dernière note (40 %), le temps que tu reprennes : dix secondes ce matin.");
+  reads("le chiffre aussi", seen[1].metrics.sommeil.says, "5 h 30 par nuit, mais plus rien de noté depuis le 18 déc. Je garde ce chiffre deux semaines, pas plus.");
+  reads("après deux semaines", seen[5].says, "Ta santé n'est plus notée : sans elle, je ne peux pas te dire que tout va bien. Note ta nuit, dix secondes suffisent.");
+}
+{
+  // 8. Ce qui tombe une fois par mois y tombe toujours une fois.
+  const firsts = times(15, (i) => addMonths("2027-02-01", -i)), monthlyPay = (day: string, window: "7" | "30" | "90"): Kit => { const l = firsts.filter((d) => d <= day); return { today: day, window, measures: l.map((d) => mes("verse", d, 2000)), invoices: l.map((d) => invoice(`m${d}`, 5000, d, d)), payments: l.map((d) => paid(`m${d}`, 6000, d)), expenses: l.map((d) => cost(2000, addDays(d, 4))).filter((e) => e.paid_on! <= day) }; };
+  for (const window of ["7", "30", "90"] as const) { const all = times(75, (i) => addDays("2026-11-25", i)).map((day) => { const v = buildCockpit(facts(monthlyPay(day, window))); return [v.metrics.verse.pct, v.metrics.encaisse.pct]; }); eq(`payé le 1er de chaque mois, 75 jours de suite, vue ${window}`, [...new Set(all.flat())], [window === "7" ? null : 67]); }
+  const gap = (last: number) => build(`un mois et ${last} jours sans versement`, { measures: [last, last + 30, last + 61, last + 91, last + 122, last + 152].map((n) => mes("verse", D(-n), 2000)) }).metrics.verse;
+  eq("virement en retard de quelques jours : on attend ; ensuite, c'est rouge", [gap(33).pct, gap(36).pct, gap(40).pct], [null, null, 0]);
+  const often = buildCockpit(facts({ window: "7", measures: times(20, (i) => mes("verse", D(-7 * i - 1), i ? 500 : 250)) })); eq("versé chaque semaine : la semaine se juge", often.metrics.verse.pct, 34);
+}
+{
+  // 9. Le hasard ne passe pas pour un lien.
+  let seed = 11; const rnd = () => ((seed = (seed * 1_664_525 + 1_013_904_223) >>> 0) / 2 ** 32), gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(6.283185 * rnd());
+  for (const n of [8, 12, 26]) { let any = 0; for (let t = 0; t < 400; t++) { const health = times(3, () => times(n, () => 7 + gauss() * 0.6)), out = times(2, () => times(n, () => Math.max(0, Math.round(3.5 + gauss() * 1.6)))); if (health.some((x) => out.some((y) => relate(x.map((v, i) => ({ health: v, outcome: y[i] })), 6)))) any++; } ok(`hasard pur, ${n} semaines : moins d'une fois sur douze`, any < 400 / 12, `${any} sur 400`); }
+  let trend = 0; for (let t = 0; t < 400; t++) if (relate(times(26, (i) => ({ health: 6 + (i * 1.2) / 26 + gauss() * 0.3, outcome: Math.max(0, Math.round(2 + (4 * i) / 26 + gauss())) })), 6)?.solid) trend++;
+  ok("l'agence grandit pendant que le sommeil s'améliore : pas de « lien net »", trend <= 8, `${trend} sur 400`);
+  let real = 0; for (let t = 0; t < 400; t++) if (relate(times(20, () => { const h = 7 + gauss() * 0.7; return { health: h, outcome: Math.max(0, Math.round(3.5 + (h - 7) * 2.5 + gauss() * 0.8)) }; }), 6)) real++;
+  ok("un vrai lien se voit toujours", real > 360, `${real} sur 400`);
+}
+{
+  // 10. Jamais un geste déjà fait.
+  const base: Kit = { prospects: times(12, (i) => lead(D(-2 * i))) }, both = [account("C", "courant"), account("L", "epargne")], night = [mes("sommeil", D(0), 7), mes("energie", D(0), 4)];
+  const k = build("comptes et nuit déjà notés", { ...base, measures: night, accounts: both, balances: [bal("C", D(0), 3000), bal("L", D(0), 9000)] });
+  reads("le vrai geste", k.says, "Tes premiers chiffres d'agence sont là. Dis-moi ce que tu dépenses par mois, note encore ta nuit demain : je relierai le reste au fil des jours.");
+  reads("sur la carte Argent aussi", k.pillars.argent.says, "Tes soldes sont là. Dis-moi ce que tu dépenses par mois pour vivre et je te donne une note.");
+  ok("comptes sans solde : le solde, pas les comptes", /Note le solde de tes comptes/.test(build("comptes sans solde", { ...base, accounts: both }).says)); ok("rien encore : les deux premiers gestes", /Ajoute tes comptes, note ta nuit/.test(build("premier jour", base).says));
+}
+{
+  // 11. Un compte Instagram qui arrive ou se tait.
+  const one = times(200, (i) => mes("ig_vues", D(-1 - i), 1000, "@un", "claude")), two = (from: number, count: number, n: number) => times(count, (i) => mes("ig_vues", D(-from - i), n, "@deux", "claude"));
+  const come = build("deuxième compte", { measures: [...one, ...two(1, 5, 20000)] }).metrics.ig_vues; eq("un compte ajouté n'est pas une hausse", [come.value, come.pct], [130000, 67]); reads("et ça se dit", come.says, "130 000 vues. Sans « @deux », suivi depuis peu : 30 000 vues, comme d'habitude.");
+  const mute = build("compte muet", { measures: [...one, ...two(25, 170, 1000)] }).metrics.ig_vues; eq("un compte muet n'est pas une baisse", mute.pct, 67); reads("et ça se dit aussi", mute.says, "« @deux » n'envoie plus rien depuis le 29 nov. Sans lui : 30 000 vues, comme d'habitude.");
+  eq("face à un objectif, un compte muet suspend la note", build("compte muet, objectif", { measures: [...one, ...two(25, 170, 1000)], targets: { ig_vues: 60000 } }).metrics.ig_vues.pct, null);
+}
+{
+  // 12. Soixante euros en retard d'un jour.
+  const invoices = [...times(5, (i) => invoice(`p${i}`, 5000, D(-30 * i - 2), D(-30 * i))), invoice("petit", 50, D(-15), D(-1))], payments = times(5, (i) => paid(`p${i}`, 6000, D(-30 * i - 2))), v = build("petit retard", { invoices, payments });
+  eq("60 € face à 6 000 € payés : 99 %, pas un maillon", [v.metrics.retard.value, v.metrics.retard.zone, v.weak?.key ?? null], [99, "vert", null]);
+  const fresh = build("gros retard d'un jour", { invoices: [invoice("g", 5000, D(-31), D(-1))] }), old = build("gros retard de cinq jours", { invoices: [invoice("g", 5000, D(-35), D(-5))] });
+  eq("un jour de retard ne fait pas un maillon, cinq oui", [fresh.metrics.retard.zone, fresh.weak, old.weak?.key], ["rouge", null, "retard"]);
+}
+{
+  // 16. Les phrases ne disent pas plus que ce qu'on sait.
+  const low = build("petits objectifs", { targets: { liberte: 1, treso: 1 }, expenses: [cost(3000, "2026-10-01"), cost(3000, "2026-11-05")], accounts: [account("C", "courant"), account("P", "pro")], balances: [bal("C", D(0), 2100), bal("P", D(0), 3000)], prefs: { monthly_spend: 2000 } });
+  reads("un mois d'avance n'est pas « par choix »", low.metrics.liberte.says, "Tu tiendrais 1 mois sans rentrée d'argent. Ton objectif de 1 mois est tenu."); reads("ni « sans urgence »", low.metrics.treso.says, "L'agence tiendrait 1 mois sans rien encaisser. Ton objectif de 1 mois est tenu.");
+  const p = times(3, () => lead(D(-3))), evening = build("20 h, journée finie", { now: at(today, 19), prospects: p, appointments: p.map((x) => rdv(x, today)), measures: [mes("sommeil", today, 5)] });
+  reads("trois rendez-vous déjà tenus ne sont plus à venir", evening.says, "Nuit courte (5 h), et tes rendez-vous du jour sont derrière toi : tu peux souffler."); eq("le décompte du jour reste entier", evening.day.appointments, 3);
+  const loss = build("agence en perte, rien versé", { invoices: [invoice("F", 100, D(-12), D(5))], payments: [paid("F", 120, D(-10))], expenses: [cost(3000, D(-5))], measures: [40, 70, 100].map((x) => mes("verse", D(-x), 1500)) }).metrics.verse.says;
+  ok("l'agence en perte ne « tourne » pas", /dépense plus qu'elle n'encaisse/.test(loss), loss);
+  ok("2 sur 5 se dit pareil partout", /tu te sens à plat/.test(plain(build("énergie basse", { measures: times(5, (i) => mes("energie", D(-i), 2)) }).metrics.energie.says)));
+}
+{
+  // La frise : chaque étape en un pourcentage, et le levier vise d'abord ce que tu as déjà fait.
+  const sales = mix(...steady, flow(0, 15, 9, 6, 2, 1500)), v = build("frise", sales);
+  eq("étapes : 50 ; (80 + 56 + 2×89 + 2×50) / 6 = 69 ; rien", v.stages, { attirer: { pct: 50, zone: "orange", known: 1 }, vendre: { pct: 69, zone: "vert", known: 4 }, encaisser: { pct: null, zone: null, known: 0 }, toi: { pct: null, zone: null, known: 0 } });
+  const far = build("objectif lointain", { ...sales, targets: { leads: 40 } });
+  eq("levier : 15 → 20 leads (déjà faits), pas 40", [far.weak?.key, far.weak?.lever?.to, far.weak?.lever?.signed], ["leads", 20, 1200]); ok("et la phrase le dit", plain(far.weak?.lever?.says).startsWith("Revenir à ton niveau habituel (20 leads)"), far.weak?.lever?.says);
+  const above = build("au-dessus de d'habitude, sous l'objectif", { ...mix(...steady, flow(0, 22, 11, 9, 3, 2000)), targets: { leads: 40 } });
+  eq("déjà mieux que d'habitude : l'objectif", [above.weak?.key, above.weak?.lever?.to], ["leads", 40]); ok("et la phrase le dit aussi", plain(above.weak?.lever?.says).startsWith("Atteindre ton objectif (40 leads)"), above.weak?.lever?.says);
 }
 
 /* ─── Volume : des années d'activité, sans attendre ────────────────────── */
@@ -447,11 +574,11 @@ async function demo() {
   ok("démo : il y a de quoi comparer", prospects.length > 30 && ledger.receipts.length > 3 && !!DEMO_IDS.ibra);
   for (const window of ["7", "30", "90"] as const) {
     const f: CockpitFacts = { today: day, now: now.toISOString(), window, settings: { targets: {}, prefs: DEFAULT_COCKPIT_PREFS }, personal: { ok: true, data: { measures: [], accounts: [], balances: [], read: null, connections: [] } }, marketing: { ok: true, data: { prospects, appointments, stages: data.stages, insights: [] } }, finance: { ok: true, data: { ledger, expenses, sales, prefs: settings.prefs } } };
-    const v = sound(`démo ${window} jours`, buildCockpit(f)), r = span(day, Number(window)), t = instants(r), k = buildKpi({ prospects, appointments, tasks: [], entries: [], members: [], stages: data.stages, ...t, now: f.now }).closing, fu = buildFunnel({ prospects, appointments, stages: data.stages, ...t, by: "landing_page" }).total, c = cashResult(ledger, expenses, r, settings.prefs), o = outstanding(ledger);
-    eq(`démo ${window} : présence et closing de Marketing › KPI`, [v.metrics.taux_presence.value, v.metrics.taux_closing.value], [k.showRate, k.closeRate]);
+    const v = sound(`démo ${window} jours`, buildCockpit(f)), r = window === "7" ? span(day, 7) : monthly(day, Number(window) / 30), t = rolling(f.now, Number(window)), k = buildKpi({ prospects, appointments, tasks: [], entries: [], members: [], stages: data.stages, ...t, now: f.now }).closing, fu = buildFunnel({ prospects, appointments, stages: data.stages, ...t, by: "landing_page" }).total, c = cashResult(ledger, expenses, r, settings.prefs), o = outstanding(ledger);
+    eq(`démo ${window} : présence et closing de Marketing › KPI, au même instant`, [v.metrics.taux_presence.value, v.metrics.taux_closing.value], [k.showRate, k.closeRate]);
     const p = v.metrics.taux_presence.counts!; eq(`démo ${window} : le décompte redonne le même taux`, [p.of ? Math.round((p.n / p.of) * 1000) / 10 : null, p.of - p.n], [k.showRate, k.noShow]);
     eq(`démo ${window} : leads et rendez-vous de l'entonnoir`, [v.metrics.leads.value, v.metrics.taux_rdv.counts], [fu.leads, { n: fu.booked, of: fu.leads }]);
-    eq(`démo ${window} : encaissé HT, résultat et retards de Finance`, [v.metrics.encaisse.value, v.metrics.marge.value, v.metrics.retard.value], [collected(ledger, r).ht, c.collectedHt ? Math.round((c.result / c.collectedHt) * 1000) / 10 : null, Math.round(((o.due - o.late) / o.due) * 1000) / 10]);
+    eq(`démo ${window} : encaissé HT, résultat et retards de Finance`, [v.metrics.encaisse.value, v.metrics.marge.value, v.metrics.retard.value], [collected(ledger, r).ht, c.collectedHt ? Math.round((c.result / c.collectedHt) * 1000) / 10 : null, (({ ttc }) => Math.round(((ttc + o.due - o.late) / (ttc + o.due)) * 1000) / 10)(collected(ledger, monthly(day, 1)))]);
     const from = t.from, won = prospects.filter((x) => (x.stage_changed_at ?? "") >= from && x.outcome === "signe").reduce((a, x) => a + (x.signed_amount ?? 0), 0);
     eq(`démo ${window} : signé, au dernier changement d'étape, comme l'accueil de Marketing`, v.metrics.signe.value, won);
   }
@@ -479,7 +606,7 @@ function review() {
 
 /* ─── Les liens mènent à des pages qui existent, et qui ne renvoient pas ailleurs ── */
 {
-  const groups: Record<string, string> = { marketing: "(marketing)", finance: "(finance)" }, hrefs = new Set([...METRIC_KEYS.map((k) => HREF[k]), ...Object.values(ACT), ...every.length ? METRIC_KEYS.flatMap((k) => (["absent", "vide", "solde", "depenses", "budget", "compte", "montant", "une", "resultats", "maj"] as Gap[]).map((g) => missingFor(k, g, true)!.href)) : []]);
+  const groups: Record<string, string> = { marketing: "(marketing)", finance: "(finance)" }, hrefs = new Set([...METRIC_KEYS.map((k) => HREF[k]), ...Object.values(ACT), ...every.length ? METRIC_KEYS.flatMap((k) => (["absent", "vide", "solde", "depenses", "budget", "compte", "montant", "une", "resultats", "maj", "dette"] as Gap[]).map((g) => missingFor(k, g, true)!.href)) : []]);
   for (const h of hrefs) { const path = h.split(/[?#]/)[0], app = path.split("/")[1]; if (app === "cockpit") { ok(`lien ${h}`, ["/cockpit", "/cockpit/argent", "/cockpit/objectifs", "/cockpit/connexions"].includes(path)); continue; } const file = `src/app/${groups[app]}${path}/page.tsx`; ok(`lien ${h}`, existsSync(file) && !/export default function Page\(\) \{ redirect\(/.test(readFileSync(file, "utf8")), file); }
 }
 

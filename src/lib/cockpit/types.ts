@@ -137,6 +137,8 @@ export interface Metric {
   source: { label: string; href: string | null; at: string | null };
   /** Rien à afficher : ce qui manque, et le geste qui règle le problème. */
   missing: { text: string; label: string; href: string } | null;
+  /** Santé : plus rien de noté cette semaine, la valeur est celle de la dernière semaine connue (dernier jour noté). */
+  asOf?: string | null;
   /** Compte-t-il dans le score de son pilier ? (réglage « ne pas compter ») */
   counted: boolean;
 }
@@ -164,6 +166,8 @@ export interface SourceState { key: "marketing" | "finance" | "instagram" | "pub
 export interface CockpitView {
   today: string; window: WindowKey;
   score: Score; pillars: Record<Pillar, Score>;
+  /** Chaque étape de la chaîne en un pourcentage : moyenne pondérée de ses chiffres jugés. null : rien à juger encore. */
+  stages?: Record<StageKey, { pct: number | null; zone: Zone | null; known: number }>;
   /** La phrase du jour, calculée. `read` : celle de Claude, si elle date d'aujourd'hui ou d'hier. */
   says: string; read: DailyRead | null;
   weak: WeakLink | null;

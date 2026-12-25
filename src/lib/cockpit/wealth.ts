@@ -35,24 +35,26 @@ export const net = (b: Books, day: string) => total(b, day, PERSO);
 export const liquid = (b: Books, day: string) => total(b, day, (k) => LIQUID.includes(k));
 export const cash = (b: Books, day: string) => total(b, day, (k) => k === "pro");
 
-export interface Gain { value: number | null; /** Comptes ajoutés pendant la période : pas comptés. */ added: string[]; /** Soldes connus au début, mais aucun mis à jour depuis. */ stale: boolean }
+export interface Gain { value: number | null; /** Comptes ajoutés pendant la période : pas comptés. */ added: string[]; /** Dettes ajoutées pendant la période : on ne sait plus dire ce qui est gagné et ce qui est emprunté. */ owed: string[]; /** Soldes connus au début, mais aucun mis à jour depuis. */ stale: boolean }
 /**
  * Ce que la fortune a pris sur une période, sur les seuls comptes qui avaient déjà un solde au début : ajouter un vieux livret
- * n'est pas gagner. Un compte fermé en route finit à zéro (son argent est parti ailleurs, où il se compte).
+ * n'est pas gagner. Un compte fermé en route finit à zéro (son argent est parti ailleurs, où il se compte). Une dette ajoutée en
+ * route peut être un prêt reçu (l'argent est sur un compte, il n'est pas gagné) ou une vieille dette enfin notée : dans le doute,
+ * la valeur reste inconnue.
  */
 export function gain(b: Books, r: Range): Gain {
-  let sum = 0, known = 0, fresh = false; const added: string[] = [];
+  let sum = 0, known = 0, fresh = false; const added: string[] = [], owed: string[] = [], eve = addDays(r.from, -1);
   for (const a of b.accounts) {
-    if (a.kind === "pro" || !openOn(a, r.from)) continue;
-    const end = b.last(a, r.to), before = b.last(a, addDays(r.from, -1)), opening = b.last(a, r.from), start = before ?? opening;
+    if (a.kind === "pro" || !openOn(a, eve)) continue;
+    const end = b.last(a, r.to), before = b.last(a, eve), opening = b.last(a, r.from), start = before ?? opening;
     if (!end) continue;
-    if (!start) { if (openOn(a, r.to)) added.push(a.name); continue; }
+    if (!start) { if (openOn(a, r.to)) (a.kind === "dette" ? owed : added).push(a.name); continue; }
     known++;
     const open = openOn(a, r.to);
     if (!open || end.day > start.day) fresh = true;
     sum += signOf(a.kind) * ((open ? cents(end.amount) : 0) - cents(start.amount));
   }
-  return { value: known && fresh ? sum / 100 || 0 : null, added, stale: known > 0 && !fresh };
+  return { value: known && fresh && !owed.length ? sum / 100 || 0 : null, added, owed: known ? owed : [], stale: known > 0 && !fresh };
 }
 
 /** `byKind` : ce que tu possèdes, par type. Les dettes sont à part (`debts`). `accounts` : tous les comptes, l'agence et les fermés compris. */

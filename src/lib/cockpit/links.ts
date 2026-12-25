@@ -1,13 +1,14 @@
 /**
  * Ce qui va ensemble : la santé d'une semaine et l'agence de la même semaine. Une observation sur tes propres semaines,
  * jamais une preuve. Corrélation de rang (Spearman) : elle ne suppose rien sur la forme du lien et une semaine folle n'y pèse
- * pas plus qu'une autre.
+ * pas plus qu'une autre. Deux choses qui montent ensemble au fil des mois (l'agence grandit, le sommeil s'améliore) ne sont pas
+ * liées pour autant : la part du temps qui passe est retirée avant de conclure. Et rien ne s'affiche que le hasard expliquerait.
  */
 import type { Range } from "@/lib/finance/calc";
 import { cents } from "@/lib/data/money";
 import { median, round } from "./grade";
 import type { MarketingSource, Series } from "./sources";
-import { fullWeeks } from "./time";
+import { fullWeeks, instants } from "./time";
 import type { HealthLink, MeasureKey } from "./types";
 import { eur, hm, inWords, one, pc, whole } from "./words";
 
@@ -26,9 +27,15 @@ export function spearman(x: readonly number[], y: readonly number[]): number | n
   for (let i = 0; i < n; i++) { ab += (a[i] - m) * (b[i] - m); aa += (a[i] - m) ** 2; bb += (b[i] - m) ** 2; }
   return n > 2 && aa > 0 && bb > 0 ? Math.min(1, Math.max(-1, ab / Math.sqrt(aa * bb))) : null;
 }
-/** Chances d'obtenir au moins une telle corrélation par hasard (test bilatéral, loi de Student à n − 2 degrés). */
-export function chance(rho: number, n: number): number {
-  const df = n - 2; if (df <= 0) return 1;
+/** La même, une fois retiré ce que le temps qui passe explique (corrélation partielle, `x` et `y` dans l'ordre des semaines). */
+export function steady(x: readonly number[], y: readonly number[]): number | null {
+  const t = x.map((_, i) => i), xy = spearman(x, y), xt = spearman(x, t), yt = spearman(y, t); if (xy === null || xt === null || yt === null) return null;
+  const rest = Math.sqrt((1 - xt * xt) * (1 - yt * yt));
+  return rest < 1e-9 ? 0 : Math.min(1, Math.max(-1, (xy - xt * yt) / rest));
+}
+/** Chances d'obtenir au moins une telle corrélation par hasard (test bilatéral, loi de Student à n − 2 degrés, un de moins par variable retirée). */
+export function chance(rho: number, n: number, removed = 0): number {
+  const df = n - 2 - removed; if (df <= 0) return 1;
   if (Math.abs(rho) >= 1) return 0;
   // P(|T| > t) = I(df / (df + t²) ; df/2, 1/2), et df / (df + t²) vaut ici 1 − rho².
   return beta(1 - rho * rho, df / 2, 0.5);
@@ -59,16 +66,19 @@ function logGamma(z: number): number {
 }
 
 export interface Week { health: number; outcome: number }
-/** Un lien entre deux séries de semaines, ou null. `tries` : nombre de liens essayés (plus on cherche, plus le hasard trouve). */
+/** Au-delà, une fois divisé par le nombre d'essais, c'est peut-être le hasard : on se tait. En dessous de `solid` : un lien net. */
+export const CHANCE = { shown: 0.05, solid: 0.01 } as const;
+/** Un lien entre deux séries de semaines (dans l'ordre), ou null. `tries` : nombre de liens essayés (plus on cherche, plus le hasard trouve). */
 export function relate(weeks: readonly Week[], tries: number): Pick<HealthLink, "weeks" | "strength" | "solid" | "high" | "low"> & { above: number } | null {
   if (weeks.length < LINK_WEEKS.needed) return null;
-  const rho = spearman(weeks.map((w) => w.health), weeks.map((w) => w.outcome)); if (rho === null || Math.abs(rho) < 0.5) return null;
+  const a = weeks.map((w) => w.health), b = weeks.map((w) => w.outcome), rho = spearman(a, b), own = steady(a, b); if (rho === null || own === null || Math.abs(rho) < 0.5 || Math.sign(own) !== Math.sign(rho)) return null;
+  const luck = Math.max(chance(rho, weeks.length), chance(own, weeks.length, 1)) * tries; if (luck >= CHANCE.shown) return null;
   // Moitié haute : au-dessus de la semaine du milieu. Les autres : le reste, pour que la phrase dise vrai de chaque semaine.
   const above = median(weeks.map((w) => w.health))!, top = weeks.filter((w) => w.health > above), rest = weeks.filter((w) => w.health <= above);
   if (top.length < 3 || rest.length < 3) return null;
   const avg = (l: readonly Week[], k: keyof Week) => l.reduce((a, w) => a + w[k], 0) / l.length, h = avg(top, "outcome"), l = avg(rest, "outcome");
   if (Math.max(h, l) < 1.2 * Math.min(h, l) || h === l || Math.sign(h - l) !== Math.sign(rho)) return null;
-  return { weeks: weeks.length, strength: round(rho), solid: chance(rho, weeks.length) * tries < 0.01, above, high: { health: round(avg(top, "health")), outcome: round(h) }, low: { health: round(avg(rest, "health")), outcome: round(l) } };
+  return { weeks: weeks.length, strength: round(rho), solid: luck < CHANCE.solid, above, high: { health: round(avg(top, "health")), outcome: round(h) }, low: { health: round(avg(rest, "health")), outcome: round(l) } };
 }
 
 const WHEN: Partial<Record<MeasureKey, (n: number) => string>> = {
@@ -85,7 +95,7 @@ export function healthLinks(measure: ((key: MeasureKey) => Series) | null, marke
   const pairs = (key: MeasureKey) => weeks.flatMap((r) => { const health = average(key, r); return health === null ? [] : [{ r, health }]; });
   const body = (pairs("recuperation").length ? "recuperation" : "energie") as MeasureKey, moves = (pairs("activite").length ? "activite" : "pas") as MeasureKey, keys: MeasureKey[] = ["sommeil", body, moves], ready = keys.map((key) => ({ key, rows: pairs(key) }));
   const count = Math.max(0, ...ready.map((x) => x.rows.length)), best = ready.reduce((a, x) => (x.rows.length > a.rows.length ? x : a)), outcomes = {
-    rdv: (r: Range) => marketing.closing(r).held, signe: (r: Range) => marketing.dealsIn(r).reduce((a, d) => a + cents(d.amount ?? 0), 0) / 100,
+    rdv: (r: Range) => marketing.closing(instants(r)).held, signe: (r: Range) => marketing.dealsIn(instants(r)).reduce((a, d) => a + cents(d.amount ?? 0), 0) / 100,
   };
   const tests = ready.filter((x) => x.rows.length >= needed).flatMap(({ key, rows }) => (Object.keys(outcomes) as (keyof typeof outcomes)[]).map((outcome) => ({ key, outcome, weeks: rows.map(({ r, health }) => ({ health, outcome: outcomes[outcome](r) })) })));
   if (!tests.length) {
@@ -97,6 +107,7 @@ export function healthLinks(measure: ((key: MeasureKey) => Series) | null, marke
     const { above, ...link } = x, value = (n: number) => (outcome === "rdv" ? one(n) : eur(Math.round(n))), what = outcome === "rdv" ? `rendez-vous tenu${link.high.outcome >= 2 ? "s" : ""} en moyenne` : "signés en moyenne";
     return [{ health: key, outcome, ...link, says: `Tes semaines ${WHEN[key]!(above)} : ${value(link.high.outcome)}${outcome === "rdv" ? "\u00a0" : " "}${what}, contre ${value(link.low.outcome)} les autres. ${link.solid ? "Un lien, pas une preuve." : "Une piste, pas une preuve."}` }];
   }).sort((a, b) => Number(b.solid) - Number(a.solid) || Math.abs(b.strength) - Math.abs(a.strength)).slice(0, 3);
-  const says = found.length ? (found.length >= 2 ? `Sur ${count} semaines, ${inWords(found.length)} choses bougent ensemble. Un lien, pas une preuve.` : `Sur ${count} semaines, une chose ressort. Un lien, pas une preuve.`) : `Sur ${count} semaines, rien de net entre ta santé et tes ventes. Je continue de regarder.`;
+  const proof = found.some((x) => x.solid) ? "Un lien, pas une preuve." : "Une piste, pas une preuve.";
+  const says = found.length ? (found.length >= 2 ? `Sur ${count} semaines, ${inWords(found.length)} choses ressortent. ${proof}` : `Sur ${count} semaines, une chose ressort. ${proof}`) : `Sur ${count} semaines, rien de net entre ta santé et tes ventes. Je continue de regarder.`;
   return { found, weeks: count, needed, says };
 }

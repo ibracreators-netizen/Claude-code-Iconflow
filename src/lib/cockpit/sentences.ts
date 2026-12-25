@@ -12,13 +12,14 @@ import { cap, eur, hm, inWords, join, lacking, months, one, pc, pl, s, stops, wh
 export interface Around {
   /** Jours médians : du lead à la signature, de la signature à l'argent. */
   sign: number | null; cash: number | null;
-  leads: number | null; spend: number | null;
+  /** Leads et dépense sur les mêmes jours ; `since` : premier jour de dépense connu, s'il tombe en cours de période. */
+  leads: number | null; spend: number | null; since: string | null;
   deals: number; noAmount: number; toBill: number; signedEver: number; payments: number;
   pending: number; upcoming: number; absent: number;
   due: number; late: number; result: number | null;
   burn: number | null; held: number | null;
   liquid: number | null; monthly: number | null; debts: number;
-  added: string[]; month: number; transfers: number;
+  added: string[]; owed: string[]; transfers: number;
   subscribers: number | null; accounts: number; lastSeen: string | null;
 }
 export interface Said { x: Raw; ref: number | null; basis: Basis | null; zone: Zone | null; pct: number | null; around: Around; noted: number }
@@ -38,10 +39,23 @@ function gapTo(d: Said, show: Show, scaled = true): string {
   return v > r ? `${show(v - r)} de plus que d'habitude` : `${show(r - v)} de moins que d'habitude`;
 }
 /** « contre 42 % d'habitude » ou « pour un objectif de 50 % ». */
-const against = (d: Said, show: Show) => (d.basis === "objectif" ? `pour un objectif de ${show(d.ref!)}` : `contre ${d.ref! > 0 ? show(d.ref!) : "rien"} d'habitude`);
+const against = (d: Said, show: Show) => (d.basis === "objectif" ? `pour un objectif de ${show(d.ref!)}` : d.ref! < 0 ? `contre ${show(-d.ref!)} de baisse d'habitude` : d.ref === 0 ? "comme les périodes d'avant" : `contre ${show(d.ref!)} d'habitude`);
 /** Une fois dit en mois, l'objectif est atteint. */
 const reached = (d: Said) => d.x.value! >= d.ref! || months(d.x.value!) === months(d.ref!);
 const barely = (d: Said, show: Show) => d.basis === "normale" && same(d, show);
+/** Sous ce niveau, « tu tiens » ne veut pas encore dire « tu choisis » : six mois pour toi, trois pour l'agence. */
+const FREE = { toi: 6, agence: 3 } as const;
+/** Énergie de 2 sur 5 ou moins : à plat, partout où l'on en parle. */
+export const FLAT = 2;
+const names = (list: string[]) => (list.length > 2 ? `${list.length}\u00a0comptes` : join(list.map((n) => (n.trim() ? `« ${n.length > 22 ? `${n.slice(0, 21)}…` : n} »` : "un compte sans nom"))));
+/** Les vues, quand un compte vient d'arriver ou se tait : la comparaison se fait sans lui, et ça se dit. */
+function uneven(d: Said): string | null {
+  const { silent, fresh, judged } = d.x; if (d.basis !== "normale" || judged === null || (!silent.length && !fresh.length)) return null;
+  const same = { ...d, x: { ...d.x, value: judged } }, rest = `${pl(judged, "vue")}, ${gapTo(same, whole)}`;
+  return silent.length ? `${cap(names(silent.map((x) => x.name)))} ${silent.length >= 2 ? "n'envoient" : "n'envoie"} plus rien depuis le ${shortDay(silent.map((x) => x.day).sort().at(-1)!)}. Sans ${silent.length >= 2 ? "eux" : "lui"} : ${rest}.` : `${pl(d.x.value!, "vue")}. Sans ${names(fresh)}, suivi${s(fresh.length)} depuis peu : ${rest}.`;
+}
+/** Un mois sans rien, mais le dernier argent est tout récent. */
+const soon = (d: Said, what: string) => `${what} depuis le ${shortDay(d.x.lastDay!)}. C'est peut-être une question de jours : j'attends un peu avant de juger.`;
 const days = (n: number) => pl(Math.max(1, n), "jour");
 
 /** Les cas communs, dans l'ordre : rien à montrer, trop peu, pas de repère, puis la couleur. */
@@ -54,11 +68,11 @@ interface Lines {
 const LINES: Record<MetricKey, Lines> = {
   ig_vues: {
     gap: { panne: "Les relevés Instagram ne se lisent pas pour le moment.", absent: "Instagram n'est pas encore relié. C'est pourtant là que tout commence.", vide: (d) => `Pas de vues relevées ${inDays(d)} : le dernier relevé date du ${shortDay(d.around.lastSeen!)}.` },
-    weak: (d) => `${pl(d.x.value!, "vue")}, mais plus de relevé depuis le ${shortDay(d.around.lastSeen!)}. Trop ancien pour juger.`,
+    weak: (d) => d.x.weak === "muet" ? `${pl(d.x.value!, "vue")}, mais ${names(d.x.silent.map((x) => x.name))} ${d.x.silent.length >= 2 ? "n'envoient" : "n'envoie"} plus rien. Trop incomplet pour juger.` : `${pl(d.x.value!, "vue")}, mais plus de relevé depuis le ${shortDay(d.around.lastSeen!)}. Trop ancien pour juger.`,
     bare: (d) => (d.x.value ? `${pl(d.x.value, "vue")} ${inDays(d)}. C'est ton point de départ, je comparerai à la prochaine période.` : `Aucune vue relevée ${inDays(d)}.`),
-    vert: (d) => `${pl(d.x.value!, "vue")}, ${gapTo(d, whole)}. ${d.basis === "normale" && !same(d, whole) ? "Plus de monde te découvre." : "Le haut de la chaîne est nourri."}`,
-    orange: (d) => (barely(d, whole) ? `${pl(d.x.value!, "vue")}, à peine moins que d'habitude.` : `${pl(d.x.value!, "vue")}, ${gapTo(d, whole)}. Moins de monde te découvre, et les leads le sentiront.`),
-    rouge: (d) => `${pl(d.x.value!, "vue")}, ${against(d, whole)}. Peu de gens te voient : les leads risquent de suivre.`,
+    vert: (d) => uneven(d) ?? `${pl(d.x.value!, "vue")}, ${gapTo(d, whole)}. ${d.basis === "normale" && !same(d, whole) ? "Plus de monde te découvre." : "Le haut de la chaîne est nourri."}`,
+    orange: (d) => uneven(d) ?? (barely(d, whole) ? `${pl(d.x.value!, "vue")}, à peine moins que d'habitude.` : `${pl(d.x.value!, "vue")}, ${gapTo(d, whole)}. Moins de monde te découvre, et les leads le sentiront.`),
+    rouge: (d) => uneven(d) ?? `${d.x.value ? pl(d.x.value, "vue") : `Aucune vue ${inDays(d)}`}, ${against(d, whole)}. Peu de gens te voient : les leads risquent de suivre.`,
   },
   ig_abonnes: {
     gap: { panne: "Tes abonnés ne se lisent pas pour le moment.", absent: "Relie Instagram et tu verras ici ta communauté grandir." },
@@ -67,19 +81,19 @@ const LINES: Record<MetricKey, Lines> = {
   },
   pub_depense: {
     gap: { panne: "La dépense publicitaire ne se lit pas pour le moment.", absent: "Relie ta publicité et je te dirai ce que chaque lead te coûte.", vide: (d) => `Aucune dépense de pub relevée ${inDays(d)}. La dernière date du ${shortDay(d.around.lastSeen!)}.` },
-    bare: (d) => { const n = d.around.leads; return !d.x.value ? `Pas un euro de pub ${inDays(d)} : tes leads viennent d'ailleurs.` : n === null ? `${eur(d.x.value)} de pub ${inDays(d)}.` : n === 0 ? `${eur(d.x.value)} de pub ${inDays(d)}, et aucun lead pour l'instant.` : `${eur(d.x.value)} de pub ${inDays(d)}. Sur la même période, ${leadsOf(n)} ${n >= 2 ? "sont arrivés" : "est arrivé"}.`; },
+    bare: (d) => { const n = d.around.leads, when = d.around.since ? `depuis le ${shortDay(d.around.since)}` : inDays(d); return !d.x.value ? `Pas un euro de pub ${when} : tes leads viennent d'ailleurs.` : n === null ? `${eur(d.x.value)} de pub ${when}.` : n === 0 ? `${eur(d.x.value)} de pub ${when}, et aucun lead pour l'instant.` : `${eur(d.x.value)} de pub ${when}. Sur les mêmes jours, ${leadsOf(n)} ${n >= 2 ? "sont arrivés" : "est arrivé"}.`; },
     vert: () => "", orange: () => "", rouge: () => "",
   },
   leads: {
     gap: { panne: "Marketing ne répond pas : impossible de compter tes leads pour l'instant.", absent: "Pas encore de prospect dans Marketing. Le premier arrivé allumera toute la chaîne." },
-    bare: (d) => (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}. ${d.x.usual === null ? "Encore un peu de recul et je saurai te dire si c'est bien." : "C'est nouveau, continue de regarder."}` : `Aucun lead ${inDays(d)}${d.x.usual === 0 ? ", comme les périodes d'avant" : ""}. Sans eux, la suite de la chaîne s'arrête.`),
+    bare: (d) => (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}. ${d.x.usual === null ? "Encore un peu de recul et je saurai te dire si c'est bien." : "C'est nouveau, continue de regarder."}` : `Aucun lead ${inDays(d)}. Sans eux, la suite de la chaîne s'arrête.`),
     vert: (d) => `${leadsOf(d.x.value!)} ${inDays(d)}, ${gapTo(d, whole, false)}. ${d.basis === "normale" && same(d, whole) ? "La chaîne est bien nourrie." : "De quoi remplir ton agenda."}`,
     orange: (d) => `${leadsOf(d.x.value!)}, ${gapTo(d, whole)}.${barely(d, whole) ? "" : d.around.sign ? ` Moins de leads aujourd'hui, c'est moins de ventes dans ${days(d.around.sign)}.` : " Moins de leads aujourd'hui, c'est moins de rendez-vous demain."}`,
     rouge: (d) => (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}, ${against(d, whole)}. ${d.around.sign ? `Tes ventes dans ${days(d.around.sign)} se jouent ici.` : "C'est ici que se jouent tes prochaines ventes."}` : `Aucun lead ${inDays(d)}, ${against(d, whole)}. Sans leads, l'agenda va se vider.`),
   },
   cout_lead: {
     gap: { panne: "Marketing ne répond pas : le coût par lead reviendra avec lui.", absent: "Sans budget pub relié, je ne peux pas te dire ce que coûte un lead.", vide: (d) => `Pas de dépense de pub relevée ${inDays(d)}, donc pas de coût par lead.`, resultats: (d) => `${eur(d.around.spend!)} de pub ${inDays(d)} et aucun lead arrivé. À regarder avant de dépenser plus.` },
-    weak: (d) => `Autour de ${eur(d.x.value!)} le lead, mais plus de dépense relevée depuis le ${shortDay(d.around.lastSeen!)}. Trop ancien pour juger.`,
+    weak: (d) => d.x.weak === "court" ? `Autour de ${eur(d.x.value!)} le lead, sur quelques jours de pub seulement${d.around.since ? ` (depuis le ${shortDay(d.around.since)})` : ""}. Il me faut une semaine pour juger.` : `Autour de ${eur(d.x.value!)} le lead, mais plus de dépense relevée depuis le ${shortDay(d.around.lastSeen!)}. Trop ancien pour juger.`,
     bare: (d) => `Un lead te coûte ${eur(d.x.value!)}. Fixe le prix à ne pas dépasser et je te dirai si c'est bon.`,
     vert: (d) => `Un lead te coûte ${eur(d.x.value!)}, ${d.basis === "objectif" ? (d.x.value! <= d.ref! ? `sous ton plafond de ${eur(d.ref!)}. Ta pub fait son travail.` : `juste au-dessus de ton plafond de ${eur(d.ref!)}.`) : same(d, eur) ? "comme d'habitude. Ton budget travaille normalement." : `contre ${eur(d.ref!)} d'habitude : le même budget t'amène plus de monde.`}`,
     orange: (d) => `Un lead te coûte ${eur(d.x.value!)}, ${d.basis === "objectif" ? `au-dessus de ton plafond de ${eur(d.ref!)}` : barely(d, eur) ? "à peine plus que d'habitude" : `contre ${eur(d.ref!)} d'habitude`}.${barely(d, eur) ? "" : " Le même budget t'amène moins de monde."}`,
@@ -88,7 +102,7 @@ const LINES: Record<MetricKey, Lines> = {
   taux_rdv: {
     gap: { panne: "Marketing ne répond pas : la prise de rendez-vous reviendra avec lui.", absent: "Dès ton premier prospect, je te dirai combien prennent rendez-vous.", vide: (d) => `Aucun lead arrivé ${inDays(d)} : personne à qui proposer un rendez-vous.` },
     weak: (d) => `${booked(d)}. C'est trop peu pour juger.`,
-    bare: (d) => `${booked(d)}. Bon ou pas ? Encore une période et je pourrai comparer.`,
+    bare: (d) => (d.x.usual === 0 ? `${booked(d)}. C'est courant sur ${d.x.days}\u00a0jours : regarde plutôt sur 30.` : `${booked(d)}. Bon ou pas ? Encore une période et je pourrai comparer.`),
     vert: (d) => `${booked(d)}, ${rateGap(d)}. Tes leads passent bien à l'étape suivante.`,
     orange: (d) => `${booked(d)}, ${rateGap(d)}.${barely(d, pc) ? "" : " Ceux qui restent attendent peut-être juste un appel."}`,
     rouge: (d) => `${booked(d)}, ${rateGap(d)}. Sans rendez-vous, un bon lead refroidit vite.`,
@@ -104,13 +118,14 @@ const LINES: Record<MetricKey, Lines> = {
   taux_closing: {
     gap: { panne: "Marketing ne répond pas : ton closing reviendra avec lui.", absent: "Ton closing apparaîtra après tes premiers appels.", vide: (d) => waiting(d, "ton closing") ?? `Aucun appel tenu ${inDays(d)} : rien à signer, donc rien à mesurer.` },
     weak: (d) => `${closed(d)}. C'est trop peu d'appels pour juger.`,
-    bare: (d) => `${closed(d)}. Encore une période d'appels et je saurai si c'est ton niveau.`,
+    bare: (d) => (d.x.usual === 0 ? `${closed(d)}. D'habitude non plus en ${d.x.days}\u00a0jours : une signature prend plus de temps.` : `${closed(d)}. Encore une période d'appels et je saurai si c'est ton niveau.`),
     vert: (d) => `${closed(d)}, ${rateGap(d)}. Tes appels se transforment en argent.`,
     orange: (d) => `${closed(d)}, ${rateGap(d)}.${barely(d, pc) ? "" : " Le même nombre d'appels te rapporte moins."}`,
     rouge: (d) => `${closed(d)}, ${rateGap(d)}. C'est entre l'appel et la signature que l'argent se perd.`,
   },
   signe: {
     gap: { panne: "Marketing ne répond pas : tes ventes signées reviendront avec lui.", absent: "Ta première vente signée dans Marketing s'affichera ici.", montant: (d) => (d.around.deals >= 2 ? `${cap(inWords(d.around.deals))} ventes signées, mais aucun montant saisi. Ajoute-les : la suite en dépend.` : "Une vente signée, mais son montant n'est pas saisi. Ajoute-le : la suite en dépend.") },
+    weak: (d) => `${d.x.value ? `${eur(d.x.value)} signés` : "Rien de signé"} ces 7\u00a0jours, ${eur(d.x.month)} sur le mois. Tes ventes ne tombent pas chaque semaine : regarde sur 30\u00a0jours.`,
     bare: (d) => (d.x.value ? `${eur(d.x.value)} signés ${inDays(d)}. Prochaine étape : ${d.around.toBill ? "la facture" : "l'encaissement"}.` : `Rien de signé ${inDays(d)}${d.around.upcoming ? `, mais ${pl(d.around.upcoming, "rendez-vous", "rendez-vous")} ${d.around.upcoming >= 2 ? "arrivent" : "arrive"}` : ""}.`),
     vert: (d) => `${eur(d.x.value!)} signés, ${gapTo(d, eur)}.${d.around.cash ? ` L'argent suit en général ${days(d.around.cash)} après.` : " De quoi encaisser bientôt."}`,
     orange: (d) => `${eur(d.x.value!)} signés, ${gapTo(d, eur)}.${barely(d, eur) ? "" : d.around.cash ? ` Tu le sentiras sur le compte dans ${days(d.around.cash)}.` : " Les encaissements suivront la même pente."}`,
@@ -118,6 +133,7 @@ const LINES: Record<MetricKey, Lines> = {
   },
   encaisse: {
     gap: { panne: "Finance ne répond pas : l'encaissé reviendra avec elle.", absent: (d) => (d.around.signedEver >= 2 ? `Aucune facture dans Finance. Tes ${inWords(d.around.signedEver)} ventes signées attendent la leur pour devenir de l'argent.` : d.around.signedEver ? "Aucune facture dans Finance. Ta vente signée attend la sienne pour devenir de l'argent." : "Aucune facture dans Finance pour l'instant. La première allumera ce chiffre.") },
+    weak: (d) => (d.x.weak === "attente" ? soon(d, "Rien d'encaissé") : `${d.x.value ? `${eur(d.x.value)} encaissés` : "Rien d'encaissé"} ces 7\u00a0jours, ${eur(d.x.month)} sur le mois. L'encaissé se juge au mois, pas à la semaine.`),
     bare: (d) => (d.x.value! < 0 ? refunded(d) : d.x.value ? `${eur(d.x.value)} encaissés ${inDays(d)}. Je comparerai dès que j'aurai une période d'avance.` : `Rien d'encaissé ${inDays(d)}.${d.around.due ? ` Tes clients te doivent ${eur(d.around.due)}.` : ""}`),
     vert: (d) => `${eur(d.x.value!)} encaissés, ${gapTo(d, eur)}. ${d.around.late ? `Il reste ${eur(d.around.late)} en retard à récupérer.` : "L'agence respire."}`,
     orange: (d) => `${eur(d.x.value!)} encaissés, ${gapTo(d, eur)}.${barely(d, eur) ? "" : d.around.late ? ` Il y a ${eur(d.around.late)} en retard chez tes clients.` : " Moins d'argent qui entre, c'est moins à te verser."}`,
@@ -126,44 +142,45 @@ const LINES: Record<MetricKey, Lines> = {
   retard: {
     gap: { panne: "Finance ne répond pas : les retards de paiement reviendront avec elle.", absent: "Pas encore de facture, donc pas de retard à surveiller.", rien_du: "Personne ne te doit d'argent." },
     bare: () => "Personne ne te doit d'argent.",
-    vert: (d) => (d.around.late ? `${eur(d.around.late)} en retard, une petite part de ce qu'on te doit. Une relance suffit.` : "Tout ce qu'on te doit est dans les temps."),
+    vert: (d) => (d.around.late ? `${eur(d.around.late)} en retard, ${d.x.value! >= 90 ? "peu à côté de ce que tu encaisses" : "le reste est payé ou dans les temps"}. Une relance suffit.` : "Tout ce qu'on te doit est dans les temps."),
     orange: (d) => `${eur(d.around.late)} en retard. Une relance, et c'est de la trésorerie en plus.`,
-    rouge: (d) => (d.around.late >= d.around.due ? `Tout ce qu'on te doit est en retard : ${eur(d.around.late)}. Ton argent dort chez tes clients.` : `${eur(d.around.late)} en retard, la plus grosse part de ce qu'on te doit. Ton argent dort chez tes clients.`),
+    rouge: (d) => (d.around.late >= d.around.due ? `Tout ce qu'on te doit est en retard : ${eur(d.around.late)}. Ton argent dort chez tes clients.` : `${eur(d.around.late)} en retard, ${d.around.late >= d.around.due / 2 ? "la plus grosse" : "une grosse"} part de ce qu'on te doit. Ton argent dort chez tes clients.`),
   },
   marge: {
     gap: { panne: "Finance ne répond pas : ta marge reviendra avec elle.", absent: "Ta marge apparaîtra avec tes premiers encaissements.", depenses: "Aucune dépense notée dans Finance : une marge de 100\u00a0% te mentirait.", vide: (d) => (d.around.result && d.around.result < 0 ? `Rien d'encaissé ${inDays(d)}, et ${eur(-d.around.result)} de dépenses payées. Pas de marge à calculer.` : `Rien d'encaissé ${inDays(d)} : pas de marge à calculer.`) },
+    weak: (d) => (d.x.value! < 0 ? overspent(d) : `Sur 100\u00a0€ encaissés cette semaine, ${kept(d)}. La marge se juge au mois, pas à la semaine.`),
     bare: (d) => (d.x.value! < 0 ? overspent(d) : d.x.value! < 1 ? "Tout ce qui est entré est ressorti en dépenses." : `Sur 100\u00a0€ encaissés, ${kept(d)} à l'agence. Fixe la part que tu veux garder et je jugerai.`),
     vert: (d) => `Sur 100\u00a0€ encaissés, ${kept(d)} à l'agence, ${rateGap(d)}. C'est de là que vient ta part.`,
-    orange: (d) => `Sur 100\u00a0€ encaissés, ${kept(d)} à l'agence, ${rateGap(d)}.${barely(d, pc) ? "" : " Moins il en reste, moins tu peux te verser."}`,
+    orange: (d) => d.x.value! < 0 ? `Tu as payé ${eur(-(d.around.result ?? 0))} de plus que tu n'as encaissé. C'est encore une perte, mais moins que d'habitude.` : `Sur 100\u00a0€ encaissés, ${kept(d)} à l'agence, ${rateGap(d)}.${barely(d, pc) ? "" : " Moins il en reste, moins tu peux te verser."}`,
     rouge: (d) => (d.x.value! < 0 ? overspent(d) : d.x.value! < 1 ? "Tout ce qui est entré est ressorti en dépenses. Il ne reste rien à te verser." : `Sur 100\u00a0€ encaissés, ${kept(d)} à l'agence, ${rateGap(d)}. Les dépenses mangent ta part.`),
   },
   treso: {
     gap: { panne: "Il me manque Finance ou tes soldes pour calculer l'avance de l'agence.", compte: "Ajoute le compte de l'agence et je te dirai combien de mois elle peut tenir.", solde: "Le compte de l'agence n'a pas encore de solde.", depenses: (d) => `${eur(d.around.held ?? 0)} sur le compte de l'agence. Avec un mois complet de dépenses, je te dirai combien de temps ça tient.` },
     bare: (d) => `L'agence tiendrait ${months(d.x.value!)} sans rien encaisser.`,
-    vert: (d) => `L'agence tiendrait ${months(d.x.value!)} sans rien encaisser. ${reached(d) ? "Tu peux choisir tes clients sans urgence." : `Presque ${months(d.ref!)} d'avance.`}`,
+    vert: (d) => `L'agence tiendrait ${months(d.x.value!)} sans rien encaisser. ${reached(d) ? (d.x.value! >= FREE.agence ? "Tu peux choisir tes clients sans urgence." : `Ton objectif de ${months(d.ref!)} est tenu.`) : `Presque ${months(d.ref!)} d'avance.`}`,
     orange: (d) => `L'agence tiendrait ${months(d.x.value!)} sans rien encaisser. À ${months(d.ref!)}, un mauvais mois ne fait plus peur.`,
     rouge: (d) => (d.x.value! < 0 ? "Le compte de l'agence est à découvert. Le prochain encaissement passe avant tout." : d.x.value! < 0.1 ? "Le compte de l'agence est presque à zéro. Le prochain encaissement passe avant tout." : `L'agence a ${months(d.x.value!)} devant elle, pas plus. Un paiement en retard, et ça se sent tout de suite.`),
   },
   verse: {
     gap: { panne: "Tes versements ne se lisent pas pour le moment.", absent: "Note ce que tu te verses : c'est le pont entre l'agence et ta vie." },
-    weak: (d) => `Rien ces ${d.x.days} derniers jours, mais ${eur(d.around.month)} sur le mois. Un versement ne se juge pas à la semaine.`,
+    weak: (d) => (d.x.weak === "attente" ? soon(d, "Rien versé pour toi") : `${d.x.value ? `${eur(d.x.value)} arrivés chez toi` : "Rien"} ces 7\u00a0jours, ${eur(d.x.month)} sur le mois. Un versement ne se juge pas à la semaine.`),
     bare: (d) => (d.x.value ? `${eur(d.x.value)} arrivés chez toi ${inDays(d)}. Dis-moi ce que tu vises et je te dirai si c'est assez.` : `Rien versé pour toi ${inDays(d)}.`),
     vert: (d) => `${eur(d.x.value!)} arrivés chez toi, ${gapTo(d, eur)}. ${d.basis === "normale" && same(d, eur) ? "L'agence te paie régulièrement." : "Le travail arrive jusqu'à toi."}`,
     orange: (d) => `${eur(d.x.value!)} arrivés chez toi, ${gapTo(d, eur)}.${barely(d, eur) ? "" : " Ce sera moins à mettre de côté."}`,
-    rouge: (d) => `${d.x.value ? `${eur(d.x.value)} arrivés chez toi` : `Rien versé pour toi ${inDays(d)}`}, ${against(d, eur)}. L'agence tourne, mais ta part reste en route.`,
+    rouge: (d) => `${d.x.value ? `${eur(d.x.value)} arrivés chez toi` : `Rien versé pour toi ${inDays(d)}`}, ${against(d, eur)}. ${d.around.result !== null && d.around.result < 0 ? "L'agence dépense plus qu'elle n'encaisse : ta part attend." : d.around.result ? "L'agence tourne, mais ta part reste en route." : "Ta part reste en route."}`,
   },
   epargne: {
-    gap: { panne: "Tes soldes ne se lisent pas : la fortune gagnée attendra.", absent: "Ajoute tes comptes et je suivrai ce que ta fortune gagne vraiment.", solde: "Donne un premier solde à tes comptes : l'évolution se calcule à partir de là.", vide: "Il me faut un solde au début et un à la fin. Le prochain que tu notes lancera le compteur.", maj: (d) => `Aucun solde mis à jour ${inDays(d)}. Rafraîchis-les pour voir ce que tu as gagné.` },
+    gap: { panne: "Tes soldes ne se lisent pas : la fortune gagnée attendra.", absent: "Ajoute tes comptes et je suivrai ce que ta fortune gagne vraiment.", solde: "Donne un premier solde à tes comptes : l'évolution se calcule à partir de là.", vide: "Il me faut un solde au début et un à la fin. Le prochain que tu notes lancera le compteur.", maj: (d) => `Aucun solde mis à jour ${inDays(d)}. Rafraîchis-les pour voir ce que tu as gagné.`, dette: (d) => `${d.around.owed.length === 1 ? `${names(d.around.owed)} vient d'être ajouté aux dettes` : "Des dettes viennent d'être ajoutées"} : un prêt reçu n'est pas un gain. Je reprends le compte à la période suivante.` },
     weak: (d) => `${eur(-d.x.value!)} de moins, mais sans compter ${d.around.added.length >= 2 ? `${inWords(d.around.added.length)} comptes ajoutés en route` : named(d.around.added)}. L'argent a peut-être juste changé de compte.`,
     bare: (d) => (d.x.value === 0 ? `Ta fortune n'a pas bougé ${inDays(d)}.` : d.x.value! > 0 ? `Ta fortune a pris ${eur(d.x.value!)} ${inDays(d)}. Choisis un rythme et je te dirai si tu y es.` : backwards(d)),
     vert: (d) => `Ta fortune a pris ${eur(d.x.value!)} ${inDays(d)}${d.ref! > 0 ? `, ${gapTo(d, eur, false)}` : ""}. Ton travail devient du patrimoine.`,
-    orange: (d) => (d.x.value! > 0 ? `Ta fortune a pris ${eur(d.x.value!)} ${inDays(d)}, ${gapTo(d, eur, false)}.` : backwards(d)),
+    orange: (d) => (d.x.value! > 0 ? `Ta fortune a pris ${eur(d.x.value!)} ${inDays(d)}, ${gapTo(d, eur, false)}.` : d.x.value === 0 ? `Ta fortune n'a pas bougé ${inDays(d)}, ${against(d, eur)}. C'est déjà mieux.` : `Ta fortune a reculé de ${eur(-d.x.value!)} ${inDays(d)}, ${against(d, eur)}. C'est déjà mieux.`),
     rouge: (d) => (d.x.value! > 0 ? `Ta fortune a pris ${eur(d.x.value!)} ${inDays(d)}, ${against(d, eur)}. L'argent passe, mais il reste peu.` : d.x.value === 0 ? `Ta fortune n'a pas bougé ${inDays(d)}, ${against(d, eur)}.` : backwards(d)),
   },
   liberte: {
     gap: { panne: "Tes soldes ne se lisent pas : tes mois de liberté attendront.", absent: "Ajoute tes comptes et je te dirai combien de temps tu pourrais vivre sans travailler.", solde: "Il me faut le solde de ton compte courant ou de ton épargne.", budget: (d) => `${eur(d.around.liquid ?? 0)} disponibles. Dis-moi ce que tu dépenses par mois et j'en ferai des mois de liberté.` },
     bare: (d) => `Tu tiendrais ${months(d.x.value!)} sans rentrée d'argent.`,
-    vert: (d) => `Tu tiendrais ${months(d.x.value!)} sans rentrée d'argent. ${reached(d) ? "Tu travailles par choix, pas par urgence." : `Plus très loin de ${months(d.ref!)}.`}`,
+    vert: (d) => `Tu tiendrais ${months(d.x.value!)} sans rentrée d'argent. ${d.around.owed.length ? "Argent emprunté compris : tes dettes viennent de grossir." : reached(d) ? (d.x.value! >= FREE.toi ? "Tu travailles par choix, pas par urgence." : `Ton objectif de ${months(d.ref!)} est tenu.`) : `Plus très loin de ${months(d.ref!)}.`}`,
     orange: (d) => `Tu tiendrais ${months(d.x.value!)} sans rentrée d'argent. À ${months(d.ref!)}, tu dis non plus facilement.`,
     rouge: (d) => (d.x.value! <= 0 ? "Tes comptes disponibles sont à zéro ou en dessous. Le premier mois de côté change déjà tout." : `Tu tiendrais ${months(d.x.value!)} sans rentrée d'argent. Chaque versement de côté t'achète du calme.`),
   },
@@ -190,21 +207,21 @@ const LINES: Record<MetricKey, Lines> = {
   vfc: {
     gap: { panne: "Ta variabilité cardiaque ne se lit pas pour le moment.", absent: "Ta montre peut m'envoyer ta variabilité cardiaque chaque matin.", vide: "Pas de variabilité cardiaque reçue cette semaine.", une: "Une seule mesure de VFC cette semaine. Il m'en faut deux." },
     bare: (d) => `${whole(d.x.value!)}\u00a0ms cette semaine. Je construis ta normale : elle ne ressemble qu'à toi.`,
-    vert: (d) => `${whole(d.x.value!)}\u00a0ms, ${same(d, whole) ? "ta normale" : d.x.value! >= d.ref! ? `mieux que ta normale (${whole(d.ref!)})` : `tout près de ta normale (${whole(d.ref!)})`}. Ton corps suit le rythme.`,
+    vert: (d) => `${whole(d.x.value!)}\u00a0ms, ${same(d, whole) ? "ta normale" : d.x.value! >= d.ref! ? `mieux que ta normale (${whole(d.ref!)})` : `tout près de ta normale (${whole(d.ref!)})`}. Rien à signaler.`,
     orange: (d) => `${whole(d.x.value!)}\u00a0ms, ${same(d, whole) ? "à peine" : d.x.value! >= 0.85 * d.ref! ? "un peu" : "nettement"} sous ta normale (${whole(d.ref!)}). À suivre, sans s'inquiéter.`,
-    rouge: (d) => `${whole(d.x.value!)}\u00a0ms, bien en dessous de ta normale (${whole(d.ref!)}). La semaine a pesé.`,
+    rouge: (d) => `${whole(d.x.value!)}\u00a0ms, bien en dessous de ta normale (${whole(d.ref!)}). À regarder ces prochains jours.`,
   },
   fc_repos: {
     gap: { panne: "Ton cœur au repos ne se lit pas pour le moment.", absent: "Ta montre peut m'envoyer ton cœur au repos chaque matin.", vide: "Pas de cœur au repos reçu cette semaine.", une: "Une seule mesure du cœur au repos cette semaine. Il m'en faut deux." },
     bare: (d) => `${whole(d.x.value!)} battements par minute au repos. Encore une semaine et je connaîtrai ta normale.`,
-    vert: (d) => `${whole(d.x.value!)} battements par minute au repos, ${same(d, whole) || d.x.value! >= d.ref! ? "ta normale" : `plus calme que ta normale (${whole(d.ref!)})`}. Le moteur tourne en douceur.`,
-    orange: (d) => `${whole(d.x.value!)} battements par minute au repos, ${same(d, whole) ? "à peine plus que" : "un peu au-dessus de"} ta normale (${whole(d.ref!)}). Un signe de fatigue, parfois.`,
-    rouge: (d) => `${whole(d.x.value!)} battements par minute au repos, nettement au-dessus de ta normale (${whole(d.ref!)}). La semaine a pesé.`,
+    vert: (d) => `${whole(d.x.value!)} battements par minute au repos, ${same(d, whole) || d.x.value! >= d.ref! ? "ta normale" : `plus calme que ta normale (${whole(d.ref!)})`}. Rien à signaler.`,
+    orange: (d) => `${whole(d.x.value!)} battements par minute au repos, ${same(d, whole) ? "à peine plus que" : "un peu au-dessus de"} ta normale (${whole(d.ref!)}). À regarder ces prochains jours.`,
+    rouge: (d) => `${whole(d.x.value!)} battements par minute au repos, nettement au-dessus de ta normale (${whole(d.ref!)}). À regarder ces prochains jours.`,
   },
   activite: {
     gap: { panne: "Ton activité ne se lit pas pour le moment.", absent: "Note tes minutes d'activité, ou laisse ton téléphone le faire.", vide: "Aucune activité notée cette semaine.", une: "Un seul jour d'activité noté. Il m'en faut deux pour lire ta semaine." },
     bare: (d) => `${pl(d.x.value!, "minute")} d'activité en 7\u00a0jours.`,
-    vert: (d) => `${pl(d.x.value!, "minute")} d'activité en 7\u00a0jours${d.x.value! >= d.ref! ? ", le compte y est" : `, presque les ${whole(d.ref!)}`}. Ça se retrouve dans ton énergie.`,
+    vert: (d) => `${pl(d.x.value!, "minute")} d'activité en 7\u00a0jours${d.x.value! >= d.ref! ? ", le compte y est" : `, presque les ${whole(d.ref!)}`}. Garde ce rythme.`,
     orange: (d) => `${pl(d.x.value!, "minute")} d'activité en 7\u00a0jours. ${walks(d)}`,
     rouge: (d) => (d.x.value ? `${pl(d.x.value, "minute")} d'activité en 7\u00a0jours, loin des ${whole(d.ref!)}. Une marche entre deux appels compte déjà.` : "Pas d'activité ces 7\u00a0derniers jours. Une marche entre deux appels compte déjà."),
   },
@@ -219,7 +236,7 @@ const LINES: Record<MetricKey, Lines> = {
     gap: { panne: "Ton énergie ne se lit pas pour le moment.", absent: "Comment tu te sens ce matin ? Une note sur 5, et je fais le lien avec tes ventes.", vide: "Pas de note d'énergie cette semaine. Une par matin suffit.", une: "Une seule note cette semaine. Encore une et je calcule ta moyenne." },
     bare: (d) => `${one(d.x.value!)} sur 5.`,
     vert: (d) => `${one(d.x.value!)} sur 5 : tu te sens en forme. Bonne semaine pour les appels importants.`,
-    orange: (d) => `${one(d.x.value!)} sur 5 : ça va, sans plus. Ta nuit de ce soir compte double.`,
+    orange: (d) => `${one(d.x.value!)} sur 5 : ${d.x.value! <= FLAT ? "tu te sens à plat" : "ça va, sans plus"}. Ta nuit de ce soir compte double.`,
     rouge: (d) => `${one(d.x.value!)} sur 5 : tu te sens à plat. Regarde ce qui peut attendre la semaine prochaine.`,
   },
 };
@@ -251,12 +268,19 @@ const walks = (d: Said) => { const miss = Math.max(1, Math.round(d.ref! - d.x.va
 /** Cent pas à la minute, à peu près. */
 const stroll = (d: Said) => { const m = Math.max(10, Math.ceil((d.ref! - d.x.value!) / 500) * 5); return m < 60 ? `${m}\u00a0minutes` : hm(m / 60); };
 
+/** Le dernier chiffre de santé connu, quand la semaine en cours n'en a pas. */
+const HELD: Partial<Record<MetricKey, (v: number) => string>> = {
+  sommeil: (v) => `${hm(v)} par nuit`, recuperation: (v) => `Récupération à ${pc(v)}`, vfc: (v) => `${whole(v)}\u00a0ms`, fc_repos: (v) => `${whole(v)} battements par minute au repos`,
+  activite: (v) => `${pl(v, "minute")} d'activité en 7\u00a0jours`, pas: (v) => `${pl(v, "pas", "pas")} par jour`, energie: (v) => `${one(v)} sur 5`,
+};
+
 /** La phrase d'un chiffre. Jamais vide. */
 export const say = (d: Said): string => stops(line(d));
 function line(d: Said): string {
   const l = LINES[d.x.key];
   if (d.x.value === null) { const g = (d.x.gap && l.gap[d.x.gap]) ?? l.gap.absent ?? l.gap.panne; return typeof g === "function" ? g(d) : g; }
   if (d.x.weak && l.weak) return l.weak(d);
+  if (d.x.asOf) return `${HELD[d.x.key]!(d.x.value)}, mais plus rien de noté depuis le ${shortDay(d.x.asOf)}. Je garde ce chiffre deux semaines, pas plus.`;
   return d.zone ? l[d.zone](d) : l.bare(d);
 }
 
@@ -264,8 +288,9 @@ function line(d: Said): string {
 export function precise(d: Said): string | null {
   const { x, around: a } = d, multi = a.accounts >= 2 ? `${a.accounts}\u00a0comptes` : null;
   if (x.value === null) return x.key === "signe" && a.deals ? `${pl(a.deals, "vente")} sans montant` : null;
+  if (x.asOf) return `dernier relevé le ${shortDay(x.asOf)}`;
   switch (x.key) {
-    case "ig_vues": return x.weak ? `relevé arrêté le ${shortDay(a.lastSeen!)}` : multi;
+    case "ig_vues": return x.weak === "ancien" ? `relevé arrêté le ${shortDay(a.lastSeen!)}` : multi;
     case "ig_abonnes": return a.subscribers ? `${a.subscribers > 0 ? "+" : "−"}${whole(Math.abs(a.subscribers))} en ${x.days}\u00a0jours` : multi;
     case "cout_lead": return a.spend !== null && a.leads ? `${eur(a.spend)} pour ${leadsOf(a.leads)}` : null;
     // « 12 sur 18 » est déjà dans la phrase (et dans `counts`) : ici, seulement ce qu'elle ne dit pas.
