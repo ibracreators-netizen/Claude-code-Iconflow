@@ -56,7 +56,7 @@ async function authOrFail(token: string, ip: string, deps: GateDeps): Promise<Ap
 }
 
 /** Corps lu au plus jusqu'à `max` octets (même sans Content-Length) ; null s'il dépasse. */
-async function readCapped(req: Request, max = MAX_BODY): Promise<string | null> {
+export async function readCapped(req: Request, max = MAX_BODY): Promise<string | null> {
   const len = Number(req.headers.get("content-length") ?? "0");
   if (Number.isFinite(len) && len > max) return null;
   if (!req.body) return "";
