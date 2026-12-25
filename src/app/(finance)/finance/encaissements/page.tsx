@@ -6,7 +6,7 @@ import { PageHeader } from "@/components/ui/misc";
 import { pieceState } from "@/lib/data/invoices";
 import { canWrite } from "@/lib/finance/access";
 import { aging, collected, outstanding, pieceTotals, shiftPeriod, type InvoiceView, type Receipt } from "@/lib/finance/calc";
-import { bankConfigured } from "@/lib/finance/bank-server";
+import { bankConfigured, refreshBankAfterResponse } from "@/lib/finance/bank-server";
 import { requireFinance } from "@/lib/finance/session";
 import { PAYMENT_METHODS } from "@/lib/finance/types";
 import { canAccess, hasFullAccess } from "@/lib/permissions";
@@ -18,7 +18,7 @@ import { ReadError, ReadErrors } from "../_components/read-error";
 import { StatCard, StatGrid } from "../_components/stat";
 import { StatePill } from "../_components/state-pill";
 import { dateFr, euros, NONE, plural } from "../_lib/format";
-import { loadFinance, proposer, wakeBank } from "../_lib/load";
+import { loadFinance, proposer } from "../_lib/load";
 import { choice, inPeriod, matches, param, posed, readPeriod, readShown, sinceName, type Params } from "../_lib/params";
 import { figure, mapPart } from "../_lib/part";
 import { awaiting, editable, payable } from "../_lib/payable";
@@ -39,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const { today, pieces, clients, settings, billing, members, bank } = await loadFinance(store, { pieces: true, clients: true, settings: true, billing: true, members: true, bank: true });
   // La banque ne se montre que si elle est reliée ; sans elle, la page et ses onglets restent ceux d'avant.
   const view = bank.ok && bank.data.shown ? bank.data : null, groups = view?.bank ? transferGroups(view.bank) : null, waiting = groups ? gestures(groups) : 0, banked = !!view || (!bank.ok && bankConfigured());
-  if (view) wakeBank(store);
+  refreshBankAfterResponse();
   if (waiting && !["vue", "p", "q", "moyen"].some((k) => param(params, k))) redirect("/finance/encaissements?vue=virements"); // quelque chose attend : on ouvre là
   const vue = choice(params, "vue", ["virements", "attente", "verifier"] as const) ?? "recus", q = param(params, "q");
   const people = new Map(clients.ok ? clients.data.map((c) => [c.id, c]) : []), nameOf = (v: InvoiceView) => people.get(v.invoice.client_id)?.name ?? NONE;
@@ -65,7 +65,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     return (
       <>
         {top()}
-        {pieces.ok ? <TransfersView view={view} groups={groups} propose={proposer(store, view.bank!, pieces.data, { settings, members, clients, billing })} byId={byId} open={awaiting(views).filter((v) => v.due > 0 || v.undetailed > 0).map((v) => byId.get(v.invoice.id)!)}
+        {pieces.ok ? <TransfersView view={view} groups={groups} propose={proposer(view.bank!, pieces.data, { settings, members, clients, billing })} byId={byId} open={awaiting(views).filter((v) => v.due > 0 || v.undetailed > 0).map((v) => byId.get(v.invoice.id)!)}
           today={today} q={q} shown={readShown(params)} href={(id) => (canAccess(me, "finance_factures") ? `/finance/factures/${id}` : null)} create={bill} admin={hasFullAccess(me)} /> : <ReadError message={pieces.message} />}
       </>
     );

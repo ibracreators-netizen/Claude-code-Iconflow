@@ -89,6 +89,9 @@ Setters, closers, clients et membres de Studio à droits limités ne voient rien
 
 ### Relier Airwallex
 
+Les mêmes étapes sont dans l'application, à cocher une par une : Réglages, section **Banque** (administrateur seulement). On y voit aussi
+l'état de la liaison et, si un relevé ne passe pas, pourquoi.
+
 1. Appliquer `supabase/migrations/0032_finance_banque.sql`.
 2. Dans Airwallex (compte Owner, Admin ou Developer) : Settings, Developer, API keys, **New scoped API key**.
 3. Cocher deux permissions, et rien d'autre : **Balances : Read** et **Deposits : Read**.

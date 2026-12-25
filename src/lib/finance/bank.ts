@@ -82,6 +82,8 @@ export function sameName(a: string | null, b: string | null): boolean {
   const [few, many] = x.length <= y.length ? [x, y] : [y, x];
   return few.every((w) => many.includes(w)) && (few.length > 1 || (few[0].length >= 5 && !COMMON.has(few[0])));
 }
+/** Le propriétaire de l'agence : un prénom seul ne suffit pas, il écarterait un client qui le porte aussi. */
+const isOwner = (payer: string | null, owner: string): boolean => { const x = wordsOf(payer ?? ""), y = wordsOf(owner); return x.length > 1 && y.length > 1 ? sameName(payer, owner) : x.length > 0 && x.join("") === y.join(""); };
 
 /* ─── Proposer ─────────────────────────────────────────────────────────── */
 
@@ -101,7 +103,7 @@ export function suggest(m: Movement, input: MatchInput): Suggestion {
 
   const { ledger } = input, open = ledger.views.filter((v) => v.invoice.type === "facture" && isIssued(v.invoice) && room(v) > 0).sort(oldest);
   const label = cited(m.reference, ledger), named = label.views.filter((v) => open.includes(v));
-  const mine = m.own || input.owners.some((o) => sameName(m.payer, o));
+  const mine = m.own || input.owners.some((o) => isOwner(m.payer, o));
   if (mine && !named.length) return { kind: "moi", why: "On dirait un virement de toi à toi." };
 
   // Le client qui paie, d'après le nom donné par la banque.

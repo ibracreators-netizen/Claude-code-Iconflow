@@ -1,7 +1,6 @@
 import "server-only";
-import { after } from "next/server";
 import { cache } from "react";
-import { syncBank } from "@/lib/finance/bank-server";
+import { refreshBankAfterResponse } from "@/lib/finance/bank-server";
 import { addDays, dayOf } from "@/lib/finance/calc";
 import { getFinanceStoreFor } from "@/lib/finance/session";
 import { crmAction, facts } from "@/lib/marketing/crm-server";
@@ -50,7 +49,7 @@ const setup = cache(async (): Promise<Part<CockpitSetup>> => {
 
 export async function cockpitView(window?: WindowKey): Promise<CockpitView> {
   // La page s'affiche avec le dernier relevé connu ; la banque se relit derrière, si ce relevé a plus de dix minutes.
-  if (!(await requireCockpit()).store.demo) after(() => syncBank());
+  if (!(await requireCockpit()).store.demo) refreshBankAfterResponse();
   return buildCockpit(await loadCockpit(window));
 }
 export async function cockpitSetup(): Promise<Part<CockpitSetup>> { return setup(); }

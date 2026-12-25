@@ -79,10 +79,11 @@ function Balance({ view: { summary: s, bank, configured }, admin }: { view: Bank
 }
 
 function Nothing({ view }: { view: BankView }) {
-  const read = !!(view.summary?.readAt ?? view.bank?.state?.last_sync_at);
+  const read = !!(view.summary?.readAt ?? view.bank?.state?.last_sync_at), failed = !!(view.summary?.error ?? view.bank?.state?.last_error);
   return (
     <div className={CARD}>
       {read ? <EmptyBlock icon={Landmark} title="Aucun virement pour l'instant" description="Dès qu'un client te paie sur Airwallex, son virement arrive ici. S'il met le numéro de la facture dans le libellé, elle passe à « Payée » toute seule." />
+        : failed ? <EmptyBlock icon={Landmark} title="Rien n'est encore lu" description="Tes virements arriveront ici dès qu'un relevé passera." />
         : <EmptyBlock icon={Landmark} title="Premier relevé à venir" description="Airwallex est relié. Tes virements arrivent d'ici quelques minutes : touche « Actualiser » pour les lire tout de suite." />}
     </div>
   );
@@ -101,6 +102,9 @@ function Hint({ tone, title, aside, children }: { tone: "yes" | "ask" | "danger"
   );
 }
 
+/** « F-2026-0012 » et « Relie-le » ne se coupent pas en fin de ligne. */
+const whole = (text: string): string => text.replace(/(?<=\S)-(?=\S)/g, "\u2011");
+
 function Card({ m, p }: { m: Movement; p: TransfersProps }) {
   const { hint, main, quiet } = advice(m, p), used = m.matches.length && m.status === "recu" ? m.matches : [];
   return (
@@ -111,7 +115,7 @@ function Card({ m, p }: { m: Movement; p: TransfersProps }) {
           <span className={cn("shrink-0 text-[20px] font-semibold leading-7 tracking-[-0.01em] tabular-nums", m.status === "annule" ? "text-mk-sub line-through" : "text-mk-strong")}>{money(m.left || m.amount, m.currency)}</span>
         </div>
         <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-mk-sub [overflow-wrap:anywhere]">{dateFr(m.received_on)}{m.reference ? ` · ${m.reference}` : ""}</p>
-        {used.length ? <div className="mt-1 flex items-center justify-between gap-x-2 text-[14px] leading-snug text-mk-sub"><span>Sur {money(m.amount, m.currency)}, {euros(used.reduce((a, x) => a + x.amount, 0))} déjà pour {names(used.map((x) => x.invoice_id), p)}</span><UndoMatchButton payments={used.map((x) => x.payment_id)} what={names(used.map((x) => x.invoice_id), p)} bare /></div> : null}
+        {used.length ? <div className="mt-1 flex items-center justify-between gap-x-2 text-[14px] leading-snug text-mk-sub"><span>Sur {money(m.amount, m.currency)}, {euros(used.reduce((a, x) => a + x.amount, 0))} déjà pour {whole(names(used.map((x) => x.invoice_id), p))}</span><UndoMatchButton payments={used.map((x) => x.payment_id)} what={names(used.map((x) => x.invoice_id), p)} bare /></div> : null}
       </div>
       {hint}
       <div className="flex flex-col gap-1">{main}{quiet ? <div className="flex flex-wrap justify-around gap-x-1 lg:-mx-2 lg:-mb-1.5">{quiet}</div> : null}</div>
@@ -132,13 +136,13 @@ function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: 
   if (s.kind === "certain" || s.kind === "probable") {
     const i = p.byId.get(s.invoice_id);
     if (i) return {
-      hint: <Hint tone="yes" title={i.client ?? i.number} aside={i.due > 0 ? `${euros(i.due)} dus` : undefined}><p>{s.why}</p></Hint>,
+      hint: <Hint tone="yes" title={i.client ?? i.number} aside={i.due > 0 ? `${euros(i.due)} dus` : undefined}><p>{whole(s.why)}</p></Hint>,
       main: <YesButton transfer={t} rows={[{ invoice_id: i.id, amount: s.amount }]}>Oui, c&apos;est {i.number}</YesButton>, quiet: <>{other()}{income}</>,
     };
   }
   if (s.kind === "deja_saisi") {
     const i = p.byId.get(s.invoice_id);
-    return { hint: <Hint tone="yes" title={i?.client ?? "Déjà saisi"} aside={euros(s.amount)}><p>{s.why}</p></Hint>, main: <SamePaymentButton transfer={t} payment_id={s.payment_id} />, quiet: <>{other()}{income}</> };
+    return { hint: <Hint tone="yes" title={i?.client ?? "Déjà saisi"} aside={euros(s.amount)}><p>{whole(s.why)}</p></Hint>, main: <SamePaymentButton transfer={t} payment_id={s.payment_id} />, quiet: <>{other()}{income}</> };
   }
   if (s.kind === "choix") {
     const pair = exactPair(s, m.left, p.byId), picks = s.invoice_ids.filter((id) => p.byId.has(id));
@@ -146,11 +150,11 @@ function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: 
       hint: <Hint tone="yes" title={pair[0].client} aside={`${euros(m.left)} dus`}><p>Deux factures font exactement ce montant.</p><ul className="mt-1.5 space-y-0.5">{pair.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="font-medium text-mk-strong">{i.number}</span><span className="tabular-nums">{euros(i.due)}</span></li>)}</ul></Hint>,
       main: <YesButton transfer={t} rows={pair.map((i) => ({ invoice_id: i.id, amount: i.due }))}>Oui, les deux factures</YesButton>, quiet: <>{other(picks)}{income}</>,
     };
-    return { hint: <Hint tone="ask"><p>{s.why}</p></Hint>, main: <PickButton main transfer={t} first={picks}>Choisir la facture</PickButton>, quiet: income };
+    return { hint: <Hint tone="ask"><p>{whole(s.why)}</p></Hint>, main: <PickButton main transfer={t} first={picks}>Choisir la facture</PickButton>, quiet: income };
   }
-  if (s.kind === "moi") return { hint: <Hint tone="ask"><p>{s.why}</p></Hint>, main: <MineButton transfer={t} />, quiet: <>{p.open.length ? <PickButton transfer={t}>C&apos;est un client</PickButton> : null}<NotIncomeButton transfer={t}>Autre raison</NotIncomeButton></> };
+  if (s.kind === "moi") return { hint: <Hint tone="ask"><p>{whole(s.why)}</p></Hint>, main: <MineButton transfer={t} />, quiet: <>{p.open.length ? <PickButton transfer={t}>C&apos;est un client</PickButton> : null}<NotIncomeButton transfer={t}>Autre raison</NotIncomeButton></> };
   const none = `Aucune facture de ${euros(m.left)} n'attend de paiement.`; // sans le conseil de la créer, pour qui ne peut pas
-  if (p.create) return { hint: <Hint tone="ask"><p>{s.why || none}</p></Hint>, main: <ButtonLink primary href="/finance/factures/nouvelle" className={THUMB}>Créer la facture</ButtonLink>, quiet: <>{other(undefined, "En choisir une")}{income}</> };
+  if (p.create) return { hint: <Hint tone="ask"><p>{whole(s.why || none)}</p></Hint>, main: <ButtonLink primary href="/finance/factures/nouvelle" className={THUMB}>Créer la facture</ButtonLink>, quiet: <>{other(undefined, "En choisir une")}{income}</> };
   return { hint: <Hint tone="ask"><p>{none}</p></Hint>, main: p.open.length ? <PickButton main transfer={t}>Choisir une facture</PickButton> : null, quiet: income };
 }
 

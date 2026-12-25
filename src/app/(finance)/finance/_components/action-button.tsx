@@ -23,8 +23,8 @@ export function ActionButton<T>({ run, success, onDone, refresh, ask, danger, ch
 }) {
   const router = useRouter(), a = useFinanceAction(), [asking, setAsking] = React.useState(false), stopped = !!a.error || !!a.question;
   const send = () => a.run((confirm) => run(confirm, a.id), { success, refresh, onDone: (data) => { setAsking(false); onDone?.(data); } });
-  // Refusée : la page affichée est peut-être dépassée (« cette fiche a changé »), on la relit en fermant.
-  const close = () => { if (a.pending) return; if (a.error) router.refresh(); a.clear(); setAsking(false); };
+  // Refusée ou mise en question : la page affichée est peut-être dépassée (« cette fiche a changé », « déjà soldée »), on la relit en fermant.
+  const close = () => { if (a.pending) return; if (stopped) router.refresh(); a.clear(); setAsking(false); };
   return (
     <>
       <Button type="button" variant={variant} className={cn(variant === "outline" ? BTN_LIGHT : variant === "ghost" ? BTN_GHOST : BTN, className)} loading={a.pending && !asking && !stopped} disabled={disabled || a.resting} onClick={() => (ask ? setAsking(true) : send())} {...button}>{children}</Button>

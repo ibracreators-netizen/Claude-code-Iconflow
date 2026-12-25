@@ -54,8 +54,10 @@ const matchedText = (d: PaidState & { count: number }): string => (d.count > 1 ?
 
 /** Le bouton principal : tout le conseil est juste, un seul appui. */
 export function YesButton({ transfer, rows, children }: { transfer: Transfer; rows: readonly { invoice_id: string; amount: number }[]; children: React.ReactNode }) {
-  const [ids] = React.useState(() => rows.map(() => crypto.randomUUID()));
-  return <ActionButton variant="primary" className={THUMB} success={matchedText} run={(confirm) => matchAll(transfer.id, rows.map((r, i) => ({ ...r, id: ids[i] })), confirm)}>{children}</ActionButton>;
+  // Un identifiant par paiement proposé : la carte reste en place quand sa proposition change (il restait de l'argent à rattacher), et un identifiant déjà servi serait refusé.
+  const ids = React.useRef(new Map<string, string>());
+  const idOf = (r: { invoice_id: string; amount: number }) => { const key = `${r.invoice_id}:${r.amount}`, id = ids.current.get(key) ?? crypto.randomUUID(); ids.current.set(key, id); return id; };
+  return <ActionButton variant="primary" className={THUMB} success={matchedText} run={(confirm) => matchAll(transfer.id, rows.map((r) => ({ ...r, id: idOf(r) })), confirm)}>{children}</ActionButton>;
 }
 /** « Oui, c'est ce paiement » : déjà saisi à la main, on le relie sans rien compter de plus. */
 export function SamePaymentButton({ transfer, payment_id }: { transfer: Transfer; payment_id: string }) {
@@ -222,9 +224,10 @@ export function ForeignDoneButton({ transfer }: { transfer: Transfer }) {
 
 function news(d: BankSync): string {
   if (!d.ran) return d.message ?? "Une lecture est déjà en cours : reviens dans un instant.";
-  if (d.message) return d.message; // un virement illisible laissé de côté, par exemple
-  if (!d.fresh) return d.matched ? `${plural(d.matched, "virement rattaché tout seul", "virements rattachés tout seuls")}` : "Rien de nouveau";
-  return `${plural(d.fresh, "nouveau virement", "nouveaux virements")}${d.matched ? `, dont ${d.matched} ${d.matched > 1 ? "rattachés tout seuls" : "rattaché tout seul"}` : ""}`;
+  // Un virement rattaché peut être arrivé plus tôt : il était en attente, ou sa facture n'existait pas encore. Donc jamais « dont ».
+  const done = d.matched ? plural(d.matched, "virement rattaché tout seul", "virements rattachés tout seuls") : "";
+  const text = d.fresh ? `${plural(d.fresh, "nouveau virement", "nouveaux virements")}${done && `, ${done}`}` : done || "Rien de nouveau";
+  return d.message ? `${text}. ${d.message}` : text; // le message : un virement illisible laissé de côté
 }
 /** « Actualiser » : lit la banque maintenant, puis dit ce qui est arrivé. */
 export function RefreshBankButton({ children = "Actualiser", className }: { children?: React.ReactNode; className?: string }) {

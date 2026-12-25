@@ -1,17 +1,15 @@
 import "server-only";
 import { unstable_rethrow } from "next/navigation";
-import { after } from "next/server";
 import { cache } from "react";
 import { StoreError } from "@/lib/data/store";
 import { canRead } from "@/lib/finance/access";
 import { bankSummary, suggest } from "@/lib/finance/bank";
-import { bankConfigured, syncBank } from "@/lib/finance/bank-server";
+import { bankConfigured } from "@/lib/finance/bank-server";
 import type { Bank, BankSummary, Movement, Suggestion } from "@/lib/finance/bank-types";
 import { buildLedger, dayOf, type Ledger } from "@/lib/finance/calc";
 import { FINANCE_ERRORS, financeError } from "@/lib/finance/errors";
 import type { FinanceStore } from "@/lib/finance/store";
 import type { ClientBilling, Expense, FinanceClient, FinanceSettings, Sale } from "@/lib/finance/types";
-import { bankExample, exampleSuggestion } from "./bank-exemple";
 import type { Part } from "./part";
 
 /** Le compte bancaire relié. `shown` : il y a de quoi en parler (clé en place, ou virements déjà lus) ; sinon les pages n'en disent rien. */
@@ -63,20 +61,13 @@ const READ: { [K in keyof FinanceParts]: (store: FinanceStore) => Promise<Part<F
   members: cache((s: FinanceStore) => read(true, () => s.members())),
   bank: cache((s: FinanceStore) => read(true, async () => {
     const bank = await s.bank();
-    // PROVISOIRE (exemple) : à retirer avec _lib/bank-exemple.ts.
-    if (s.session.demo && !bank) { const x = await bankExample(parisToday()); return { ...x, shown: !!x.bank && (x.configured || x.bank.movements.length > 0) }; }
     const configured = s.session.demo || bankConfigured(); // la démo montre une banque reliée
     return { bank, configured, summary: bank && bankSummary(bank, parisToday()), shown: !!bank && (configured || bank.movements.length > 0 || bank.balances.length > 0) };
   })),
 };
 
-/** Une page qui montre la banque la relit en arrière-plan, après avoir répondu (syncBank ne fait rien si le dernier relevé est récent). */
-export function wakeBank(store: FinanceStore): void {
-  if (!store.session.demo && bankConfigured()) after(async () => { await syncBank(); });
-}
 /** Ce que l'application propose pour chaque virement. */
-export function proposer(store: FinanceStore, bank: Bank, ledger: Ledger, who: { settings: Part<FinanceSettings>; members: Part<{ id: string; display_name: string }[]>; clients: Part<FinanceClient[]>; billing: Part<ClientBilling[]> }): (m: Movement) => Suggestion {
-  if (store.session.demo && bank.movements.some((m) => m.id.startsWith("ex-"))) return exampleSuggestion; // PROVISOIRE (exemple)
+export function proposer(bank: Bank, ledger: Ledger, who: { settings: Part<FinanceSettings>; members: Part<{ id: string; display_name: string }[]>; clients: Part<FinanceClient[]>; billing: Part<ClientBilling[]> }): (m: Movement) => Suggestion {
   const names = new Map(who.clients.ok ? who.clients.data.map((c) => [c.id, c.name]) : []), legal = new Map(who.billing.ok ? who.billing.data.map((b) => [b.client_id, b.legal_name]) : []);
   const owners = [who.settings.ok ? who.settings.data.issuer.legal_name : "", ...(who.members.ok ? who.members.data.map((m) => m.display_name) : [])].filter((n) => n.trim());
   const input = { bank, ledger, today: ledger.today, owners, clientName: (id: string) => names.get(id) ?? null, legalName: (id: string) => legal.get(id) ?? null };

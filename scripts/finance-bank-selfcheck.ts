@@ -75,6 +75,7 @@ function pure() {
   const five = Array.from({ length: 8 }, (_, n) => I(`02${n}0`, `z${n}`, 1200, { due_date: D(-n) })), many = suggest(M(), input([], five));
   eq("cinq choix au plus, les plus anciennes d'abord", many.kind === "choix" ? [many.invoice_ids.length, many.invoice_ids[0]] : many, [5, "f0270"]);
   eq("de toi à toi", [kind(M({ payer: "AGENCE EXEMPLE" }), books), kind(M({ own: true }), books)], ["moi", "moi"]);
+  eq("un client qui porte le prénom d'un administrateur n'est pas lui", suggest(M({ payer: "JEANNE MARTIN", amount: 500 }), { ...input([], books), owners: ["Jeanne"] }).kind, "probable");
   eq("autre devise, en attente, repris, rien", [kind(M({ currency: "USD" }), books), kind(M({ status: "en_attente", ...exact }), books), kind(M({ status: "annule", ...exact }), books), kind(M({ amount: 33 }), books)], Array(4).fill("aucune"));
   ok("aucune : dit quoi faire", /^Aucune facture de 33\s€\. Crée-la, puis reviens ici\.$/.test((suggest(M({ amount: 33 }), input([], books)) as { why: string }).why));
   const twice = [M({ id: "m1", ...exact, received_on: D(-1) }), M({ id: "m2", ...exact })];

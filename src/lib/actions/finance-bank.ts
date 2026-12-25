@@ -22,7 +22,8 @@ async function act<T extends z.ZodType, R>(schema: T, input: unknown, operation:
     try {
       const store = await getFinanceStoreFor("finance_encaissements", "finance_factures"), v = S.parse(schema, input);
       const result = await operation(store, v, { today: dayOf(new Date()), journal: studioJournal(store.session) });
-      revalidatePath("/", "layout"); // une facture payée se voit dans Finance, Studio, le Cockpit et l'espace du client
+      // Une question ({ done: false }) n'a rien écrit : relire la page changerait la carte sous la question, et elle disparaîtrait.
+      if ((result as { done?: boolean }).done !== false) revalidatePath("/", "layout"); // une facture payée se voit dans Finance, Studio, le Cockpit et l'espace du client
       return result;
     } catch (e) { throw financeError(e); }
   });

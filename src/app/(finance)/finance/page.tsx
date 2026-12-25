@@ -3,6 +3,7 @@ import { ChartLine, Wallet } from "lucide-react";
 import { EmptyBlock, Panel } from "@/components/marketing/kit";
 import { InfoTip } from "@/components/shared/info-tip";
 import { PageHeader } from "@/components/ui/misc";
+import { refreshBankAfterResponse } from "@/lib/finance/bank-server";
 import { cashResult, collected, invoiced, monthLabel, monthlySeries, outstanding, shiftPeriod, spent, vatReport, type Ledger } from "@/lib/finance/calc";
 import { requireFinance } from "@/lib/finance/session";
 import type { Expense, FinanceSettings } from "@/lib/finance/types";
@@ -16,7 +17,7 @@ import { YearChart } from "./_accueil/chart";
 import { Categories } from "./_accueil/categories";
 import { tasks, TodoList } from "./_accueil/todo";
 import { euros, plural } from "./_lib/format";
-import { loadFinance, wakeBank } from "./_lib/load";
+import { loadFinance } from "./_lib/load";
 import { periodTitle, readPeriod, sinceName, type Params } from "./_lib/params";
 import { figure, mapPart, problem, together } from "./_lib/part";
 
@@ -27,7 +28,7 @@ export const metadata: Metadata = { title: { absolute: "Tableau de bord · IconF
 export default async function FinanceHome({ searchParams }: { searchParams: Promise<Params> }) {
   const store = await requireFinance("finance_accueil"), me = store.session.profile, can = (m: ModuleKey) => canAccess(me, m);
   const parts = await loadFinance(store, { pieces: true, sales: true, expenses: true, clients: true, settings: true, bank: true }), { today, pieces, expenses, settings, bank } = parts;
-  if (bank.ok && bank.data.shown) wakeBank(store);
+  refreshBankAfterResponse(); // cette page montre le solde : il se relit derrière, sans la faire attendre
   const p = readPeriod(await searchParams, today), before = shiftPeriod(p, -1), than = sinceName(before), to = (m: ModuleKey, href: string) => (can(m) ? href : undefined);
 
   const costs = together<[Expense[], FinanceSettings]>(expenses, settings), all = together<[Ledger, Expense[], FinanceSettings]>(pieces, expenses, settings);
