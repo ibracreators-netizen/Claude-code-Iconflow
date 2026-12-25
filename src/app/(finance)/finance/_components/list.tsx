@@ -32,13 +32,13 @@ export interface ListTotal { label: string; cells: Record<string, React.ReactNod
  * `rows` : TOUTES les lignes filtrées (le total porte sur elles) ; `shown` limite ce qui s'affiche, « Afficher plus » fait le reste.
  * `filters` : les filtres posés dans l'adresse. S'il y en a et qu'il n'y a aucune ligne, la liste dit « Aucun résultat » et propose de
  * les effacer, au lieu de `empty` (qui parle d'une vraie absence). `error` : lecture impossible, affichée à la place de la liste.
- * `action(row)` : boutons de la ligne. `title` et `aside` : en-tête de la carte. `bare` : sans carte, dans un <Panel flush>.
+ * `action(row)` : boutons de la ligne (`deskAction` : sur ordinateur seulement, le téléphone les a dans `note`). `title` et `aside` : en-tête de la carte. `bare` : sans carte, dans un <Panel flush>.
  */
-export function DataList<T>({ label, rows, columns, rowKey, href, phone, action, total, shown, filters, empty, error, title, aside, bare, className }: {
+export function DataList<T>({ label, rows, columns, rowKey, href, phone, action, total, shown, filters, empty, error, title, aside, bare, deskAction, className }: {
   label: string; rows: readonly T[]; columns: readonly Column<T>[]; rowKey: (row: T) => string; href?: (row: T) => string | null | undefined;
   phone: (row: T) => PhoneLine; action?: (row: T) => React.ReactNode; total?: ListTotal; shown?: number;
   filters?: readonly string[]; empty: { icon?: LucideIcon; title: string; description?: React.ReactNode; action?: React.ReactNode };
-  error?: string | null; title?: React.ReactNode; aside?: React.ReactNode; bare?: boolean; className?: string;
+  error?: string | null; title?: React.ReactNode; aside?: React.ReactNode; bare?: boolean; deskAction?: boolean; className?: string;
 }) {
   const list = shown ? rows.slice(0, shown) : rows, cell = (c: Column<T>, first: boolean) => cn(TD, c.align === "right" && "whitespace-nowrap text-right tabular-nums", c.wide && "hidden xl:table-cell", first && "font-medium text-mk-strong", c.className);
   const body = error ? <div className="p-4"><ReadError message={error} /></div> : !rows.length ? (
@@ -74,7 +74,7 @@ export function DataList<T>({ label, rows, columns, rowKey, href, phone, action,
 
       <ul aria-label={label} className="divide-y divide-mk-line lg:hidden">
         {list.map((row) => {
-          const to = href?.(row) || undefined, l = phone(row), buttons = action?.(row);
+          const to = href?.(row) || undefined, l = phone(row), buttons = deskAction ? null : action?.(row);
           return (
             <li key={rowKey(row)} className={cn("relative px-4 py-3.5", to && "has-[a:active]:bg-surface-2")}>
               <div className="flex items-start gap-3">

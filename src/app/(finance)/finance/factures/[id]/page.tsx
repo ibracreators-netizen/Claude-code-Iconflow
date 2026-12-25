@@ -37,7 +37,7 @@ const BUYER: { key: keyof ClientBilling; label: string }[] = [{ key: "legal_name
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const store = await requireFinance("finance_factures"), { id } = await params, me = store.session.profile, write = canWrite(me, "factures"), pay = canWrite(me, "paiements");
-  const { today, pieces, clients, sales, settings, billing } = await loadFinance(store, { pieces: true, clients: true, sales: true, settings: true, billing: true });
+  const { today, pieces, clients, sales, settings, billing, bank } = await loadFinance(store, { pieces: true, clients: true, sales: true, settings: true, billing: true, bank: true });
   if (!pieces.ok) return <><BackLink href="/finance/factures" label="Factures et devis" title="Revenir aux factures" /><ReadError message={pieces.message} /></>;
   const ledger = pieces.data, v = ledger.byId.get(id);
   if (!v) notFound();
@@ -70,7 +70,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       ) : null}
     </>
   );
-  const history = <History view={v} ledger={ledger} sale={sale} saleHref={sale && canAccess(me, "finance_ventes") ? `/finance/ventes/${sale.prospect_id}` : null} client={clientName} today={today} pay={pay} />;
+  const transfers = new Map((bank.ok ? bank.data.bank?.movements ?? [] : []).flatMap((m) => m.matches.map((x) => [x.payment_id, m] as const)));
+  const history = <History transfers={transfers} view={v} ledger={ledger} sale={sale} saleHref={sale && canAccess(me, "finance_ventes") ? `/finance/ventes/${sale.prospect_id}` : null} client={clientName} today={today} pay={pay} />;
   const contact = canRead(me, "coordonnees") && billing.ok ? (
     <Panel title="Coordonnées de facturation">
       <div className="space-y-1 text-[14px] leading-relaxed text-mk-text [overflow-wrap:anywhere]">

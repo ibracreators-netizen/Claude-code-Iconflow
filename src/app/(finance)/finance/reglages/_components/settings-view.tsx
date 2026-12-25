@@ -22,7 +22,7 @@ const daysOf = (t: string): number | null => (/^\d{1,3}$/.test(t.trim()) && Numb
 const WHO = ["legal_name", "legal_form", "capital", "address", "postal_code", "city", "country", "siret", "rcs", "vat_number", "email", "phone"] as const, BANK = ["iban", "bic", "bank", "terms"] as const;
 
 /** Les réglages, section par section ; chacune s'enregistre seule. L'aperçu suit la saisie. */
-export function SettingsView({ settings, series, year, today }: { settings: FinanceSettings; series: Series[] | null; year: string; today: string }) {
+export function SettingsView({ settings, series, year, today, bank }: { settings: FinanceSettings; series: Series[] | null; year: string; today: string; /** La section Banque, pour un administrateur. */ bank?: React.ReactNode }) {
   const [issuer, setIssuer] = React.useState(() => shown(settings.issuer));
   const [prefs, setPrefs] = React.useState<PrefsText>(() => ({ vat_basis: settings.prefs.vat_basis, vat_exempt: settings.prefs.vat_exempt, pct: rateText(settings.prefs.default_vat_pct), terms: String(settings.prefs.payment_terms_days) }));
   const set = (k: keyof Issuer) => (value: string) => setIssuer((i) => ({ ...i, [k]: value }));
@@ -32,6 +32,7 @@ export function SettingsView({ settings, series, year, today }: { settings: Fina
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
       <div className="min-w-0 space-y-4 lg:space-y-5">
         {missing.length ? <Notice tone="warn" icon={TriangleAlert} title="À compléter avant d'envoyer une facture" className="text-mk-warn-strong">{missing.join(", ")}.</Notice> : <Notice tone="success" icon={CircleCheck} className="text-accent-2">Rien ne manque dans ces réglages.</Notice>}
+        {bank}
         <IssuerForm issuer={issuer} saved={saved} exempt={prefs.vat_exempt} set={set} />
         <BankForm issuer={issuer} saved={saved} set={set} />
         <PrefsForm prefs={prefs} saved={settings.prefs} set={(patch) => setPrefs((p) => ({ ...p, ...patch }))} />
@@ -93,9 +94,9 @@ function IssuerForm({ issuer: i, saved, exempt, set }: Part & { exempt: boolean 
 
 function BankForm({ issuer: i, saved, set }: Part) {
   const a = useFinanceAction(), c = useChecked(), iban = checkIban(i.iban), bic = checkBic(i.bic);
-  const send = () => { c.all("iban", "bic"); if (!iban.ok) return a.fail(iban.error); if (!bic.ok) return a.fail(bic.error); a.run(() => saveIssuer(fields(i, BANK)), { success: "Banque et mentions enregistrées" }); };
+  const send = () => { c.all("iban", "bic"); if (!iban.ok) return a.fail(iban.error); if (!bic.ok) return a.fail(bic.error); a.run(() => saveIssuer(fields(i, BANK)), { success: "IBAN et mentions enregistrés" }); };
   return (
-    <Panel title="Banque et mentions" description="Où tes clients te paient, et le texte en bas de tes factures.">
+    <Panel title="IBAN et mentions" description="Où tes clients te paient, et le texte en bas de tes factures.">
       <ActionForm action={a} submitLabel="Enregistrer" disabled={!changed(i, saved, BANK)} onSubmit={send}>
         <div onBlur={c.leave("iban")}><TextField label="IBAN" value={i.iban} onChange={(v) => { set("iban")(v); c.typing("iban"); }} autoCapitalize="characters" placeholder="FR76…" autoComplete="off" error={c.error("iban", iban)} /></div>
         <div className="grid grid-cols-2 items-start gap-3">

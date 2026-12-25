@@ -1,8 +1,9 @@
 import * as React from "react";
 import Link from "next/link";
-import { Banknote, FileCheck2, FileMinus2, FileText, Handshake, Send, type LucideIcon } from "lucide-react";
+import { Banknote, FileCheck2, FileMinus2, FileText, Handshake, Landmark, Send, type LucideIcon } from "lucide-react";
 import { Panel } from "@/components/marketing/kit";
 import { pieceLinks, pieceName, pieceState } from "@/lib/data/invoices";
+import type { Movement } from "@/lib/finance/bank-types";
 import type { InvoiceView, Ledger } from "@/lib/finance/calc";
 import { PAYMENT_METHODS, saleName, type Sale } from "@/lib/finance/types";
 import { cn } from "@/lib/utils";
@@ -10,6 +11,7 @@ import { PaymentButton, RemovePaymentButton } from "../../_components/payment-sh
 import { StatePill } from "../../_components/state-pill";
 import { dateFr, euros } from "../../_lib/format";
 import { editable, payable } from "../../_lib/payable";
+import { UndoMatchButton } from "../../encaissements/_components/transfer-actions";
 
 const ROW = "flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left sm:px-5";
 function Body({ icon: Icon, title, sub, amount, note }: { icon: LucideIcon; title: string; sub?: string; amount?: string; note?: React.ReactNode }) {
@@ -24,7 +26,7 @@ function Body({ icon: Icon, title, sub, amount, note }: { icon: LucideIcon; titl
 const LINK = cn(ROW, "transition hover:bg-surface-2 active:bg-surface-2 focus-visible:-outline-offset-2 focus-visible:outline-2 focus-visible:outline-accent");
 
 /** Tout ce qui est rattaché à une pièce, chaque élément s'ouvre : devis d'origine, vente, émission, paiements, avoirs, factures nées du devis. */
-export function History({ view: v, ledger, sale, saleHref, client, today, pay }: { view: InvoiceView; ledger: Ledger; sale: Sale | null; saleHref: string | null; client: string; today: string; pay: boolean }) {
+export function History({ view: v, ledger, sale, saleHref, client, today, pay, transfers }: { view: InvoiceView; ledger: Ledger; sale: Sale | null; saleHref: string | null; client: string; today: string; pay: boolean; /** Virements reçus, par paiement qu'ils expliquent. */ transfers: ReadonlyMap<string, Movement> }) {
   const i = v.invoice, links = pieceLinks(v, ledger), rows: { day: string; rank: number; key: string; node: React.ReactNode }[] = [];
   const piece = (id: string, day: string, rank: number, icon: LucideIcon, title: string, sub: string, amount?: string, note?: React.ReactNode) => rows.push({ day, rank, key: id, node: <Link href={`/finance/factures/${id}`} className={LINK}><Body {...{ icon, title, sub, amount, note }} /></Link> });
   if (sale) rows.push({ day: "", rank: 0, key: "vente", node: saleHref ? <Link href={saleHref} className={LINK}><Body icon={Handshake} title={`Vente ${saleName(sale)}`} sub={`Signée le ${dateFr(sale.signed_at)}`} amount={sale.amount_ht === null ? undefined : `${euros(sale.amount_ht)} HT`} /></Link> : <div className={ROW}><Body icon={Handshake} title={`Vente ${saleName(sale)}`} sub={`Signée le ${dateFr(sale.signed_at)}`} /></div> });
@@ -34,6 +36,17 @@ export function History({ view: v, ledger, sale, saleHref, client, today, pay }:
   for (const c of links.credits) piece(c.invoice.id, c.invoice.issue_date, 4, FileMinus2, c.invoice.status === "brouillon" ? "Avoir en préparation" : `Avoir ${c.invoice.number}`, dateFr(c.invoice.issue_date), euros(-c.ttc), <StatePill state={pieceState(c, ledger)} />);
   for (const f of links.billed) piece(f.invoice.id, f.invoice.issue_date, 5, FileText, f.invoice.status === "brouillon" ? "Facture en brouillon" : `Facture ${f.invoice.number}`, dateFr(f.invoice.issue_date), euros(f.ttc), <StatePill state={pieceState(f, ledger)} />);
   for (const r of v.receipts) {
+    const from = transfers.get(r.id);
+    if (from) {
+      const taken = from.status === "annule", auto = from.matches.some((x) => x.payment_id === r.id && x.auto);
+      rows.push({ day: r.paid_on, rank: 3, key: r.id, node: (
+        <div className="flex items-center pr-2 sm:pr-3">
+          <div className={cn(ROW, "min-w-0 flex-1 pr-2")}><Body icon={Landmark} title={taken ? "Virement repris par la banque" : "Virement Airwallex"} sub={[dateFr(r.paid_on), taken ? "à défaire" : auto ? "rattaché tout seul" : null].filter(Boolean).join(" · ")} amount={euros(r.amount)} /></div>
+          {pay ? <UndoMatchButton payments={[r.id]} what={i.number} className="shrink-0 px-2.5 max-lg:border-0 lg:px-2.5" /> : null}
+        </div>
+      ) });
+      continue;
+    }
     const e = editable(r), back = r.amount < 0, sub = [dateFr(r.paid_on), r.method ? PAYMENT_METHODS[r.method] : null, r.reference, r.note].filter(Boolean).join(" · ");
     const body = <Body icon={Banknote} title={r.implicit ? "Marquée payée, sans détail" : back ? "Remboursement" : "Paiement reçu"} sub={sub} amount={euros(r.amount)} />;
     rows.push({ day: r.paid_on, rank: 3, key: r.id, node: e && pay ? (

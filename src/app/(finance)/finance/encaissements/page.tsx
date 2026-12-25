@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { Banknote, CircleCheck, Plus } from "lucide-react";
 import { EmptyBlock, CARD } from "@/components/marketing/kit";
 import { PageHeader } from "@/components/ui/misc";
 import { pieceState } from "@/lib/data/invoices";
 import { canWrite } from "@/lib/finance/access";
 import { aging, collected, outstanding, pieceTotals, shiftPeriod, type InvoiceView, type Receipt } from "@/lib/finance/calc";
+import { bankConfigured } from "@/lib/finance/bank-server";
 import { requireFinance } from "@/lib/finance/session";
 import { PAYMENT_METHODS } from "@/lib/finance/types";
-import { canAccess } from "@/lib/permissions";
+import { canAccess, hasFullAccess } from "@/lib/permissions";
 import { ChipFilter, FilterBar, SearchFilter, TabFilter } from "../_components/filters";
 import { DataList, type Column } from "../_components/list";
 import { PaymentButton, RemovePaymentButton } from "../_components/payment-sheet";
@@ -16,29 +18,39 @@ import { ReadError, ReadErrors } from "../_components/read-error";
 import { StatCard, StatGrid } from "../_components/stat";
 import { StatePill } from "../_components/state-pill";
 import { dateFr, euros, NONE, plural } from "../_lib/format";
-import { loadFinance } from "../_lib/load";
+import { loadFinance, proposer, wakeBank } from "../_lib/load";
 import { choice, inPeriod, matches, param, posed, readPeriod, readShown, sinceName, type Params } from "../_lib/params";
 import { figure, mapPart } from "../_lib/part";
 import { awaiting, editable, payable } from "../_lib/payable";
+import { gestures, transferGroups } from "../_lib/transfers";
 import { MailButton } from "../factures/_components/mail-button";
 import { UndoPaidButton } from "../factures/_components/piece-actions";
 import { pieceMail } from "../factures/_lib/mail";
 import { PayFab } from "./_components/pay-fab";
+import { UndoMatchButton } from "./_components/transfer-actions";
+import { TransfersView } from "./_components/transfers";
 
 export const metadata: Metadata = { title: "Encaissements" };
 const METHODS = [...Object.keys(PAYMENT_METHODS), "sans_detail"] as (keyof typeof PAYMENT_METHODS | "sans_detail")[];
-const methodName = (r: Receipt): string => (r.implicit ? "Sans détail" : r.method ? PAYMENT_METHODS[r.method] : NONE);
+const receiptMethod = (r: Receipt): string => (r.implicit ? "Sans détail" : r.method ? PAYMENT_METHODS[r.method] : NONE);
 
 export default async function Page({ searchParams }: { searchParams: Promise<Params> }) {
   const store = await requireFinance("finance_encaissements"), params = await searchParams, me = store.session.profile, pay = canWrite(me, "paiements"), bill = canWrite(me, "factures");
-  const { today, pieces, clients, settings, billing } = await loadFinance(store, { pieces: true, clients: true, settings: true, billing: true });
-  const vue = choice(params, "vue", ["attente", "verifier"] as const) ?? "recus", q = param(params, "q");
+  const { today, pieces, clients, settings, billing, members, bank } = await loadFinance(store, { pieces: true, clients: true, settings: true, billing: true, members: true, bank: true });
+  // La banque ne se montre que si elle est reliée ; sans elle, la page et ses onglets restent ceux d'avant.
+  const view = bank.ok && bank.data.shown ? bank.data : null, groups = view?.bank ? transferGroups(view.bank) : null, waiting = groups ? gestures(groups) : 0, banked = !!view || (!bank.ok && bankConfigured());
+  if (view) wakeBank(store);
+  if (waiting && !["vue", "p", "q", "moyen"].some((k) => param(params, k))) redirect("/finance/encaissements?vue=virements"); // quelque chose attend : on ouvre là
+  const vue = choice(params, "vue", ["virements", "attente", "verifier"] as const) ?? "recus", q = param(params, "q");
   const people = new Map(clients.ok ? clients.data.map((c) => [c.id, c]) : []), nameOf = (v: InvoiceView) => people.get(v.invoice.client_id)?.name ?? NONE;
   const found = (v: InvoiceView) => matches(q, v.invoice.number, nameOf(v), euros(v.ttc), euros(v.due)), href = (v: InvoiceView) => (canAccess(me, "finance_factures") ? `/finance/factures/${v.invoice.id}` : null);
+  // Un paiement venu d'un virement se défait, il ne se corrige pas : son montant est celui de la banque.
+  const fromBank = new Set(view?.bank?.movements.flatMap((m) => m.matches.map((x) => x.payment_id))), methodName = (r: Receipt) => (fromBank.has(r.id) ? "Virement Airwallex" : receiptMethod(r));
   const views = pieces.ok ? pieces.data.views : [], open = awaiting(views).map((v) => payable(v, nameOf(v)));
   const vague = views.filter((v) => v.undetailed > 0).sort((a, b) => (b.lastPaidOn ?? "").localeCompare(a.lastPaidOn ?? "")), over = views.filter((v) => v.refund > 0), now = mapPart(pieces, outstanding);
 
-  const tabs = <TabFilter param="vue" label="Encaissements" reset={["q", "moyen", "p"]} options={[{ value: "", label: "Reçus" }, { value: "attente", label: "À encaisser", count: now.ok ? now.data.dueCount : undefined }, { value: "verifier", label: "À vérifier", count: pieces.ok ? vague.length + over.length : undefined }]} />;
+  const transfers = { value: "virements", label: "Virements", count: waiting || undefined }, received = { value: banked ? "recus" : "", label: "Reçus" };
+  const tabs = <TabFilter param="vue" label="Encaissements" reset={["q", "moyen", "p"]} current={banked ? "recus" : ""} options={[...(!banked ? [received] : waiting ? [transfers, received] : [received, transfers]), { value: "attente", label: "À encaisser", count: now.ok ? now.data.dueCount : undefined }, { value: "verifier", label: "À vérifier", count: pieces.ok ? vague.length + over.length : undefined }]} />;
   const top = (nav?: React.ReactNode) => (
     <>
       <PageHeader title="Encaissements" className="max-lg:!mb-0" actions={pay && open.length ? <PaymentButton variant="primary" className="hidden lg:inline-flex" invoices={open} today={today}><Plus aria-hidden />Enregistrer un paiement</PaymentButton> : null} />
@@ -46,6 +58,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       <ReadErrors parts={[clients]} className="mb-4" />
     </>
   );
+
+  if (vue === "virements" && banked) {
+    if (!view || !groups) return <>{top()}<ReadError message={bank.ok ? "Tes virements n'ont pas pu être lus. Réessaie dans un instant." : bank.message} /></>;
+    const byId = new Map(views.map((v) => [v.invoice.id, payable(v, people.get(v.invoice.client_id)?.name)]));
+    return (
+      <>
+        {top()}
+        {pieces.ok ? <TransfersView view={view} groups={groups} propose={proposer(store, view.bank!, pieces.data, { settings, members, clients, billing })} byId={byId} open={awaiting(views).filter((v) => v.due > 0 || v.undetailed > 0).map((v) => byId.get(v.invoice.id)!)}
+          today={today} q={q} shown={readShown(params)} href={(id) => (canAccess(me, "finance_factures") ? `/finance/factures/${id}` : null)} create={bill} admin={hasFullAccess(me)} /> : <ReadError message={pieces.message} />}
+      </>
+    );
+  }
 
   if (vue === "attente") {
     const ages = pieces.ok ? aging(pieces.data).reverse().map((a) => ({ ...a, label: a.key === "a_venir" || a.key === "30" ? a.label : `${a.label} de retard`, views: a.views.filter(found) })).filter((a) => a.views.length) : [];
@@ -128,7 +152,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
           { key: "ht", head: "HT", align: "right", cell: (r) => euros(r.ht) }, { key: "tva", head: "TVA", align: "right", wide: true, cell: (r) => euros(r.tva) }, { key: "ttc", head: "Reçu TTC", align: "right", cell: (r) => <b className="font-semibold text-mk-strong">{euros(r.amount)}</b> },
         ]}
         phone={(r) => ({ title: nameOf(of(r)), sub: <>{dateFr(r.paid_on)} · {of(r).invoice.number}<br />{[r.amount < 0 ? "Remboursement" : null, methodName(r), r.reference].filter(Boolean).join(" · ")}</>, value: euros(r.amount) })}
-        action={pay ? (r) => { const e = editable(r), v = of(r); return e ? <><PaymentButton invoice={payable(v, nameOf(v))} payment={e} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Modifier</PaymentButton><RemovePaymentButton payment={e} variant="ghost" className="text-mk-logout max-lg:border max-lg:border-mk-input" /></> : <PaymentButton invoice={payable(v, nameOf(v))} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Préciser</PaymentButton>; } : undefined}
+        action={pay ? (r) => { const e = editable(r), v = of(r); return e && fromBank.has(r.id) ? <UndoMatchButton payments={[r.id]} what={v.invoice.number} /> : e ? <><PaymentButton invoice={payable(v, nameOf(v))} payment={e} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Modifier</PaymentButton><RemovePaymentButton payment={e} variant="ghost" className="text-mk-logout max-lg:border max-lg:border-mk-input" /></> : <PaymentButton invoice={payable(v, nameOf(v))} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Préciser</PaymentButton>; } : undefined}
         total={sum && rows.length ? { label: plural(sum.count, "paiement"), cells: { ht: euros(sum.ht), tva: euros(sum.tva), ttc: euros(sum.ttc) } } : undefined}
         filters={posed(params, ["q", "moyen"])} empty={{ icon: Banknote, title: "Aucun paiement sur cette période", description: "Change de période, ou enregistre un paiement sur une facture émise.", action: pay && open.length ? <PaymentButton variant="primary" invoices={open} today={today} /> : undefined }} />
       {pay && open.length ? <PayFab invoices={open} today={today} /> : null}
