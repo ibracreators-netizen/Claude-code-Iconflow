@@ -8,7 +8,8 @@
 import { readCapped } from "@/lib/api/http";
 import { boundedLimiter, type Limiter } from "@/lib/api/rate-limit";
 import { addDays, dayOf } from "@/lib/finance/calc";
-import { KEY_PREFIX, hashKey, keyOf, readHealth, sameHash, type HealthRow } from "./health";
+import { HEALTH_KEYS, KEY_PREFIX, hashKey, keyOf, readHealth, sameHash, type HealthRow } from "./health";
+import type { MeasureKey } from "./types";
 
 export interface HealthLimits {
   calls: Limiter; key: Limiter; unknown: Limiter;
@@ -19,8 +20,8 @@ export interface HealthDeps {
   /** Le propriétaire et l'empreinte enregistrée pour cette clé ; null si elle n'existe pas ou si le compte n'a plus le Cockpit. */
   find(hash: string): Promise<{ owner: string; hash: string } | null>;
   write(owner: string, rows: readonly HealthRow[]): Promise<void>;
-  /** État de la connexion, pour l'écran Connexions. `error` null : envoi reçu. */
-  mark(owner: string, hash: string, error: string | null): Promise<void>;
+  /** État de la connexion, pour l'écran Connexions. `error` null : envoi reçu, et `got` dit ce qu'il contenait (« sommeil, pas »). */
+  mark(owner: string, hash: string, error: string | null, got: string | null): Promise<void>;
   limits: HealthLimits;
   now: () => Date;
   logError: (line: string) => void;
@@ -37,6 +38,10 @@ const reply = (status: number, message: string, extra: Record<string, string> = 
 const ipOf = (req: Request) => (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip")?.trim() || "anon";
 const slow = () => reply(429, "Trop d'envois. Réessaie dans une minute.", { "Retry-After": "60" });
 const NO_KEY = "Clé refusée. Crée-en une nouvelle dans Cockpit › Connexions.", UNREAD = "Format non reconnu. Vérifie le réglage dans Cockpit › Connexions.", NOTHING = "Envoi reçu, mais aucune mesure lisible : vérifie les mesures choisies et la date.";
+const BLANK = "Envoi vide : ton iPhone était verrouillé, ou le Raccourci n'a pas l'accès à Santé.";
+const SHORT: Partial<Record<MeasureKey, string>> = { sommeil: "sommeil", recuperation: "récupération", vfc: "variabilité cardiaque", fc_repos: "cœur au repos", activite: "activité", pas: "pas", energie: "énergie" };
+/** Les mesures d'un envoi, sans leurs valeurs : « sommeil, pas ». */
+const contents = (rows: readonly HealthRow[]) => HEALTH_KEYS.filter((k) => rows.some((r) => r.key === k)).map((k) => SHORT[k]!).join(", ");
 /** Code d'une erreur, jamais son texte : PostgreSQL y recopie parfois la ligne refusée. */
 const code = (e: unknown) => String((e as { code?: unknown })?.code ?? (e instanceof Error ? e.name : "inconnue")).replace(/[^\w-]/g, "").slice(0, 40);
 
@@ -63,7 +68,7 @@ export async function handleHealth(req: Request, deps: HealthDeps): Promise<Resp
   }
 
   const { owner } = found;
-  const mark = (error: string | null) => deps.mark(owner, hash, error).catch((e) => deps.logError(`[cockpit] lien santé : état non noté (${code(e)})`));
+  const mark = (error: string | null, got: string | null = null) => deps.mark(owner, hash, error, got).catch((e) => deps.logError(`[cockpit] lien santé : état non noté (${code(e)})`));
   const text = await readCapped(req).catch(() => null);
   if (text === null) { await mark("Envoi trop lourd : dans l'app, allume « Summarize Data » et choisis un regroupement par jour."); return reply(413, "Envoi trop lourd (256 Ko au plus). Allume « Summarize Data », par jour."); }
   let body: unknown;
@@ -73,9 +78,13 @@ export async function handleHealth(req: Request, deps: HealthDeps): Promise<Resp
   const now = deps.now(), payload = readHealth(body, { today: dayOf(now), last: addDays(now.toISOString().slice(0, 10), 1) });
   if (!payload) { await mark(UNREAD); return reply(400, UNREAD); }
   if (!payload.rows.length) {
-    if (payload.empty) { await mark(null); return reply(200, "Reçu : rien de nouveau."); }
-    await mark(NOTHING);
-    return reply(400, NOTHING);
+    if (payload.empty) { await mark(null, "rien de nouveau"); return reply(200, "Reçu : rien de nouveau."); }
+    // Le lien marche, il n'y avait simplement rien à noter : ce n'est pas un refus.
+    const why = payload.notes.map((n) => n.text).join(" ");
+    if (why && !payload.notes.some((n) => n.fix)) { await mark(null, payload.notes.map((n) => n.short).join(", ")); return reply(200, `Reçu, mais rien à noter. ${why}`); }
+    const problem = payload.blank ? BLANK : why || NOTHING;
+    await mark(problem);
+    return reply(400, problem);
   }
   try { await deps.write(owner, payload.rows); }
   catch (e) {
@@ -83,7 +92,8 @@ export async function handleHealth(req: Request, deps: HealthDeps): Promise<Resp
     await mark("Le dernier envoi n'a pas pu être enregistré.");
     return reply(503, "Pas enregistré pour le moment. Réessaie plus tard.", { "Retry-After": "300" });
   }
-  await mark(null);
+  await mark(null, [contents(payload.rows), ...payload.notes.map((n) => n.short)].join(", "));
+  const more = [payload.skipped ? `${payload.skipped} ligne${payload.skipped > 1 ? "s" : ""} illisible${payload.skipped > 1 ? "s" : ""}, laissée${payload.skipped > 1 ? "s" : ""} de côté.` : "", ...payload.notes.map((n) => n.text)].filter(Boolean).join(" ");
   // Le nombre vient de l'envoi, pas de la base : la réponse ne dit rien de ce qui y était.
-  return reply(200, `Reçu : ${payload.rows.length} mesure${payload.rows.length > 1 ? "s" : ""}.`);
+  return reply(200, `Reçu : ${payload.rows.length} mesure${payload.rows.length > 1 ? "s" : ""}.${more ? ` ${more}` : ""}`);
 }

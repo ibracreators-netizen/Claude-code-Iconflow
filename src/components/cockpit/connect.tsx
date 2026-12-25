@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { Check, Copy, KeyRound } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { ActionMessage, ActionForm } from "@/app/(finance)/finance/_components/action-form";
 import { AmountField, DateField, SegmentField, TextField } from "@/app/(finance)/finance/_components/fields";
 import { useFinanceAction } from "@/app/(finance)/finance/_components/use-action";
@@ -8,7 +8,7 @@ import { BTN, BTN_GHOST, BTN_LIGHT } from "@/components/marketing/kit";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { acceptCockpit, createHealthKey, cutCockpitLink, cutConnection, openCockpitTo, saveCockpitPrefs, saveMeasure } from "@/lib/actions/cockpit";
+import { acceptCockpit, cutCockpitLink, openCockpitTo, saveCockpitPrefs, saveMeasure } from "@/lib/actions/cockpit";
 import type { MeasureKey } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { NumField } from "./fields";
@@ -34,33 +34,6 @@ export function ClaudePrivate({ value }: { value: boolean }) {
         <Switch checked={value} disabled={a.pending} onCheckedChange={(on) => a.run(() => saveCockpitPrefs({ claude_private: on }), { success: on ? "Claude peut tout lire" : "Claude ne lit plus que l'agence", refresh: true })} />
       </label>
       <ActionMessage action={a} className="mt-1" />
-    </div>
-  );
-}
-
-/** Lien santé : la clé personnelle ne se montre qu'une fois ; en faire une nouvelle coupe l'ancienne. */
-export function HealthLink({ linked }: { linked: boolean }) {
-  const a = useFinanceAction(), [made, setMade] = React.useState<{ key: string; url: string } | null>(null), [ask, setAsk] = React.useState<"new" | "cut" | null>(null);
-  const create = () => a.run(() => createHealthKey(), { onDone: (d) => setMade(d) });
-  if (made) return (
-    <div className="space-y-4">
-      <ol className="space-y-4 text-[15px] leading-relaxed text-mk-text">
-        <li><p className="mb-1.5"><b className="font-semibold text-mk-strong">1.</b> Garde ta clé maintenant : elle ne sera plus jamais affichée.</p><CopyBox text={made.key} label="la clé" /></li>
-        <li><p className="mb-1.5"><b className="font-semibold text-mk-strong">2.</b> Dans l&apos;app Health Auto Export, crée une automatisation « REST API » vers cette adresse.</p><CopyBox text={made.url} label="l'adresse" /></li>
-        <li><p className="mb-1.5"><b className="font-semibold text-mk-strong">3.</b> Ajoute un en-tête nommé <b className="font-semibold text-mk-strong">x-cle</b>, avec ta clé comme valeur. Choisis le sommeil, la VFC, le cœur au repos et l&apos;exercice, une fois par jour.</p></li>
-      </ol>
-      <Button type="button" variant="outline" className={BTN_LIGHT} onClick={() => setMade(null)}>J&apos;ai gardé ma clé</Button>
-    </div>
-  );
-  return (
-    <div>
-      <div className="flex flex-wrap gap-2.5">
-        {linked ? <><Button type="button" variant="outline" className={BTN_LIGHT} disabled={a.pending} onClick={() => setAsk("new")}><KeyRound />Refaire une clé</Button><Button type="button" variant="ghost" className={cn(BTN_GHOST, "text-mk-logout hover:text-mk-logout")} disabled={a.pending} onClick={() => setAsk("cut")}>Couper le lien</Button></>
-          : <Button type="button" className={cn(BTN, "h-11 max-sm:w-full")} loading={a.pending} onClick={create}><KeyRound />Relier Apple Santé</Button>}
-      </div>
-      <ActionMessage action={a} className="mt-3" />
-      <ConfirmDialog open={ask !== null} onOpenChange={(o) => { if (!o) setAsk(null); }} title={ask === "cut" ? "Couper Apple Santé ?" : "Refaire une clé ?"} description={ask === "cut" ? "Tes nuits n'arriveront plus toutes seules. Les mesures déjà reçues restent." : "L'ancienne clé cesse de marcher tout de suite : il faudra coller la nouvelle dans ton iPhone."} confirmLabel={ask === "cut" ? "Couper" : "Refaire une clé"} danger={ask === "cut"}
-        onConfirm={() => { const cut = ask === "cut"; setAsk(null); if (cut) a.run(() => cutConnection({ provider: "sante" }), { success: "Lien coupé", refresh: true }); else create(); }} />
     </div>
   );
 }

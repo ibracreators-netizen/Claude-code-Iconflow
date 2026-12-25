@@ -43,9 +43,11 @@ export function resetCockpitDemo(): void { g.__iconflowCockpitDemo = undefined; 
 export const demoAgency = (): { marketing: MarketingFacts; finance: FinanceFacts } => { const d = demo(); return copy({ marketing: d.marketing, finance: d.finance }); };
 /** Lien santé en démo : à qui est cette empreinte de clé. */
 export const demoHealthOwner = (hash: string): string | null => (hash ? [...demo().boxes].find(([, b]) => b.connections.some((c) => c.provider === "sante" && c.secret === hash))?.[0] ?? null : null);
-export function demoHealthMark(owner: string, hash: string, error: string | null): void {
+export function demoHealthMark(owner: string, hash: string, error: string | null, got: string | null): void {
   const c = box(owner).connections.find((x) => x.provider === "sante" && x.secret === hash);
-  if (c) { c.last_error = error; if (!error) c.last_sync_at = new Date().toISOString(); }
+  if (!c) return;
+  c.last_error = error; c.updated_at = new Date().toISOString();
+  if (!error) { c.last_sync_at = c.updated_at; c.account = got; }
 }
 
 export class DemoCockpit implements CockpitStore {
@@ -67,7 +69,7 @@ export class DemoCockpit implements CockpitStore {
       measures: [...b.measures.values()].filter((m) => m.day >= since).sort((x, y) => x.day.localeCompare(y.day) || x.key.localeCompare(y.key) || x.account.localeCompare(y.account)),
       accounts: await this.accounts(), balances: [...b.balances.values()].sort((x, y) => x.day.localeCompare(y.day) || x.account_id.localeCompare(y.account_id)),
       read: [...b.reads.values()].filter((r) => r.day <= today).sort((x, y) => y.day.localeCompare(x.day))[0] ?? null,
-      connections: b.connections.map((c): Connection => ({ provider: c.provider, account: c.account, expires_at: c.expires_at, last_sync_at: c.last_sync_at, last_error: c.last_error, created_at: c.created_at })),
+      connections: b.connections.map((c): Connection => ({ provider: c.provider, account: c.account, expires_at: c.expires_at, last_sync_at: c.last_sync_at, last_error: c.last_error, created_at: c.created_at, updated_at: c.updated_at })),
     });
   }
   async accounts(): Promise<Account[]> { return copy((await this.box()).accounts).sort((a, b) => a.position - b.position || a.id.localeCompare(b.id)); }
@@ -76,8 +78,8 @@ export class DemoCockpit implements CockpitStore {
   async putMeasures(input: readonly MeasureInput[]): Promise<Written> {
     const { measures } = await this.box(), rows = lastOfEach(input), kept: MeasureRef[] = [];
     if (rows.some((r) => !Object.hasOwn(MEASURES, r.key) || !Number.isFinite(r.value) || r.value < 0 || r.account.length > 80 || !isDay(r.day) || r.day < FIRST_DAY)) throw refused();
-    for (const { key, account, day, value, source, max } of rows) {
-      const id = measureId({ key, account, day }), what = source === "toi" ? "remplacer" : autoWrite({ value, source, max }, measures.get(id));
+    for (const { key, account, day, value, source, max, fill } of rows) {
+      const id = measureId({ key, account, day }), what = source === "toi" ? "remplacer" : autoWrite({ value, source, max, fill }, measures.get(id));
       if (what === "garder") kept.push({ key, account, day });
       else if (what !== "rien") measures.set(id, { key, account, day, value, source, updated_at: new Date().toISOString() });
     }

@@ -54,6 +54,8 @@ export const METRICS: Record<MetricKey, MetricDef> = {
   vfc: { label: "Variabilité cardiaque", pillar: "sante", stage: null, unit: "ms", better: "plus", weight: 15, reference: null, curve: { power: 1.5 }, target: null, rule: "VFC moyenne sur 7 jours, comparée à ta normale à toi. Elle ne se compare pas à celle des autres." },
   fc_repos: { label: "Cœur au repos", pillar: "sante", stage: null, unit: "bpm", better: "moins", weight: 15, reference: null, curve: { power: 4 }, target: null, rule: "Fréquence cardiaque au repos, moyenne sur 7 jours, comparée à ta normale à toi." },
   activite: { label: "Activité", pillar: "sante", stage: null, unit: "minutes", better: "plus", weight: 15, reference: { value: 150, why: "150 minutes d'activité modérée par semaine (OMS)" }, target: "Minutes par semaine", rule: "Minutes d'activité des 7 derniers jours." },
+  // Même effort que l'activité, mesuré autrement (l'iPhone seul compte les pas) : un seul des deux compte dans le score.
+  pas: { label: "Pas", pillar: "sante", stage: null, unit: "pas", better: "plus", weight: 15, reference: { value: 7000, why: "autour de 7 000 pas par jour, l'essentiel du bénéfice est là (The Lancet Public Health, 2025)" }, target: "Pas par jour", rule: "Moyenne par jour sur tes 7 dernières journées entières : aujourd'hui n'est pas fini, il comptera demain. Ne compte pas dans ton score si ton activité y est déjà." },
   energie: { label: "Énergie", pillar: "sante", stage: null, unit: "note", better: "plus", weight: 15, reference: null, target: null, rule: "La note que tu te donnes le matin, sur 5, en moyenne sur 7 jours." },
 };
 export const METRIC_KEYS = Object.keys(METRICS) as MetricKey[];

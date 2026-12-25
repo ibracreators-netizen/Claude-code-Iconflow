@@ -117,6 +117,6 @@ export function cockpitSeed(now = new Date()): CockpitSeed {
   return {
     marketing: { prospects, appointments, stages, insights }, finance: { ledger: buildLedger(invoices, payments, today), expenses, sales, prefs: DEFAULT_PREFS }, measures, accounts, balances,
     settings: { targets: { leads: 60, encaisse: 12000, verse: 3500 }, prefs: { off: [], accounts_off: [], monthly_spend: 2200, claude_private: false } },
-    connections: [{ provider: "sante", account: null, expires_at: null, last_sync_at: past(at(today, 6, 30)) ? at(today, 6, 30) : now.toISOString(), last_error: null, created_at: opened }],
+    connections: [{ provider: "sante", account: "sommeil, variabilité cardiaque, cœur au repos, activité, pas", expires_at: null, last_sync_at: past(at(today, 6, 30)) ? at(today, 6, 30) : now.toISOString(), last_error: null, created_at: opened }],
   };
 }

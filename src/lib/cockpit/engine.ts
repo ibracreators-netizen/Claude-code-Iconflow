@@ -13,7 +13,7 @@ import { addDays, dayOf, daysBetween } from "@/lib/finance/calc";
 import { METRIC_KEYS, METRICS } from "./catalogue";
 import { grade, median, round, zoneOf } from "./grade";
 import { healthLinks } from "./links";
-import { HEALTH_KEYS, readAll, type Raw } from "./metrics";
+import { HEALTH_KEYS, lastDay, readAll, type Raw } from "./metrics";
 import { HREF, missingFor } from "./missing";
 import { scores, weakest, type Pace } from "./scores";
 import { precise, say, type Around, type Said } from "./sentences";
@@ -32,18 +32,21 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
   const speed = speedOf(s, today), common = around(facts, s, raw, speed);
 
   const said = {} as Record<MetricKey, Said>, metrics = {} as Record<MetricKey, Metric>;
-  const off = new Set(settings.prefs.off), heart = raw.recuperation.value !== null && !off.has("recuperation");
+  const off = new Set(settings.prefs.off), used = (key: MetricKey) => raw[key].value !== null && !off.has(key), heart = used("recuperation");
+  // Un même effort ne compte qu'une fois : l'activité si elle est mesurée, sinon les pas ; sans rien, une seule case à remplir.
+  const twice = (key: MetricKey) => (key === "vfc" || key === "fc_repos" ? heart : key === "pas" ? used("activite") || (!used("pas") && !off.has("activite")) : key === "activite" && !used("activite") && used("pas"));
+  const watch = facts.personal.ok && facts.personal.data.connections.some((c) => c.provider === "sante" && c.last_sync_at);
   for (const key of METRIC_KEYS) {
     const x = raw[key], def = METRICS[key], target = targetOf(facts, key, x.days);
     const ref = BY_ITSELF.includes(key) ? null : (target ?? def.reference?.value ?? x.usual), basis: Basis | null = BY_ITSELF.includes(key) ? "mesure" : target !== null ? "objectif" : def.reference ? "repere" : x.usual !== null ? "normale" : null;
     const pct = x.weak || !basis ? null : grade(key, x.value, { basis, ref }), zone = zoneOf(pct);
-    const d: Said = { x, ref, basis, zone, pct, around: { ...common, ...seen(key, s, raw) }, noted: (HEALTH_KEYS as readonly MetricKey[]).includes(key) ? (s.measure?.(key as MeasureKey).days(span(today, 7)).length ?? 0) : 0 };
+    const d: Said = { x, ref, basis, zone, pct, around: { ...common, ...seen(key, s, raw) }, noted: (HEALTH_KEYS as readonly MetricKey[]).includes(key) ? (s.measure?.(key as MeasureKey).days(span(lastDay(key, today), 7)).length ?? 0) : 0 };
     said[key] = d;
     metrics[key] = {
       key, label: def.label, pillar: def.pillar, stage: def.stage, unit: def.unit, value: x.value, before: x.before, usual: x.usual, target, basis: pct === null ? null : basis, pct, zone,
       counts: x.of && ["taux_rdv", "taux_presence", "taux_closing"].includes(key) ? { n: x.n!, of: x.of } : null,
-      detail: precise(d), says: say(d), rule: def.rule, history: x.history, source: sourceOf(key, facts, s), missing: missingFor(key, x.gap, common.pending > 0),
-      counted: def.better !== null && !off.has(key) && !((key === "vfc" || key === "fc_repos") && heart),
+      detail: precise(d), says: say(d), rule: def.rule, history: x.history, source: sourceOf(key, facts, s), missing: missingFor(key, x.gap, common.pending > 0, watch),
+      counted: def.better !== null && !off.has(key) && !twice(key),
     };
   }
 

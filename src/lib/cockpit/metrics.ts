@@ -3,7 +3,7 @@
  * phrase ici (sentences.ts), aucune note (grade.ts). Un chiffre qu'on ne connaît pas vaut null, jamais 0.
  */
 import { cents } from "@/lib/data/money";
-import type { Range } from "@/lib/finance/calc";
+import { addDays, type Range } from "@/lib/finance/calc";
 import { round } from "./grade";
 import type { Sources } from "./sources";
 import { span, spanLabel } from "./time";
@@ -24,7 +24,9 @@ export interface Raw {
 /** En dessous, un taux ne veut rien dire : une vente sur deux appels n'est pas « 50 % de closing ». */
 export const MIN_CASES = 5;
 const LEAD_RATES: readonly MetricKey[] = ["taux_rdv", "taux_presence", "taux_closing"];
-export const HEALTH_KEYS = ["sommeil", "recuperation", "vfc", "fc_repos", "activite", "energie"] as const satisfies readonly MeasureKey[];
+export const HEALTH_KEYS = ["sommeil", "recuperation", "vfc", "fc_repos", "activite", "pas", "energie"] as const satisfies readonly MeasureKey[];
+/** Les pas d'aujourd'hui sont en train de se faire : la semaine lue s'arrête hier, sinon chaque matin ferait baisser la moyenne. */
+export const lastDay = (key: MetricKey, today: string): string => (key === "pas" ? addDays(today, -1) : today);
 /** Il faut au moins deux jours notés pour parler de moyenne. */
 export const MIN_DAYS = 2;
 
@@ -59,7 +61,7 @@ function defs(facts: CockpitFacts, s: Sources): Record<MetricKey, Def> {
     epargne: { since: b?.first.perso ?? null, read: (r) => (b ? { value: gain(b, r).value } : none) },
     liberte: { since: b?.first.liquid ?? null, read: (r) => { const l = b && liquid(b, r.to); return { value: l !== null && spend && spend > 0 ? round(l / spend) : null }; } },
     fortune: { since: b?.first.perso ?? null, read: (r) => ({ value: b && net(b, r.to) }) },
-    sommeil: body("sommeil"), recuperation: body("recuperation"), vfc: body("vfc"), fc_repos: body("fc_repos"), activite: body("activite", true), energie: body("energie"),
+    sommeil: body("sommeil"), recuperation: body("recuperation"), vfc: body("vfc"), fc_repos: body("fc_repos"), activite: body("activite", true), pas: body("pas"), energie: body("energie"),
   };
 }
 
@@ -77,7 +79,7 @@ function usualOf(key: MetricKey, def: Def, past: { r: Range; x: Reading }[]): nu
 export function readAll(facts: CockpitFacts, s: Sources): Record<MetricKey, Raw> {
   const all = defs(facts, s), W = Number(facts.window) as 7 | 30 | 90;
   return Object.fromEntries((Object.keys(all) as MetricKey[]).map((key) => {
-    const def = all[key], days = def.days ?? W, periods = Array.from({ length: 12 }, (_, i) => { const r = span(facts.today, days, i); return { r, x: def.since && r.to < def.since ? ({ value: null } as Reading) : def.read(r) }; });
+    const def = all[key], days = def.days ?? W, periods = Array.from({ length: 12 }, (_, i) => { const r = span(lastDay(key, facts.today), days, i); return { r, x: def.since && r.to < def.since ? ({ value: null } as Reading) : def.read(r) }; });
     const now = periods[0].x, prev = periods[1], raw: Raw = {
       key, days, value: now.value, before: def.since && def.since <= prev.r.from && !(LEAD_RATES.includes(key) && (prev.x.of ?? 0) < MIN_CASES) ? prev.x.value : null, usual: usualOf(key, def, periods.slice(1, 4)),
       n: now.of !== undefined ? now.n! : null, of: now.of !== undefined ? now.of : null, gap: null, weak: null,
@@ -90,7 +92,7 @@ export function readAll(facts: CockpitFacts, s: Sources): Record<MetricKey, Raw>
 
 /** Ce qui manque, ce qui est trop ancien ou trop mince pour être jugé, et les évolutions qui se liraient de travers. */
 function adjust(x: Raw, facts: CockpitFacts, s: Sources): void {
-  const { key } = x, { marketing: m, finance: f, books: b, measure } = s, r = span(facts.today, x.days);
+  const { key } = x, { marketing: m, finance: f, books: b, measure } = s, r = span(lastDay(key, facts.today), x.days);
   const lost = (...ok: unknown[]) => ok.some((y) => !y);
   switch (key) {
     case "ig_vues": case "ig_abonnes":
@@ -134,7 +136,7 @@ function adjust(x: Raw, facts: CockpitFacts, s: Sources): void {
     }
     default: {
       if (lost(measure)) { x.gap = "panne"; break; }
-      if (x.value === null) { const y = measure!(key); x.gap = !y.since ? "absent" : y.days(r).length ? "une" : "vide"; }
+      if (x.value === null) { const y = measure!(key); x.gap = !y.since ? "absent" : y.days(r).length || y.since > r.to ? "une" : "vide"; }
     }
   }
 }

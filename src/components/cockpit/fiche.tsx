@@ -19,15 +19,15 @@ import { ago, fieldText, readNumber, tidy, UNIT_SUFFIX, valueText } from "./form
 
 const Open = React.createContext<(key: MetricKey) => void>(() => {});
 
-/** Tient la fiche ouverte pour toute la page : un chiffre touché, où qu'il soit, ouvre la même fenêtre. */
-export function FicheProvider({ metrics, targets, children }: { metrics: Record<MetricKey, Metric>; targets: Targets; children: React.ReactNode }) {
+/** `off` : les chiffres que tu as choisi de ne pas compter, tels que réglés. Tient la fiche ouverte pour toute la page : un chiffre touché, où qu'il soit, ouvre la même fenêtre. */
+export function FicheProvider({ metrics, targets, off, children }: { metrics: Record<MetricKey, Metric>; targets: Targets; off: MetricKey[]; children: React.ReactNode }) {
   const [key, setKey] = React.useState<MetricKey | null>(null), [open, setOpen] = React.useState(false);
   const show = React.useCallback((k: MetricKey) => { setKey(k); setOpen(true); }, []);
   const m = key ? metrics[key] : null;
   return (
     <Open.Provider value={show}>
       {children}
-      {m ? <Sheet open={open} onOpenChange={setOpen} title={m.label}><Fiche key={m.key} m={m} target={targets[m.key] ?? null} off={Object.values(metrics).filter((x) => !x.counted).map((x) => x.key)} /></Sheet> : null}
+      {m ? <Sheet open={open} onOpenChange={setOpen} title={m.label}><Fiche key={m.key} m={m} target={targets[m.key] ?? null} off={off} /></Sheet> : null}
     </Open.Provider>
   );
 }
@@ -90,12 +90,18 @@ function TargetForm({ m, target, label }: { m: Metric; target: number | null; la
     </form>
   );
 }
+/** Déjà contenu dans un autre chiffre du même pilier : il s'affiche, sans peser deux fois. */
+const TWICE: Partial<Record<MetricKey, string>> = {
+  vfc: "Ta récupération en tient déjà compte : ce chiffre s'affiche sans peser deux fois.", fc_repos: "Ta récupération en tient déjà compte : ce chiffre s'affiche sans peser deux fois.",
+  pas: "Ton activité compte déjà dans ton score : tes pas s'affichent sans peser deux fois.", activite: "Tes pas comptent déjà dans ton score, en attendant des minutes d'activité.",
+};
 function CountSwitch({ m, off }: { m: Metric; off: MetricKey[] }) {
-  const a = useFinanceAction();
+  const a = useFinanceAction(), mine = !off.includes(m.key);
+  if (mine && !m.counted && TWICE[m.key]) return <p className="text-[14px] leading-relaxed text-mk-sub">{TWICE[m.key]}</p>;
   return (
     <div>
       <label className="flex min-h-11 items-center justify-between gap-4"><span className="text-[15px] font-medium text-mk-text">Compte dans mon score</span>
-        <Switch checked={m.counted} disabled={a.pending} onCheckedChange={(on) => a.run(() => saveCockpitPrefs({ off: on ? off.filter((k) => k !== m.key) : [...off, m.key] }), { success: on ? "Ce chiffre compte dans ton score" : "Ce chiffre ne compte plus", refresh: true })} />
+        <Switch checked={mine} disabled={a.pending} onCheckedChange={(on) => a.run(() => saveCockpitPrefs({ off: on ? off.filter((k) => k !== m.key) : [...off, m.key] }), { success: on ? "Ce chiffre compte dans ton score" : "Ce chiffre ne compte plus", refresh: true })} />
       </label>
       <ActionMessage action={a} className="mt-1" />
     </div>

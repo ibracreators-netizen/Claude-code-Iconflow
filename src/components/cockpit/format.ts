@@ -60,6 +60,12 @@ export const ZONE_WORD: Record<Zone, string> = { vert: "Au vert", orange: "À su
 export const longDay = (day: string) => new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 /** « 20 déc. », avec l'année si ce n'est pas celle-ci. */
 export const shortDay = (day: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: day.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+/** « aujourd'hui à 8 h 12 », « hier à 23 h 05 », « le 20 déc. à 8 h 12 » : à l'heure de Paris. */
+export function moment(at: string, now = new Date()): string {
+  const day = (d: Date) => new Intl.DateTimeFormat("fr-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(d), d = new Date(at), that = day(d);
+  const [h, m] = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d).split(":");
+  return `${that === day(now) ? "aujourd'hui" : that === day(new Date(now.getTime() - 86_400_000)) ? "hier" : `le ${shortDay(that)}`} à ${Number(h)}${S}h${S}${m}`;
+}
 /** « à l'instant », « il y a 5 jours » : fraîcheur d'une source. */
 export const ago = (at: string) => fmt.relative(at);
 export const firstUp = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

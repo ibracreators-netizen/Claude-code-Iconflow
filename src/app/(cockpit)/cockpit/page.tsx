@@ -26,7 +26,7 @@ export default async function CockpitPage({ searchParams }: { searchParams: Prom
   const steps = firstSteps(view).length > 0, start = steps && view.score.value === null && !view.weak;
   const quiet = view.wealth.net === null && !Object.values(view.metrics).some((m) => m.pillar === "sante" && m.value !== null);
   return (
-    <FicheProvider metrics={view.metrics} targets={setup.ok ? setup.data.settings.targets : {}}>
+    <FicheProvider metrics={view.metrics} targets={setup.ok ? setup.data.settings.targets : {}} off={setup.ok ? setup.data.settings.prefs.off : []}>
       <div className="space-y-12 lg:space-y-14">
         <div className="space-y-4">
           <Outages view={view} />

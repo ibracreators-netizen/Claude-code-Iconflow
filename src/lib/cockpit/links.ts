@@ -72,9 +72,9 @@ export function relate(weeks: readonly Week[], tries: number): Pick<HealthLink, 
 }
 
 const WHEN: Partial<Record<MeasureKey, (n: number) => string>> = {
-  sommeil: (n) => `à plus de ${hm(n)} de sommeil`, recuperation: (n) => `à plus de ${pc(n)} de récupération`, energie: (n) => `à plus de ${one(n)} d'énergie sur 5`, activite: (n) => `à plus de ${whole(n)}\u00a0minutes d'activité`,
+  sommeil: (n) => `à plus de ${hm(n)} de sommeil`, recuperation: (n) => `à plus de ${pc(n)} de récupération`, energie: (n) => `à plus de ${one(n)} d'énergie sur 5`, activite: (n) => `à plus de ${whole(n)}\u00a0minutes d'activité`, pas: (n) => `à plus de ${whole(n)}\u00a0pas par jour`,
 };
-const NAME: Partial<Record<MeasureKey, string>> = { sommeil: "ton sommeil", recuperation: "ta récupération", energie: "ton énergie", activite: "ton activité" };
+const NAME: Partial<Record<MeasureKey, string>> = { sommeil: "ton sommeil", recuperation: "ta récupération", energie: "ton énergie", activite: "ton activité", pas: "la marche" };
 
 export function healthLinks(measure: ((key: MeasureKey) => Series) | null, marketing: MarketingSource | null, today: string): { found: HealthLink[]; weeks: number; needed: number; says: string } {
   const needed = LINK_WEEKS.needed, none = { found: [] as HealthLink[], weeks: 0, needed };
@@ -83,7 +83,7 @@ export function healthLinks(measure: ((key: MeasureKey) => Series) | null, marke
   // L'activité se dit par semaine : la moyenne des jours notés, sur sept jours.
   const average = (key: MeasureKey, r: Range) => { const l = measure(key).days(r); return l.length >= LINK_WEEKS.days ? (l.reduce((a, d) => a + d.value, 0) / l.length) * (key === "activite" ? 7 : 1) : null; };
   const pairs = (key: MeasureKey) => weeks.flatMap((r) => { const health = average(key, r); return health === null ? [] : [{ r, health }]; });
-  const body = (pairs("recuperation").length ? "recuperation" : "energie") as MeasureKey, keys: MeasureKey[] = ["sommeil", body, "activite"], ready = keys.map((key) => ({ key, rows: pairs(key) }));
+  const body = (pairs("recuperation").length ? "recuperation" : "energie") as MeasureKey, moves = (pairs("activite").length ? "activite" : "pas") as MeasureKey, keys: MeasureKey[] = ["sommeil", body, moves], ready = keys.map((key) => ({ key, rows: pairs(key) }));
   const count = Math.max(0, ...ready.map((x) => x.rows.length)), best = ready.reduce((a, x) => (x.rows.length > a.rows.length ? x : a)), outcomes = {
     rdv: (r: Range) => marketing.closing(r).held, signe: (r: Range) => marketing.dealsIn(r).reduce((a, d) => a + cents(d.amount ?? 0), 0) / 100,
   };

@@ -5,9 +5,9 @@
  * avec une phrase prête à montrer ; elles ne lèvent jamais d'erreur vers la page.
  */
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import type { z } from "zod";
 import { run, type ActionResult } from "@/lib/actions/result";
+import { appUrl } from "@/lib/cockpit/address";
 import { cockpitError } from "@/lib/cockpit/errors";
 import * as op from "@/lib/cockpit/operations";
 import * as S from "@/lib/cockpit/schemas";
@@ -44,11 +44,7 @@ export async function saveTargets(input: { targets: Partial<Record<MetricKey, nu
 export async function saveCockpitPrefs(input: Partial<Omit<CockpitPrefs, "monthly_spend">> & { monthly_spend?: number | string | null }): Promise<ActionResult<{ prefs: CockpitPrefs }>> { return checked(S.prefsSchema, input, op.savePrefs); }
 /** Nouvelle clé du lien santé. Elle n'est montrée qu'ici, une fois ; l'ancienne cesse de marcher. */
 export async function createHealthKey(): Promise<ActionResult<{ key: string; url: string }>> {
-  return act(async (store) => {
-    const h = await headers(), host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000", scheme = h.get("x-forwarded-proto")?.split(",")[0].trim() || (/^(localhost|127\.)/.test(host) ? "http" : "https");
-    const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/+$/, "") || `${scheme}://${host}`;
-    return op.createHealthKey(store, `${base}/api/cockpit/sante`);
-  });
+  return act(async (store) => op.createHealthKey(store, `${await appUrl()}/api/cockpit/sante`));
 }
 export async function cutConnection(input: { provider: Provider }): Promise<ActionResult<{ provider: Provider }>> { return checked(S.providerSchema, input, op.cutConnection); }
 /** Ouvrir mon cockpit à mon second compte administrateur ; l'accepter depuis ce compte ; couper le lien, d'un côté ou de l'autre. */

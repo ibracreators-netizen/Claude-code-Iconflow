@@ -84,8 +84,11 @@ export type Targets = Partial<Record<MetricKey, number>>;
 export interface CockpitSettings { targets: Targets; prefs: CockpitPrefs }
 
 export type Provider = "sante" | "whoop" | "meta";
-/** État d'une connexion, sans son secret. */
-export interface Connection { provider: Provider; account: string | null; expires_at: string | null; last_sync_at: string | null; last_error: string | null; created_at: string }
+/**
+ * État d'une connexion, sans son secret. `account` : le compte relié ; pour la santé, ce que contenait le dernier envoi reçu
+ * (« sommeil, pas »). `updated_at` : dernier envoi, reçu ou refusé.
+ */
+export interface Connection { provider: Provider; account: string | null; expires_at: string | null; last_sync_at: string | null; last_error: string | null; created_at: string; updated_at?: string | null }
 /** Lecture du jour écrite par Claude (outil cockpit_mot_du_jour). */
 export interface DailyRead { day: string; body: string; source: "claude" | "toi"; updated_at: string }
 
@@ -108,7 +111,7 @@ export type MetricKey =
   | "taux_rdv" | "taux_presence" | "taux_closing" | "signe"
   | "encaisse" | "retard" | "marge" | "treso"
   | "verse" | "epargne" | "liberte" | "fortune"
-  | "sommeil" | "recuperation" | "vfc" | "fc_repos" | "activite" | "energie";
+  | "sommeil" | "recuperation" | "vfc" | "fc_repos" | "activite" | "pas" | "energie";
 
 /** À quoi le chiffre est comparé pour donner son pourcentage. `mesure` : c'est déjà un pourcentage (récupération, énergie). */
 export type Basis = "objectif" | "repere" | "normale" | "mesure";

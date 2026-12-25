@@ -117,7 +117,7 @@ export function parse<S extends z.ZodType>(schema: S, input: unknown): z.output<
 
 /* ─── Objectifs et préférences ─────────────────────────────────────────── */
 
-const TARGET_MAX: Partial<Record<Unit, number>> = { pct: 100, heures: 24, minutes: 10_080, mois: 600, note: 5, eur: 1e9, nombre: 1e9 };
+const TARGET_MAX: Partial<Record<Unit, number>> = { pct: 100, heures: 24, minutes: 10_080, mois: 600, note: 5, eur: 1e9, nombre: 1e9, pas: 100_000 };
 /** Objectifs saisis : null efface. Un chiffre sans objectif possible est refusé. */
 export function readTargets(input: Record<string, number | string | null | undefined>): Partial<Record<MetricKey, number | null>> {
   const out: Partial<Record<MetricKey, number | null>> = {};

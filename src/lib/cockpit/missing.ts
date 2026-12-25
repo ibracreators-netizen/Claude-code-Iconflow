@@ -12,7 +12,7 @@ export const HREF: Record<MetricKey, string> = {
   taux_rdv: "/marketing/crm", taux_presence: "/marketing/kpi?onglet=closing", taux_closing: "/marketing/kpi?onglet=closing", signe: "/finance/ventes",
   encaisse: "/finance/encaissements", retard: "/finance/factures?etat=en_retard", marge: "/finance", treso: MONEY,
   verse: MONEY, epargne: MONEY, liberte: MONEY, fortune: MONEY,
-  sommeil: CONNECT, recuperation: CONNECT, vfc: CONNECT, fc_repos: CONNECT, activite: CONNECT, energie: "/cockpit",
+  sommeil: CONNECT, recuperation: CONNECT, vfc: CONNECT, fc_repos: CONNECT, activite: CONNECT, pas: CONNECT, energie: "/cockpit",
 };
 
 const RESULTS = m("Des résultats de rendez-vous à noter", "Noter les résultats", "/marketing/calendrier");
@@ -36,13 +36,16 @@ const MISSING: Record<MetricKey, Partial<Record<Gap, Missing>>> = {
   epargne: { absent: m("Comptes pas encore ajoutés", "Ajouter mes comptes", MONEY), solde: m("Soldes à saisir", "Saisir mes soldes", MONEY), vide: m("Un deuxième relevé de solde", "Mettre à jour mes soldes", MONEY), maj: m("Soldes pas mis à jour sur la période", "Mettre à jour mes soldes", MONEY) },
   liberte: { absent: m("Comptes pas encore ajoutés", "Ajouter mes comptes", MONEY), solde: m("Solde de ton argent disponible à saisir", "Saisir mes soldes", MONEY), budget: m("Tes dépenses du mois pour vivre", "Dire ce que je dépense", GOALS) },
   fortune: { absent: m("Comptes pas encore ajoutés", "Ajouter mes comptes", MONEY), solde: m("Soldes à saisir", "Saisir mes soldes", MONEY) },
-  sommeil: MORNING, energie: MORNING, activite: MORNING, recuperation: WATCH, vfc: WATCH, fc_repos: WATCH,
+  sommeil: MORNING, energie: MORNING, activite: MORNING, pas: WATCH, recuperation: WATCH, vfc: WATCH, fc_repos: WATCH,
 };
+/** L'iPhone envoie déjà, sans ces mesures-là : c'est une montre qui manque, pas un réglage. */
+const NO_WATCH = m("Mesuré par une montre, pas par l'iPhone seul", "Voir la connexion", CONNECT);
 const DOWN = m("Lecture impossible pour le moment", "Réessayer", "/cockpit");
-/** `waiting` : des rendez-vous passés attendent leur résultat. null : rien à faire (personne ne te doit d'argent). */
-export function missingFor(key: MetricKey, gap: Gap | null, waiting: boolean): Missing | null {
+/** `waiting` : des rendez-vous passés attendent leur résultat. `linked` : Apple Santé envoie déjà. null : rien à faire (personne ne te doit d'argent). */
+export function missingFor(key: MetricKey, gap: Gap | null, waiting: boolean, linked = false): Missing | null {
   if (!gap || gap === "rien_du") return null;
   if (gap === "panne") return DOWN;
+  if (gap === "absent" && linked && (key === "vfc" || key === "fc_repos" || key === "recuperation")) return NO_WATCH;
   if (gap === "vide" && waiting && (key === "taux_presence" || key === "taux_closing")) return RESULTS;
   return MISSING[key][gap] ?? m("Pas encore de donnée", "Voir les connexions", CONNECT);
 }

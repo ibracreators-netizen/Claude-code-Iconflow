@@ -207,6 +207,13 @@ const LINES: Record<MetricKey, Lines> = {
     orange: (d) => `${pl(d.x.value!, "minute")} d'activité en 7\u00a0jours. ${walks(d)}`,
     rouge: (d) => (d.x.value ? `${pl(d.x.value, "minute")} d'activité en 7\u00a0jours, loin des ${whole(d.ref!)}. Une marche entre deux appels compte déjà.` : "Pas d'activité ces 7\u00a0derniers jours. Une marche entre deux appels compte déjà."),
   },
+  pas: {
+    gap: { panne: "Impossible de lire tes pas pour le moment.", absent: "Ton iPhone compte déjà tes pas. Relie Apple Santé et ils arrivent ici tout seuls.", vide: "Aucun pas reçu cette semaine. Ton iPhone n'a sans doute rien pu envoyer.", une: "Tes premiers pas arrivent. Encore une journée entière et je calcule ta moyenne." },
+    bare: (d) => `${pl(d.x.value!, "pas", "pas")} par jour en moyenne.`,
+    vert: (d) => `${pl(d.x.value!, "pas", "pas")} par jour${d.x.value! >= d.ref! ? ` : tu passes la barre des ${whole(d.ref!)}` : `, pas loin des ${whole(d.ref!)}`}. Tu n'es pas resté vissé à ta chaise.`,
+    orange: (d) => `${pl(d.x.value!, "pas", "pas")} par jour. Pour arriver à ${whole(d.ref!)}, il manque environ ${stroll(d)} de marche chaque jour.`,
+    rouge: (d) => `${pl(d.x.value!, "pas", "pas")} par jour, loin des ${whole(d.ref!)}. Prends ton prochain appel en marchant, ça monte vite.`,
+  },
   energie: {
     gap: { panne: "Ton énergie ne se lit pas pour le moment.", absent: "Comment tu te sens ce matin ? Une note sur 5, et je fais le lien avec tes ventes.", vide: "Pas de note d'énergie cette semaine. Une par matin suffit.", une: "Une seule note cette semaine. Encore une et je calcule ta moyenne." },
     bare: (d) => `${one(d.x.value!)} sur 5.`,
@@ -240,6 +247,8 @@ const overspent = (d: Said) => `Tu as payé ${eur(-(d.around.result ?? 0))} de p
 const backwards = (d: Said) => `Ta fortune a reculé de ${eur(-d.x.value!)} ${inDays(d)}. Un achat ou un placement qui bouge peut l'expliquer.`;
 const named = (list: string[]) => (list.length > 2 ? `${list.length} comptes ajoutés en route` : `${join(list.map((n) => `« ${n.length > 24 ? `${n.slice(0, 23)}…` : n} »`))}, ajouté${s(list.length)} en route`);
 const walks = (d: Said) => { const miss = Math.max(1, Math.round(d.ref! - d.x.value!)), n = Math.ceil(miss / 30); return `Il en manque ${whole(miss)} : ${n === 1 ? "une marche d'une demi-heure" : n <= 6 ? `${inWords(n)} marches d'une demi-heure` : "un peu chaque jour"}, et c'est fait.`; };
+/** Cent pas à la minute, à peu près. */
+const stroll = (d: Said) => { const m = Math.max(10, Math.ceil((d.ref! - d.x.value!) / 500) * 5); return m < 60 ? `${m}\u00a0minutes` : hm(m / 60); };
 
 /** La phrase d'un chiffre. Jamais vide. */
 export const say = (d: Said): string => stops(line(d));
@@ -271,7 +280,7 @@ export function precise(d: Said): string | null {
     case "liberte": return a.liquid !== null && a.monthly ? `${eur(a.liquid)} disponibles, ${eur(a.monthly)} par mois` : null;
     case "fortune": return a.debts ? `${eur(a.debts)} de dettes déduites` : null;
     case "sommeil": return `${pl(d.noted, "nuit notée", "nuits notées")} sur 7`;
-    case "recuperation": case "vfc": case "fc_repos": case "activite": case "energie": return `${pl(d.noted, "jour noté", "jours notés")} sur 7`;
+    case "recuperation": case "vfc": case "fc_repos": case "activite": case "pas": case "energie": return `${pl(d.noted, "jour noté", "jours notés")} sur 7`;
     default: return null;
   }
 }

@@ -1,7 +1,7 @@
 import type { Account, AccountKind, Balance, CockpitPrefs, CockpitSettings, Connection, DailyRead, Measure, MeasureKey, MetricKey, PersonalFacts, Provider } from "./types";
 
-/** Une valeur à garder. `max` : le total du jour ne fait que monter (pas, activité) : un envoi partiel ne fait pas redescendre ce qui est noté. */
-export interface MeasureInput { key: MeasureKey; account: string; day: string; value: number; source: Measure["source"]; max?: boolean }
+/** Une valeur à garder. `max` : le total du jour ne fait que monter (pas, activité) : un envoi partiel ne fait pas redescendre ce qui est noté. `fill` : ne sert qu'à remplir un vide. */
+export interface MeasureInput { key: MeasureKey; account: string; day: string; value: number; source: Measure["source"]; max?: boolean; fill?: boolean }
 export interface MeasureRef { key: MeasureKey; account: string; day: string }
 /** `kept` : les lignes que la source automatique n'a pas pu remplacer, parce qu'une valeur saisie par toi y est déjà. */
 export interface Written { saved: number; kept: MeasureRef[] }
@@ -74,9 +74,10 @@ export const measureId = (m: MeasureRef): string => `${m.key}|${m.day}|${m.accou
 export const lastOfEach = <T extends MeasureRef>(rows: readonly T[]): T[] => [...new Map(rows.map((r) => [measureId(r), r])).values()];
 
 /** Ce qu'une source automatique doit faire d'une valeur, face à celle qui est déjà notée. */
-export function autoWrite(next: Pick<MeasureInput, "value" | "source" | "max">, now: Pick<Measure, "value" | "source"> | undefined): "ajouter" | "remplacer" | "rien" | "garder" {
+export function autoWrite(next: Pick<MeasureInput, "value" | "source" | "max" | "fill">, now: Pick<Measure, "value" | "source"> | undefined): "ajouter" | "remplacer" | "rien" | "garder" {
   if (!now) return "ajouter";
   if (now.source === "toi") return "garder";
+  if (next.fill) return "rien";
   if (now.source === next.source && (now.value === next.value || (next.max && now.value > next.value))) return "rien";
   return "remplacer";
 }

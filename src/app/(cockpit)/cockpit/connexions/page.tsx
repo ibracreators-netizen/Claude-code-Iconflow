@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import { Bot, HeartPulse, MonitorSmartphone, PenLine, Timer, type LucideIcon } from "lucide-react";
 import { ReadError } from "@/app/(finance)/finance/_components/read-error";
-import { Channels, ClaudePrivate, CopyBox, HandMeasure, HealthLink, Sharing } from "@/components/cockpit/connect";
+import { AppleHealth } from "@/components/cockpit/apple-health";
+import { Channels, ClaudePrivate, CopyBox, HandMeasure, Sharing } from "@/components/cockpit/connect";
 import { GoLink } from "@/components/cockpit/bits";
-import { ago } from "@/components/cockpit/format";
+import { moment } from "@/components/cockpit/format";
 import { Sources } from "@/components/cockpit/sources";
 import { CARD } from "@/components/marketing/kit";
+import type { Connection } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
+import { appUrl } from "@/lib/cockpit/address";
 import { requireCockpit } from "@/lib/cockpit/session";
 import { cockpitSetup, cockpitView } from "@/lib/cockpit/load";
 
@@ -21,6 +24,19 @@ function Block({ id, icon: Icon, title, children }: { id?: string; icon: LucideI
   );
 }
 
+/** Où en est le lien avec l'iPhone, en une phrase : ce qui est arrivé, ce qui a été refusé, ou pourquoi rien ne vient. */
+function HealthState({ link }: { link: Connection | null }) {
+  if (!link) return <p>Ton iPhone envoie tes nuits, ton cœur, ton activité et tes pas. Il te faut une clé, puis un Raccourci ou l&apos;app Health Auto Export.</p>;
+  const { last_sync_at: ok, last_error: no, account: got } = link;
+  return (
+    <div className="space-y-1.5">
+      {no ? <p data-zone="rouge" className="rounded-xl bg-(--z-soft) px-3.5 py-2.5 text-mk-strong"><b className="font-semibold">Dernier envoi refusé{link.updated_at ? ` ${moment(link.updated_at)}` : ""}.</b> {no}</p> : null}
+      {ok ? <p className={no ? "text-[14px] text-mk-sub" : undefined}>{no ? "Le dernier bien reçu" : <b className="font-semibold text-mk-strong">Dernier envoi reçu</b>} {moment(ok)}{got ? ` : ${got}` : ""}.</p>
+        : no ? null : <p><b className="font-semibold text-mk-strong">Rien n&apos;est encore arrivé.</b> Deux causes possibles : ton iPhone était verrouillé pendant l&apos;envoi, ou la clé est mal collée.</p>}
+    </div>
+  );
+}
+
 /** Connexions : ce qui remplit le cockpit tout seul, ce qui se note à la main, et ce qui arrive. */
 export default async function ConnexionsPage() {
   await requireCockpit();
@@ -31,6 +47,10 @@ export default async function ConnexionsPage() {
     <div className="space-y-10">
       <h1 className="sr-only">Connexions</h1>
       <div className="grid items-start gap-4 lg:grid-cols-2">
+        <Block id="sante" icon={HeartPulse} title="Apple Santé">
+          <HealthState link={sante} />
+          <AppleHealth linked={!!sante} url={`${await appUrl()}/api/cockpit/sante`} />
+        </Block>
         <div className="space-y-4">
           <Block id="claude" icon={Bot} title="Claude, pour Instagram et la pub">
             <p>Claude lit tes comptes Instagram et publicitaires, puis écrit les chiffres ici. Dis-lui par exemple&nbsp;:</p>
@@ -40,19 +60,8 @@ export default async function ConnexionsPage() {
             <div className="border-t border-mk-line pt-3"><ClaudePrivate value={settings.prefs.claude_private} /></div>
           </Block>
           {channels.length ? <Block icon={MonitorSmartphone} title="Comptes suivis"><p>Éteins un compte qui ne doit pas entrer dans tes chiffres.</p><Channels all={channels} off={settings.prefs.accounts_off} /></Block> : null}
-        </div>
-        <div className="space-y-4">
-          <Block id="sante" icon={HeartPulse} title="Apple Santé">
-            <p>{sante ? <>Relié. {sante.last_sync_at ? `Dernières mesures reçues ${ago(sante.last_sync_at)}.` : "J'attends les premières mesures."}</> : "Ton iPhone envoie chaque matin ton sommeil, ton cœur et ton activité. Il te faut l'app Health Auto Export, ou un Raccourci."}</p>
-            {sante?.last_error ? <p className="text-mk-logout">{sante.last_error}</p> : null}
-            <HealthLink linked={!!sante} />
-          </Block>
           <Block icon={PenLine} title="Noter un chiffre à la main"><HandMeasure today={view.today} channels={channels} /></Block>
-          <Block icon={Timer} title="Bientôt">
-            <ul className="divide-y divide-mk-line">
-              {[["Meta en direct", "Instagram et Facebook Ads se liront tout seuls, sans passer par Claude."], ["WHOOP", "Récupération, sommeil et effort, chaque matin."]].map(([name, text]) => <li key={name} className="py-2.5 first:pt-0 last:pb-0"><span className="block font-medium text-mk-strong">{name}</span><span className="block text-[14px] leading-snug text-mk-sub">{text}</span></li>)}
-            </ul>
-          </Block>
+          <Block icon={Timer} title="Bientôt"><p><span className="font-medium text-mk-strong">Meta en direct.</span> Instagram et Facebook Ads se liront tout seuls, sans passer par Claude.</p></Block>
         </div>
       </div>
       {share ? <section aria-labelledby="ck-share"><h2 id="ck-share" className="text-[19px] font-semibold tracking-[-0.01em] text-mk-strong">Ton second compte</h2><p className="mb-3 mt-0.5 max-w-[62ch] text-[15px] leading-relaxed text-mk-text">Ce cockpit n&apos;est visible que par toi. Tu peux l&apos;ouvrir à ton autre compte administrateur.</p><div className={cn(CARD, "px-4 py-1 lg:px-5")}><Sharing {...sharing} /></div></section> : null}

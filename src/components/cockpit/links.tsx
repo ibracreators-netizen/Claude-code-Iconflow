@@ -11,8 +11,8 @@ const OUT: Record<HealthLink["outcome"], { title: string; text: (v: number) => s
   signe: { title: "montant signé", text: (v) => valueText(v, "eur") },
 };
 /** Les deux moitiés, dites simplement. */
-const HALVES: Partial<Record<HealthLink["health"], [string, string]>> = { sommeil: ["Quand tu dors plus", "Quand tu dors moins"], recuperation: ["Quand tu récupères bien", "Quand tu récupères mal"], energie: ["Quand tu as de l'énergie", "Quand tu en manques"], activite: ["Quand tu bouges plus", "Quand tu bouges moins"] };
-const HEALTH: Partial<Record<HealthLink["health"], string>> = { sommeil: "Sommeil", recuperation: "Récupération", energie: "Énergie", activite: "Activité" };
+const HALVES: Partial<Record<HealthLink["health"], [string, string]>> = { sommeil: ["Quand tu dors plus", "Quand tu dors moins"], recuperation: ["Quand tu récupères bien", "Quand tu récupères mal"], energie: ["Quand tu as de l'énergie", "Quand tu en manques"], activite: ["Quand tu bouges plus", "Quand tu bouges moins"], pas: ["Quand tu marches plus", "Quand tu marches moins"] };
+const HEALTH: Partial<Record<HealthLink["health"], string>> = { sommeil: "Sommeil", recuperation: "Récupération", energie: "Énergie", activite: "Activité", pas: "Marche" };
 
 /** Ce qui va ensemble : une semaine de santé face à une semaine d'agence. Un lien se montre avec ses deux moitiés, jamais comme une cause. */
 export function Links({ view }: { view: CockpitView }) {

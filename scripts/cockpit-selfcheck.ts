@@ -323,6 +323,18 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   const r = build("santé avec récupération", { measures: [...nights(0, 5, 6.5), ...times(28, (i) => mes("vfc", D(-i), i < 7 ? 50 : 60)), ...times(7, (i) => mes("recuperation", D(-i), 40, "", "whoop"))] });
   // (80×40 + 40×30) / 70 = 62,9 → 63 : la VFC est déjà dans la récupération.
   eq("la récupération contient la VFC : comptée une fois", [r.pillars.sante.value, r.metrics.vfc.counted, r.metrics.vfc.pct, r.pillars.sante.known, r.pillars.sante.total], [63, false, 51, 2, 4]);
+  // Les pas : 5 600 sur 7 000 → 100 × 0,8^1,5 = 72. Ceux d'aujourd'hui, pas finis, attendent demain.
+  const walk = (from: number, count: number, n: number) => times(count, (i) => mes("pas", D(from - i), n)), only = build("iPhone seul", { measures: [...nights(0, 5, 6.5), mes("pas", D(0), 40), ...walk(-1, 7, 5600)] });
+  eq("pas : moyenne des journées entières", [only.metrics.pas.value, only.metrics.pas.pct, plain(only.metrics.pas.detail)], [5600, 72, "7 jours notés sur 7"]);
+  eq("sans activité, les pas comptent, et une seule fois", [only.metrics.pas.counted, only.metrics.activite.counted, only.pillars.sante.known, only.pillars.sante.total], [true, false, 2, 4]);
+  // (80×40 + 72×15) / 55 = 77,8 → 78.
+  eq("santé avec les pas : 78", only.pillars.sante.value, 78);
+  const both = build("pas et activité", { measures: [...times(7, (i) => mes("activite", D(-i), 15)), ...walk(-1, 7, 12_000)] });
+  eq("activité mesurée : les pas s'affichent sans compter", [both.metrics.pas.pct, both.metrics.pas.counted, both.metrics.activite.counted, both.pillars.sante.value], [100, false, true, 59]);
+  const swap = build("activité éteinte", { measures: [...times(7, (i) => mes("activite", D(-i), 15)), ...walk(-1, 7, 5600)], prefs: { off: ["activite"] } });
+  eq("activité éteinte : les pas prennent la place", [swap.metrics.pas.counted, swap.pillars.sante.value], [true, 72]);
+  eq("ni pas ni activité : une seule place à remplir", [build("rien ne bouge", { measures: nights(0, 5, 6.5) }).pillars.sante.total, only.metrics.pas.missing], [4, null]);
+  eq("premier envoi, seulement aujourd'hui : on attend une journée entière", plain(build("premiers pas", { measures: [mes("pas", D(0), 900)] }).metrics.pas.says), "Tes premiers pas arrivent. Encore une journée entière et je calcule ta moyenne.");
   const single = build("une seule nuit", { measures: nights(0, 1, 7) });
   eq("une nuit : pas de moyenne", [single.metrics.sommeil.value, single.day.checkin.sommeil, single.pillars.sante.value], [null, 7, null]);
   eq("quatre comptes, une seule valeur par jour : la tienne d'abord", buildCockpit(facts({ measures: [mes("sommeil", D(0), 6, "", "toi"), mes("sommeil", D(0), 8, "montre", "sante"), mes("sommeil", D(-1), 6)] })).metrics.sommeil.value, 6);
@@ -376,7 +388,7 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
 {
   const calm: Around = { sign: null, cash: null, leads: 20, spend: 400, deals: 2, noAmount: 0, toBill: 0, signedEver: 3, payments: 2, pending: 0, upcoming: 0, absent: 2, due: 0, late: 0, result: 500, burn: 1000, held: 4000, liquid: 5000, monthly: 1500, debts: 0, added: [], month: 1500, transfers: 1, subscribers: 12, accounts: 1, lastSeen: D(-3) };
   const busy: Around = { ...calm, sign: 118, cash: 132, noAmount: 1, toBill: 2, signedEver: 1, pending: 12, upcoming: 14, due: 1_234_567, late: 234_567, result: -1_234_567, debts: 987_654, added: ["Assurance-vie de la banque de famille", "PEA"], subscribers: -12_345, accounts: 3, lastSeen: today };
-  const refs: Record<string, number> = { ig_vues: 12_345_678, ig_abonnes: 1000, pub_depense: 12_345, leads: 1234, cout_lead: 42.5, taux_rdv: 40, taux_presence: 40, taux_closing: 25, signe: 1_234_567, encaisse: 1_234_567, retard: 100, marge: 50, treso: 3, verse: 123_456, epargne: 123_456, liberte: 6, fortune: 1, sommeil: 7, recuperation: 0, vfc: 60, fc_repos: 55, activite: 150, energie: 0 };
+  const refs: Record<string, number> = { ig_vues: 12_345_678, ig_abonnes: 1000, pub_depense: 12_345, leads: 1234, cout_lead: 42.5, taux_rdv: 40, taux_presence: 40, taux_closing: 25, signe: 1_234_567, encaisse: 1_234_567, retard: 100, marge: 50, treso: 3, verse: 123_456, epargne: 123_456, liberte: 6, fortune: 1, sommeil: 7, recuperation: 0, vfc: 60, fc_repos: 55, activite: 150, pas: 7000, energie: 0 };
   const WEAK: Partial<Record<MetricKey, Said["x"]["weak"]>> = { verse: "semaine", epargne: "transfert", ig_vues: "ancien", cout_lead: "ancien" };
   let texts = 0;
   const check = (name: string, d: Said) => { const t = say(d) + "|" + (precise(d) ?? ""); texts++; every.push({ where: "chaque cas", key: d.x.key, text: plain(say(d)) }); ok(name, say(d).trim().length > 0 && say(d).length <= 140 && !/NaN|undefined|null|Infinity|  | ,|\.\.|«\s*»/.test(t), `${say(d).length} : ${t}`); };

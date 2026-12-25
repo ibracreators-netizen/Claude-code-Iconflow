@@ -30,12 +30,13 @@ export function healthAccess(admin: SupabaseClient | null, demo: boolean): Pick<
     },
     async write(owner, rows) {
       const health = rows.filter((r) => HEALTH_KEYS.includes(r.key));
-      await store(owner).putMeasures(health.map(({ key, day, value, max }) => ({ key, account: "", day, value, source: "sante" as const, max })));
+      await store(owner).putMeasures(health.map(({ key, day, value, max, fill }) => ({ key, account: "", day, value, source: "sante" as const, max, fill })));
     },
-    async mark(owner, hash, error) {
-      if (demo) return demoHealthMark(owner, hash, error);
+    async mark(owner, hash, error, got) {
+      const account = got?.slice(0, 160) || null;
+      if (demo) return demoHealthMark(owner, hash, error, account);
       // `secret` dans le filtre : une clé remplacée pendant l'envoi ne marque pas la nouvelle connexion.
-      check(await service().from("cockpit_connections").update(error ? { last_error: error } : { last_error: null, last_sync_at: new Date().toISOString() }).eq("owner_id", owner).eq("provider", "sante").eq("secret", hash).select("provider"));
+      check(await service().from("cockpit_connections").update(error ? { last_error: error } : { last_error: null, last_sync_at: new Date().toISOString(), account }).eq("owner_id", owner).eq("provider", "sante").eq("secret", hash).select("provider"));
     },
   };
 }

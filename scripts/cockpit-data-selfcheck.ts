@@ -12,7 +12,7 @@ import { METRICS } from "../src/lib/cockpit/catalogue";
 import { DemoCockpit, demoAgency, demoHealthMark, demoHealthOwner, resetCockpitDemo } from "../src/lib/cockpit/demo-store";
 import { cockpitSeed } from "../src/lib/cockpit/demo-seed";
 import { cockpitMessage, OLD_BASE } from "../src/lib/cockpit/errors";
-import { hashKey, looksLikeKey, newHealthKey, readHealth, stamp } from "../src/lib/cockpit/health";
+import { hashKey, looksLikeKey, newHealthKey, phase, quantity, readHealth, stamp } from "../src/lib/cockpit/health";
 import { CALLS_MAX, KEY_MAX, UNKNOWN_MAX, handleHealth, newHealthLimits, type HealthDeps } from "../src/lib/cockpit/health-http";
 import { financeMessage, gatherFacts, marketingMessage, openingWindow } from "../src/lib/cockpit/load-core";
 import * as op from "../src/lib/cockpit/operations";
@@ -121,7 +121,7 @@ async function main() {
 
   /* ─── Lien santé : lecture ─── */
   const D = { today: "2026-12-25", last: "2026-12-26" }, read = (body: unknown) => readHealth(body, D), get = (p: ReturnType<typeof read>, key: MeasureKey, d = "2026-12-25") => p?.rows.find((r) => r.key === key && r.day === d)?.value, metric = (name: string, units: string, data: unknown[]) => ({ data: { metrics: [{ name, units, data }] } });
-  eq("dates du téléphone : le jour du lieu, jamais converti", ["2026-12-25 00:00:00 +0400", "2026-12-24 23:30:00 -0800", "2026-12-25T06:10:00+01:00", "2026-12-25 2:30:00 PM +0100", "2026-12-25", "25/12/2026", "2026-13-01 00:00:00 +0000"].map((x) => stamp(x)?.day ?? null), ["2026-12-25", "2026-12-24", "2026-12-25", "2026-12-25", "2026-12-25", null, null]);
+  eq("dates du téléphone : le jour du lieu, jamais converti", ["2026-12-25 00:00:00 +0400", "2026-12-24 23:30:00 -0800", "2026-12-25T06:10:00+01:00", "2026-12-25 2:30:00 PM +0100", "2026-12-25", "25/12/2026", "2026-13-01 00:00:00 +0000"].map((x) => stamp(x)?.day ?? null), ["2026-12-25", "2026-12-24", "2026-12-25", "2026-12-25", "2026-12-25", "2026-12-25", null]);
   const night = { date: "2026-12-25 00:00:00 +0100", totalSleep: 7.5, asleep: 0.5, core: 3.5, deep: 1.5, rem: 2, sleepStart: "2026-12-24 23:00:00 +0100", sleepEnd: "2026-12-25 06:30:00 +0100", inBed: 8, awake: 0, source: "Apple Watch" };
   eq("sommeil résumé (exemple de la documentation)", get(read(metric("sleep_analysis", "hr", [night])), "sommeil"), 7.5);
   eq("sommeil : en minutes, sans total, deux appareils", [get(read(metric("sleep_analysis", "min", [{ ...night, totalSleep: 450 }])), "sommeil"), get(read(metric("sleep_analysis", "hr", [{ ...night, totalSleep: undefined }])), "sommeil"), get(read(metric("sleep_analysis", "hr", [night, { ...night, source: "iPhone", totalSleep: 6 }])), "sommeil")], [7.5, 7.5, 7.5]);
@@ -138,11 +138,34 @@ async function main() {
   eq("format non reconnu", [read("x"), read(null), read({ a: 1 }), read([]), read({ verse: 9000 }), read([1])], [null, null, null, null, null, null]);
   eq("envoi vide", [read({ data: { metrics: [] } })?.empty, read({ data: {} })?.empty], [true, true]);
 
+  /* ─── Lien santé : le Raccourci iPhone, ligne par ligne ─── */
+  const lines = (body: unknown) => read(body), got = (body: unknown) => Object.fromEntries((lines(body)?.rows ?? []).map((x) => [`${x.key} ${x.day.slice(5)}`, x.value]));
+  const NIGHT = "2026-12-24T23:40:00+01:00 | 2026-12-25T01:10:00+01:00 | Sommeil lent\n2026-12-25T01:10:00+01:00 | 2026-12-25T01:18:00+01:00 | Éveil\n2026-12-25T01:18:00+01:00 | 2026-12-25T06:48:00+01:00 | Sommeil paradoxal";
+  const SHORTCUT = { sommeil: NIGHT, vfc: "2026-12-25T03:12:00+01:00 | 52 ms\n2026-12-25T05:12:00+01:00 | 57,0 ms", fc_repos: "2026-12-25T06:00:00+01:00 | 54", activite: "2026-12-24T00:00:00+01:00 | 1 h 12 min\n2026-12-25T00:00:00+01:00 | 32 min", pas: "2026-12-24T00:00:00+01:00 | 11\u202F304 pas\n2026-12-25T00:00:00+01:00 | 6\u00a0240" };
+  eq("Raccourci : les cinq mesures, la nuit à cheval sur minuit", got(SHORTCUT), { "sommeil 12-25": 7, "vfc 12-25": 54.5, "fc_repos 12-25": 54, "activite 12-24": 72, "activite 12-25": 32, "pas 12-24": 11304, "pas 12-25": 6240 });
+  eq("… rien d'illisible, rien à signaler", [lines(SHORTCUT)?.skipped, lines(SHORTCUT)?.notes, lines(SHORTCUT)?.blank], [0, [], false]);
+  const PHASES = { fr: ["Sommeil lent", "Éveillé", "Au lit", "Sommeil profond", "Endormi"], en: ["Core", "Awake", "In Bed", "Deep", "Asleep (Unspecified)"], code: ["3", "2", "0", "4", "1"] };
+  for (const [lang, p] of Object.entries(PHASES)) eq(`phases ${lang} : l'éveil et le lit ne sont pas du sommeil`, got({ sommeil: p.map((w, i) => `2026-12-25T0${i}:00:00+01:00 | 2026-12-25T0${i + 1}:00:00+01:00 | ${w}`).join("\n") }), { "sommeil 12-25": 3 });
+  eq("code 5 et REM : paradoxal", [phase("5"), phase("REM"), phase("asleepREM"), phase("Paradoxal"), phase("6"), phase("bonjour")], ["dort", "dort", "dort", "dort", null, null]);
+  for (const [form, a, b] of [["écrites", "24 déc. 2026 à 23:40", "25 déc. 2026 à 07:10"], ["avec le jour", "jeudi 24 décembre 2026 à 23:40", "vendredi 25 décembre 2026 à 07:10:00"], ["en chiffres", "24/12/2026 23:40", "25/12/2026 07:10"]]) eq(`dates françaises ${form}`, got({ sommeil: `${a} | ${b} | Endormi`, pas: `${b} | 6 240` }), { "sommeil 12-25": 7.5, "pas 12-25": 6240 });
+  eq("« 1er août » et « 3 févr. »", [stamp("1er août 2026 à 7:05")?.day, stamp("3 févr. 2026")?.day, stamp("31/02/2026"), stamp("25 brumaire 2026")], ["2026-08-01", "2026-02-03", null, null]);
+  eq("montre et iPhone sur la même nuit : comptée une fois", got({ sommeil: `${NIGHT}\n2026-12-24T23:45:00+01:00 | 2026-12-25T01:00:00+01:00 | Endormi\n${NIGHT}` }), { "sommeil 12-25": 7 });
+  eq("même jour compté deux fois : le plus grand, jamais la somme", got({ pas: "2026-12-24T00:00:00+01:00 | 8 000\n2026-12-24T00:00:00+01:00 | 9 100" }), { "pas 12-24": 9100 });
+  const raw = lines({ pas: Array.from({ length: 40 }, (_, i) => `2026-12-24T10:${String(i).padStart(2, "0")}:00+01:00 | 100`).join("\n") });
+  ok("pas jamais regroupés : refusés avec la raison, pas de faux total", raw?.rows.length === 0 && raw.notes[0]?.fix === true && /Regrouper par/.test(raw.notes[0].text), raw);
+  const bed = lines({ sommeil: "2026-12-24T23:00:00+01:00 | 2026-12-25T07:00:00+01:00 | Au lit" }), bare = lines({ sommeil: "2026-12-24 | 2026-12-25 | Endormi" });
+  ok("seulement « au lit » : rien n'est noté, et c'est dit", bed?.rows.length === 0 && /au lit/.test(bed.notes[0].text) && !bed.notes[0].fix, bed); ok("dates sans heure : dit quoi régler", bare?.rows.length === 0 && /Inclure l'heure/.test(bare.notes[0].text), bare);
+  eq("lignes illisibles : laissées de côté et comptées", [got({ vfc: "hier | 52\n2026-12-25T03:00:00+01:00 | 52 ms\n2026-12-25T04:00:00+01:00 | beaucoup\n\n" }), lines({ vfc: "hier | 52\n2026-12-25T03:00:00+01:00 | 52 ms\n2026-12-25T04:00:00+01:00 | beaucoup" })?.skipped], [{ "vfc 12-25": 52 }, 2]);
+  eq("champs vides : iPhone verrouillé", [lines({ sommeil: "", vfc: "", pas: "\n" })?.blank, lines({ sommeil: "", pas: "2026-12-24T00:00:00+01:00 | 10" })?.blank], [true, false]);
+  eq("nombres : unités, virgules, milliers", [quantity("52,3 ms", "vfc"), quantity("0,052 s", "vfc"), quantity("6,240", "pas"), quantity("1.234.567", "pas"), quantity("0,5 h", "activite"), quantity("54 battements/min", "fc_repos"), quantity("ms", "vfc")], [52.3, 52, 6240, 1234567, 30, 54, null]);
+  eq("liste au lieu d'un texte : lue pareil", got({ fc_repos: ["2026-12-24T06:00:00+01:00 | 55", "2026-12-25T06:00:00+01:00 | 54"] }), { "fc_repos 12-24": 55, "fc_repos 12-25": 54 });
+  const t0 = Date.now(); lines({ sommeil: Array.from({ length: 6000 }, (_, i) => `2026-12-24T23:${String(i % 60).padStart(2, "0")}:00+01:00 | 2026-12-25T06:00:00+01:00 | 3`).join("\n") }); ok("un envoi énorme se lit vite", Date.now() - t0 < 1500, Date.now() - t0);
+
   /* ─── Lien santé : la porte ─── */
   const { key, url } = await op.createHealthKey(store, "https://exemple.fr/api/cockpit/sante"), clock = { t: Date.now() }, logs: string[] = [];
   ok("clé au bon format, jamais gardée en clair", looksLikeKey(key) && url.endsWith("/sante") && !JSON.stringify(await store.personal({ since: today, today })).includes(hashKey(key)) && demoHealthOwner(hashKey(key)) === ME);
   let lookups = 0;
-  const deps = (): HealthDeps => ({ find: async (h) => { lookups++; const o = demoHealthOwner(h); return o ? { owner: o, hash: h } : null; }, write: async (o, rows) => { await new DemoCockpit(o).putMeasures(rows.map((r) => ({ key: r.key, account: "", day: r.day, value: r.value, max: r.max, source: "sante" as const }))); }, mark: async (o, h, e) => demoHealthMark(o, h, e), limits: newHealthLimits(() => clock.t), now: () => new Date(), logError: (l) => { logs.push(l); } });
+  const deps = (): HealthDeps => ({ find: async (h) => { lookups++; const o = demoHealthOwner(h); return o ? { owner: o, hash: h } : null; }, write: async (o, rows) => { await new DemoCockpit(o).putMeasures(rows.map((r) => ({ key: r.key, account: "", day: r.day, value: r.value, max: r.max, fill: r.fill, source: "sante" as const }))); }, mark: async (o, h, e, got) => demoHealthMark(o, h, e, got), limits: newHealthLimits(() => clock.t), now: () => new Date(), logError: (l) => { logs.push(l); } });
   const post = async (d: HealthDeps, body: unknown, headers: Record<string, string> = { authorization: `Bearer ${key}` }, address = "http://x/api/cockpit/sante", method = "POST") => { const r = await handleHealth(new Request(address, { method, headers: { "x-forwarded-for": "9.9.9.9", ...headers }, ...(method === "POST" ? { body: typeof body === "string" ? body : JSON.stringify(body) } : {}) }), d); return { status: r.status, text: await r.text() }; };
   let d = deps(); const yesterday = { jour: day(-1), sommeil: 6.9, vfc: 51 };
   let r = await post(d, yesterday); ok("envoi accepté, par Authorization", r.status === 200 && /2 mesures/.test(r.text) && (await at("vfc", day(-1)))?.source === "sante", r);
@@ -152,6 +175,17 @@ async function main() {
   ok("un envoi partiel ne fait pas baisser le total du jour", (await at("pas", day(-1)))?.value === 9000);
   const conn = async () => (await store.personal({ since: today, today })).connections.find((x) => x.provider === "sante");
   ok("connexion à jour", !!(await conn())?.last_sync_at && (await conn())?.last_error === null);
+  ok("… et ce que contenait le dernier envoi, sans les valeurs", (await conn())?.account === "pas" && !!(await conn())?.updated_at, await conn());
+  // Le Raccourci, deux matins de suite : hier matin partiel, ce matin complet ; avant-hier, coupé au milieu, ne change plus.
+  const L = (n: number, h: number) => `${day(n)}T${String(h).padStart(2, "0")}:00:00+01:00`; d = deps(); const old = [(await at("fc_repos", day(-2)))?.value, (await at("vfc", day(-2)))?.value];
+  await post(d, { fc_repos: `${L(-2, 6)} | 50`, vfc: `${L(-2, 3)} | 40\n${L(-2, 5)} | 60`, activite: `${L(-1, 0)} | 5 min` });
+  r = await post(d, { fc_repos: `${L(-2, 9)} | 70\n${L(-1, 6)} | 53`, vfc: `${L(-2, 5)} | 60`, activite: `${L(-1, 0)} | 41 min` });
+  eq("envoi partiel puis complet", [(await at("activite", day(-1)))?.value, (await at("fc_repos", day(-1)))?.value, (await at("fc_repos", day(-2)))?.value, (await at("vfc", day(-2)))?.value], [41, 53, ...old]);
+  await store.removeMeasures([{ key: "fc_repos", account: "", day: day(-2) }]); await post(d, { fc_repos: `${L(-2, 9)} | 70` }); await post(d, { fc_repos: `${L(-2, 20)} | 90` }); eq("avant-hier : comble un vide, puis ne bouge plus", (await at("fc_repos", day(-2)))?.value, 70);
+  const before = JSON.stringify((await store.personal({ since: day(-3), today })).measures); r = await post(d, { fc_repos: `${L(-2, 9)} | 70\n${L(-1, 6)} | 53`, activite: `${L(-1, 0)} | 41 min` }); ok("le même envoi répété ne change rien", r.status === 200 && JSON.stringify((await store.personal({ since: day(-3), today })).measures) === before, r);
+  r = await post(d, { sommeil: `${L(-1, 1)} | ${L(-1, 7)} | Au lit` }); ok("seulement « au lit » : reçu, et la réponse dit pourquoi rien n'est noté", r.status === 200 && /au lit/.test(r.text) && (await conn())?.last_error === null && /au lit/.test((await conn())?.account ?? ""), r);
+  r = await post(d, { sommeil: "", pas: "" }); ok("envoi vide : la cause probable", r.status === 400 && /verrouillé/.test(r.text) && /verrouillé/.test((await conn())?.last_error ?? ""), r);
+  r = await post(d, { pas: `n'importe quoi\n${L(-1, 0)} | 100` }); ok("ligne illisible : comptée dans la réponse", /1 ligne illisible, laissée de côté/.test(r.text) && (await conn())?.last_error === null, r);
   r = await post(d, { data: { metrics: [{ name: "active_energy", units: "kcal", data: [q(`${today} 00:00:00 +0100`, 300)] }] } }); ok("aucune mesure utile : dit, et noté sur la connexion", r.status === 400 && /aucune mesure lisible/.test((await conn())?.last_error ?? ""), r);
   r = await post(d, "{pas du json"); ok("JSON illisible : 400", r.status === 400 && /Format/.test(r.text));
   r = await post(d, { data: { metrics: [], x: "y".repeat(300 * 1024) } }); ok("trop lourd : 413", r.status === 413, r);
@@ -159,6 +193,7 @@ async function main() {
   lookups = 0; r = await post(d, yesterday, { authorization: `Bearer ${key}` }, `http://x/api/cockpit/sante?cle=${key}`); ok("clé dans l'adresse : refusée sans lecture", r.status === 400 && lookups === 0 && !r.text.includes(key), r);
   for (const h of [{}, { authorization: "Bearer ifc_autre" }, { "x-cle": "ifs_court" }] as Record<string, string>[]) { r = await post(d, yesterday, h); ok("clé absente ou mal formée : 401 sans lecture en base", r.status === 401 && lookups === 0, r); }
   r = await post(d, yesterday, { "x-cle": newHealthKey() }); ok("clé inconnue : 401", r.status === 401);
+  for (const h of [{ authorization: key }, { "x-cle": `Bearer ${key}` }, { authorization: `bearer  ${key} ` }] as Record<string, string>[]) ok("clé collée à peu près : acceptée", (await post(d, yesterday, h)).status === 200);
   d = deps(); for (let i = 0; i < KEY_MAX; i++) await post(d, yesterday); ok("débit par clé", (await post(d, yesterday)).status === 429); clock.t += 61_000; ok("… puis ça repart", (await post(d, yesterday)).status === 200);
   d = deps(); for (let i = 0; i < CALLS_MAX; i++) await post(d, yesterday, {}); ok("débit par adresse", (await post(d, yesterday)).status === 429);
   d = deps(); await post(d, yesterday); for (let i = 0; i < UNKNOWN_MAX; i++) await post(d, yesterday, { "x-cle": newHealthKey(), "x-forwarded-for": `1.1.${i % 250}.${i}` }); lookups = 0;
@@ -210,7 +245,7 @@ async function main() {
     ok(`démo du ${x} : un retard, une facture à venir, moins de leads`, o.late > 0 && o.due > o.late && count(-29, 0) < 0.7 * count(-59, -30), [o, count(-29, 0), count(-59, -30)]);
   }
   ok("même démo à chaque chargement", JSON.stringify(demoAgency().marketing.insights.slice(0, 5)) === JSON.stringify((resetCockpitDemo(), demoAgency()).marketing.insights.slice(0, 5)));
-  ok("tous les chiffres du catalogue ont une donnée possible", Object.keys(METRICS).length === 23);
+  ok("tous les chiffres du catalogue ont une donnée possible", Object.keys(METRICS).length === 24);
 
   console.log(`${pass} vérifications passées, ${fail} en échec`);
   if (fail) process.exit(1);

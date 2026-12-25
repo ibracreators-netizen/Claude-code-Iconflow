@@ -21,7 +21,7 @@ const num = (v: unknown): number => { const n = Number(v); if (!Number.isFinite(
 
 const MEASURE = "key,account,day,value,source,updated_at", ACCOUNT = "id,name,kind,position,closed_on,created_at,updated_at";
 // Le secret d'une connexion n'est jamais lu ici, même avec la clé service.
-const CONNECTION = "provider,account,expires_at,last_sync_at,last_error,created_at";
+const CONNECTION = "provider,account,expires_at,last_sync_at,last_error,created_at,updated_at";
 const toMeasure = (r: Row): Measure => ({ key: r.key, account: r.account, day: r.day, value: num(r.value), source: r.source, updated_at: r.updated_at });
 const toBalance = (r: Row): Balance => ({ account_id: r.account_id, day: r.day, amount: num(r.amount), source: r.source, updated_at: r.updated_at });
 const chunks = <T,>(list: readonly T[], n: number): T[][] => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, (i + 1) * n));
@@ -103,7 +103,7 @@ export class SupabaseCockpit implements CockpitStore {
     for (const part of chunks(plan("ajouter"), 500)) {
       // Une valeur arrivée entre-temps n'est pas écrasée par l'ajout : elle passe par le remplacement, qui respecte « toi ».
       const made = new Set(((done(await this.sb.from("cockpit_measures").upsert(part.map(line), { onConflict: "owner_id,key,account,day", ignoreDuplicates: true }).select("key,account,day")) ?? []) as MeasureRef[]).map(measureId));
-      replace.push(...part.filter((r) => !made.has(measureId(r))));
+      replace.push(...part.filter((r) => !r.fill && !made.has(measureId(r))));
     }
     // C'est la base qui vérifie, au moment d'écrire, que la ligne n'est pas une saisie de toi.
     for (const part of chunks(replace, 8)) {

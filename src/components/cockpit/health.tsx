@@ -1,15 +1,18 @@
 import { CARD } from "@/components/marketing/kit";
 import { METRIC_KEYS } from "@/lib/cockpit/catalogue";
-import type { CockpitView } from "@/lib/cockpit/types";
+import type { CockpitView, Metric } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { EmptyPillar, SectionHead } from "./bits";
 import { MetricRow, MissingRows } from "./metric-row";
 
+/** Une case vide seulement quand il y a un geste à faire : l'activité suffit pour deux (les pas la remplacent), et une récupération jamais reçue ne se réclame pas. */
+const useless = (m: Metric, view: CockpitView) => m.key === "pas" || (m.key === "activite" && view.metrics.pas.value !== null) || (m.key === "recuperation" && m.history.every((p) => p.value === null));
+
 /** Santé : les mêmes chiffres parlants, sur les sept derniers jours, avec leur mini-courbe de douze semaines. */
 export function Health({ view }: { view: CockpitView }) {
-  const all = METRIC_KEYS.map((k) => view.metrics[k]).filter((m) => m.pillar === "sante"), have = all.filter((m) => m.value !== null), miss = all.filter((m) => m.value === null);
+  const all = METRIC_KEYS.map((k) => view.metrics[k]).filter((m) => m.pillar === "sante"), have = all.filter((m) => m.value !== null), miss = all.filter((m) => m.value === null && !useless(m, view));
   if (!have.length) return (
-    <section id="sante" aria-labelledby="ck-health" className="scroll-mt-20"><EmptyPillar id="ck-health" title="Ta santé" score={view.pillars.sante} href="/cockpit/connexions#sante" label="Relier Apple Santé">Ton sommeil, ta récupération et ton énergie se liront ici, avec ce qu&apos;ils changent pour tes ventes.</EmptyPillar></section>
+    <section id="sante" aria-labelledby="ck-health" className="scroll-mt-20"><EmptyPillar id="ck-health" title="Ta santé" score={view.pillars.sante} href="/cockpit/connexions#sante" label="Relier Apple Santé">Ton sommeil, tes pas et ton énergie se liront ici, avec ce qu&apos;ils changent pour tes ventes.</EmptyPillar></section>
   );
   return (
     <section id="sante" aria-labelledby="ck-health" className="scroll-mt-20">
