@@ -75,7 +75,7 @@ const LINES: Record<MetricKey, Lines> = {
     bare: (d) => (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}. ${d.x.usual === null ? "Encore un peu de recul et je saurai te dire si c'est bien." : "C'est nouveau, continue de regarder."}` : `Aucun lead ${inDays(d)}${d.x.usual === 0 ? ", comme les périodes d'avant" : ""}. Sans eux, la suite de la chaîne s'arrête.`),
     vert: (d) => `${leadsOf(d.x.value!)} ${inDays(d)}, ${gapTo(d, whole, false)}. ${d.basis === "normale" && same(d, whole) ? "La chaîne est bien nourrie." : "De quoi remplir ton agenda."}`,
     orange: (d) => `${leadsOf(d.x.value!)}, ${gapTo(d, whole)}.${barely(d, whole) ? "" : d.around.sign ? ` Moins de leads aujourd'hui, c'est moins de ventes dans ${days(d.around.sign)}.` : " Moins de leads aujourd'hui, c'est moins de rendez-vous demain."}`,
-    rouge: (d) => (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}, ${against(d, whole)}. ${d.around.sign ? `C'est ici que se jouent tes ventes de dans ${days(d.around.sign)}.` : "C'est ici que se jouent tes prochaines ventes."}` : `Aucun lead ${inDays(d)}, ${against(d, whole)}. Sans leads, l'agenda va se vider.`),
+    rouge: (d) => (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}, ${against(d, whole)}. ${d.around.sign ? `Tes ventes dans ${days(d.around.sign)} se jouent ici.` : "C'est ici que se jouent tes prochaines ventes."}` : `Aucun lead ${inDays(d)}, ${against(d, whole)}. Sans leads, l'agenda va se vider.`),
   },
   cout_lead: {
     gap: { panne: "Marketing ne répond pas : le coût par lead reviendra avec lui.", absent: "Sans budget pub relié, je ne peux pas te dire ce que coûte un lead.", vide: (d) => `Pas de dépense de pub relevée ${inDays(d)}, donc pas de coût par lead.`, resultats: (d) => `${eur(d.around.spend!)} de pub ${inDays(d)} et aucun lead arrivé. À regarder avant de dépenser plus.` },
@@ -126,9 +126,9 @@ const LINES: Record<MetricKey, Lines> = {
   retard: {
     gap: { panne: "Finance ne répond pas : les retards de paiement reviendront avec elle.", absent: "Pas encore de facture, donc pas de retard à surveiller.", rien_du: "Personne ne te doit d'argent." },
     bare: () => "Personne ne te doit d'argent.",
-    vert: (d) => (d.around.late ? `On te doit ${eur(d.around.due)}, dont ${eur(d.around.late)} en retard. Rien de grave, une relance suffit.` : `On te doit ${eur(d.around.due)}, et tout est dans les temps.`),
-    orange: (d) => `${eur(d.around.late)} en retard sur ${eur(d.around.due)} dus. Une relance, et c'est de la trésorerie en plus.`,
-    rouge: (d) => (d.around.late >= d.around.due ? `Tout ce qu'on te doit est en retard : ${eur(d.around.late)}. Ton argent dort chez tes clients.` : `${eur(d.around.late)} en retard sur ${eur(d.around.due)} dus : ton argent dort chez tes clients.`),
+    vert: (d) => (d.around.late ? `${eur(d.around.late)} en retard, une petite part de ce qu'on te doit. Une relance suffit.` : "Tout ce qu'on te doit est dans les temps."),
+    orange: (d) => `${eur(d.around.late)} en retard. Une relance, et c'est de la trésorerie en plus.`,
+    rouge: (d) => (d.around.late >= d.around.due ? `Tout ce qu'on te doit est en retard : ${eur(d.around.late)}. Ton argent dort chez tes clients.` : `${eur(d.around.late)} en retard, la plus grosse part de ce qu'on te doit. Ton argent dort chez tes clients.`),
   },
   marge: {
     gap: { panne: "Finance ne répond pas : ta marge reviendra avec elle.", absent: "Ta marge apparaîtra avec tes premiers encaissements.", depenses: "Aucune dépense notée dans Finance : une marge de 100\u00a0% te mentirait.", vide: (d) => (d.around.result && d.around.result < 0 ? `Rien d'encaissé ${inDays(d)}, et ${eur(-d.around.result)} de dépenses payées. Pas de marge à calculer.` : `Rien d'encaissé ${inDays(d)} : pas de marge à calculer.`) },
@@ -169,7 +169,8 @@ const LINES: Record<MetricKey, Lines> = {
   },
   fortune: {
     gap: { panne: "Tes comptes ne se lisent pas pour le moment.", absent: "Ajoute tes comptes, deux minutes suffisent. C'est ici que finit la chaîne.", solde: "Tes comptes sont là, il leur manque un solde." },
-    bare: (d) => { const v = d.x.value!, e = d.x.before === null ? null : v - d.x.before, move = e ? ` C'est ${eur(Math.abs(e))} de ${e > 0 ? "plus" : "moins"} qu'il y a ${d.x.days}\u00a0jours.` : ""; return v < 0 ? `Tes dettes dépassent ce que tu possèdes de ${eur(-v)}.${e ? ` Tu ${e > 0 ? "remontes" : "recules"} de ${eur(Math.abs(e))} en ${d.x.days}\u00a0jours.` : ""}` : `Tu possèdes ${eur(v)}${d.around.debts ? ", dettes déduites" : ""}.${move || " Voilà où arrive tout ce que tu construis."}`; },
+    // Ce qu'elle a gagné est dit par « Fortune gagnée » : ici, ce qu'on peut en faire.
+    bare: (d) => { const v = d.x.value!, all = v + d.around.debts, free = d.around.liquid; return v < 0 ? `Tes dettes dépassent ce que tu possèdes de ${eur(-v)}. Chaque remboursement te rapproche de zéro.` : `Tout ce qui est à toi${d.around.debts ? ", dettes déduites" : ""}. ${free !== null && free > 0 && all > 0 ? (free >= 0.99 * all ? "Tout est disponible tout de suite." : `Sur 100\u00a0€ que tu possèdes, ${whole(Math.max(1, (100 * free) / all))}\u00a0€ sont disponibles tout de suite.`) : "Voilà où arrive ta chaîne."}`; },
     vert: () => "", orange: () => "", rouge: () => "",
   },
   sommeil: {
@@ -226,7 +227,7 @@ const LINES: Record<MetricKey, Lines> = {
 /* ─── Morceaux ─────────────────────────────────────────────────────────── */
 
 function booked(d: Said): string { const n = d.x.n!, of = d.x.of!; return n === 0 ? `Aucun rendez-vous pris sur ${leadsOf(of)}` : of === 1 ? "Ton seul lead a pris rendez-vous" : n === of ? `Tes ${inWords(of)}\u00a0leads ont ${of > 2 ? "tous " : ""}pris rendez-vous` : `${leadsOf(n)} sur ${whole(of)} ${n >= 2 ? "ont" : "a"} pris rendez-vous`; }
-function shown(d: Said): string { const n = d.x.n!, of = d.x.of!; return n === 0 ? (of === 1 ? "Ton seul rendez-vous n'est pas venu" : `Personne n'est venu sur ${pl(of, "rendez-vous", "rendez-vous")}`) : n === of ? (of === 1 ? "Ton seul rendez-vous est venu" : `Tout le monde est venu, sur ${pl(of, "rendez-vous", "rendez-vous")}`) : `${pl(n, "présent")} sur ${pl(of, "rendez-vous", "rendez-vous")}`; }
+function shown(d: Said): string { const n = d.x.n!, of = d.x.of!; return n === 0 ? (of === 1 ? "Personne n'est venu à ton seul rendez-vous" : `Personne n'est venu sur ${pl(of, "rendez-vous", "rendez-vous")}`) : n === of ? (of === 1 ? "Ton seul rendez-vous a bien eu lieu" : `Tout le monde est venu, sur ${pl(of, "rendez-vous", "rendez-vous")}`) : `${pl(n, "présent")} sur ${pl(of, "rendez-vous", "rendez-vous")}`; }
 function closed(d: Said): string { const n = d.x.n!, of = d.x.of!; return n === 0 ? `Pas encore de vente sur ${pl(of, "appel tenu", "appels tenus")}` : `${pl(n, "vente")} sur ${pl(of, "appel tenu", "appels tenus")}`; }
 /** Un taux face à sa référence : « contre 48 % d'habitude », « au-dessus de ton objectif de 50 % ». */
 function rateGap(d: Said): string {
@@ -267,12 +268,11 @@ export function precise(d: Said): string | null {
     case "ig_vues": return x.weak ? `relevé arrêté le ${shortDay(a.lastSeen!)}` : multi;
     case "ig_abonnes": return a.subscribers ? `${a.subscribers > 0 ? "+" : "−"}${whole(Math.abs(a.subscribers))} en ${x.days}\u00a0jours` : multi;
     case "cout_lead": return a.spend !== null && a.leads ? `${eur(a.spend)} pour ${leadsOf(a.leads)}` : null;
-    case "taux_rdv": return `${whole(x.n!)} sur ${leadsOf(x.of!)}`;
-    case "taux_presence": return `${pl(x.n!, "présent")}, ${pl(a.absent, "absent")}${a.pending ? `, ${whole(a.pending)} à noter` : ""}`;
-    case "taux_closing": return `${pl(x.n!, "vente")} sur ${pl(x.of!, "appel")}`;
+    // « 12 sur 18 » est déjà dans la phrase (et dans `counts`) : ici, seulement ce qu'elle ne dit pas.
+    case "taux_presence": return a.pending ? `${pl(a.pending, "résultat")} à noter` : null;
     case "signe": return a.deals ? `${pl(a.deals, "vente")}${a.deals - a.noAmount >= 2 ? `, panier moyen ${eur(Math.round(x.value / (a.deals - a.noAmount)))}` : ""}${a.noAmount ? `, dont ${whole(a.noAmount)} sans montant` : ""}` : null;
     case "encaisse": return a.payments ? pl(a.payments, "paiement") : null;
-    case "retard": return a.late ? `${eur(a.late)} en retard sur ${eur(a.due)} TTC` : `${eur(a.due)} TTC à recevoir`;
+    case "retard": return `${eur(a.due)} TTC à recevoir`;
     case "marge": return a.result === null ? null : a.result < 0 ? `${eur(-a.result)} de perte` : `${eur(a.result)} de résultat`;
     case "treso": return a.held !== null && a.burn ? `${eur(a.held)} en compte, ${eur(Math.round(a.burn))} dépensés par mois` : null;
     case "verse": return a.transfers ? pl(a.transfers, "versement") : null;

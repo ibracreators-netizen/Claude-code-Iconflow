@@ -27,7 +27,8 @@ export function Weak({ view, className }: { view: CockpitView; className?: strin
   const { weak } = view;
   if (!weak) return <Smooth view={view} className={className} />;
   const m = view.metrics[weak.key], { lever } = weak;
-  const steps = lever ? ([["signés", lever.signed], ["encaissés", lever.cash], ["pour toi", lever.you]] as const).filter(([, v]) => v !== null) : [];
+  // Un retard s'encaisse une fois ; tout le reste est un gain par mois.
+  const late = weak.key === "retard", steps = lever ? ([["signés", lever.signed], [late ? "TTC en retard" : weak.key === "marge" ? "gardés par l'agence" : "encaissés", lever.cash], ["pour toi", lever.you]] as const).filter(([, v]) => v !== null) : [];
   return (
     <section aria-labelledby="ck-weak" data-zone={m.zone ?? "orange"} className={cn("flex flex-col rounded-[22px] bg-(--z-soft) p-5 lg:p-6", className)}>
       <p className="text-[14px] font-medium text-mk-text">Ce qui te freine le plus</p>
@@ -38,18 +39,18 @@ export function Weak({ view, className }: { view: CockpitView; className?: strin
       <p className="mt-2 text-[15.5px] leading-relaxed text-mk-strong">{tidy(weak.says)}</p>
       {lever && steps.length ? (
         <div className="mt-5 lg:mt-auto lg:pt-5">
-          <p className="text-[14px] text-mk-text">De {valueText(lever.from, m.unit)} à {valueText(lever.to, m.unit)}, tu gagnerais chaque mois&nbsp;:</p>
+          <p className="text-[14px] text-mk-text">{late ? "À récupérer tout de suite, sans signer une vente de plus :" : <>En passant de {valueText(lever.from, m.unit)} à {valueText(lever.to, m.unit)}, tu gagnerais chaque mois&nbsp;:</>}</p>
           <ol className="mt-2 flex items-center justify-between gap-1">
             {steps.map(([word, v], i) => (
               <React.Fragment key={word}>
                 {i ? <li aria-hidden className="shrink-0 text-mk-sub"><ArrowRight className="size-4" strokeWidth={2} /></li> : null}
-                <li className="min-w-0"><span className="block whitespace-nowrap text-[19px] font-semibold leading-7 tracking-[-0.02em] text-mk-strong tabular-nums">+{valueText(v, "eur")}</span><span className="block text-[13px] text-mk-text">{word}</span></li>
+                <li className="min-w-0"><span className="block whitespace-nowrap text-[19px] font-semibold leading-7 tracking-[-0.02em] text-mk-strong tabular-nums">{late ? "" : "+"}{valueText(v, "eur")}</span><span className="block text-[13px] text-mk-text">{word}</span></li>
               </React.Fragment>
             ))}
           </ol>
         </div>
       ) : null}
-      {lever ? <p className={cn("text-[13px] leading-relaxed text-mk-text", steps.length ? "mt-3" : "mt-4")}>{tidy(lever.says)}</p> : null}
+      {lever && !late ? <p className={cn("text-[13px] leading-relaxed text-mk-text", steps.length ? "mt-3" : "mt-4")}>{steps.length ? "Une estimation, faite sur tes propres chiffres des 90 derniers jours." : tidy(lever.says)}</p> : null}
       <div className="mt-4 flex gap-2.5">
         {weak.href ? <AppLink href={weak.href} className="inline-flex h-12 flex-1 items-center justify-center rounded-xl bg-mk-strong px-4 text-[15px] font-semibold text-surface transition hover:opacity-90 lg:h-11">Agir maintenant</AppLink> : null}
         <FicheButton id={weak.key} className="inline-flex h-12 flex-1 items-center justify-center rounded-xl px-4 text-[15px] font-semibold text-mk-strong ring-1 ring-inset ring-mk-strong/20 transition hover:ring-mk-strong/40 lg:h-11">Voir le détail</FicheButton>

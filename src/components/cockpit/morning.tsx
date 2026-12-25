@@ -22,8 +22,8 @@ export function MorningButton({ day, checkin, usualSleep }: { day: string; check
     <>
       {noted.length ? (
         <button type="button" onClick={() => setOpen(true)} className="flex min-h-[52px] w-full items-center gap-3 rounded-[14px] bg-white/[0.08] px-4 py-2 text-left ring-1 ring-inset ring-white/10 transition hover:bg-white/[0.12] lg:w-fit lg:pr-6">
-          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-black"><Check className="size-4" strokeWidth={2.8} aria-hidden /></span>
-          <span className="min-w-0"><span className="block text-[14px] font-semibold text-white">Point du matin noté</span><span className="block text-[13px] text-white/70">{noted.join(", ")}{noted.length < 3 ? ". Compléter" : ""}</span></span>
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-brand text-black">{checkin.energie === null ? <Sunrise className="size-4" strokeWidth={2.4} aria-hidden /> : <Check className="size-4" strokeWidth={2.8} aria-hidden />}</span>
+          <span className="min-w-0"><span className="block text-[14px] font-semibold text-white">{checkin.energie === null ? "Et ton énergie, ce matin ?" : "Point du matin noté"}</span><span className="block text-[13px] text-white/70">{checkin.energie === null ? `Déjà là : ${noted.join(", ")}` : `${noted.join(", ")}${noted.length < 3 ? ". Compléter" : ""}`}</span></span>
         </button>
       ) : (
         <button type="button" onClick={() => setOpen(true)} className="flex h-[52px] w-full items-center justify-center gap-2.5 rounded-[14px] bg-brand text-[16px] font-semibold text-[#07120a] transition hover:brightness-105 active:scale-[0.99] lg:w-fit lg:px-7">

@@ -3,6 +3,7 @@ import { METRIC_KEYS } from "@/lib/cockpit/catalogue";
 import type { CockpitView, Metric } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { EmptyPillar, SectionHead } from "./bits";
+import { tidy } from "./format";
 import { MetricRow, MissingRows } from "./metric-row";
 
 /** Une case vide seulement quand il y a un geste à faire : l'activité suffit pour deux (les pas la remplacent), et une récupération jamais reçue ne se réclame pas. */
@@ -16,7 +17,7 @@ export function Health({ view }: { view: CockpitView }) {
   );
   return (
     <section id="sante" aria-labelledby="ck-health" className="scroll-mt-20">
-      <SectionHead id="ck-health" title="Ta santé" says={<>{view.pillars.sante.says} <span className="text-mk-sub">Sur les 7 derniers jours.</span></>} score={view.pillars.sante} />
+      <SectionHead id="ck-health" title="Ta santé" says={<>{tidy(view.pillars.sante.says)} <span className="text-mk-sub">Sur les 7 derniers jours.</span></>} score={view.pillars.sante} />
         <div className={cn(CARD, "px-1 sm:px-2 lg:py-2")}>
           {/* Un filet entre les lignes sur téléphone ; sur ordinateur, trois colonnes et de l'air. */}
           <ul className="grid divide-y divide-mk-line md:grid-cols-2 md:divide-y-0 lg:grid-cols-3">

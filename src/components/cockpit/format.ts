@@ -71,7 +71,7 @@ export const ago = (at: string) => fmt.relative(at);
 export const firstUp = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Un nombre et son unité ne se séparent pas en fin de ligne : « 10 000 € », « 6 h 10 », « 34 % ». */
-export const tidy = (text: string) => text.replace(/(\d) (?=\d{3}(\D|$)|h\b|min\b|€|%)/g, `$1${S}`).replace(/(\bh) (?=\d)/g, `$1${S}`).replace(/ (?=[:;?!»])/g, S);
+export const tidy = (text: string) => text.replace(/(\d) (?=\d{3}(\D|$)|h\b|min\b|€|%)/g, `$1${S}`).replace(/(\bh) (?=\d)/g, `$1${S}`).replace(/ (?=[:;?!»])/g, S).replace(/« /g, `«${S}`);
 
 /** Nombre → texte d'un champ (« 7,5 ») ; "" s'il manque. */
 export const fieldText = (n: number | null | undefined) => (n === null || n === undefined ? "" : field.format(n));

@@ -249,7 +249,7 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   eq("encaissé HT : 2 400 contre 3 000 → 67 × 0,8 = 54", [m.encaisse.value, m.encaisse.usual, m.encaisse.pct], [2400, 3000, 54]);
   eq("marge : 600/2 400 = 25 % contre 50 % → 34", [m.marge.value, m.marge.usual, m.marge.pct, plain(m.marge.detail)], [25, 50, 34, "600 € de résultat"]);
   // Dû : 1 200 + 3 600 = 4 800 TTC, dont 1 200 en retard → 75 % à l'heure → 100 × 0,75^1,5 = 65.
-  eq("payé à l'heure : 75 % → 65", [m.retard.value, m.retard.pct, m.retard.basis, plain(m.retard.detail)], [75, 65, "repere", "1 200 € en retard sur 4 800 € TTC"]);
+  eq("payé à l'heure : 75 % → 65", [m.retard.value, m.retard.pct, m.retard.basis, plain(m.retard.detail)], [75, 65, "repere", "4 800 € TTC à recevoir"]);
   eq("retard d'il y a 30 jours : R1 et la dernière facture n'étaient pas en retard", m.retard.before, 100);
   const slow = build("retard en maillon", { invoices: [invoice("R1", 1000, D(-40), D(-10))], payments: [], expenses: [] });
   eq("tout en retard : 0 %, et 1 200 € à encaisser tout de suite", [slow.metrics.retard.pct, slow.weak?.key, slow.weak?.lever?.cash, slow.weak?.lever?.signed], [0, "retard", 1200, null]);

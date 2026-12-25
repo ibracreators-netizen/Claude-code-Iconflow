@@ -22,7 +22,6 @@ export function Money({ view }: { view: CockpitView }) {
             <FicheButton id="fortune" className="block w-full rounded-xl text-left">
               <span className="block text-[14px] font-medium text-mk-text">Fortune nette</span>
               <BigValue m={fortune} className="mt-0.5 text-[42px] leading-[52px] tracking-[-0.035em]" />
-              <span className="mt-1 block text-[14.5px] leading-[1.45] text-mk-text">{tidy(fortune.says)}</span>
             </FicheButton>
             <div className="mt-5"><Courbe points={w.history} unit="eur" label="Fortune nette" zero={false} tall accent /></div>
           </div>
@@ -30,7 +29,7 @@ export function Money({ view }: { view: CockpitView }) {
             <Freedom m={liberte} />
             <h3 className="mt-7 text-[14px] font-medium text-mk-text">De quoi elle est faite</h3>
             <Parts wealth={w} />
-            {w.asOf ? <p className="mt-auto pt-4 text-[13px] text-mk-sub">Soldes du {shortDay(w.asOf)}. Le compte de l&apos;agence n&apos;est pas compté.</p> : null}
+            {w.asOf ? <p className="mt-auto pt-4 text-[13px] text-mk-sub">Soldes du {shortDay(w.asOf).replace(/\.$/, "")}. Le compte de l&apos;agence n&apos;est pas compté.</p> : null}
           </div>
         </div>
     </section>
@@ -48,7 +47,8 @@ function Freedom({ m }: { m: CockpitView["metrics"]["liberte"] }) {
       <span data-zone={m.zone ?? undefined} aria-hidden className="my-2.5 flex gap-1">
         {Array.from({ length: goal }, (_, i) => <span key={i} className="h-2.5 flex-1 overflow-hidden rounded-full bg-(--ck-track)"><span className="block h-full rounded-full bg-(--z)" style={{ width: `${Math.max(0, Math.min(1, m.value! - i)) * 100}%` }} /></span>)}
       </span>
-      <span className="block text-[14.5px] leading-[1.45] text-mk-text">{tidy(m.says)}</span>
+      {/* Sa phrase est déjà dans la chaîne, plus haut : ici, de quoi le chiffre est fait. */}
+      {m.detail ? <span className="block text-[14.5px] leading-[1.45] text-mk-text">{tidy(m.detail)}</span> : null}
     </FicheButton>
   );
 }
