@@ -143,7 +143,7 @@ function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: 
   if (s.kind === "choix") {
     const pair = exactPair(s, m.left, p.byId), picks = s.invoice_ids.filter((id) => p.byId.has(id));
     if (pair) return {
-      hint: <Hint tone="yes" title={pair[0].client}><p>{s.why}</p><ul className="mt-1.5 space-y-0.5">{pair.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="font-medium text-mk-strong">{i.number}</span><span className="tabular-nums">{euros(i.due)}</span></li>)}</ul></Hint>,
+      hint: <Hint tone="yes" title={pair[0].client} aside={`${euros(m.left)} dus`}><p>Deux factures font exactement ce montant.</p><ul className="mt-1.5 space-y-0.5">{pair.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="font-medium text-mk-strong">{i.number}</span><span className="tabular-nums">{euros(i.due)}</span></li>)}</ul></Hint>,
       main: <YesButton transfer={t} rows={pair.map((i) => ({ invoice_id: i.id, amount: i.due }))}>Oui, les deux factures</YesButton>, quiet: <>{other(picks)}{income}</>,
     };
     return { hint: <Hint tone="ask"><p>{s.why}</p></Hint>, main: <PickButton main transfer={t} first={picks}>Choisir la facture</PickButton>, quiet: income };
