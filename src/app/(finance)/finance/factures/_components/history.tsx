@@ -11,7 +11,6 @@ import { PaymentButton, RemovePaymentButton } from "../../_components/payment-sh
 import { StatePill } from "../../_components/state-pill";
 import { dateFr, euros } from "../../_lib/format";
 import { editable, payable } from "../../_lib/payable";
-import { payerName } from "../../_lib/transfers";
 import { UndoMatchButton } from "../../encaissements/_components/transfer-actions";
 
 const ROW = "flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left sm:px-5";
@@ -42,7 +41,7 @@ export function History({ view: v, ledger, sale, saleHref, client, today, pay, t
       const taken = from.status === "annule", auto = from.matches.some((x) => x.payment_id === r.id && x.auto);
       rows.push({ day: r.paid_on, rank: 3, key: r.id, node: (
         <div className="flex items-center pr-2 sm:pr-3">
-          <div className={cn(ROW, "min-w-0 flex-1 pr-2")}><Body icon={Landmark} title={taken ? "Virement repris par Airwallex" : "Virement Airwallex"} sub={[dateFr(r.paid_on), payerName(from), from.reference, auto ? "rattaché tout seul" : null].filter(Boolean).join(" · ")} amount={euros(r.amount)} /></div>
+          <div className={cn(ROW, "min-w-0 flex-1 pr-2")}><Body icon={Landmark} title={taken ? "Virement repris par la banque" : "Virement Airwallex"} sub={[dateFr(r.paid_on), taken ? "à défaire" : auto ? "rattaché tout seul" : null].filter(Boolean).join(" · ")} amount={euros(r.amount)} /></div>
           {pay ? <UndoMatchButton payments={[r.id]} what={i.number} className="shrink-0 px-2.5 max-lg:border-0 lg:px-2.5" /> : null}
         </div>
       ) });

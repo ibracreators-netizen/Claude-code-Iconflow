@@ -49,9 +49,9 @@ export function readMoment(at: string, short = false): string {
   return `${day === dayOf(now) ? "aujourd'hui" : day === dayOf(new Date(now.getTime() - 86400000)) ? "hier" : `le ${dateFr(day)}`} à ${Number(h)}${S}h${S}${m}`;
 }
 
-/** Deux factures du même client dont la somme fait exactement ce virement, quand c'est tout ce que propose le calcul : un seul appui suffit. */
+/** Deux factures du même client dont la somme fait exactement ce virement, proposées en tête : un seul appui suffit. */
 export function exactPair(s: Suggestion, left: number, byId: ReadonlyMap<string, Payable>): [Payable, Payable] | null {
-  if (s.kind !== "choix" || s.invoice_ids.length !== 2) return null;
-  const [a, b] = s.invoice_ids.map((id) => byId.get(id));
+  if (s.kind !== "choix" || s.invoice_ids.length < 2) return null;
+  const [a, b] = s.invoice_ids.slice(0, 2).map((id) => byId.get(id));
   return a && b && a.due > 0 && b.due > 0 && a.client !== null && a.client === b.client && cents(a.due) + cents(b.due) === cents(left) ? [a, b] : null;
 }

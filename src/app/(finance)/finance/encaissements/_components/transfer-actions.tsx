@@ -222,6 +222,7 @@ export function ForeignDoneButton({ transfer }: { transfer: Transfer }) {
 
 function news(d: BankSync): string {
   if (!d.ran) return d.message ?? "Une lecture est déjà en cours : reviens dans un instant.";
+  if (d.message) return d.message; // un virement illisible laissé de côté, par exemple
   if (!d.fresh) return d.matched ? `${plural(d.matched, "virement rattaché tout seul", "virements rattachés tout seuls")}` : "Rien de nouveau";
   return `${plural(d.fresh, "nouveau virement", "nouveaux virements")}${d.matched ? `, dont ${d.matched} ${d.matched > 1 ? "rattachés tout seuls" : "rattaché tout seul"}` : ""}`;
 }

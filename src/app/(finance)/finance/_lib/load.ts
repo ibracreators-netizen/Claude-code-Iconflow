@@ -75,11 +75,11 @@ export function wakeBank(store: FinanceStore): void {
   if (!store.session.demo && bankConfigured()) after(async () => { await syncBank(); });
 }
 /** Ce que l'application propose pour chaque virement. */
-export function proposer(store: FinanceStore, bank: Bank, ledger: Ledger, who: { settings: Part<FinanceSettings>; members: Part<{ id: string; display_name: string }[]>; clients: Part<FinanceClient[]> }): (m: Movement) => Suggestion {
+export function proposer(store: FinanceStore, bank: Bank, ledger: Ledger, who: { settings: Part<FinanceSettings>; members: Part<{ id: string; display_name: string }[]>; clients: Part<FinanceClient[]>; billing: Part<ClientBilling[]> }): (m: Movement) => Suggestion {
   if (store.session.demo && bank.movements.some((m) => m.id.startsWith("ex-"))) return exampleSuggestion; // PROVISOIRE (exemple)
-  const names = new Map(who.clients.ok ? who.clients.data.map((c) => [c.id, c.name]) : []);
+  const names = new Map(who.clients.ok ? who.clients.data.map((c) => [c.id, c.name]) : []), legal = new Map(who.billing.ok ? who.billing.data.map((b) => [b.client_id, b.legal_name]) : []);
   const owners = [who.settings.ok ? who.settings.data.issuer.legal_name : "", ...(who.members.ok ? who.members.data.map((m) => m.display_name) : [])].filter((n) => n.trim());
-  const input = { bank, ledger, today: ledger.today, owners, clientName: (id: string) => names.get(id) ?? null };
+  const input = { bank, ledger, today: ledger.today, owners, clientName: (id: string) => names.get(id) ?? null, legalName: (id: string) => legal.get(id) ?? null };
   return (m) => suggest(m, input);
 }
 

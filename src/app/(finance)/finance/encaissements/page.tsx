@@ -65,8 +65,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     return (
       <>
         {top()}
-        {pieces.ok ? <TransfersView view={view} groups={groups} propose={proposer(store, view.bank!, pieces.data, { settings, members, clients })} byId={byId} open={awaiting(views).filter((v) => v.due > 0 || v.undetailed > 0).map((v) => byId.get(v.invoice.id)!)}
-          paidOn={(id) => pieces.data.receipts.find((r) => r.id === id)?.paid_on ?? null} today={today} q={q} shown={readShown(params)} href={(id) => (canAccess(me, "finance_factures") ? `/finance/factures/${id}` : null)} create={bill} admin={hasFullAccess(me)} /> : <ReadError message={pieces.message} />}
+        {pieces.ok ? <TransfersView view={view} groups={groups} propose={proposer(store, view.bank!, pieces.data, { settings, members, clients, billing })} byId={byId} open={awaiting(views).filter((v) => v.due > 0 || v.undetailed > 0).map((v) => byId.get(v.invoice.id)!)}
+          today={today} q={q} shown={readShown(params)} href={(id) => (canAccess(me, "finance_factures") ? `/finance/factures/${id}` : null)} create={bill} admin={hasFullAccess(me)} /> : <ReadError message={pieces.message} />}
       </>
     );
   }

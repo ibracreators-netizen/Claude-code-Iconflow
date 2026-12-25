@@ -2,7 +2,7 @@ import * as React from "react";
 import { ExternalLink, Lock, TriangleAlert } from "lucide-react";
 import { Notice, Panel, Pill } from "@/components/marketing/kit";
 import { BANK_MIGRATION } from "@/lib/finance/bank-types";
-import { dateFr, euros, plural } from "../../_lib/format";
+import { dateFr, euros } from "../../_lib/format";
 import type { BankView } from "../../_lib/load";
 import type { Part } from "../../_lib/part";
 import { money, readMoment } from "../../_lib/transfers";
@@ -35,7 +35,7 @@ export function BankSection({ part }: { part: Part<BankView> }) {
 
 function Facts({ view: { summary: s, bank } }: { view: BankView }) {
   const at = s?.readAt ?? bank?.state?.last_sync_at, from = bank?.state?.read_from, n = bank?.movements.length ?? 0;
-  const rows: [string, React.ReactNode][] = [["Solde", <>{euros(s?.balance?.amount)}{s?.others.map((o) => ` + ${money(o.amount, o.currency)}`).join("")}</>], ["Dernier relevé", at ? readMoment(at) : "aucun"], ["Virements lus", `${n ? plural(n, "virement") : "aucun"}${from ? `, depuis le ${dateFr(from)}` : ""}`]];
+  const rows: [string, React.ReactNode][] = [["Solde", <>{euros(s?.balance?.amount)}{s?.others.map((o) => ` + ${money(o.amount, o.currency)}`).join("")}</>], ["Dernier relevé", at ? readMoment(at) : "aucun"], ["Virements lus", `${n || "aucun"}${from ? ` depuis le ${dateFr(from)}` : ""}`]];
   return <dl className="space-y-2 px-4 py-4 text-[15px] sm:px-5 lg:text-[14px]">{rows.map(([k, v]) => <div key={k} className="flex items-baseline justify-between gap-4"><dt className="shrink-0 text-mk-sub">{k}</dt><dd className="text-right font-medium text-mk-strong tabular-nums">{v}</dd></div>)}</dl>;
 }
 

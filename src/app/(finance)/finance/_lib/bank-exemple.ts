@@ -54,10 +54,10 @@ const list = (D: (n: number) => string): Movement[] => {
 /** Ce que `suggest` rendra pour ces virements. */
 export function exampleSuggestion(m: Movement): Suggestion {
   switch (m.id) {
-    case "ex-exact": return { kind: "probable", invoice_id: "i-2", amount: 2000, why: "C'est exactement ce qui reste dû." };
-    case "ex-acompte": return { kind: "probable", invoice_id: "i-3", amount: 1800, why: "Son numéro est dans le libellé." };
-    case "ex-deux": return { kind: "choix", invoice_ids: ["i-3", "i-4"], why: "Deux factures de NovaSkin font ce montant." };
-    case "ex-saisi": return { kind: "deja_saisi", payment_id: "fp-5", invoice_id: "i-2", amount: 1000, why: "Tu as déjà saisi un paiement de ce montant." };
+    case "ex-exact": return { kind: "probable", invoice_id: "i-2", amount: 2000, why: "LASHEA SAS doit exactement ce montant sur F-2026-0042." };
+    case "ex-acompte": return { kind: "probable", invoice_id: "i-3", amount: 1800, why: "Le libellé cite F-2026-0039 : après ce virement, il restera 1 840 € à recevoir." };
+    case "ex-deux": return { kind: "choix", invoice_ids: ["i-3", "i-4"], why: "F-2026-0039 et F-2026-0043 font ensemble 7 240 €." };
+    case "ex-saisi": return { kind: "deja_saisi", payment_id: "fp-5", invoice_id: "i-2", amount: 1000, why: "Un paiement de 1 000 € est déjà saisi sur F-2026-0042. Relie-le : il ne comptera qu'une fois." };
     case "ex-choix": return { kind: "choix", invoice_ids: ["i-2", "i-3", "i-4"], why: "Plusieurs factures sont possibles." };
     case "ex-moi": return { kind: "moi", why: "On dirait un virement de toi à toi." };
     default: return { kind: "aucune", why: "Aucune facture de 1 200 €. Crée-la, puis reviens ici." };

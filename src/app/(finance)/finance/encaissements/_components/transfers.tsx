@@ -19,8 +19,6 @@ export interface TransfersProps {
   view: BankView; groups: TransferGroups; propose: (m: Movement) => Suggestion;
   /** Toutes les factures par identifiant, et celles qui attendent un paiement. */
   byId: ReadonlyMap<string, Payable>; open: Payable[];
-  /** Date d'un paiement déjà saisi. */
-  paidOn: (payment_id: string) => string | null;
   today: string; q: string; shown: number;
   /** Lien d'une facture, null si le compte n'ouvre pas les factures. `create` : il peut en faire une. */
   href: (invoice_id: string) => string | null; create: boolean; admin: boolean;
@@ -73,7 +71,7 @@ function Balance({ view: { summary: s, bank, configured }, admin }: { view: Bank
       {error ? (
         <div role="status" className="flex items-start gap-2.5 border-t border-mk-line bg-mk-warn-soft/60 px-4 py-3 text-[14px] leading-relaxed text-mk-warn-strong sm:px-5">
           <TriangleAlert className="mt-[3px] size-4 shrink-0" aria-hidden />
-          <p className="min-w-0"><b className="font-semibold">Le dernier relevé n&apos;est pas passé.</b> {error}{admin ? <> <Link href="/finance/reglages#banque" className="font-semibold underline underline-offset-4">Voir les réglages</Link></> : null}</p>
+          <p className="min-w-0">Le dernier relevé n&apos;est pas passé. {admin ? <Link href="/finance/reglages#banque" className="font-semibold underline underline-offset-4">Voir pourquoi</Link> : "Préviens l'administrateur si ça dure."}</p>
         </div>
       ) : null}
     </section>
@@ -106,7 +104,7 @@ function Hint({ tone, title, aside, children }: { tone: "yes" | "ask" | "danger"
 function Card({ m, p }: { m: Movement; p: TransfersProps }) {
   const { hint, main, quiet } = advice(m, p), used = m.matches.length && m.status === "recu" ? m.matches : [];
   return (
-    <article aria-label={`${money(m.amount, m.currency)}, ${payerName(m)}`} className={cn(CARD, "grid gap-2.5 px-4 pb-2 pt-3.5 sm:px-5 lg:py-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_248px] lg:items-center lg:gap-6")}>
+    <article aria-label={`${money(m.amount, m.currency)}, ${payerName(m)}`} className={cn(CARD, "grid gap-2.5 px-4 pt-3.5 sm:px-5 lg:py-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)_248px] lg:items-center lg:gap-6", quiet ? "pb-2" : "pb-4")}>
       <div className="min-w-0">
         <div className="flex items-baseline justify-between gap-3 lg:flex-col-reverse lg:items-start lg:gap-0.5">
           <h3 className="min-w-0 text-[15px] font-medium leading-snug text-mk-strong [overflow-wrap:anywhere]">{payerName(m)}</h3>
@@ -132,15 +130,15 @@ function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: 
   if (m.currency !== "EUR") return { hint: <Hint tone="ask"><p>Finance compte en euros. Saisis ce que ce virement vaut une fois converti.</p></Hint>, main: <ForeignButton transfer={t} />, quiet: <><ForeignDoneButton transfer={t} />{income}</> };
   const s = p.propose(m), other = (first?: string[], label = "Autre facture") => (p.open.length ? <PickButton transfer={t} first={first}>{label}</PickButton> : null);
   if (s.kind === "certain" || s.kind === "probable") {
-    const i = p.byId.get(s.invoice_id), short = i ? i.due - s.amount : 0;
+    const i = p.byId.get(s.invoice_id);
     if (i) return {
-      hint: <Hint tone="yes" title={i.client ?? i.number} aside={`${euros(i.due)} dus`}><p><span className="font-medium text-mk-strong">{i.number}.</span> {s.why}{short > 0.004 ? ` Il restera ${euros(short)} à recevoir.` : ""}{m.left - s.amount > 0.004 ? ` Il restera ${euros(m.left - s.amount)} à rattacher.` : ""}</p></Hint>,
+      hint: <Hint tone="yes" title={i.client ?? i.number} aside={i.due > 0 ? `${euros(i.due)} dus` : undefined}><p>{s.why}</p></Hint>,
       main: <YesButton transfer={t} rows={[{ invoice_id: i.id, amount: s.amount }]}>Oui, c&apos;est {i.number}</YesButton>, quiet: <>{other()}{income}</>,
     };
   }
   if (s.kind === "deja_saisi") {
-    const i = p.byId.get(s.invoice_id), day = p.paidOn(s.payment_id);
-    return { hint: <Hint tone="yes" title={i?.client ?? "Déjà saisi"} aside={euros(s.amount)}><p>{i ? <span className="font-medium text-mk-strong">{i.number}{day ? `, saisi le ${dateFr(day)}` : ""}. </span> : null}{s.why}</p></Hint>, main: <SamePaymentButton transfer={t} payment_id={s.payment_id} />, quiet: <>{other()}{income}</> };
+    const i = p.byId.get(s.invoice_id);
+    return { hint: <Hint tone="yes" title={i?.client ?? "Déjà saisi"} aside={euros(s.amount)}><p>{s.why}</p></Hint>, main: <SamePaymentButton transfer={t} payment_id={s.payment_id} />, quiet: <>{other()}{income}</> };
   }
   if (s.kind === "choix") {
     const pair = exactPair(s, m.left, p.byId), picks = s.invoice_ids.filter((id) => p.byId.has(id));
