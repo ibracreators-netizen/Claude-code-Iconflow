@@ -30,7 +30,7 @@ export function ClaudePrivate({ value }: { value: boolean }) {
   const a = useFinanceAction();
   return (
     <div>
-      <label className="flex min-h-12 items-center justify-between gap-4"><span className="min-w-0"><span className="block text-[15px] font-medium text-mk-strong">Claude peut lire ma santé et mon argent perso</span><span className="mt-0.5 block text-[14px] leading-snug text-mk-sub">{value ? "Il lit tout, et peut relier les deux dans sa lecture du jour." : "Il lit seulement les chiffres de l'agence."}</span></span>
+      <label className="flex min-h-12 items-center justify-between gap-4"><span className="min-w-0"><span className="block text-[15px] font-medium text-mk-strong">Claude peut lire ma santé et mon argent</span><span className="mt-0.5 block text-[14px] leading-snug text-mk-sub">{value ? "Il lit tout, et peut relier les deux dans sa lecture du jour." : "Il lit seulement les chiffres de l'agence."}</span></span>
         <Switch checked={value} disabled={a.pending} onCheckedChange={(on) => a.run(() => saveCockpitPrefs({ claude_private: on }), { success: on ? "Claude peut tout lire" : "Claude ne lit plus que l'agence", refresh: true })} />
       </label>
       <ActionMessage action={a} className="mt-1" />

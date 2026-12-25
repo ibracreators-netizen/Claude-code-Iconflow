@@ -4,7 +4,7 @@ import { ReadError } from "@/app/(finance)/finance/_components/read-error";
 import { AppleHealth } from "@/components/cockpit/apple-health";
 import { Channels, ClaudePrivate, CopyBox, HandMeasure, Sharing } from "@/components/cockpit/connect";
 import { GoLink } from "@/components/cockpit/bits";
-import { moment } from "@/components/cockpit/format";
+import { moment, tidy } from "@/components/cockpit/format";
 import { Sources } from "@/components/cockpit/sources";
 import { CARD } from "@/components/marketing/kit";
 import type { Connection } from "@/lib/cockpit/types";
@@ -30,8 +30,8 @@ function HealthState({ link }: { link: Connection | null }) {
   const { last_sync_at: ok, last_error: no, account: got } = link;
   return (
     <div className="space-y-1.5">
-      {no ? <p data-zone="rouge" className="rounded-xl bg-(--z-soft) px-3.5 py-2.5 text-mk-strong"><b className="font-semibold">Dernier envoi refusé{link.updated_at ? ` ${moment(link.updated_at)}` : ""}.</b> {no}</p> : null}
-      {ok ? <p className={no ? "text-[14px] text-mk-sub" : undefined}>{no ? "Le dernier bien reçu" : <b className="font-semibold text-mk-strong">Dernier envoi reçu</b>} {moment(ok)}{got ? ` : ${got}` : ""}.</p>
+      {no ? <p data-zone="rouge" className="rounded-xl bg-(--z-soft) px-3.5 py-2.5 text-mk-strong"><b className="font-semibold">Dernier envoi refusé{link.updated_at ? ` ${moment(link.updated_at)}` : ""}.</b> {tidy(no)}</p> : null}
+      {ok ? <p className={no ? "text-[14px] text-mk-sub" : undefined}>{no ? "Le dernier bien reçu" : <b className="font-semibold text-mk-strong">Dernier envoi reçu</b>} {moment(ok)}{got ? tidy(` : ${got}`) : ""}.</p>
         : no ? null : <p><b className="font-semibold text-mk-strong">Rien n&apos;est encore arrivé.</b> Si tu as déjà lancé un envoi, deux causes possibles : ton iPhone était verrouillé, ou la clé est mal collée.</p>}
     </div>
   );
