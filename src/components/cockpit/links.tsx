@@ -42,7 +42,7 @@ export function Links({ view }: { view: CockpitView }) {
         </ul>
       ) : (
         <div className="rounded-2xl bg-mk-chip p-5">
-          {weeks < needed ? <span role="img" aria-label={`${weeks} semaines sur ${needed}`} className="mb-3 flex max-w-[360px] gap-1.5">{Array.from({ length: needed }, (_, i) => <span key={i} className={cn("h-2.5 flex-1 rounded-full", i < weeks ? "bg-accent" : "bg-(--ck-thread) opacity-60")} />)}</span> : null}
+          {weeks < needed && !view.sources.some((s) => (s.key === "sante" || s.key === "marketing") && s.state === "panne") ? <span role="img" aria-label={`${weeks} semaines sur ${needed}`} className="mb-3 flex max-w-[360px] gap-1.5">{Array.from({ length: needed }, (_, i) => <span key={i} className={cn("h-2.5 flex-1 rounded-full", i < weeks ? "bg-accent" : "bg-(--ck-thread) opacity-60")} />)}</span> : null}
           <p className="max-w-[62ch] text-[15px] leading-relaxed text-mk-text">{says}</p>
         </div>
       )}

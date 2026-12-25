@@ -1,4 +1,5 @@
 import { METRICS } from "@/lib/cockpit/catalogue";
+import { DOWN } from "@/lib/cockpit/missing";
 import type { Metric } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { BigValue, GoLink, Spark, ZonePill } from "./bits";
@@ -31,7 +32,8 @@ export function MissingRows({ metrics, className }: { metrics: Metric[]; classNa
     <div key={list[0].key} className={cn("rounded-xl border border-dashed border-mk-input px-3.5 pb-1 pt-3", className)}>
       <p className="text-[14px] font-medium text-mk-sub">{list.map((m) => m.label).join(", ")}</p>
       {list[0].missing && list.every((m) => m.missing?.text === list[0].missing!.text) ? <p className="mt-0.5 text-[13.5px] leading-snug text-mk-sub">{list[0].missing.text}</p> : null}
-      {list[0].missing ? <GoLink href={list[0].missing.href}>{list[0].missing.label}</GoLink> : <p className="pb-2" />}
+      {/* Une panne : le bouton « Réessayer » est en haut de la page, une seule fois. */}
+      {list[0].missing && list[0].missing.text !== DOWN.text ? <GoLink href={list[0].missing.href}>{list[0].missing.label}</GoLink> : <p className="pb-2" />}
     </div>
   ));
 }

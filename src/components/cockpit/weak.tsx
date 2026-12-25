@@ -1,5 +1,6 @@
 import * as React from "react";
-import { ArrowRight, CircleCheck } from "lucide-react";
+import { ArrowRight, CircleCheck, Hourglass } from "lucide-react";
+import { LINKS } from "@/lib/cockpit/scores";
 import type { CockpitView, Pillar } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { AppLink, GoLink, ZonePill } from "./bits";
@@ -10,6 +11,13 @@ const ELSE: Record<Exclude<Pillar, "business">, { name: string; href: string }> 
 /** Aucun maillon de l'agence ne freine : on le dit, et si un autre pilier n'est pas au vert, c'est lui qu'on montre. */
 function Smooth({ view, className }: { view: CockpitView; className?: string }) {
   const low = (Object.keys(ELSE) as (keyof typeof ELSE)[]).map((k) => ({ ...ELSE[k], ...view.pillars[k] })).filter((p) => p.value !== null && p.zone !== "vert").sort((a, b) => a.value! - b.value!)[0];
+  // Rien n'est encore jugé : dire « rien ne coince » serait inventer.
+  if (!LINKS.some((k) => view.metrics[k].counted && view.metrics[k].pct !== null)) return (
+    <section aria-labelledby="ck-weak" className={cn("flex items-start gap-4 rounded-[22px] bg-mk-chip p-5 lg:flex-col lg:justify-center lg:p-7", className)}>
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface text-mk-sub"><Hourglass className="size-5" strokeWidth={2} aria-hidden /></span>
+      <div><h2 id="ck-weak" className="text-[19px] font-semibold tracking-[-0.01em] text-mk-strong">Trop tôt pour dire ce qui freine</h2><p className="mt-1 text-pretty text-[15px] leading-relaxed text-mk-text">{tidy(view.pillars.business.says)}</p></div>
+    </section>
+  );
   return (
     <section aria-labelledby="ck-weak" data-zone="vert" className={cn("flex items-start gap-4 rounded-[22px] bg-(--z-soft) p-5 lg:flex-col lg:justify-center lg:p-7", className)}>
       <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-(--z-soft) text-(--z-ink)"><CircleCheck className="size-6" strokeWidth={2} aria-hidden /></span>

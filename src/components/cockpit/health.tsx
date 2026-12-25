@@ -13,7 +13,7 @@ const useless = (m: Metric, view: CockpitView) => m.key === "pas" || (m.key === 
 export function Health({ view }: { view: CockpitView }) {
   const all = METRIC_KEYS.map((k) => view.metrics[k]).filter((m) => m.pillar === "sante"), have = all.filter((m) => m.value !== null), miss = all.filter((m) => m.value === null && !useless(m, view));
   if (!have.length) return (
-    <section id="sante" aria-labelledby="ck-health" className="scroll-mt-20"><EmptyPillar id="ck-health" title="Ta santé" score={view.pillars.sante} href="/cockpit/connexions#sante" label="Relier Apple Santé">Ton sommeil, tes pas et ton énergie se liront ici, avec ce qu&apos;ils changent pour tes ventes.</EmptyPillar></section>
+    <section id="sante" aria-labelledby="ck-health" className="scroll-mt-20"><EmptyPillar id="ck-health" title="Ta santé" score={view.pillars.sante} down={view.sources.some((s) => s.key === "sante" && s.state === "panne")} href="/cockpit/connexions#sante" label="Relier Apple Santé">Ton sommeil, tes pas et ton énergie se liront ici, avec ce qu&apos;ils changent pour tes ventes.</EmptyPillar></section>
   );
   return (
     <section id="sante" aria-labelledby="ck-health" className="scroll-mt-20">

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { AppLink, BigValue, ZonePill } from "./bits";
 import { Courbe } from "./courbe";
 import { NumField } from "./fields";
+import { useMorning } from "./morning-link";
 import { ago, fieldText, readNumber, tidy, UNIT_SUFFIX, valueText } from "./format";
 
 const Open = React.createContext<(key: MetricKey) => void>(() => {});
@@ -23,6 +24,7 @@ const Open = React.createContext<(key: MetricKey) => void>(() => {});
 export function FicheProvider({ metrics, targets, off, children }: { metrics: Record<MetricKey, Metric>; targets: Targets; off: MetricKey[]; children: React.ReactNode }) {
   const [key, setKey] = React.useState<MetricKey | null>(null), [open, setOpen] = React.useState(false);
   const show = React.useCallback((k: MetricKey) => { setKey(k); setOpen(true); }, []);
+  useMorning(() => setOpen(false));
   const m = key ? metrics[key] : null;
   return (
     <Open.Provider value={show}>

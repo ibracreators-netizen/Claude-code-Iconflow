@@ -18,7 +18,7 @@ const RULE = "Moyenne de tes trois piliers, tirée vers le plus bas des trois : 
  * (la santé porte l'agence, l'agence remplit la poche). Sombre dans les deux thèmes.
  */
 export function ScorePanel({ view, className }: { view: CockpitView; className?: string }) {
-  const { score, pillars, read, day } = view;
+  const { score, pillars, read, day } = view, closed = view.sources.some((s) => s.key === "sante" && s.state === "panne");
   return (
     <section aria-labelledby="ck-score" className={cn("ck-panel flex flex-col rounded-[22px] px-5 pb-5 pt-4 lg:px-7 lg:pb-7 lg:pt-5", className)}>
       <div className="flex min-h-10 items-center justify-between gap-3">
@@ -33,7 +33,7 @@ export function ScorePanel({ view, className }: { view: CockpitView; className?:
               <span className="mt-1 text-[14px]">{score.zone ? <ZoneWord zone={score.zone} /> : <span className="font-medium text-white/60">Bientôt</span>}</span>
             </span>
           </Ring>
-          <p className="mt-1 flex items-center gap-1.5 text-[13px] lg:mt-2.5 text-white/60"><span className="tabular-nums">{score.known} chiffres sur {score.total}</span><InfoTip label={`${score.says} ${RULE}`} className="text-white/60 hover:text-white" /></p>
+          <p className="mt-1 flex items-center gap-1.5 text-[13px] lg:mt-2.5 text-white/60"><span className="tabular-nums">{score.known} {score.known > 1 ? "chiffres" : "chiffre"} sur {score.total}</span><InfoTip label={`${score.says} ${RULE}`} className="text-white/60 hover:text-white" /></p>
         </div>
         <div className="flex w-full min-w-0 flex-1 flex-col gap-5 lg:gap-6">
           {read ? <ReadText body={read.body} by={read.source === "claude" ? "Claude" : null} /> : <p className="text-[17px] font-medium leading-[1.45] text-white max-lg:text-center lg:text-[19px]">{tidy(view.says)}</p>}
@@ -50,7 +50,8 @@ export function ScorePanel({ view, className }: { view: CockpitView; className?:
               </React.Fragment>
             ))}
           </ul>
-          <MorningButton day={view.today} checkin={day.checkin} usualSleep={view.metrics.sommeil.usual} />
+          {/* Une base qui ne répond pas ne pourrait rien garder : on ne propose pas de saisir dans le vide. */}
+          {closed ? null : <MorningButton day={view.today} checkin={day.checkin} usualSleep={view.metrics.sommeil.usual} />}
         </div>
       </div>
     </section>

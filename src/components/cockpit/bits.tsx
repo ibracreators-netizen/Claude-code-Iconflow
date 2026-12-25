@@ -1,9 +1,11 @@
 import * as React from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, ArrowUp, Check, Eye, TriangleAlert, type LucideIcon } from "lucide-react";
+import { MORNING_HREF } from "@/lib/cockpit/missing";
 import type { Metric, Score, Zone } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { change, tidy, valueParts, ZONE_WORD } from "./format";
+import { MorningLink } from "./morning-link";
 
 /* Petites pièces du cockpit, sans lecture ni état : elles s'affichent côté serveur comme dans le navigateur. */
 
@@ -56,8 +58,9 @@ export function BigValue({ m, note, className }: { m: Pick<Metric, "value" | "be
   );
 }
 
-/** Lien vers une page : navigation interne dans le cockpit, vrai chargement vers une autre application (chacune a son cadre). */
+/** Lien vers une page : navigation interne dans le cockpit, vrai chargement vers une autre application (chacune a son cadre). Le point du matin s'ouvre sur place. */
 export function AppLink({ href, className, children, ...rest }: { href: string } & Omit<React.AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
+  if (href === MORNING_HREF) return <MorningLink className={className}>{children}</MorningLink>;
   return /^(#|\/cockpit(\/|\?|#|$))/.test(href) ? <Link href={href} className={className} {...rest}>{children}</Link> : <a href={href} className={className} {...rest}>{children}</a>;
 }
 /** Lien-geste discret, cible de 40 px : « Relier → ». */
@@ -80,11 +83,11 @@ export function SectionHead({ id, title, says, score, action }: { id: string; ti
 }
 
 /** Un pilier encore vide : son anneau gris, ce qu'il montrera, et le geste pour l'allumer. Une seule carte, pas d'avertissement. */
-export function EmptyPillar({ id, title, score, children, href, label }: { id: string; title: string; score: Score; children: string; href: string; label: string }) {
+export function EmptyPillar({ id, title, score, children, href, label, down }: { /** La lecture a échoué : rien à remplir, il faut attendre. */ down?: boolean;  id: string; title: string; score: Score; children: string; href: string; label: string }) {
   return (
     <div className="flex h-full items-start gap-4 rounded-[22px] bg-mk-chip p-5 lg:p-6">
       <Ring score={score} label={title} size={60} stroke={7} className="text-mk-strong" />
-      <div className="min-w-0"><h2 id={id} className="text-[19px] font-semibold leading-7 tracking-[-0.01em] text-mk-strong">{title}</h2><p className="mt-0.5 text-pretty text-[15px] leading-relaxed text-mk-text">{children}</p><GoLink href={href}>{label}</GoLink></div>
+      <div className="min-w-0"><h2 id={id} className="text-[19px] font-semibold leading-7 tracking-[-0.01em] text-mk-strong">{title}</h2><p className="mt-0.5 text-pretty text-[15px] leading-relaxed text-mk-text">{down ? "Impossible à lire pour le moment. Rien n'est perdu : tout reviendra ici tel quel." : children}</p>{down ? null : <GoLink href={href}>{label}</GoLink>}</div>
     </div>
   );
 }

@@ -12,7 +12,7 @@ import { shortDay, tidy, valueText } from "./format";
 export function Money({ view }: { view: CockpitView }) {
   const { wealth: w, metrics, pillars } = view, { fortune, liberte } = metrics;
   if (w.net === null) return (
-    <section id="argent" aria-labelledby="ck-money" className="scroll-mt-20"><EmptyPillar id="ck-money" title="Ton argent et ta fortune" score={pillars.argent} href="/cockpit/argent" label={w.accounts.length ? "Mettre mes soldes" : "Ajouter mes comptes"}>Ta fortune, sa courbe et tes mois de liberté se dessinent dès le premier solde. Personne d&apos;autre que toi ne les voit.</EmptyPillar></section>
+    <section id="argent" aria-labelledby="ck-money" className="scroll-mt-20"><EmptyPillar id="ck-money" title="Ton argent et ta fortune" score={pillars.argent} down={view.sources.some((s) => s.key === "argent" && s.state === "panne")} href="/cockpit/argent" label={w.accounts.length ? "Mettre mes soldes" : "Ajouter mes comptes"}>Ta fortune, sa courbe et tes mois de liberté se dessinent dès le premier solde. Personne d&apos;autre que toi ne les voit.</EmptyPillar></section>
   );
   return (
     <section id="argent" aria-labelledby="ck-money" className="scroll-mt-20">

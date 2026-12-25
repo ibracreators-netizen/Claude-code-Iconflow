@@ -352,7 +352,7 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   // Santé 20, argent 100 : (60 + 20) / 2 = 40.
   eq("santé à 20 : 40, malgré l'argent au vert", [red.score.value, red.pillars.sante.value], [40, 20]);
   eq("un seul pilier : pas de note d'ensemble", build("un pilier", { measures: sleep(7) }).score.value, null);
-  const line = (over: Partial<Parameters<typeof dayLine>[0]>) => plain(dayLine({ score: v.score, pillars: v.pillars, weak: null, appointments: 0, checkin: { sommeil: null, energie: null, activite: null }, recovery: null, marketing: true, ...over }));
+  const line = (over: Partial<Parameters<typeof dayLine>[0]>) => plain(dayLine({ score: v.score, pillars: v.pillars, weak: null, appointments: 0, checkin: { sommeil: null, energie: null, activite: null }, recovery: null, marketing: true, personal: true, ...over }));
   eq("le corps et l'agenda", line({ recovery: 28, appointments: 3 }), "Petite récupération ce matin (28 %) et trois rendez-vous aujourd'hui : garde ton énergie pour eux, le reste peut attendre.");
   eq("un seul rendez-vous : accord", line({ checkin: { sommeil: 5.2, energie: null, activite: null }, appointments: 1 }), "Nuit courte (5 h 12) et un rendez-vous aujourd'hui : garde ton énergie pour lui, le reste peut attendre.");
 }
@@ -480,7 +480,7 @@ function review() {
 /* ─── Les liens mènent à des pages qui existent, et qui ne renvoient pas ailleurs ── */
 {
   const groups: Record<string, string> = { marketing: "(marketing)", finance: "(finance)" }, hrefs = new Set([...METRIC_KEYS.map((k) => HREF[k]), ...Object.values(ACT), ...every.length ? METRIC_KEYS.flatMap((k) => (["absent", "vide", "solde", "depenses", "budget", "compte", "montant", "une", "resultats", "maj"] as Gap[]).map((g) => missingFor(k, g, true)!.href)) : []]);
-  for (const h of hrefs) { const path = h.split("?")[0], app = path.split("/")[1]; if (app === "cockpit") { ok(`lien ${h}`, ["/cockpit", "/cockpit/argent", "/cockpit/objectifs", "/cockpit/connexions"].includes(path)); continue; } const file = `src/app/${groups[app]}${path}/page.tsx`; ok(`lien ${h}`, existsSync(file) && !/export default function Page\(\) \{ redirect\(/.test(readFileSync(file, "utf8")), file); }
+  for (const h of hrefs) { const path = h.split(/[?#]/)[0], app = path.split("/")[1]; if (app === "cockpit") { ok(`lien ${h}`, ["/cockpit", "/cockpit/argent", "/cockpit/objectifs", "/cockpit/connexions"].includes(path)); continue; } const file = `src/app/${groups[app]}${path}/page.tsx`; ok(`lien ${h}`, existsSync(file) && !/export default function Page\(\) \{ redirect\(/.test(readFileSync(file, "utf8")), file); }
 }
 
 const print = (where: string, v: CockpitView) => {

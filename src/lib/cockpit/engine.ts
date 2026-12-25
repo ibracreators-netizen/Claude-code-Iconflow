@@ -57,7 +57,7 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
 
   return {
     today, window: facts.window, score, pillars, read: fresh, weak, metrics, speed,
-    says: dayLine({ score, pillars, weak, appointments, checkin, recovery: s.measure?.("recuperation").days(span(today, 1)).at(-1)?.value ?? null, marketing: !!m && !!m.since }),
+    says: dayLine({ score, pillars, weak, appointments, checkin, recovery: s.measure?.("recuperation").days(span(today, 1)).at(-1)?.value ?? null, marketing: !!m && !!m.since, personal: !!s.measure }),
     chain: chainOf(s, today), passages: passagesOf(s, today, W, raw), links: healthLinks(s.measure, m, today),
     wealth: s.books ? wealth(s.books, today, raw.fortune.history) : NO_WEALTH(raw.fortune.history),
     day: { appointments, checkin }, sources: sourcesOf(facts, s),
@@ -150,13 +150,14 @@ function sourceOf(key: MetricKey, facts: CockpitFacts, s: Sources): Metric["sour
 
 /* ─── La phrase du jour ────────────────────────────────────────────────── */
 
-interface Today { score: Score; pillars: Record<Pillar, Score>; weak: WeakLink | null; appointments: number; checkin: CockpitView["day"]["checkin"]; recovery: number | null; marketing: boolean }
+interface Today { score: Score; pillars: Record<Pillar, Score>; weak: WeakLink | null; appointments: number; checkin: CockpitView["day"]["checkin"]; recovery: number | null; marketing: boolean; /** Santé et argent se lisent. */ personal: boolean }
 /** Elle part du corps et de l'agenda du jour, puis du pilier qui tient ou qui tire les autres. */
 export function dayLine(t: Today): string {
   const n = t.appointments, calls = `${inWords(n)} rendez-vous`, today = n ? ` ${cap(calls)} aujourd'hui.` : "";
   const tired = t.recovery !== null && t.recovery < 34 ? `Petite récupération ce matin (${pc(t.recovery)})` : t.checkin.sommeil !== null && t.checkin.sommeil < 6 ? `Nuit courte (${hm(t.checkin.sommeil)})` : t.checkin.energie !== null && t.checkin.energie <= 2 ? "Tu te sens à plat ce matin" : null;
   if (tired) return n ? `${tired} et ${calls} aujourd'hui : garde ton énergie pour ${n >= 2 ? "eux" : "lui"}, le reste peut attendre.` : `${tired}, et aucun rendez-vous à l'agenda : bonne journée pour souffler un peu.`;
   const { sante, business, argent } = t.pillars, green = (s: Score) => s.zone === "vert", weak = t.weak ? `« ${t.weak.label} »` : null;
+  if (!t.personal) return `${business.value !== null ? `L'agence est notée : ${pc(business.value)}.` : t.marketing ? "Tes chiffres d'agence sont là." : "Peu de choses se lisent pour l'instant."}${today} Ta santé et ton argent reviendront dès qu'ils se liront.`;
   if (t.score.value === null) {
     const todo = [argent.value === null ? "ajoute tes comptes" : null, sante.value === null ? "note ta nuit" : null].filter((x): x is string => !!x);
     if (business.value !== null) return `L'agence est notée : ${pc(business.value)}.${today} ${cap(todo.join(" ou "))}, et je te dirai comment tout ça se tient.`;

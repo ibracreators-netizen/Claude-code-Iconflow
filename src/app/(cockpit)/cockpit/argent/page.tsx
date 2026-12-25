@@ -29,10 +29,10 @@ export default async function ArgentPage() {
             </>
           ) : down ? null : <StarterAccounts />}
         </div>
-        <div className="min-w-0 space-y-4">
+        {down ? null : <div className="min-w-0 space-y-4">
           <Panel title="Ce que l'agence t'a versé" description={metrics.verse.value !== null ? `${valueText(metrics.verse.value, "eur")} sur les 30 derniers jours.` : "Note chaque virement vers ton compte perso."}><PaidToMe today={view.today} /></Panel>
           {setup.ok ? <Panel title="Ce que tu dépenses pour vivre" description={metrics.liberte.value !== null ? `Avec ça, tu tiens ${valueText(metrics.liberte.value, "mois")}.` : "Pour savoir combien de mois tu tiendrais sans rentrée d'argent."}><MonthlySpend key={String(setup.data.settings.prefs.monthly_spend)} value={setup.data.settings.prefs.monthly_spend} /></Panel> : null}
-        </div>
+        </div>}
       </div>
     </div>
   );

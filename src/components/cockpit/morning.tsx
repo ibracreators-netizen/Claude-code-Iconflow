@@ -7,6 +7,7 @@ import { saveCheckin } from "@/lib/actions/cockpit";
 import type { CockpitView } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { NumField } from "./fields";
+import { useMorning } from "./morning-link";
 import { fieldText, hours, longDay, readNumber } from "./format";
 
 type Checkin = CockpitView["day"]["checkin"];
@@ -17,6 +18,7 @@ const SPORT = [0, 20, 30, 45, 60, 90];
 /** « Mon point du matin » : le bouton du panneau. Déjà fait, il montre ce qui est noté et se rouvre pour compléter. */
 export function MorningButton({ day, checkin, usualSleep }: { day: string; checkin: Checkin; usualSleep: number | null }) {
   const [open, setOpen] = React.useState(false), a = useFinanceAction();
+  useMorning(() => setOpen(true), true);
   const noted = [checkin.sommeil !== null ? `${hours(checkin.sommeil)} de sommeil` : null, checkin.energie !== null ? `énergie ${checkin.energie}/5` : null, checkin.activite !== null ? `${checkin.activite} min d'activité` : null].filter(Boolean);
   return (
     <>

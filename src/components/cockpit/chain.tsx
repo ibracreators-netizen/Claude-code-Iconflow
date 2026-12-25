@@ -16,8 +16,8 @@ const KEYS = Object.keys(STAGES) as StageKey[];
 /** Ce qui passe d'une étape à la suivante, en vrais nombres. null : rien à dire encore, le fil reste nu. */
 function between(view: CockpitView, stage: StageKey): { big: string; small: string } | null {
   const find = (from: Passage["from"]) => view.passages.find((p) => p.from === from && p.of > 0);
-  if (stage === "attirer") { const p = find("leads"); return p ? { big: `${p.n} sur ${p.of}`, small: p.n > 1 ? "prennent rendez-vous" : "prend rendez-vous" } : null; }
-  if (stage === "vendre") { const p = find("ventes"); return p ? { big: `${p.n} ${p.of > 1 ? "ventes" : "vente"} sur ${p.of}`, small: p.n > 1 ? "ont déjà payé" : "a déjà payé" } : null; }
+  if (stage === "attirer") { const p = find("leads"); return p ? { big: `${p.n} sur ${p.of}`, small: p.n === 1 ? "a pris rendez-vous" : "ont pris rendez-vous" } : null; }
+  if (stage === "vendre") { const p = find("ventes"); return p ? { big: `${p.n} ${p.n > 1 ? "ventes" : "vente"} sur ${p.of}`, small: p.n > 1 ? "ont déjà payé" : "a déjà payé" } : null; }
   if (stage === "encaisser") { const { encaisse, verse } = view.metrics; return encaisse.value && verse.value !== null ? { big: valueText(verse.value, "eur"), small: `versés sur ${valueText(encaisse.value, "eur")}` } : null; }
   return null;
 }
