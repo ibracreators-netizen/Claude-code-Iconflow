@@ -3,7 +3,7 @@
 --
 -- Les virements reçus arrivent ici tout seuls (serveur, clé service). Une personne de Finance, ou la règle « certaine » de
 -- l'application, rattache un virement à une facture : c'est un paiement comme un autre (finance_payments, 0030), qui garde
--- le lien vers son virement. Retirer le paiement libère le virement. Rien de ce qui existe n'est modifié.
+-- le lien vers son virement. Retirer le paiement libère le virement. Aucune ligne existante n'est modifiée.
 --
 -- Aucune coordonnée bancaire n'est gardée : ni IBAN, ni numéro de compte, ni réponse brute de la banque.
 -- Rejouable. Retour arrière : supabase/rollbacks/0032_finance_banque.down.sql (les paiements déjà enregistrés restent).
@@ -14,9 +14,10 @@ set client_min_messages = warning;
 create table if not exists public.finance_bank_state (
   provider text primary key check (provider in ('airwallex')),
   last_sync_at timestamptz,                                   -- dernière lecture réussie
-  last_try_at timestamptz,                                    -- dernier essai, réussi ou non : une seule lecture à la fois
+  last_try_at timestamptz,                                    -- dernier essai, réussi ou non
+  busy_until timestamptz,                                     -- une seule lecture à la fois : la place est prise jusque-là, et se libère seule
   last_error text check (last_error is null or char_length(last_error) <= 300),
-  read_from date,                                             -- premier jour jamais lu
+  read_from date,                                             -- les virements sont lus depuis ce jour (l'historique se remplit en remontant)
   updated_at timestamptz not null default now()
 );
 
@@ -41,11 +42,12 @@ create table if not exists public.finance_bank_movements (
   received_on date not null,                                  -- jour de Paris : crédité, sinon arrivé
   payer text check (payer is null or char_length(payer) <= 160),
   reference text check (reference is null or char_length(reference) <= 300),
+  own boolean not null default false,                         -- tiré par l'agence elle-même d'un autre compte à elle
   decision text check (decision in ('hors_ca')),              -- « Ce n'est pas un revenu »
   reason text check (reason in ('moi','remboursement','pret','autre')),
   decided_by uuid references public.profiles(id) on delete set null,
   decided_at timestamptz,
-  hands_off boolean not null default false,                   -- un rattachement a été défait : ne plus le refaire tout seul
+  hands_off boolean not null default false,                   -- une personne est revenue sur ce virement : la règle automatique n'y touche plus
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint finance_bank_movements_once unique (provider, external_id),
@@ -85,6 +87,19 @@ revoke all on function public.finance_bank_released() from public, anon, authent
 drop trigger if exists finance_bank_released on public.finance_bank_matches;
 create trigger finance_bank_released after delete on public.finance_bank_matches for each row execute function public.finance_bank_released();
 
+-- Un paiement qui vient d'un virement en garde le montant et la facture : sinon un virement de 1 000 € en paierait 1 500. On le
+-- défait, puis on le rattache autrement. La date, la référence et la note se corrigent toujours.
+create or replace function public.finance_bank_keeps_amount() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if exists (select 1 from public.finance_bank_matches x where x.payment_id = old.id) then raise exception 'payment_from_bank'; end if;
+  return new;
+end $$;
+revoke all on function public.finance_bank_keeps_amount() from public, anon, authenticated;
+drop trigger if exists finance_bank_keeps_amount on public.finance_payments;
+create trigger finance_bank_keeps_amount before update of amount, invoice_id on public.finance_payments
+  for each row when (new.amount is distinct from old.amount or new.invoice_id is distinct from old.invoice_id) execute function public.finance_bank_keeps_amount();
+
 -- ─── 5. Les gestes ───────────────────────────────────────────────────────────
 -- Qui agit : une personne de Finance qui saisit les paiements, ou le serveur (clé service).
 create or replace function public.finance_bank_actor() returns text
@@ -96,13 +111,17 @@ $$;
 revoke all on function public.finance_bank_actor() from public, anon, authenticated;
 
 /* Rattache un virement à une facture. `p_payment` est l'identifiant choisi par l'application : renvoyer la même demande rend le
-   même paiement. S'il désigne un paiement déjà saisi à la main pour cette facture, il est relié sans être compté deux fois. */
-create or replace function public.finance_bank_match(p_movement uuid, p_invoice uuid, p_amount numeric, p_payment uuid, p_auto boolean default false) returns uuid
+   même paiement. S'il désigne un paiement déjà saisi à la main pour cette facture, il est relié sans être compté deux fois.
+   `p_seen_paid` : total des paiements de la facture au moment où l'application a vérifié le reste dû. S'il a changé depuis (une autre
+   personne, un autre virement), rien n'est écrit : « changed ». Ordre des verrous : paiement, virement, facture, comme une suppression. */
+drop function if exists public.finance_bank_match(uuid, uuid, numeric, uuid, boolean);
+create or replace function public.finance_bank_match(p_movement uuid, p_invoice uuid, p_amount numeric, p_payment uuid, p_auto boolean default false, p_seen_paid numeric default null) returns uuid
 language plpgsql security definer set search_path = public as $$
-declare v_who text := public.finance_bank_actor(); m public.finance_bank_movements; p public.finance_payments; v_used numeric; v_other uuid;
+declare v_who text := public.finance_bank_actor(); m public.finance_bank_movements; p public.finance_payments; v_used numeric; v_other uuid; v_paid numeric;
 begin
   if v_who is null or (v_who = 'personne' and p_auto) then raise exception 'forbidden_module'; end if;
   if p_payment is null or p_amount is null or p_amount <= 0 or p_amount <> round(p_amount, 2) then raise exception 'movement_amount'; end if;
+  select * into p from public.finance_payments where id = p_payment for update;
   -- Le virement est verrouillé : deux personnes ne l'utilisent pas deux fois.
   select * into m from public.finance_bank_movements where id = p_movement for update;
   if not found then raise exception 'movement_not_found'; end if;
@@ -114,13 +133,15 @@ begin
   if m.status <> 'recu' then raise exception 'movement_not_received'; end if;
   if m.decision is not null then raise exception 'movement_not_income'; end if;
   if m.currency <> 'EUR' then raise exception 'movement_currency'; end if;
-  if p_auto and (m.hands_off or exists (select 1 from public.finance_bank_matches x where x.movement_id = m.id)) then raise exception 'movement_hands_off'; end if;
+  if p_auto and (m.hands_off or m.own or exists (select 1 from public.finance_bank_matches x where x.movement_id = m.id)) then raise exception 'movement_hands_off'; end if;
   select coalesce(sum(y.amount), 0) into v_used from public.finance_bank_matches x join public.finance_payments y on y.id = x.payment_id where x.movement_id = m.id;
   if v_used + p_amount > m.amount then raise exception 'movement_amount'; end if;
-  select * into p from public.finance_payments where id = p_payment for update;
-  if found then
+  if p.id is not null then
     if p.invoice_id <> p_invoice or p.amount <> p_amount then raise exception 'payment_mismatch'; end if;
   else
+    perform 1 from public.invoices where id = p_invoice for update;
+    select coalesce(sum(y.amount), 0) into v_paid from public.finance_payments y where y.invoice_id = p_invoice;
+    if p_seen_paid is not null and v_paid <> p_seen_paid then raise exception 'changed'; end if;
     insert into public.finance_payments (id, invoice_id, amount, paid_on, method, reference, note, created_by)
     values (p_payment, p_invoice, p_amount, m.received_on, 'virement', left(m.reference, 120), 'Virement reçu sur Airwallex', auth.uid());
   end if;
@@ -137,13 +158,13 @@ begin
   if not found then raise exception 'movement_not_found'; end if;
   if p_reason is not null and exists (select 1 from public.finance_bank_matches x where x.movement_id = p_movement) then raise exception 'movement_matched'; end if;
   update public.finance_bank_movements
-     set decision = case when p_reason is null then null else 'hors_ca' end, reason = p_reason,
+     set decision = case when p_reason is null then null else 'hors_ca' end, reason = p_reason, hands_off = hands_off or (p_reason is null and decision is not null),
          decided_by = case when p_reason is null then null else auth.uid() end, decided_at = case when p_reason is null then null else now() end
    where id = p_movement;
 end $$;
-revoke all on function public.finance_bank_match(uuid, uuid, numeric, uuid, boolean) from public, anon;
+revoke all on function public.finance_bank_match(uuid, uuid, numeric, uuid, boolean, numeric) from public, anon;
 revoke all on function public.finance_bank_decide(uuid, text) from public, anon;
-grant execute on function public.finance_bank_match(uuid, uuid, numeric, uuid, boolean) to authenticated, service_role;
+grant execute on function public.finance_bank_match(uuid, uuid, numeric, uuid, boolean, numeric) to authenticated, service_role;
 grant execute on function public.finance_bank_decide(uuid, text) to authenticated;
 
 -- ─── 6. Droits : lire avec la bonne page de Finance, n'écrire que par les gestes ci-dessus ─────
