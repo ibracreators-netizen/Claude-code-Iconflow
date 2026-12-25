@@ -96,7 +96,7 @@ export const COCKPIT_TOOLS = [
   },
   {
     name: "cockpit_soldes",
-    description: "Note les soldes d'un jour, par nom de compte tel qu'il est écrit dans Cockpit › Mon argent (les majuscules et accents ne comptent pas). Le compte doit déjà exister. Une dette s'écrit en positif.",
+    description: "Note les soldes d'un jour, par nom de compte tel qu'il est écrit dans Cockpit › Mon argent (les majuscules et accents ne comptent pas). Le compte doit déjà exister. Une dette s'écrit en positif. Le compte de l'agence relié à Finance (compte_relie dans cockpit_lire) se lit tout seul : ne l'envoie pas.",
     inputSchema: {
       type: "object",
       properties: { soldes: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", properties: { compte: { type: "string" }, montant: { type: ["number", "string"], description: "En euros." } }, required: ["compte", "montant"], additionalProperties: false } }, jour: { type: "string", description: "AAAA-MM-JJ, aujourd'hui par défaut." } },

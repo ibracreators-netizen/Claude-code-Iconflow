@@ -12,33 +12,34 @@ import { InfoTip } from "@/components/shared/info-tip";
 import { Button } from "@/components/ui/button";
 import type { ActionResult } from "@/lib/actions/result";
 import { closeAccount, deleteAccount, saveAccount, saveCockpitPrefs, saveMeasure } from "@/lib/actions/cockpit";
-import { ACCOUNT_KINDS, type AccountKind } from "@/lib/cockpit/types";
+import { ACCOUNT_KINDS, type AccountKind, type CockpitView } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
+import { AGENCY_NOTE, BankAccount } from "./bank";
 import { kindName, since, type AccountRow } from "./balances";
 import { fieldText, valueText } from "./format";
 
 const KINDS = (Object.keys(ACCOUNT_KINDS) as AccountKind[]).map((value) => ({ value, label: ACCOUNT_KINDS[value] }));
 const GROUPS: { title: string; note?: string; kinds: AccountKind[] }[] = [
   { title: "Disponible tout de suite", kinds: ["courant", "epargne"] }, { title: "Placé et possédé", kinds: ["placement", "crypto", "immobilier", "autre"] },
-  { title: "Ce que tu dois", kinds: ["dette"] }, { title: "Compte de l'agence", note: "Il sert à la trésorerie. Il n'entre pas dans ta fortune.", kinds: ["pro"] },
+  { title: "Ce que tu dois", kinds: ["dette"] }, { title: "Compte de l'agence", note: AGENCY_NOTE, kinds: ["pro"] },
 ];
 
-/** Les comptes, par famille. Un compte se touche pour changer son nom, son solde, le fermer ou l'effacer. */
-export function AccountList({ rows, today }: { rows: AccountRow[]; today: string }) {
+/** Les comptes, par famille. Un compte se touche pour changer son nom, son solde, le fermer ou l'effacer. `bank` : le compte de l'agence relié à Finance, lui, se lit tout seul. */
+export function AccountList({ rows, today, bank }: { rows: AccountRow[]; today: string; bank?: CockpitView["bank"] }) {
   const [edit, setEdit] = React.useState<AccountRow | "new" | null>(null), open = rows.filter((r) => !r.account.closed_on), closed = rows.filter((r) => r.account.closed_on);
   const line = (r: AccountRow) => (
     <li key={r.account.id}>
       <button type="button" aria-haspopup="dialog" onClick={() => setEdit(r)} className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-mk-chip/70 active:bg-mk-chip">
-        <span className="min-w-0 flex-1"><span className="block text-[16px] font-medium leading-5 text-mk-strong [overflow-wrap:anywhere]">{r.account.name}</span><span className="block text-[13px] leading-5 text-mk-sub">{kindName(r.account.kind)}. {r.account.closed_on ? "Fermé" : since(r.day)}</span></span>
-        <span className="shrink-0 whitespace-nowrap text-[17px] font-semibold text-mk-strong tabular-nums">{r.account.kind === "dette" && r.amount ? "− " : ""}{valueText(r.amount, "eur")}</span>
+        <span className="min-w-0 flex-1"><span className="block text-[16px] font-medium leading-5 text-mk-strong [overflow-wrap:anywhere]">{r.account.name}</span><span className="block text-[13px] leading-5 text-mk-sub">{r.replaced && !r.account.closed_on ? "Remplacé par le compte relié, plus compté" : `${kindName(r.account.kind)}. ${r.account.closed_on ? "Fermé" : since(r.day)}`}</span></span>
+        <span className={cn("shrink-0 whitespace-nowrap text-[17px] font-semibold tabular-nums", r.replaced ? "text-mk-sub" : "text-mk-strong")}>{r.account.kind === "dette" && r.amount ? "− " : ""}{valueText(r.amount, "eur")}</span>
         <ChevronRight className="size-5 shrink-0 text-mk-icon" aria-hidden />
       </button>
     </li>
   );
   return (
     <div className="space-y-6">
-      {GROUPS.map((g) => { const list = open.filter((r) => g.kinds.includes(r.account.kind)); return list.length ? (
-        <section key={g.title}><h2 className="mb-2 flex items-center gap-2 text-[16px] font-semibold text-mk-strong">{g.title}{g.note ? <InfoTip label={g.note} /> : null}</h2><ul className={cn(CARD, "divide-y divide-mk-line overflow-hidden")}>{list.map(line)}</ul></section>
+      {GROUPS.map((g) => { const list = open.filter((r) => g.kinds.includes(r.account.kind)), linked = g.kinds.includes("pro") ? bank : null; return list.length || linked ? (
+        <section key={g.title}><h2 className="mb-2 flex items-center gap-2 text-[16px] font-semibold text-mk-strong">{g.title}{g.note ? <InfoTip label={g.note} /> : null}</h2><ul className={cn(CARD, "divide-y divide-mk-line overflow-hidden")}>{linked ? <li><BankAccount bank={linked} /></li> : null}{list.map(line)}</ul></section>
       ) : null; })}
       <Button type="button" variant="outline" className={cn(BTN_LIGHT, "h-11 max-sm:w-full")} onClick={() => setEdit("new")}><Plus />Ajouter un compte</Button>
       {closed.length ? <details><summary className="inline-flex min-h-10 items-center text-[14px] font-medium text-mk-sub">{closed.length > 1 ? `${closed.length} comptes fermés` : "1 compte fermé"}</summary><ul className={cn(CARD, "mt-1 divide-y divide-mk-line overflow-hidden")}>{closed.map(line)}</ul></details> : null}
@@ -79,8 +80,8 @@ const START: { name: string; kind: AccountKind; hint: string }[] = [
   { name: "Compte courant", kind: "courant", hint: "Ton compte de tous les jours" }, { name: "Épargne", kind: "epargne", hint: "Livret A, LDD…" }, { name: "Placements", kind: "placement", hint: "PEA, assurance-vie…" },
   { name: "Crypto", kind: "crypto", hint: "Sa valeur aujourd'hui" }, { name: "Crédit", kind: "dette", hint: "Ce qu'il te reste à rembourser" }, { name: "Compte de l'agence", kind: "pro", hint: "Pour la trésorerie, pas pour ta fortune" },
 ];
-/** Premier passage : les comptes les plus courants, déjà nommés. Il ne reste qu'à taper les montants qu'on a. */
-export function StarterAccounts() {
+/** Premier passage : les comptes les plus courants, déjà nommés. Il ne reste qu'à taper les montants qu'on a. `linked` : le compte de l'agence se lit déjà tout seul. */
+export function StarterAccounts({ linked = false }: { linked?: boolean }) {
   const a = useFinanceAction(), [text, setText] = React.useState<string[]>(START.map(() => "")), ids = React.useRef<string[]>([]);
   const filled = START.map((s, i) => ({ ...s, i, amount: text[i] })).filter((s) => s.amount.trim());
   // Un identifiant par ligne, gardé d'un essai à l'autre : une coupure au milieu ne crée rien en double.
@@ -95,7 +96,7 @@ export function StarterAccounts() {
       <p className="mt-1 text-[15px] leading-relaxed text-mk-text">Remplis seulement ce que tu as. Tu pourras renommer et ajouter le reste après.</p>
       <ActionForm action={a} className="mt-3" submitLabel="Voir ma fortune" disabled={!filled.length} onSubmit={() => a.run(send, { success: ({ count }) => (count > 1 ? `${count} comptes ajoutés` : "Compte ajouté"), refresh: true })}>
         <ul className="divide-y divide-mk-line">
-          {START.map((s, i) => (
+          {START.map((s, i) => linked && s.kind === "pro" ? null : (
             <li key={s.name} className="grid grid-cols-[minmax(0,1fr)_148px] items-center gap-3 py-2.5">
               <span className="min-w-0"><span className="block text-[16px] font-medium leading-5 text-mk-strong">{s.name}</span><span className="block text-[13px] leading-[18px] text-mk-sub">{s.hint}</span></span>
               <AmountField label={s.name} hideLabel value={text[i]} onChange={(v) => setText((t) => t.map((x, k) => (k === i ? v : x)))} placeholder="" />

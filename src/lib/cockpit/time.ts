@@ -27,6 +27,9 @@ export const instants = (r: Range): Slice => ({ from: parisStart(r.from), to: pa
 const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 /** « 24 déc. », « 1er janv. » */
 export const shortDay = (day: string): string => { const [, m, d] = day.split("-").map(Number); return `${d === 1 ? "1er" : d}\u00a0${MONTHS[m - 1]}`; };
+const HOUR = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+/** « 8 h 12 », à l'heure de Paris. */
+export const clock = (at: string): string => { const [h, m] = HOUR.format(new Date(at)).split(":"); return `${Number(h)}\u00a0h\u00a0${m}`; };
 /** « 18–24 déc. », « 25 nov.–24 déc. » */
 export const spanLabel = (r: Range): string => (r.from.slice(0, 7) === r.to.slice(0, 7) ? `${Number(r.from.slice(8))}–${Number(r.to.slice(8))}\u00a0${MONTHS[Number(r.to.slice(5, 7)) - 1]}` : `${shortDay(r.from)}–${shortDay(r.to)}`);
 

@@ -5,15 +5,16 @@
  * La santé est celle d'un iPhone seul, sans montre : les pas arrivent tout seuls, le sommeil et l'énergie se notent le matin.
  * L'histoire : les semaines où il dort bien, il tient plus de rendez-vous et signe plus (le lien santé et ventes est dans les
  * données, pas dans l'écran). Depuis un mois, les leads tombent de moitié alors que la pub coûte autant,
- * et un client paie en retard.
+ * et un client paie en retard. Depuis quatre mois, les clients paient sur le compte relié (Airwallex) : il se lit tout seul, l'ancien
+ * compte de l'agence se vide doucement, et un virement attend encore sa facture.
  */
-import { buildLedger, addDays, addMonths, dayOf } from "@/lib/finance/calc";
+import { buildLedger, addDays, addMonths, dayOf, daysBetween } from "@/lib/finance/calc";
 import { round2 } from "@/lib/data/money";
 import { DEFAULT_PREFS, type Expense, type ExpenseCategory, type FinanceInvoice, type Payment, type Sale } from "@/lib/finance/types";
 import type { AdInsight, FactAppointment, FactProspect } from "@/lib/marketing/funnel";
 import { DEFAULT_STAGES } from "@/lib/marketing/crm";
 import type { Stage } from "@/lib/marketing/types";
-import type { Account, Balance, CockpitSettings, Connection, FinanceFacts, MarketingFacts, Measure, MeasureKey } from "./types";
+import type { Account, Balance, BankFacts, CockpitSettings, Connection, FinanceFacts, MarketingFacts, Measure, MeasureKey } from "./types";
 
 /** Suite de nombres « au hasard » toujours identique : la démo ne change pas d'un chargement à l'autre. */
 function dice(seed: number): () => number {
@@ -105,16 +106,22 @@ export function cockpitSeed(now = new Date()): CockpitSeed {
   for (let m = 0; m < 8; m++) { const day = addDays(addMonths(firstMonth, m), 6); if (day <= today) put("verse", day, [2500, 2500, 3000, 2500, 3000, 3000, 2500, 2800][m], "toi"); }
 
   /* ─── Comptes et soldes : un relevé par mois, le dernier il y a deux jours ─── */
+  const LINKED = 3, till = (m: number) => 9800 + m * 620 + (m % 3) * 900;
   const kinds: [string, Account["kind"], (m: number) => number][] = [
-    ["Compte de l'agence (exemple)", "pro", (m) => 9800 + m * 620 + (m % 3) * 900], ["Compte courant (exemple)", "courant", (m) => 1650 + (m % 3) * 420],
+    ["Compte de l'agence (exemple)", "pro", (m) => (m < LINKED ? till(m) : 2600 - (m - LINKED) * 200)], ["Compte courant (exemple)", "courant", (m) => 1650 + (m % 3) * 420],
     ["Livret (exemple)", "epargne", (m) => 5200 + m * 480], ["PEA (exemple)", "placement", (m) => 7400 + m * 310 + (m % 2) * 260], ["Crypto (exemple)", "crypto", (m) => 1900 + [0, 340, -120, 410, 280, -60, 520, 390][m]],
     ["Prêt étudiant (exemple)", "dette", (m) => 9600 - m * 210],
   ];
   const opened = at(addMonths(today, -7), 9), accounts: Account[] = kinds.map(([name, kind], i) => ({ id: `c0c0c0c0-0000-4000-8000-00000000000${i + 1}`, name, kind, position: i + 1, closed_on: null, created_at: opened, updated_at: opened }));
   const balances: Balance[] = accounts.flatMap((a, i) => Array.from({ length: 8 }, (_, m) => { const day = addMonths(D(-2), m - 7); return { account_id: a.id, day, amount: kinds[i][2](m), source: "toi" as const, updated_at: at(day, 18) }; }));
 
+  // Le compte relié : un solde par jour depuis le premier relevé, d'un relevé de l'ancien compte au suivant.
+  const linked: BankFacts["balances"] = [], step = (m: number) => addMonths(D(-2), m - 7);
+  for (let m = LINKED; m < 8; m++) for (let d = step(m), i = 0, days = daysBetween(d, step(m + 1)); d < step(m + 1) && d <= today; d = addDays(d, 1), i++) linked.push({ day: d, amount: round2(till(m) + ((m < 7 ? till(m + 1) - till(m) : 900) * i) / days - kinds[0][2](m)) });
+  const bank: BankFacts = { label: "Airwallex (exemple)", balances: linked, summary: { provider: "airwallex", label: "Airwallex (exemple)", balance: linked.at(-1)!, others: [{ currency: "USD", amount: 320 }], waiting: { count: 1, amount: 1440, oldest: D(-1) }, taken: 0, readAt: new Date(now.getTime() - 4 * 60_000).toISOString(), error: null } };
+
   return {
-    marketing: { prospects, appointments, stages, insights }, finance: { ledger: buildLedger(invoices, payments, today), expenses, sales, prefs: DEFAULT_PREFS }, measures, accounts, balances,
+    marketing: { prospects, appointments, stages, insights }, finance: { ledger: buildLedger(invoices, payments, today), expenses, sales, prefs: DEFAULT_PREFS, bank }, measures, accounts, balances,
     settings: { targets: { leads: 60, encaisse: 12000, verse: 3500 }, prefs: { off: [], accounts_off: [], monthly_spend: 2200, claude_private: false } },
     connections: [{ provider: "sante", account: "pas", expires_at: null, last_sync_at: past(at(today, 6, 30)) ? at(today, 6, 30) : now.toISOString(), last_error: null, created_at: opened }],
   };

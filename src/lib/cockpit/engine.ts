@@ -9,7 +9,9 @@
  *
  * Chaque source peut manquer sans éteindre les autres : la vue est toujours complète, et rien n'y est inventé.
  */
+import { BANK_PROVIDERS } from "@/lib/finance/bank-types";
 import { addDays, dayOf, daysBetween } from "@/lib/finance/calc";
+import { bankSource, bankView, TRANSFERS_HREF } from "./bank";
 import { METRIC_KEYS, METRICS } from "./catalogue";
 import { grade, median, round, zoneOf } from "./grade";
 import { healthLinks } from "./links";
@@ -21,7 +23,7 @@ import { gather, type Sources } from "./sources";
 import { parisStart, rolling, shortDay, span, type Slice } from "./time";
 import { MEASURE_SOURCES, PILLARS, type Basis, type CockpitFacts, type CockpitView, type DailyRead, type MeasureKey, type Metric, type MetricKey, type Passage, type Pillar, type Score, type SourceState, type WeakLink, type WindowKey } from "./types";
 import { cap, eur, hm, inWords, join, pc, pl, some, stops, whole } from "./words";
-import { cash, gain, liquid, NO_WEALTH, wealth } from "./wealth";
+import { gain, liquid, NO_WEALTH, wealth } from "./wealth";
 
 /** Objectifs fixés « par mois » : ramenés à la durée de la période. */
 export const MONTHLY: readonly MetricKey[] = ["ig_vues", "leads", "signe", "encaisse", "verse", "epargne"];
@@ -72,7 +74,8 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
     stages: stageScores(metrics),
     says: stops(dayLine({ score, pillars, weak, appointments: ahead, done: appointments - ahead, checkin, gaps: { fortune: raw.fortune.gap, liberte: raw.liberte.gap }, nights: s.measure?.("sommeil").days(span(today, 7)).length ?? 0, old: body.length && body.every((x) => x.asOf) ? body.map((x) => x.asOf!).sort().at(-1)! : null, silent: measuredOnce && pillars.sante.value === null, recovery: s.measure?.("recuperation").days(span(today, 1)).at(-1)?.value ?? null, marketing: !!m && !!m.since, personal: !!s.measure })),
     chain: chainOf(s, facts), passages: passagesOf(s, rolling(facts.now, W), raw), links: healthLinks(s.measure, m, today),
-    wealth: s.books ? wealth(s.books, today, raw.fortune.history) : NO_WEALTH(raw.fortune.history),
+    wealth: s.books ? wealth(s.books, today, raw.fortune.history, s.till?.replaced) : NO_WEALTH(raw.fortune.history),
+    ...(s.bank ? { bank: bankView(s.bank, today) } : {}),
     day: { appointments, checkin, mornings, steps: !!s.measure?.("pas").since }, sources: sourcesOf(facts, s),
   };
 }
@@ -141,7 +144,8 @@ function around(facts: CockpitFacts, s: Sources, raw: Record<MetricKey, Raw>, sp
     sign: speed.sign, cash: speed.cash, leads: raw.leads.value, spend: null, since: null, stop: s.spendStop, deals: deals.length, noAmount: deals.filter((d) => d.amount === null).length, toBill: f ? (m?.deals.filter((d) => !billed.has(d.id)).length ?? 0) : 0, signedEver: m?.deals.length ?? 0,
     payments: f?.collected(r).count ?? 0, pending: closing?.pending ?? 0, absent: closing?.noShow ?? 0, upcoming: m?.appointments.filter((a) => a.starts_at >= now && a.status !== "annule" && a.result !== "annule" && a.result !== "reporte" && a.result !== "present" && a.result !== "absent").length ?? 0,
     due: owed?.due ?? 0, late: owed?.late ?? 0, result: f && f.sinceExpenses ? f.result(r).result : null,
-    burn: burn?.month ?? null, held: b ? cash(b, today) : null, liquid: b ? liquid(b, today) : null, monthly: facts.settings.prefs.monthly_spend, debts: b ? wealth(b, today, []).debts : 0, ...(b ? (({ added, owed }) => ({ added, owed }))(gain(b, r)) : { added: [], owed: [] }), transfers: verse?.days(r).filter((d) => d.value > 0).length ?? 0, subscribers: null, accounts: 0, lastSeen: null,
+    burn: burn?.month ?? null, held: s.till?.on(today) ?? null, liquid: b ? liquid(b, today) : null, monthly: facts.settings.prefs.monthly_spend, debts: b ? wealth(b, today, []).debts : 0, ...(b ? (({ added, owed }) => ({ added, owed }))(gain(b, r)) : { added: [], owed: [] }), transfers: verse?.days(r).filter((d) => d.value > 0).length ?? 0, subscribers: null, accounts: 0, lastSeen: null,
+    ...(s.bank ? { bank: { waiting: s.bank.summary.waiting.amount, count: s.bank.summary.waiting.count, error: !!s.bank.summary.error } } : {}),
   };
 }
 /** Ce qui dépend du relevé lui-même : combien de comptes, jusqu'à quand. */
@@ -157,7 +161,7 @@ function sourceOf(key: MetricKey, facts: CockpitFacts, s: Sources): Metric["sour
     case "leads": case "taux_rdv": case "taux_presence": case "taux_closing": case "signe": return live("Marketing", !!s.marketing);
     case "encaisse": case "retard": case "marge": return live("Finance", !!s.finance);
     case "pub_depense": case "cout_lead": { const typed = s.measure?.("pub_depense"); return s.spendFrom === "mesure" && typed ? { label: MEASURE_SOURCES[typed.source!], href, at: typed.at } : { label: "Publicité", href, at: s.spendLast }; }
-    case "treso": case "epargne": case "liberte": case "fortune": { const list = facts.personal.ok ? facts.personal.data.accounts.filter((a) => (a.kind === "pro") === (key === "treso")).flatMap((a) => s.books!.last(a, facts.today)?.updated_at ?? []) : []; return { label: key === "treso" ? "Tes soldes et Finance" : "Tes soldes", href, at: list.sort().at(-1) ?? null }; }
+    case "treso": case "epargne": case "liberte": case "fortune": { const list = facts.personal.ok ? facts.personal.data.accounts.filter((a) => (a.kind === "pro") === (key === "treso") && !s.till?.replaced.has(a.id)).flatMap((a) => s.books!.last(a, facts.today)?.updated_at ?? []) : [], linked = key === "treso" && s.till?.read ? s.bank!.summary : null, typed = list.length > 0; if (linked?.readAt) list.push(linked.readAt); return { label: linked ? `${BANK_PROVIDERS[linked.provider]}${typed ? ", tes soldes" : ""} et Finance` : key === "treso" ? "Tes soldes et Finance" : "Tes soldes", href, at: list.sort().at(-1) ?? null }; }
     default: { const x = s.measure?.(key as MeasureKey); return { label: x?.source ? MEASURE_SOURCES[x.source] : "Pas encore relié", href, at: x?.at ?? null }; }
   }
 }
@@ -220,16 +224,22 @@ function sourcesOf(facts: CockpitFacts, s: Sources): SourceState[] {
   };
   const money = (): SourceState => {
     const base = { key: "argent" as const, label: "Argent perso", href: "/cockpit/argent" }; if (!b) return personal("argent", base.label, base.href);
-    const open = b.accounts.filter((a) => !a.closed_on || a.closed_on > today), known = open.flatMap((a) => b.last(a, today) ?? []), days = known.map((x) => x.day).sort(), at = known.map((x) => x.updated_at).sort().at(-1) ?? null;
+    const open = b.accounts.filter((a) => (!a.closed_on || a.closed_on > today) && !s.till?.replaced.has(a.id)), known = open.flatMap((a) => b.last(a, today) ?? []), days = known.map((x) => x.day).sort(), at = known.map((x) => x.updated_at).sort().at(-1) ?? null;
     if (!open.length) return { ...base, state: "absent", detail: "Aucun compte pour l'instant. Deux minutes suffisent.", at: null };
     if (!known.length) return { ...base, state: "absent", detail: `${pl(open.length, "compte")}, sans solde pour l'instant.`, at: null };
     const old = age(days[0]) > 35, bare = open.length - known.length;
     return { ...base, state: old ? "ancien" : "ok", detail: `${old ? `Un solde date encore du ${shortDay(days[0])}` : `${pl(known.length, "solde")} à jour`}${bare ? `, ${whole(bare)} à saisir` : ""}.`, at };
   };
   const pieces = f?.ledger.views.filter((v) => v.invoice.type === "facture").length ?? 0;
+  // La banque reliée se dit sur la ligne de Finance : l'heure du relevé, ou seulement ce qui l'empêche. Le reste n'en souffre pas.
+  const withBank = (x: SourceState): SourceState => {
+    if (!f || !facts.finance.ok) return x;
+    const b = facts.finance.data.bank_down ? { ok: false, detail: "Le compte relié ne se lit pas pour le moment. Factures et dépenses, elles, sont là." } : s.bank ? bankSource(s.bank, today) : null;
+    return b ? { ...x, state: b.ok ? "ok" : "ancien", detail: b.ok ? `${x.detail} ${b.detail}` : b.detail, href: b.ok ? x.href : TRANSFERS_HREF } : x;
+  };
   const list: SourceState[] = [
     { key: "marketing", label: "Marketing", href: "/marketing/accueil", at: m ? facts.now : null, state: !m ? "panne" : m.since ? "ok" : "absent", detail: !m ? down(facts.marketing) : m.since ? `${pl(m.prospects.length, "prospect")} et ${some(m.appointments.length, "rendez-vous", "rendez-vous")}, lus en direct.` : "Pas encore de prospect." },
-    { key: "finance", label: "Finance", href: "/finance", at: f ? facts.now : null, state: !f ? "panne" : f.since || f.sinceExpenses ? "ok" : "absent", detail: !f ? down(facts.finance) : f.since || f.sinceExpenses ? `${cap(some(pieces, "facture", "factures", true))} et ${some(facts.finance.ok ? facts.finance.data.expenses.length : 0, "dépense", "dépenses", true)}, lues en direct.` : "Pas encore de facture ni de dépense." },
+    withBank({ key: "finance", label: "Finance", href: "/finance", at: f ? facts.now : null, state: !f ? "panne" : f.since || f.sinceExpenses ? "ok" : "absent", detail: !f ? down(facts.finance) : f.since || f.sinceExpenses ? `${cap(some(pieces, "facture", "factures", true))} et ${some(facts.finance.ok ? facts.finance.data.expenses.length : 0, "dépense", "dépenses", true)}, lues en direct.` : "Pas encore de facture ni de dépense." }),
     measured("instagram", "Instagram", ["ig_vues", "ig_abonnes", "ig_visites"], 7, "Pas encore relié. Claude peut l'envoyer, ou toi à la main."), pub(),
     measured("sante", "Santé", ["sommeil", "recuperation", "vfc", "fc_repos", "activite", "pas", "energie"], 3, "Rien de noté pour l'instant. Ton point du matin suffit pour commencer."), money(),
   ];

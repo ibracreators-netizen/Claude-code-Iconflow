@@ -9,10 +9,11 @@ import { isSigned } from "@/lib/marketing/crm";
 import { buildFunnel, type AdInsight, type FactAppointment, type FactProspect } from "@/lib/marketing/funnel";
 import { buildKpi, type ClosingKpi } from "@/lib/marketing/kpi";
 import type { Stage } from "@/lib/marketing/types";
+import { till, type Till } from "./bank";
 import { median } from "./grade";
 
 import { instants, type Slice } from "./time";
-import type { CockpitFacts, Measure, MeasureKey } from "./types";
+import type { BankFacts, CockpitFacts, Measure, MeasureKey } from "./types";
 import { books, type Books } from "./wealth";
 
 /** Même instant, même écriture : les calculs de Marketing comparent des chaînes. Une date illisible reste telle quelle. */
@@ -148,6 +149,8 @@ function one(measures: readonly Measure[], key: MeasureKey, today: string, sum: 
 
 export interface Sources {
   marketing: MarketingSource | null; finance: FinanceSource | null; books: Books | null;
+  /** Le compte de l'agence relié à Finance, et ce que l'agence a en caisse avec les comptes saisis. `till` null : un des deux ne se lit pas. */
+  bank: BankFacts | null; till: Till | null;
   /** null : les mesures ne se lisent pas. */
   measure: ((key: MeasureKey) => Series) | null;
   /** Dépense publicitaire d'une période, jour par jour : celle reliée à Marketing, sinon le relevé de ce jour-là. Jamais les deux. */
@@ -174,8 +177,9 @@ export function gather(facts: CockpitFacts): Sources {
   // Un jour sans relevé n'est pas un jour sans dépense : une lecture coupée ne doit pas passer pour une pub arrêtée.
   const paid = spendDays.filter((d) => byDay.get(d)! > 0).at(-1), idle = paid ? spendDays.filter((d) => d > paid) : [], known = idle.at(-1);
   const stopped = paid && known && idle.length >= 2 && idle.length === daysBetween(paid, known) && daysBetween(known, spendEnd) <= 1 ? paid : null;
+  const b = facts.personal.ok ? books(facts.personal.data.accounts, facts.personal.data.balances) : null, money = facts.finance.ok ? facts.finance.data : null, bank = money?.bank ?? null;
   return {
-    marketing: m, finance: f, books: facts.personal.ok ? books(facts.personal.data.accounts, facts.personal.data.balances) : null, measure,
+    marketing: m, finance: f, books: b, bank, till: b && !money?.bank_down ? till(b, bank) : null, measure,
     spend,
     adCost: (r) => {
       const spent = spend(r); if (spent === null) return null;

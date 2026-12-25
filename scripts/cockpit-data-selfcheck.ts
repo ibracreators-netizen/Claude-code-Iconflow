@@ -14,7 +14,9 @@ import { cockpitSeed } from "../src/lib/cockpit/demo-seed";
 import { cockpitMessage, OLD_BASE } from "../src/lib/cockpit/errors";
 import { hashKey, looksLikeKey, newHealthKey, phase, quantity, readHealth, stamp } from "../src/lib/cockpit/health";
 import { CALLS_MAX, KEY_MAX, UNKNOWN_MAX, handleHealth, newHealthLimits, type HealthDeps } from "../src/lib/cockpit/health-http";
-import { financeMessage, gatherFacts, marketingMessage, openingWindow } from "../src/lib/cockpit/load-core";
+import type { Bank } from "../src/lib/finance/bank-types";
+import type { FinanceStore } from "../src/lib/finance/store";
+import { financeFacts, financeMessage, gatherFacts, marketingMessage, openingWindow } from "../src/lib/cockpit/load-core";
 import * as op from "../src/lib/cockpit/operations";
 import * as S from "../src/lib/cockpit/schemas";
 import { autoWrite, type CockpitStore } from "../src/lib/cockpit/store";
@@ -119,6 +121,14 @@ async function main() {
   ok("Marketing et Finance : jamais le texte de la base", !/relation|exist/.test(marketingMessage(new Error('relation "x" does not exist')) + financeMessage(new StoreError('relation "x" does not exist', "42P01"))) && /0030/.test(financeMessage(new StoreError("x", "42P01"))));
   console.error = quiet;
   await gatherFacts({ ...src, marketing: async () => { throw Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login" }); } }).then(() => ok("une redirection de Next.js repart", false), (e) => ok("une redirection de Next.js repart", /NEXT_REDIRECT/.test(String(e.digest))));
+  /* La banque reliée : une panne ne retire pas Finance, et ni payeur ni libellé n'entrent dans les faits. */
+  const books = (bank: () => Promise<Bank | null>) => financeFacts({ invoices: async () => [], payments: async () => [], expenses: async () => [], sales: async () => [], settings: async () => ({ prefs: agency.finance.prefs }), bank } as unknown as FinanceStore, today);
+  ok("rien de relié, ou migration 0032 absente : aucun champ de plus", (await Promise.all([books(async () => null), books(async () => { throw new StoreError("no table", "PGRST205"); })])).every((x) => Object.keys(x).join() === "ledger,expenses,sales,prefs"));
+  ok("banque illisible : Finance reste, et ça se sait", (await books(async () => { throw new StoreError("boom", "57014"); })).bank_down === true);
+  await books(async () => { throw Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/login" }); }).then(() => ok("banque : une redirection repart", false), () => ok("banque : une redirection repart", true));
+  const line = (currency: string, amount: number) => ({ provider: "airwallex" as const, currency, day: today, amount, read_at: new Date().toISOString() });
+  const known = await books(async () => ({ state: { provider: "airwallex", last_sync_at: new Date().toISOString(), last_try_at: null, last_error: null, read_from: day(-30) }, balances: [line("EUR", 1200), line("USD", 80)], movements: [{ id: "m", provider: "airwallex", external_id: "e", status: "recu", amount: 1200, currency: "EUR", received_on: today, payer: "Payeur Secret", reference: "Libelle Secret", reason: null, decided_at: null, hands_off: false, matches: [], left: 1200 }] }));
+  ok("les soldes en euros seulement, jamais un payeur", !/Secret/.test(JSON.stringify(known)) && (!known.bank || JSON.stringify(known.bank.balances) === JSON.stringify([{ day: today, amount: 1200 }])), known.bank);
   const none: Pick<CockpitFacts, "marketing" | "finance" | "personal"> = { marketing: { ok: false, message: "" }, finance: { ok: false, message: "" }, personal: { ok: false, message: "" } }, one = (d: string) => ({ ...none, marketing: { ok: true as const, data: { ...agency.marketing, prospects: [{ ...agency.marketing.prospects[0], created_at: `${d}T12:00:00Z` }] } } });
   eq("7 jours sans recul, 30 dès 60 jours de recul", [openingWindow(today, none), openingWindow(today, one(day(-58))), openingWindow(today, one(day(-59)))], ["7", "7", "30"]);
 
@@ -225,6 +235,8 @@ async function main() {
   if (engine) {
     const shut = JSON.stringify(await cockpitView(port)); ok("vue sans autorisation : l'agence, et où l'autoriser", /Cockpit › Connexions/.test(shut) && /"leads"/.test(shut) && !/"sommeil"|"fortune"|"verse"|"liberte"|Livret|Sommeil|"score"|phrase_du_jour|huit leads/.test(shut), shut.match(/.{40}("sommeil"|"fortune"|"verse"|"liberte"|Livret|Sommeil|"score"|phrase_du_jour|huit leads).{40}/)?.[0]);
     await store.savePrefs({ claude_private: true }); const wide = JSON.stringify(await cockpitView(port, "90")); ok("vue avec autorisation : tout", ["\"sommeil\"", "\"fortune\"", "Livret", "\"score\"", "huit leads"].every((x) => wide.includes(x)) && /"jours":90/.test(wide));
+    ok("compte relié : la même règle que la trésorerie, avec ou sans autorisation", [shut, wide].every((x) => /"compte_relie":\{"nom":"Airwallex \(exemple\)","solde":\d/.test(x) && /"sans_facture":\{"virements":1,"montant":1440\}/.test(x)));
+    ok("sans banque : pas de compte relié dans la réponse", !("compte_relie" in (await cockpitView({ store, facts: async () => { const x = await port.facts(); if (x.finance.ok) delete x.finance.data.bank; return x; } }))));
     ok("chaque chiffre dit quelque chose", ((await cockpitView(port)).chiffres).every((m) => m.dit.length > 3));
   } else { console.log("(la vue de l'API sera vérifiée quand engine.ts sera écrit)"); await store.savePrefs({ claude_private: true }); }
   rec = await cockpitRecord(port, measuresBody.parse({ mesures: [{ cle: "sommeil", valeur: 3 }] }), now); ok("autorisé : il sait ce que tu as saisi", rec.deja_saisies_par_toi?.[0].cle === "sommeil", rec);
@@ -234,6 +246,7 @@ async function main() {
   const first = m.prospects.map((x) => dayOf(x.created_at)).sort()[0], signed = m.prospects.filter((x) => isSigned(x, m.stages));
   ok("six mois et plus, rien à venir sauf les rendez-vous", first <= day(-180) && !m.prospects.some((x) => dayOf(x.created_at) > today) && !p.measures.some((x) => x.day > today) && !p.balances.some((x) => x.day > today), first);
   ok("étiquetée fictive", p.accounts.every((a) => /exemple/.test(a.name)) && p.measures.every((x) => !x.account || /exemple/.test(x.account)) && f.sales.every((x) => /exemple/.test(x.contact_name ?? "")) && f.expenses.every((x) => /exemple/.test(x.supplier)));
+  ok("compte relié : étiqueté, un solde par jour jusqu'à aujourd'hui, cohérent avec son résumé", /exemple/.test(f.bank!.label) && f.bank!.balances.at(-1)!.day === today && f.bank!.balances.every((x, i, l) => x.amount > 5000 && (!i || addDays(l[i - 1].day, 1) === x.day)) && f.bank!.summary.balance!.amount === f.bank!.balances.at(-1)!.amount, f.bank!.balances.slice(-3));
   ok("deux comptes Instagram, une dette, le compte de l'agence", new Set(p.measures.filter((x) => x.key === "ig_vues").map((x) => x.account)).size === 2 && p.accounts.some((a) => a.kind === "dette") && p.accounts.some((a) => a.kind === "pro"));
   ok("chaque vente a sa facture, une vente vient d'un rendez-vous tenu", signed.length === f.sales.length && f.ledger.views.filter((v) => v.invoice.prospect_id).length === signed.length && signed.every((x) => m.appointments.some((a) => a.prospect_id === x.id && a.result === "present")), [signed.length, f.sales.length]);
   const R = { from: day(-29), to: today }, cash = collected(f.ledger, R).ht, res = cashResult(f.ledger, f.expenses, R, f.prefs), due = outstanding(f.ledger), leads = (a: number, z: number) => m.prospects.filter((x) => dayOf(x.created_at) >= day(a) && dayOf(x.created_at) <= day(z)).length;
@@ -247,7 +260,7 @@ async function main() {
   ok("le point du matin reste à faire aujourd'hui", !p.measures.some((x) => x.key === "energie" && x.day === today));
   for (let i = 0; i < 7; i++) { // Quel que soit le jour de la semaine où l'on ouvre la démo.
     const s = cockpitSeed(new Date(Date.UTC(2026, 11, 25 + i, 9))), x = addDays("2026-12-25", i), o = outstanding(s.finance.ledger), count = (a: number, z: number) => s.marketing.prospects.filter((l) => dayOf(l.created_at) >= addDays(x, a) && dayOf(l.created_at) <= addDays(x, z)).length;
-    ok(`démo du ${x} : un retard, une facture à venir, moins de leads`, o.late > 0 && o.due > o.late && count(-29, 0) < 0.7 * count(-59, -30), [o, count(-29, 0), count(-59, -30)]);
+    ok(`démo du ${x} : un retard, une facture à venir, moins de leads`, o.late > 0 && o.due > o.late && count(-29, 0) < 0.7 * count(-59, -30) && s.finance.bank!.balances.at(-1)!.day === x, [o, count(-29, 0), count(-59, -30)]);
   }
   ok("même démo à chaque chargement", JSON.stringify(demoAgency().marketing.insights.slice(0, 5)) === JSON.stringify((resetCockpitDemo(), demoAgency()).marketing.insights.slice(0, 5)));
   ok("tous les chiffres du catalogue ont une donnée possible", Object.keys(METRICS).length === 24);

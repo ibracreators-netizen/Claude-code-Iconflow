@@ -4,12 +4,13 @@
  * Lancer : pnpm dlx tsx scripts/cockpit-selfcheck.ts          (ajoute « phrases » pour relire toutes les phrases)
  */
 import { existsSync, readFileSync } from "node:fs";
+import { bankSource, isLinked } from "../src/lib/cockpit/bank";
 import { METRIC_KEYS, METRICS } from "../src/lib/cockpit/catalogue";
 import { buildCockpit, dayLine, defaultWindow } from "../src/lib/cockpit/engine";
 import { grade, median, ratio, twoDigits, zoneOf } from "../src/lib/cockpit/grade";
 import { chance, ranks, relate, spearman } from "../src/lib/cockpit/links";
 import { fullWeeks, instants, mondayOf, monthly, parisStart, rolling, span, spanLabel } from "../src/lib/cockpit/time";
-import { DEFAULT_COCKPIT_PREFS, type Account, type AccountKind, type Balance, type CockpitFacts, type CockpitPrefs, type CockpitView, type Measure, type MeasureKey, type MetricKey, type Targets } from "../src/lib/cockpit/types";
+import { DEFAULT_COCKPIT_PREFS, type Account, type AccountKind, type Balance, type BankFacts, type CockpitFacts, type CockpitPrefs, type CockpitView, type Measure, type MeasureKey, type MetricKey, type Targets } from "../src/lib/cockpit/types";
 import type { Gap } from "../src/lib/cockpit/metrics";
 import { HREF, missingFor } from "../src/lib/cockpit/missing";
 import { ACT } from "../src/lib/cockpit/scores";
@@ -50,16 +51,18 @@ const mes = (key: MeasureKey, day: string, value: number, account = "", source: 
 const account = (name: string, kind: AccountKind, closed_on: string | null = null): Account => ({ id: name, name, kind, position: ++n, closed_on, created_at: at(D(-400)), updated_at: at(D(-400)) });
 const bal = (account_id: string, day: string, amount: number): Balance => ({ account_id, day, amount, source: "toi", updated_at: at(day) });
 
-interface Kit { now?: string; window?: CockpitFacts["window"]; today?: string; prospects?: FactProspect[]; appointments?: FactAppointment[]; insights?: AdInsight[]; invoices?: FinanceInvoice[]; payments?: Payment[]; expenses?: Expense[]; measures?: Measure[]; accounts?: Account[]; balances?: Balance[]; targets?: Targets; prefs?: Partial<CockpitPrefs>; down?: ("marketing" | "finance" | "personal")[]; read?: { day: string; body: string } }
+interface Kit { now?: string; window?: CockpitFacts["window"]; today?: string; prospects?: FactProspect[]; appointments?: FactAppointment[]; insights?: AdInsight[]; invoices?: FinanceInvoice[]; payments?: Payment[]; expenses?: Expense[]; measures?: Measure[]; accounts?: Account[]; balances?: Balance[]; targets?: Targets; prefs?: Partial<CockpitPrefs>; bank?: BankFacts | null; bankDown?: boolean; down?: ("marketing" | "finance" | "personal")[]; read?: { day: string; body: string } }
 function facts(k: Kit = {}): CockpitFacts {
   const day = k.today ?? today, bad = { ok: false as const, message: "La base ne répond pas." };
   return {
     today: day, now: k.now ?? at(day, 11), window: k.window ?? "30", settings: { targets: k.targets ?? {}, prefs: { ...DEFAULT_COCKPIT_PREFS, ...k.prefs } },
     marketing: k.down?.includes("marketing") ? bad : { ok: true, data: { prospects: k.prospects ?? [], appointments: k.appointments ?? [], stages: STAGES, insights: k.insights ?? [] } },
-    finance: k.down?.includes("finance") ? bad : { ok: true, data: { ledger: buildLedger(k.invoices ?? [], k.payments ?? [], day), expenses: k.expenses ?? [], sales: [], prefs: DEFAULT_PREFS } },
+    finance: k.down?.includes("finance") ? bad : { ok: true, data: { ledger: buildLedger(k.invoices ?? [], k.payments ?? [], day), expenses: k.expenses ?? [], sales: [], prefs: DEFAULT_PREFS, ...("bank" in k ? { bank: k.bank } : {}), ...(k.bankDown ? { bank_down: true } : {}) } },
     personal: k.down?.includes("personal") ? bad : { ok: true, data: { measures: k.measures ?? [], accounts: k.accounts ?? [], balances: k.balances ?? [], connections: [], read: k.read ? { ...k.read, source: "claude", updated_at: at(k.read.day) } : null } },
   };
 }
+/** Le compte relié : ses soldes (jour, montant), et ce qui change dans son résumé. */
+const linked = (balances: [string, number][], over: Partial<BankFacts["summary"]> = {}): BankFacts => ({ label: "Airwallex", balances: balances.map(([day, amount]) => ({ day, amount })), summary: { provider: "airwallex", label: "Airwallex", balance: balances.length ? { day: balances.at(-1)![0], amount: balances.at(-1)![1] } : null, others: [], waiting: { count: 0, amount: 0, oldest: null }, taken: 0, readAt: balances.length ? "2026-12-24T07:12:00Z" : null, error: null, ...over } });
 const times = <T,>(c: number, make: (i: number) => T): T[] => Array.from({ length: c }, (_, i) => make(i));
 
 /** Ce que toute vue doit respecter, quelle que soit la situation. */
@@ -417,13 +420,14 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
 {
   const calm: Around = { sign: null, cash: null, leads: 20, spend: 400, deals: 2, noAmount: 0, toBill: 0, signedEver: 3, payments: 2, pending: 0, upcoming: 0, absent: 2, due: 0, late: 0, result: 500, burn: 1000, held: 4000, liquid: 5000, monthly: 1500, debts: 0, added: [], owed: ["Prêt"], since: null, stop: null, transfers: 1, subscribers: 12, accounts: 1, lastSeen: D(-3) };
   const busy: Around = { ...calm, sign: 118, cash: 132, noAmount: 1, toBill: 2, signedEver: 1, pending: 12, upcoming: 14, due: 1_234_567, late: 234_567, result: -1_234_567, debts: 987_654, added: ["Assurance-vie de la banque de famille", "PEA"], owed: ["Un prêt immobilier au nom interminable", "Autre"], since: D(-3), stop: { day: D(-3), leads: 0 }, subscribers: -12_345, accounts: 3, lastSeen: today };
+  const few: Around = { ...calm, held: -35.5, bank: { waiting: 1, count: 1, error: true } }, much: Around = { ...busy, held: 1_234_567, bank: { waiting: 1_234_567.89, count: 14, error: false } };
   const refs: Record<string, number> = { ig_vues: 12_345_678, ig_abonnes: 1000, pub_depense: 12_345, leads: 1234, cout_lead: 42.5, taux_rdv: 40, taux_presence: 40, taux_closing: 25, signe: 1_234_567, encaisse: 1_234_567, retard: 100, marge: 50, treso: 3, verse: 123_456, epargne: 123_456, liberte: 6, fortune: 1, sommeil: 7, recuperation: 0, vfc: 60, fc_repos: 55, activite: 150, pas: 7000, energie: 0 };
   const WEAK: Partial<Record<MetricKey, Said["x"]["weak"]>> = { verse: "semaine", epargne: "transfert", ig_vues: "ancien", cout_lead: "ancien" };
   let texts = 0;
   const check = (name: string, d: Said) => { const t = say(d) + "|" + (precise(d) ?? ""); texts++; every.push({ where: "chaque cas", key: d.x.key, text: plain(say(d)) }); ok(name, say(d).trim().length > 0 && say(d).length <= 140 && !/NaN|undefined|null|Infinity|  | ,|\.\.|«\s*»/.test(t), `${say(d).length} : ${t}`); };
-  for (const key of METRIC_KEYS) for (const window of ["7", "90"] as const) for (const around of [calm, busy]) {
+  for (const key of METRIC_KEYS) for (const window of ["7", "90"] as const) for (const around of [calm, busy, few, much]) {
     const days = METRICS[key].pillar === "sante" ? 7 : Number(window), raw = (value: number | null, gap: Gap | null = null, weak: Said["x"]["weak"] = null): Said["x"] => ({ key, days, value, before: null, usual: null, n: value === null ? null : Math.round(value / 5), of: value === null ? null : 20, gap, weak, history: [], r: span(today, days), judged: value, stopped: false, asOf: null, month: 1500, lastDay: D(-31), fresh: [], silent: [] });
-    for (const gap of ["panne", "absent", "vide", "solde", "depenses", "budget", "compte", "montant", "rien_du", "une", "resultats", "maj", "dette"] as Gap[]) check(`${key} · ${gap}`, { x: raw(null, gap), ref: null, basis: null, zone: null, pct: null, around, noted: 0 });
+    for (const gap of ["panne", "absent", "vide", "solde", "depenses", "budget", "compte", "montant", "rien_du", "une", "resultats", "maj", "dette", "releve"] as Gap[]) check(`${key} · ${gap}`, { x: raw(null, gap), ref: null, basis: null, zone: null, pct: null, around, noted: 0 });
     const self = key === "recuperation" || key === "energie", bases = METRICS[key].better === null ? [] : self ? (["mesure"] as const) : (["objectif", "repere", "normale"] as const).filter((b) => (b !== "objectif" || METRICS[key].target) && (b !== "repere" || METRICS[key].reference) && (b !== "normale" || !METRICS[key].reference));
     for (const f of [0, 0.02, 0.2, 0.45, 0.6, 0.72, 0.8, 0.97, 1, 1.02, 1.3, 1.45, 2.4, 6]) {
       const value = round2(self ? Math.min(key === "energie" ? 5 : 100, f * (key === "energie" ? 1.6 : 40)) : refs[key] * f);
@@ -440,11 +444,15 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   let seed = 20261224; const rnd = () => ((seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648) / 2_147_483_648), int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1)), some = <T,>(max: number, make: (i: number) => T) => times(int(0, max), make), pick = <T,>(l: readonly T[]) => l[int(0, l.length - 1)];
   for (let r = 0; r < 80; r++) {
     const old = pick([3, 20, 60, 400]), when = () => D(-int(0, old)), prospects = some(60, () => { const p = lead(when()); if (rnd() < 0.3) signed(p, when(), pick([null, 0, 1500, 4000.55])); return p; }), accounts = some(6, (i) => account(`Compte ${i}`, pick(["pro", "courant", "epargne", "placement", "crypto", "immobilier", "autre", "dette"] as const), rnd() < 0.2 ? when() : null)), invoices = some(15, (i) => invoice(`I${r}-${i}`, int(1, 9000), when(), addDays(when(), 30), { status: pick(["envoyee", "envoyee", "payee", "brouillon", "annulee"] as const) }));
-    build(`tirage ${r}`, {
+    const kit: Kit = {
       window: pick(["7", "30", "90"] as const), prospects, appointments: prospects.flatMap((p) => some(2, () => rdv(p, addDays(when(), int(-3, 9)), pick(["present", "absent", "a_venir", "annule", "reporte", null])))), insights: some(40, () => ad(when(), int(0, 90))), invoices, payments: invoices.filter(() => rnd() < 0.5).map((i) => paid(i.id, int(-200, 9000), when())), expenses: some(25, () => cost(int(-50, 3000), when())),
       measures: some(300, () => { const key = pick(["ig_vues", "ig_abonnes", "pub_depense", "sommeil", "recuperation", "vfc", "fc_repos", "activite", "energie", "verse"] as const); return mes(key, when(), pick([0, 1, 3.5, 5]) * (key === "energie" ? 1 : int(1, 20)), pick(["", "@a", "@b"])); }), accounts, balances: accounts.flatMap((a) => some(6, () => bal(a.id, when(), int(-500, 20000)))),
       targets: { leads: int(0, 40), signe: int(0, 9000), taux_rdv: int(0, 90), epargne: int(0, 900), sommeil: int(4, 9), liberte: int(0, 12) }, prefs: { monthly_spend: pick([null, 0, 1800]), off: some(3, () => pick(METRIC_KEYS)), accounts_off: some(1, () => "@b") }, down: some(1, () => pick(["marketing", "finance", "personal"] as const)),
-    });
+    }, bare = build(`tirage ${r}`, kit);
+    // Le même, avec une banque : seule la trésorerie change de valeur, seuls elle et l'encaissé changent de phrase.
+    const c = r % 4, bank = linked(times(c * 3, (i) => [D(-7 * (c * 3 - i)), 700 * i - 900 * c] as [string, number]), { waiting: { count: c, amount: 1234.56 * c, oldest: c ? D(-9) : null }, taken: r % 7 ? 0 : 1, error: r % 5 ? null : "Airwallex ne répond pas." }), tied = build(`tirage ${r}, relié`, { ...kit, accounts: r % 3 ? kit.accounts : kit.accounts!.map((a) => (a.kind === "pro" ? { ...a, name: `Airwallex ${a.name}` } : a)), bank });
+    const same = (v: CockpitView, k: MetricKey) => { const m = v.metrics[k]; return [m.value, m.before, m.usual, m.pct, m.history, k === "encaisse" ? "" : m.says]; };
+    eq(`tirage ${r}, relié : rien d'autre ne bouge`, METRIC_KEYS.filter((k) => k !== "treso" && JSON.stringify(same(bare, k)) !== JSON.stringify(same(tied, k))), []);
   }
 }
 
@@ -576,6 +584,79 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   eq("déjà mieux que d'habitude : l'objectif", [above.weak?.key, above.weak?.lever?.to], ["leads", 40]); ok("et la phrase le dit aussi", plain(above.weak?.lever?.says).startsWith("Atteindre ton objectif (40 leads)"), above.weak?.lever?.says);
 }
 
+/* ─── Le compte de l'agence relié (Airwallex) ──────────────────────────── */
+{
+  const spent = [cost(2000, "2026-09-03"), cost(2000, "2026-10-03"), cost(2000, "2026-11-03")], pro = (name: string, day: string, amount: number, closed: string | null = null) => ({ accounts: [account(name, "pro", closed)], balances: [bal(name, day, amount)] });
+  const treso = (name: string, k: Kit) => build(name, { expenses: spent, ...k }), of = (v: CockpitView) => [v.metrics.treso.value, v.metrics.treso.before, v.metrics.treso.usual];
+
+  // Rien ne bouge sans banque : absente, nulle, ou des comptes qui portent son nom.
+  const plain0 = { expenses: spent, ...pro("Airwallex", D(-60), 5000) };
+  eq("sans banque : la même vue, à la virgule", buildCockpit(facts({ ...plain0, accounts: plain0.accounts, bank: null })), buildCockpit(facts(plain0)));
+  ok("sans banque : aucun champ de plus", !("bank" in buildCockpit(facts(plain0))) && !buildCockpit(facts(plain0)).wealth.accounts.some((a) => "replaced" in a));
+  eq("sans banque : un compte « Airwallex » saisi à la main compte", treso("compte à la main", plain0).metrics.treso.value, 2.5);
+
+  // Reconnaître le même compte, sans avaler les autres.
+  eq("le même compte, écrit vite", ["Airwallex", "AIRWALLEX €", "Air Wallex pro", "airwalex", "Aïrwallex"].map((x) => isLinked(x, "airwallex")), [true, true, true, true, true]);
+  eq("un autre compte", ["Compte de l'agence", "Air France", "Wallet", "Qonto", ""].map((x) => isLinked(x, "airwallex")), [false, false, false, false, false]);
+
+  // Le compte relié s'ajoute aux comptes saisis : 4 000 + 1 000 = 5 000 €, 2 000 € par mois → 2,5 mois.
+  const both = treso("relié et un autre compte", { ...pro("Compte de l'agence", D(-200), 1000), bank: linked([[D(-150), 3000], [D(-1), 4000]]) });
+  eq("relié + saisi : 5 000 € sur 2 000 € par mois ; il y a un mois 4 000 €", of(both).slice(0, 2), [2.5, 2]);
+  eq("relié + saisi : la source le dit", [both.metrics.treso.source.label, both.metrics.treso.source.at], ["Airwallex, tes soldes et Finance", "2026-12-24T07:12:00Z"]);
+  reads("relié + saisi : le détail", both.metrics.treso.detail, "5 000 € en compte, 2 000 € dépensés par mois");
+
+  // Le même compte noté deux fois ne compte qu'une fois, et ne traîne plus dans les soldes « à rafraîchir ».
+  const twice = treso("le même compte, deux fois", { accounts: [account("Airwalex", "pro"), account("Courant", "courant")], balances: [bal("Airwalex", D(-70), 3900), bal("Courant", D(-1), 500)], bank: linked([[D(-40), 3000], [D(-1), 4000]]) });
+  eq("jamais deux fois : 4 000, pas 7 900 ; et l'ancien solde dit ce qu'il y avait avant", [twice.metrics.treso.value, twice.metrics.treso.history.at(-3)!.value], [2, 1.95]);
+  eq("jamais deux fois : la page sait lequel est remplacé", twice.wealth.accounts.map((a) => a.replaced ?? false), [true, false]);
+  eq("jamais deux fois : le vieux solde remplacé ne demande plus rien", twice.sources.find((x) => x.key === "argent")?.detail.replace(/\u00a0/g, " "), "1 solde à jour.");
+  eq("fermé à la main avant le relevé : même total", treso("ancien fermé", { ...pro("Airwallex", D(-70), 3900, D(-50)), bank: linked([[D(-40), 3000], [D(-1), 4000]]) }).metrics.treso.value, 2);
+
+  // Relié il y a dix jours : ce qu'il y avait avant n'est pas connu, donc rien n'est comparé.
+  const young = treso("relié il y a dix jours", { ...pro("Compte de l'agence", D(-200), 1000), bank: linked([[D(-10), 3000], [D(-1), 4000]]) });
+  eq("pas de comparaison entre une période relevée et une période sans relevé", of(young), [2.5, null, null]);
+  eq("la courbe commence au premier relevé, sans fausse marche", young.metrics.treso.history.map((p) => p.value), [...times(11, () => null), 2.5]);
+  const week = treso("relié il y a dix jours, vue 7 jours", { window: "7", bank: linked([[D(-10), 3000], [D(-1), 4000]]) });
+  eq("7 jours : la semaine d'avant n'était pas entièrement relevée", [week.metrics.treso.before, week.metrics.treso.history.at(-2)!.value, week.metrics.treso.history.at(-3)!.value], [null, 1.5, null]);
+  const older = treso("relié depuis longtemps", { bank: linked(times(8, (i) => [D(-230 + 30 * i), 1000 * (i + 1)] as [string, number])) });
+  ok("relevé d'un bout à l'autre : là, on compare", of(older).every((x) => x !== null), of(older));
+
+  // Le premier jour d'Ibra : un compte presque vide, aucune facture, aucune dépense.
+  const first = build("premier jour, compte relié", { bank: linked([[today, 4.35]]) });
+  reads("premier jour : le solde se dit", first.metrics.treso.says, "4,35 € sur le compte de l'agence. Avec un mois complet de dépenses, je te dirai combien de temps ça tient.");
+  eq("premier jour : on demande une dépense, pas un compte", [first.metrics.treso.value, first.metrics.treso.missing?.href], [null, "/finance/depenses"]);
+  reads("premier jour : calme", first.bank?.says, "Aucun virement n'attend sa facture."); reads("premier jour : l'encaissé ne change pas de phrase", first.metrics.encaisse.says, "Aucune facture dans Finance pour l'instant. La première allumera ce chiffre.");
+  reads("premier jour : la source dit l'heure", first.sources[1].detail, "Pas encore de facture ni de dépense. Relevé Airwallex aujourd'hui à 8 h 12."); eq("et elle est à jour", first.sources[1].state, "ok");
+  const wait = build("relié, rien de lu", { bank: linked([]) });
+  reads("rien de lu encore", wait.metrics.treso.says, "Le compte de l'agence est relié. Son premier solde arrive dans quelques minutes."); eq("rien de lu : aucun montant inventé", [wait.metrics.treso.value, wait.bank?.balance, wait.metrics.treso.missing?.href], [null, null, "/cockpit/connexions#airwallex"]);
+  eq("rien de lu : les comptes saisis comptent comme avant", treso("relié, pas encore lu, compte saisi", { ...pro("Airwallex", D(-1), 4000), bank: linked([]) }).metrics.treso.value, 2);
+
+  // Un solde négatif se dit simplement.
+  const red = treso("compte relié à découvert", { bank: linked([[D(-1), -35]]) }); reads("découvert", red.metrics.treso.says, "Le compte de l'agence est à découvert. Le prochain encaissement passe avant tout."); reads("découvert, sur la ligne du compte", red.bank?.says, "Le compte est à découvert de 35 €.");
+  reads("découvert sans dépense connue", build("découvert, sans dépense", { bank: linked([[D(-1), -35]]) }).metrics.treso.says, "Le compte de l'agence est à découvert de 35 €. Le prochain encaissement passe avant tout.");
+
+  // De l'argent sans facture : il se signale, il ne s'additionne jamais.
+  const money = (count: number, amount: number) => linked([[D(-1), 5000]], { waiting: { count, amount, oldest: count ? D(-2) : null } }), old = [invoice("A", 1000, D(-150), D(-140))], none = build("rien d'encaissé, 1 200 € arrivés", { invoices: old, bank: money(1, 1200) });
+  eq("sans facture : encaissé reste à zéro", none.metrics.encaisse.value, 0); reads("sans facture : et ça se dit", none.metrics.encaisse.says, "1 200 € sont arrivés, sans facture encore. Rattache-les et ils compteront.");
+  const income: Kit = { invoices: times(5, (i) => invoice(`E${i}`, 3000, D(-30 * i - 5), D(-30 * i + 20))), payments: times(5, (i) => paid(`E${i}`, 3600, D(-30 * i - 5))) }, base = build("encaissé, sans banque", income), more = build("encaissé, et 1 200 € sans facture", { ...income, bank: money(1, 1200) });
+  eq("sans facture : même montant, même note, même marge, même score", [more.metrics.encaisse.value, more.metrics.encaisse.pct, more.metrics.marge.value, more.pillars.business.value], [base.metrics.encaisse.value, base.metrics.encaisse.pct, base.metrics.marge.value, base.pillars.business.value]);
+  reads("sans facture : à côté de l'encaissé", more.metrics.encaisse.says, "3 000 € encaissés, comme d'habitude. Et 1 200 € de plus attendent leur facture.");
+  reads("rien n'attend : la phrase d'avant", build("encaissé, banque calme", { ...income, bank: money(0, 0) }).metrics.encaisse.says, plain(base.metrics.encaisse.says));
+  reads("aucune facture dans Finance, un virement", build("un virement, aucune facture", { bank: money(1, 1200) }).metrics.encaisse.says, "1 200 € sont arrivés sans facture. Crée-la dans Finance, rattache-la au virement, et ça comptera.");
+  reads("aucune facture dans Finance, deux virements", build("deux virements, aucune facture", { bank: money(2, 3400) }).metrics.encaisse.says, "3 400 € sont arrivés en deux virements, sans facture. Crée-les dans Finance, rattache-les, et ça comptera.");
+  eq("accords à 0, 1, 2 virements, et à 1 €", [money(0, 0), money(1, 1200), money(2, 3400), money(1, 1)].map((bank) => plain(buildCockpit(facts({ bank })).bank?.says)), ["Aucun virement n'attend sa facture.", "1 200 € reçus attendent leur facture.", "3 400 € reçus en deux virements attendent leurs factures.", "1 € reçu attend sa facture."]);
+  eq("repris par la banque : un, deux", [1, 2].map((taken) => plain(buildCockpit(facts({ bank: linked([[D(-1), 5000]], { taken }) })).bank?.says)), ["La banque a repris un virement qui payait une facture. Le paiement est à retirer.", "La banque a repris deux virements qui payaient des factures. Les paiements sont à retirer."]);
+
+  // Une panne du relevé se voit sur la ligne Finance, sans rien éteindre.
+  const refused = build("clé refusée", { ...income, bank: linked([[D(-3), 5000]], { error: "Airwallex refuse la clé", readAt: "2026-12-21T17:05:00Z" }) });
+  eq("panne du relevé : Finance reste lue", [refused.sources[1].state, refused.sources[1].href, refused.metrics.encaisse.value, refused.bank?.balance?.amount], ["ancien", "/finance/encaissements?vue=virements", 3000, 5000]);
+  reads("panne du relevé : elle se dit", refused.sources[1].detail, "Dernier relevé Airwallex le 21 déc. à 18 h 05. Airwallex refuse la clé.");
+  eq("hier : encore à jour ; avant-hier : à rafraîchir", ["2026-12-23T22:30:00Z", "2026-12-22T10:00:00Z"].map((readAt) => { const x = bankSource(linked([[D(-3), 1]], { readAt }), today); return [x.ok, plain(x.detail)]; }), [[true, "Relevé Airwallex hier à 23 h 30."], [false, "Dernier relevé Airwallex le 22 déc. à 11 h 00."]]);
+  const lost = treso("base de la banque illisible", { ...income, ...pro("Compte de l'agence", D(-200), 1000), bankDown: true });
+  eq("base de la banque illisible : pas de trésorerie à moitié", [lost.metrics.treso.value, lost.metrics.treso.missing?.label, lost.metrics.encaisse.value, lost.sources[1].state], [null, "Réessayer", 3000, "ancien"]);
+  eq("santé et argent illisibles : le compte relié se voit encore", (({ bank, metrics }) => [bank?.balance?.amount, metrics.treso.value])(build("personnel en panne, compte relié", { expenses: spent, bank: linked([[D(-1), 4000]]), down: ["personal"] })), [4000, null]);
+}
+
 /* ─── Volume : des années d'activité, sans attendre ────────────────────── */
 {
   const people = times(6000, (i) => lead(D(-(i % 1100)))), calls = people.slice(0, 5000).map((p, i) => rdv(p, dayOf(p.created_at), i % 5 ? "present" : "absent"));
@@ -636,7 +717,7 @@ function review() {
 
 /* ─── Les liens mènent à des pages qui existent, et qui ne renvoient pas ailleurs ── */
 {
-  const groups: Record<string, string> = { marketing: "(marketing)", finance: "(finance)" }, hrefs = new Set([...METRIC_KEYS.map((k) => HREF[k]), ...Object.values(ACT), ...every.length ? METRIC_KEYS.flatMap((k) => (["absent", "vide", "solde", "depenses", "budget", "compte", "montant", "une", "resultats", "maj", "dette"] as Gap[]).map((g) => missingFor(k, g, true)!.href)) : []]);
+  const groups: Record<string, string> = { marketing: "(marketing)", finance: "(finance)" }, hrefs = new Set([...METRIC_KEYS.map((k) => HREF[k]), ...Object.values(ACT), ...every.length ? METRIC_KEYS.flatMap((k) => (["absent", "vide", "solde", "depenses", "budget", "compte", "montant", "une", "resultats", "maj", "dette", "releve"] as Gap[]).map((g) => missingFor(k, g, true)!.href)) : []]);
   for (const h of hrefs) { const path = h.split(/[?#]/)[0], app = path.split("/")[1]; if (app === "cockpit") { ok(`lien ${h}`, ["/cockpit", "/cockpit/argent", "/cockpit/objectifs", "/cockpit/connexions"].includes(path)); continue; } const file = `src/app/${groups[app]}${path}/page.tsx`; ok(`lien ${h}`, existsSync(file) && !/export default function Page\(\) \{ redirect\(/.test(readFileSync(file, "utf8")), file); }
 }
 

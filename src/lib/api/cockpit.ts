@@ -66,10 +66,12 @@ export async function cockpitView(port: CockpitPort | undefined, window?: Window
       chaine: v.chain, passages: v.passages.map((p) => ({ de: p.from, a: p.to, nombre: p.n, sur: p.of, taux: p.rate })), delais_jours: { signature: v.speed.sign, encaissement: v.speed.cash, dit: v.speed.says },
       chiffres: metrics.filter((m) => open || m.pillar === "business").map(metricOut),
       ...(open ? {
-        fortune: { nette: v.wealth.net, disponible: v.wealth.liquid, dettes: v.wealth.debts, au: v.wealth.asOf, par_type: v.wealth.byKind.map((k) => ({ type: k.label, montant: k.amount })), comptes: v.wealth.accounts.map((a) => ({ nom: a.account.name, type: a.account.kind, solde: a.amount, le: a.day })) },
+        fortune: { nette: v.wealth.net, disponible: v.wealth.liquid, dettes: v.wealth.debts, au: v.wealth.asOf, par_type: v.wealth.byKind.map((k) => ({ type: k.label, montant: k.amount })), comptes: v.wealth.accounts.map((a) => ({ nom: a.account.name, type: a.account.kind, solde: a.amount, le: a.day, ...(a.replaced ? { remplace_par_le_compte_relie: true } : {}) })) },
         sante_et_business: { dit: v.links.says, liens: v.links.found.map((l) => ({ sante: MEASURES[l.health].label, resultat: l.outcome, semaines: l.weeks, solide: l.solid, dit: l.says })) },
         point_du_matin: v.day.checkin, lecture_du_jour: v.read && { jour: v.read.day, texte: v.read.body, auteur: v.read.source },
       } : {}),
+      // Même règle que la trésorerie : c'est le compte de l'agence. Ni payeur ni libellé ici.
+      ...(v.bank ? { compte_relie: { nom: v.bank.label, solde: v.bank.balance?.amount ?? null, le: v.bank.balance?.day ?? null, releve: v.bank.readAt, autres_devises: v.bank.others.map((o) => ({ devise: o.currency, solde: o.amount })), sans_facture: { virements: v.bank.waiting.count, montant: v.bank.waiting.amount }, repris_par_la_banque: v.bank.taken, erreur: v.bank.error, dit: v.bank.says } } : {}),
       rendez_vous_aujourdhui: v.day.appointments,
       sources: v.sources.filter((s) => open || (s.key !== "sante" && s.key !== "argent")).map((s) => ({ nom: s.label, etat: s.state, detail: s.detail, le: s.at })),
       prive: open ? { sante: true, argent: true } : { sante: false, argent: false, message: facts.personal.ok ? WHERE_TO_ALLOW : facts.personal.message },

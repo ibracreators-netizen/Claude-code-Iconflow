@@ -18,7 +18,7 @@ export const kindName = (k: AccountKind) => ACCOUNT_KINDS[k].replace(/ \(.*\)$/,
 
 /** « Mettre à jour mes soldes » : tous les comptes d'un coup, déjà remplis avec le dernier solde connu. */
 export function BalancesButton({ today, accounts, className }: { today: string; accounts: AccountRow[]; className?: string }) {
-  const [open, setOpen] = React.useState(false), rows = accounts.filter((r) => !r.account.closed_on);
+  const [open, setOpen] = React.useState(false), rows = accounts.filter((r) => !r.account.closed_on && !r.replaced);
   if (!rows.length) return null;
   return (
     <>

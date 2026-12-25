@@ -40,7 +40,7 @@ La chaîne se lit sur 7, 30 ou 90 jours. La santé, toujours sur 7 jours. Une va
 | Encaisser | Encaissé HT | paiements reçus, hors taxes |
 | | Payé à l'heure | sur ce qui a été payé depuis un mois et ce qui reste dû, la part qui n'est pas en retard |
 | | Marge | ce qui reste de l'encaissé une fois les dépenses payées |
-| | Trésorerie | solde de l'agence ÷ dépenses d'un mois moyen (mois complets seulement) |
+| | Trésorerie | solde de l'agence (compte relié et comptes saisis) ÷ dépenses d'un mois moyen (mois complets seulement) |
 | Pour toi | Versé pour toi | ce que tu as noté comme arrivé sur ton compte perso |
 | | Fortune gagnée | évolution de ta fortune, sur les comptes déjà suivis au début ; une dette ajoutée en route suspend le calcul (un prêt reçu n'est pas un gain) |
 | | Mois de liberté | argent disponible ÷ ce que tu dépenses par mois |
@@ -52,6 +52,18 @@ La chaîne se lit sur 7, 30 ou 90 jours. La santé, toujours sur 7 jours. Une va
 Un même effort ne compte qu'une fois dans le score : l'activité si elle est mesurée, sinon les pas ; la récupération, sinon la variabilité cardiaque et le cœur au repos. Les autres restent affichés. Ce que seule une montre mesure (récupération, variabilité cardiaque, cœur au repos, activité) n'apparaît que s'il en arrive un jour.
 
 Les chiffres d'agence viennent de Marketing et de Finance, avec les mêmes calculs : le Cockpit ne recopie rien. La règle complète de chaque chiffre est dans son info-bulle, et dans `src/lib/cockpit/catalogue.ts`.
+
+## Le compte de l'agence relié (Airwallex)
+
+Relié dans Finance › Réglages › Banque, il se lit tout seul. Sans lui, rien ne change dans le Cockpit.
+
+- **La trésorerie** : le solde relié du jour (le dernier lu) plus les comptes « Compte de l'agence » saisis à la main. Un compte saisi dont le nom dit Airwallex (« Airwalex », « Air Wallex »…) est le même argent : il n'est plus compté dès le premier relevé, et Mon argent le dit. Avant ce premier relevé, c'est lui qui sert ; sans lui, le passé reste « — » et **rien n'est comparé** à une période qui n'était pas relevée.
+- **Pas de dépense notée dans Finance** : le nombre de mois reste inconnu, le solde se voit.
+- **De l'argent reçu sans facture n'est pas du chiffre d'affaires.** Il ne s'ajoute ni à l'encaissé, ni à la marge, ni à la note. L'étape « Encaisser » le signale et mène à Finance › Encaissements.
+- **Une ligne dans « Encaisser »** seulement si elle apprend quelque chose : un virement attend sa facture, la banque en a repris un, le relevé date d'avant-hier ou plus, ou la trésorerie ne se calcule pas encore.
+- **Mon argent** : en tête des comptes de l'agence, avec l'heure du relevé. Il ne se modifie pas. Une autre devise s'affiche à côté, jamais convertie.
+- **Une panne du relevé** se lit dans la ligne « Finance » des sources et dans Connexions. Le dernier solde connu reste. Si la base de la banque ne se lit pas du tout, la trésorerie reste « — » : jamais un total à moitié.
+- À l'ouverture du Cockpit, la banque se relit en arrière-plan si son relevé a plus de dix minutes.
 
 ## Qui voit quoi
 
@@ -76,6 +88,7 @@ Les chiffres d'agence viennent de Marketing et de Finance, avec les mêmes calcu
 | Marketing, Finance, publicité reliée à Marketing | lues en direct | en place |
 | Apple Santé (iPhone, montre et apps qui y écrivent) | lien santé, ci-dessous | en place |
 | Instagram, publicité, soldes | Claude les lit chez eux et les note ici ([API.md](../API.md)), ou à la main | en place |
+| Airwallex | clé en lecture seule, guide dans Finance › Réglages › Banque | en place |
 | Meta en direct | demande une application à créer chez Meta | pas encore |
 
 ### Lien santé
@@ -131,7 +144,7 @@ L'état du lien se lit dans Connexions : dernier envoi reçu et ce qu'il contena
 ## Pour les développeurs
 
 - Base : migration `0031_cockpit.sql` (voir [SETUP.md](../SETUP.md)). Sans elle, le Cockpit garde les chiffres de l'agence et dit que la base n'est pas à jour ; le reste de l'application n'est pas touché.
-- `src/lib/cockpit/` : `load.ts` (lecture de l'écran), `load-core.ts` (sources isolées, partagées avec l'API), `store.ts` et ses deux réalisations, `operations.ts` (les gestes), `schemas.ts` (saisie), `health*.ts` (lien santé), `engine.ts` (calcul).
+- `src/lib/cockpit/` : `load.ts` (lecture de l'écran), `load-core.ts` (sources isolées, partagées avec l'API), `store.ts` et ses deux réalisations, `operations.ts` (les gestes), `schemas.ts` (saisie), `health*.ts` (lien santé), `engine.ts` (calcul), `bank.ts` (compte relié : caisse d'un jour, phrases). Le Cockpit reçoit les soldes et un résumé (`BankFacts`), jamais les virements.
 - La clé service passe outre les règles de la base : `SupabaseCockpit` met donc le propriétaire dans chaque requête.
 - En démo (sans base), six mois de données **inventées**, étiquetées « (exemple) ». Elles sont propres au Cockpit : les démos de Marketing et de Finance ne changent pas.
 - `cockpit_connections.account`, pour la santé, garde ce que contenait le dernier envoi reçu (« sommeil, pas »), jamais une valeur.

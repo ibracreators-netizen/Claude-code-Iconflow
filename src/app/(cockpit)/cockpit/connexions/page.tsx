@@ -1,14 +1,16 @@
 import type { Metadata } from "next";
-import { Bot, HeartPulse, MonitorSmartphone, PenLine, Timer, type LucideIcon } from "lucide-react";
+import { Bot, HeartPulse, Landmark, MonitorSmartphone, PenLine, Timer, type LucideIcon } from "lucide-react";
 import { ReadError } from "@/app/(finance)/finance/_components/read-error";
 import { AppleHealth } from "@/components/cockpit/apple-health";
 import { Channels, ClaudePrivate, CopyBox, HandMeasure, Sharing } from "@/components/cockpit/connect";
+import { BankLink } from "@/components/cockpit/bank";
 import { GoLink } from "@/components/cockpit/bits";
 import { moment, tidy } from "@/components/cockpit/format";
 import { Sources } from "@/components/cockpit/sources";
 import { CARD } from "@/components/marketing/kit";
 import type { Connection } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
+import { bankConfigured } from "@/lib/finance/bank-server";
 import { appUrl } from "@/lib/cockpit/address";
 import { requireCockpit } from "@/lib/cockpit/session";
 import { cockpitSetup, cockpitView } from "@/lib/cockpit/load";
@@ -55,6 +57,7 @@ export default async function ConnexionsPage() {
           <Block icon={PenLine} title="Noter un chiffre à la main"><HandMeasure today={view.today} channels={channels} /></Block>
         </div>
         <div className="space-y-4">
+          <Block id="airwallex" icon={Landmark} title="Airwallex"><BankLink bank={view.bank ?? null} keys={bankConfigured()} /></Block>
           <Block id="claude" icon={Bot} title="Claude, pour Instagram et la pub">
             <p>Claude lit tes comptes Instagram et publicitaires, puis écrit les chiffres ici. Dis-lui par exemple&nbsp;:</p>
             <CopyBox label="la phrase" text="Mets à jour mes chiffres Instagram et publicité dans mon cockpit, puis écris ma lecture du jour." />

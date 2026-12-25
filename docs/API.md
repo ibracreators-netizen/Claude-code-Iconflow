@@ -293,6 +293,9 @@ phrase ([docs/features/cockpit.md](features/cockpit.md)). Le cockpit lu et rempl
 - **Santé et argent personnel ne sortent que si tu l'as autorisé** dans Cockpit › Connexions (éteint au départ). Sinon ces
   parties sont absentes, comme le score général, et `prive.message` dit où l'autoriser. Écrire reste possible ; la réponse
   ne dit alors rien de ce qui est déjà noté, et un nom de compte inconnu est refusé sans citer les autres.
+- **Le compte de l'agence relié à Finance** (Airwallex) suit la règle de la trésorerie : il sort avec ou sans autorisation, dans
+  `compte_relie` (`solde`, `releve`, `sans_facture`, `dit`…), absent sans banque reliée. Ni nom de payeur, ni libellé. Il se lit
+  tout seul : ne l'envoie pas dans `cockpit-soldes`.
 - `cle` : `ig_vues`, `ig_abonnes`, `ig_visites`, `pub_depense` (€), `pub_clics`, `pub_leads`, `sommeil` (heures),
   `recuperation` (%), `vfc` (ms), `fc_repos` (bpm), `activite` (minutes), `pas`, `energie` (1 à 5), `verse` (€).
 - `jour` : `AAAA-MM-JJ`, aujourd'hui (heure de Paris) par défaut, jamais à venir. Une nuit compte pour le jour du réveil.

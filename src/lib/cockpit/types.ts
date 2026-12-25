@@ -98,7 +98,7 @@ export interface DailyRead { day: string; body: string; source: "claude" | "toi"
 export interface MarketingFacts { prospects: FactProspect[]; appointments: FactAppointment[]; stages: PipelineStage[]; insights: AdInsight[] }
 /** Le compte de l'agence relié à Finance, en euros. */
 export interface BankFacts { label: string; balances: { day: string; amount: number }[]; summary: BankSummary }
-export interface FinanceFacts { ledger: Ledger; expenses: Expense[]; sales: Sale[]; prefs: FinancePrefs; /** Absent ou null : aucune banque reliée. */ bank?: BankFacts | null }
+export interface FinanceFacts { ledger: Ledger; expenses: Expense[]; sales: Sale[]; prefs: FinancePrefs; /** Absent ou null : aucune banque reliée. */ bank?: BankFacts | null; /** Elle est peut-être reliée, mais sa lecture en base a échoué : ne rien additionner sans elle. */ bank_down?: boolean }
 export interface PersonalFacts { measures: Measure[]; accounts: Account[]; balances: Balance[]; read: DailyRead | null; connections: Connection[] }
 export interface CockpitFacts {
   /** Aujourd'hui (AAAA-MM-JJ, heure de Paris) et maintenant (ISO). */
@@ -163,7 +163,8 @@ export interface HealthLink { health: MeasureKey; outcome: "rdv" | "ventes" | "s
 export interface Wealth {
   net: number | null; liquid: number | null; debts: number; asOf: string | null;
   byKind: { kind: AccountKind; label: string; amount: number }[];
-  accounts: { account: Account; amount: number | null; day: string | null }[];
+  /** `replaced` : saisi à la main, mais c'est le compte relié à Finance. Affiché, plus compté. */
+  accounts: { account: Account; amount: number | null; day: string | null; replaced?: boolean }[];
   history: Point[];
 }
 export interface SourceState { key: "marketing" | "finance" | "instagram" | "pub" | "sante" | "argent"; label: string; state: "ok" | "ancien" | "absent" | "panne"; detail: string; at: string | null; href: string }

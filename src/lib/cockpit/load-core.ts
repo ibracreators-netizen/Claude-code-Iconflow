@@ -3,6 +3,7 @@
  * panne à un endroit n'éteint pas les autres). Sans dépendance serveur : la page (load.ts), l'API par jeton et les
  * vérifications y passent toutes, chacune avec ses propres accès.
  */
+import { bankSummary } from "@/lib/finance/bank";
 import { addDays, buildLedger, dayOf } from "@/lib/finance/calc";
 import { financeError } from "@/lib/finance/errors";
 import type { FinanceStore } from "@/lib/finance/store";
@@ -18,9 +19,9 @@ export interface FactSources { marketing: () => Promise<MarketingFacts>; finance
 
 const LIMIT_MS = 15_000;
 /** Une source qui ne répond pas ne retient pas les autres. */
-function inTime<T>(work: Promise<T>): Promise<T> {
+function inTime<T>(work: Promise<T>, ms = LIMIT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout>;
-  return Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("timeout")), LIMIT_MS); })]).finally(() => clearTimeout(timer));
+  return Promise.race([work, new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("timeout")), ms); })]).finally(() => clearTimeout(timer));
 }
 /** Lecture d'une source : ses données, ou la phrase qui dit pourquoi elle manque. Une redirection de Next.js repart telle quelle. */
 export async function part<T>(read: () => Promise<T>, say: (e: unknown) => string): Promise<Part<T>> {
@@ -77,10 +78,20 @@ export async function gatherFacts(src: FactSources, opts: { window?: WindowKey; 
 
 /* ─── Lire Finance et Marketing ────────────────────────────────────────── */
 
+/**
+ * Le compte relié, sans payeur ni libellé : le Cockpit n'a besoin que des soldes et du compte de ce qui attend. Une panne ici ne
+ * retire pas le reste de Finance : elle se dit (`bank_down`). Migration absente ou rien de relié : rien ne change.
+ */
+async function bankFacts(store: Pick<FinanceStore, "bank">, today: string): Promise<Pick<FinanceFacts, "bank" | "bank_down">> {
+  try {
+    const bank = await inTime(store.bank(), LIMIT_MS / 2), summary = bank && bankSummary(bank, today);
+    return summary ? { bank: { label: summary.label, balances: bank.balances.filter((x) => x.currency === "EUR").map(({ day, amount }) => ({ day, amount })), summary } } : {};
+  } catch (e) { if (isNextSignal(e)) throw e; return isOldBase(codeOf(e)) ? {} : { bank_down: true }; }
+}
 /** `sales` : avec la clé service, finance_sales() ne rend rien (elle lit les droits de la session) ; l'API donne sa propre lecture. */
 export async function financeFacts(store: FinanceStore, today: string, sales: () => Promise<Sale[]> = () => store.sales()): Promise<FinanceFacts> {
-  const [invoices, payments, expenses, signed, settings] = await Promise.all([store.invoices(), store.payments(), store.expenses(), sales(), store.settings()]);
-  return { ledger: buildLedger(invoices, payments, today), expenses, sales: signed, prefs: settings.prefs };
+  const [invoices, payments, expenses, signed, settings, bank] = await Promise.all([store.invoices(), store.payments(), store.expenses(), sales(), store.settings(), bankFacts(store, today)]);
+  return { ledger: buildLedger(invoices, payments, today), expenses, sales: signed, prefs: settings.prefs, ...bank };
 }
 
 const PROSPECT = "id,created_at,opted_in_at,source,site,landing_page,utm,stage_id,stage_changed_at,call_result,outcome,signed_amount,value,setter_id,closer_id";

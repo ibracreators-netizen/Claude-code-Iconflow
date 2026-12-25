@@ -1,5 +1,7 @@
 import "server-only";
+import { after } from "next/server";
 import { cache } from "react";
+import { syncBank } from "@/lib/finance/bank-server";
 import { addDays, dayOf } from "@/lib/finance/calc";
 import { getFinanceStoreFor } from "@/lib/finance/session";
 import { crmAction, facts } from "@/lib/marketing/crm-server";
@@ -46,7 +48,11 @@ const setup = cache(async (): Promise<Part<CockpitSetup>> => {
 
 /* ─── Les trois lectures de l'écran ─── */
 
-export async function cockpitView(window?: WindowKey): Promise<CockpitView> { return buildCockpit(await loadCockpit(window)); }
+export async function cockpitView(window?: WindowKey): Promise<CockpitView> {
+  // La page s'affiche avec le dernier relevé connu ; la banque se relit derrière, si ce relevé a plus de dix minutes.
+  if (!(await requireCockpit()).store.demo) after(() => syncBank());
+  return buildCockpit(await loadCockpit(window));
+}
 export async function cockpitSetup(): Promise<Part<CockpitSetup>> { return setup(); }
 /** La migration 0031 manque : les chiffres d'agence restent affichés, un bandeau le dit. */
 export async function cockpitOutdated(): Promise<boolean> { const s = await setup(); return !s.ok && s.message === OLD_BASE; }
