@@ -93,8 +93,8 @@ export const MAX_LIFT = 3;
 
 /** `settled` : ce qui est en retard depuis au moins trois jours. */
 export function weakest(metrics: Metrics, said: Record<MetricKey, Said>, pace: Pace, late: number, settled: number): WeakLink | null {
-  // Un seul rendez-vous ou une seule vente d'écart n'est pas un maillon qui casse.
-  const oneAway = (m: Metric) => m.counts !== null && m.basis === "normale" && m.usual !== null && m.counts.n > 0 && (100 * (m.counts.n + 1)) / m.counts.of >= m.usual;
+  // Un seul lead, un seul rendez-vous ou une seule vente d'écart n'est pas un maillon qui casse.
+  const oneAway = (m: Metric) => (m.key === "leads" && m.basis === "normale" && m.usual !== null && m.value! > 0 && m.value! + 1 >= m.usual) || (m.counts !== null && m.basis === "normale" && m.usual !== null && m.counts.n > 0 && (100 * (m.counts.n + 1)) / m.counts.of >= m.usual);
   const list = LINKS.map((k) => metrics[k]).filter((m) => m.counted && m.pct !== null && m.pct < 67 && (m.key !== "retard" || settled > 0) && !oneAway(m));
   if (!list.length) return null;
   const m = list.reduce((low, x) => (x.pct! < low.pct! ? x : low)), key = m.key as LinkKey;

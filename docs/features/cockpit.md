@@ -10,9 +10,15 @@ Une seule page, `/cockpit`, qui relie l'agence, la santé et l'argent personnel 
 | Orange | de 34 à 66 % | à surveiller |
 | Rouge | 33 % et moins | ça freine le reste |
 
-Le pourcentage compare le chiffre à **ton objectif** si tu en as choisi un, sinon à un **repère** reconnu quand il existe (7 heures de sommeil, 7 000 pas par jour, 6 mois de dépenses de côté…), sinon à **ta normale** : la moyenne des trois périodes précédentes. Faire comme d'habitude vaut 67 %, juste au vert. Un taux calculé sur moins de cinq cas s'affiche sans pourcentage : c'est trop peu pour juger.
+Le pourcentage compare le chiffre à **ton objectif** si tu en as choisi un, sinon à un **repère** reconnu quand il existe (7 heures de sommeil, 7 000 pas par jour, 6 mois de dépenses de côté…), sinon à **ta normale** : la moyenne des trois périodes précédentes. Faire comme d'habitude, à moins de 5 % près, vaut 67 %, juste au vert. Un taux calculé sur moins de cinq cas s'affiche sans pourcentage : c'est trop peu pour juger.
 
-**Le score** réunit trois piliers : Santé, Business, Argent perso. Il en faut deux. Il vaut la moyenne des piliers, tirée vers le plus bas des trois : c'est une chaîne, elle vaut ce que vaut son maillon le plus faible. **Le maillon à regarder** est le chiffre d'agence le plus bas ; quand c'est calculable, la page dit ce que son retour à la normale rapporterait, sur tes propres chiffres. **Ce qui va ensemble** compare tes semaines de santé à tes semaines d'agence, à partir de huit semaines communes. C'est un lien, pas une preuve.
+**Le score** réunit trois piliers : Santé, Business, Argent perso. Il en faut deux. Il vaut la moyenne des piliers, tirée vers le plus bas des trois : c'est une chaîne, elle vaut ce que vaut son maillon le plus faible. **Le maillon à regarder** est le chiffre d'agence le plus bas ; quand c'est calculable, la page dit ce que son retour à ta normale rapporterait (ou ton objectif, si tu fais déjà mieux que d'habitude), sur tes propres chiffres. Une seule vente ou un seul rendez-vous d'écart n'est jamais montré comme un maillon. **Ce qui va ensemble** compare tes semaines de santé à tes semaines d'agence, à partir de huit semaines communes. Rien ne s'affiche tant que le hasard, ou deux courbes qui montent en même temps, suffiraient à l'expliquer. C'est un lien, pas une preuve.
+
+**La frise** sous les anneaux donne les quatre étapes en un coup d'œil : Attirer, Vendre, Encaisser, Pour toi. Un toucher descend à l'étape.
+
+**Arrêter ne met pas au vert.** Plus de leads, de ventes ni d'encaissements : l'agence compte pour 0 %. Santé plus notée : la dernière moyenne reste deux semaines, datée ; ensuite la note ne passe plus au vert sans elle.
+
+**Des périodes comparables.** Les leads, rendez-vous et ventes se lisent à l'heure près, comme Marketing › KPI. L'argent se lit du même jour au même jour, d'un mois à l'autre : ce qui tombe le 1er y est toujours une fois. Les vues, la pub et les pas s'arrêtent hier, la journée en cours n'étant pas finie. Les périodes d'avant sont lues telles qu'elles étaient à leur dernier jour : le mois en cours n'est pas jugé sur des ventes qui n'ont pas encore eu le temps de se signer.
 
 Le Cockpit ne donne ni conseil médical ni conseil d'investissement.
 
@@ -26,37 +32,37 @@ La chaîne se lit sur 7, 30 ou 90 jours. La santé, toujours sur 7 jours. Une va
 | | Abonnés Instagram | dernier relevé de chaque compte (information, sans note) |
 | | Budget pub | dépense publicitaire (information, sans note) |
 | | Leads | prospects arrivés dans Marketing |
-| | Coût par lead | budget pub ÷ tous les leads |
+| | Coût par lead | budget pub ÷ tous les leads arrivés depuis le premier jour de dépense connu ; jugé à partir de 7 jours |
 | Vendre | Prise de rendez-vous | leads qui ont un rendez-vous ÷ leads |
 | | Présence | présents ÷ rendez-vous passés dont le résultat est noté |
 | | Closing | ventes ÷ rendez-vous tenus |
 | | Signé HT | montant des ventes, à la date de signature |
 | Encaisser | Encaissé HT | paiements reçus, hors taxes |
-| | Payé à l'heure | part de ce qu'on te doit qui n'est pas en retard |
+| | Payé à l'heure | sur ce qui a été payé depuis un mois et ce qui reste dû, la part qui n'est pas en retard |
 | | Marge | ce qui reste de l'encaissé une fois les dépenses payées |
-| | Trésorerie | solde de l'agence ÷ dépenses d'un mois moyen |
+| | Trésorerie | solde de l'agence ÷ dépenses d'un mois moyen (mois complets seulement) |
 | Pour toi | Versé pour toi | ce que tu as noté comme arrivé sur ton compte perso |
-| | Fortune gagnée | évolution de ta fortune, sur les comptes déjà suivis au début |
+| | Fortune gagnée | évolution de ta fortune, sur les comptes déjà suivis au début ; une dette ajoutée en route suspend le calcul (un prêt reçu n'est pas un gain) |
 | | Mois de liberté | argent disponible ÷ ce que tu dépenses par mois |
 | | Fortune nette | ce que tu possèdes moins tes dettes, sans le compte de l'agence |
 | Santé | Sommeil, récupération, variabilité cardiaque, cœur au repos, énergie | moyenne des jours notés |
 | | Activité | minutes additionnées sur 7 jours, repère 150 (OMS) |
 | | Pas | moyenne des 7 dernières journées **entières** (aujourd'hui n'est pas fini : il compte demain), repère 7 000 ([The Lancet Public Health, 2025](https://pubmed.ncbi.nlm.nih.gov/40713949/)) |
 
-Un même effort ne compte qu'une fois dans le score : l'activité si elle est mesurée, sinon les pas ; la récupération, sinon la variabilité cardiaque et le cœur au repos. Les autres restent affichés.
+Un même effort ne compte qu'une fois dans le score : l'activité si elle est mesurée, sinon les pas ; la récupération, sinon la variabilité cardiaque et le cœur au repos. Les autres restent affichés. Ce que seule une montre mesure (récupération, variabilité cardiaque, cœur au repos, activité) n'apparaît que s'il en arrive un jour.
 
 Les chiffres d'agence viennent de Marketing et de Finance, avec les mêmes calculs : le Cockpit ne recopie rien. La règle complète de chaque chiffre est dans son info-bulle, et dans `src/lib/cockpit/catalogue.ts`.
 
 ## Qui voit quoi
 
 - Seul un **administrateur à accès complet** entre dans le Cockpit, et chacun a **le sien**. Un autre administrateur ne voit ni ta santé ni ton argent : c'est la base qui le garantit, pas seulement l'écran.
-- **Ton second compte** : dans Cockpit › Connexions, tu peux ouvrir ton cockpit à un autre compte administrateur. Il doit l'accepter depuis ce compte ; ensuite les deux regardent et remplissent le même. Chacun peut couper le lien.
+- **Ton second compte** : dans Cockpit › Connexions, tu peux ouvrir ton cockpit à un autre compte administrateur. Il doit l'accepter depuis ce compte, l'adresse du propriétaire sous les yeux ; ensuite les deux regardent et remplissent le même, et un bandeau le rappelle sur chaque page de l'invité. Chacun peut couper le lien. Il tombe aussi dès que l'un des deux perd l'accès complet ou est désactivé, et ne revient pas tout seul. La clé du lien santé ne se crée que depuis le compte propriétaire.
 - **Claude** (jeton de Studio › Paramètres) lit les chiffres de l'agence. Il ne lit ta santé et ton argent personnel que si tu allumes le réglage dans Cockpit › Connexions. Il est éteint au départ. Il peut écrire dans tous les cas.
 - **L'iPhone** (lien santé) écrit des mesures de santé, et ne lit rien.
 
 ## Remplir le Cockpit
 
-- **Le point du matin** : sommeil, énergie sur 5, activité. Dix secondes. Ce que l'iPhone a déjà envoyé y est.
+- **Le point du matin** : la nuit et l'énergie, en deux touchers. Hier et avant-hier se rattrapent. L'activité n'est demandée que si les pas n'arrivent pas tout seuls.
 - **Mes soldes** : tous les comptes d'un coup, une fois par mois suffit. Une dette s'écrit en positif.
 - **Une valeur que tu saisis n'est jamais remplacée** par une source automatique. Pour laisser la source reprendre la main, efface ta valeur.
 - Une seule valeur par jour, et par compte pour Instagram et la publicité. « iconflow », « @IconFlow » et le lien du profil sont le même compte.
@@ -79,9 +85,9 @@ L'écran Cockpit › Connexions donne les étapes une par une, avec des boutons 
 
 **Le piège : un iPhone verrouillé ne donne pas accès à Santé.** Un envoi réglé « à 7 h » échoue si l'écran est éteint. Fais-le partir quand tu ouvres une app, chaque matin : Raccourcis › Automatisation › App › « est ouverte » › exécuter immédiatement.
 
-**Sans montre**, l'iPhone envoie surtout tes pas. Le sommeil se note dans le point du matin.
+**Sans montre**, l'iPhone n'envoie que tes pas : un seul champ `pas` dans le Raccourci, environ 5 minutes. Le sommeil se note dans le point du matin, que l'écran Connexions apprend à ouvrir tout seul au réveil. Les autres mesures sont repliées sous « Si tu portes une montre un jour ».
 
-**Un Raccourci iPhone** (gratuit, environ 15 minutes). Pour chaque mesure : « Rechercher des échantillons de santé » sur les 2 derniers jours, « Répéter avec chaque élément » avec un Texte, puis « Combiner le texte » par nouvelles lignes. À la fin, « Obtenir le contenu de l'URL », méthode POST, corps JSON : un champ par mesure, une ligne par relevé.
+**Un Raccourci iPhone** (gratuit). Pour chaque mesure : « Rechercher des échantillons de santé » sur les 2 derniers jours, « Répéter avec chaque élément » avec un Texte, puis « Combiner le texte » par nouvelles lignes. À la fin, « Obtenir le contenu de l'URL », méthode POST, corps JSON : un champ par mesure, une ligne par relevé.
 
 ```json
 {

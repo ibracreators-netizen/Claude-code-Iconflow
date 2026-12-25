@@ -22,8 +22,8 @@ export default async function CockpitPage({ searchParams }: { searchParams: Prom
   await requireCockpit();
   const p = (await searchParams).p, asked = typeof p === "string" && Object.hasOwn(WINDOWS, p) ? (p as WindowKey) : undefined;
   const [view, setup] = await Promise.all([cockpitView(asked), cockpitSetup()]);
-  // Premier jour : sans score, les gestes à faire prennent la place du maillon faible, à côté du panneau.
-  const steps = firstSteps(view).length > 0, start = steps && view.score.value === null && !view.weak;
+  // Premiers jours : tant qu'il n'y a pas de score, les gestes à faire passent avant le maillon faible, à côté du panneau.
+  const steps = firstSteps(view).length > 0, start = steps && view.score.value === null;
   const quiet = view.wealth.net === null && !Object.values(view.metrics).some((m) => m.pillar === "sante" && m.value !== null);
   return (
     <FicheProvider metrics={view.metrics} targets={setup.ok ? setup.data.settings.targets : {}} off={setup.ok ? setup.data.settings.prefs.off : []}>

@@ -144,6 +144,7 @@ eq("médiane", [median([]), median([3]), median([1, 9]), median([5, 1, 3])], [nu
   eq("agence : à 7 jours il y a déjà une normale", w.metrics.leads.usual !== null, true);
   eq("agence : la période par défaut est donc 7 jours", defaultWindow(facts(k)), "7");
   eq("agence : pas encore de note, et on dit pourquoi", [v.score.value, v.pillars.business.value], [null, null]);
+  eq("agence : 2 leads au lieu de 3 ne font pas un maillon, ni des euros promis", [build("un lead de moins", { prospects: [...times(3, (i) => lead(D(-8 - i))), ...times(3, (i) => lead(D(-15 - i))), ...times(3, (i) => lead(D(-22 - i))), lead(D(-2)), lead(D(-3)), lead(D(-40))], window: "7" }).weak], [null]);
   ok("agence : la chaîne se lit déjà", v.chain !== null, v.chain);
 }
 
