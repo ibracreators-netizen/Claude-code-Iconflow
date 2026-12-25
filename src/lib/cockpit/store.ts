@@ -6,17 +6,15 @@ export interface MeasureRef { key: MeasureKey; account: string; day: string }
 /** `kept` : les lignes que la source automatique n'a pas pu remplacer, parce qu'une valeur saisie par toi y est déjà. */
 export interface Written { saved: number; kept: MeasureRef[] }
 
-export interface Person { id: string; name: string }
-/** Ouvrir son cockpit à son second compte : ce que voit chaque côté. */
-export interface CockpitLinks {
-  /** Le compte connecté regarde le cockpit de ce compte (il l'a accepté). */
-  viewing: Person | null;
-  /** Ce compte propose son cockpit ; à accepter ou à refuser (cutCockpitLink). */
-  invited: Person | null;
-  /** Les comptes à qui le compte connecté a ouvert le sien. */
+export interface Person { id: string; name: string; email: string | null }
+/** Ouvrir son cockpit à son second compte (cockpit_viewers), dans les deux sens. */
+export interface CockpitSharing {
+  /** Les autres administrateurs à accès complet, à qui l'ouvrir (sans moi, sans ceux déjà choisis). */
+  others: Person[];
+  /** À qui je l'ai ouvert. */
   opened: (Person & { accepted: boolean })[];
-  /** Les autres administrateurs à accès complet, à qui il peut l'ouvrir. */
-  candidates: Person[];
+  /** Un compte m'ouvre le sien : `accepted` dit si je le regarde déjà. Refuser ou quitter : cutCockpitLink. */
+  from: (Person & { accepted: boolean }) | null;
 }
 
 /**
@@ -63,7 +61,7 @@ export interface CockpitStore {
   saveHealthKey(hash: string): Promise<void>;
   cutConnection(provider: Provider): Promise<void>;
 
-  links(): Promise<CockpitLinks>;
+  sharing(): Promise<CockpitSharing>;
   openTo(profileId: string): Promise<void>;
   accept(): Promise<string>;
   /** Coupe le lien entre les deux comptes, dans le sens où il existe. */

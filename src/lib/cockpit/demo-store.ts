@@ -7,7 +7,7 @@ import { dayOf } from "@/lib/finance/calc";
 import { cockpitSeed } from "./demo-seed";
 import { refuse } from "./errors";
 import { FIRST_DAY, isDay } from "./schemas";
-import { autoWrite, lastOfEach, measureId, type CockpitLinks, type CockpitStore, type MeasureInput, type MeasureRef, type Person, type Written } from "./store";
+import { autoWrite, lastOfEach, measureId, type CockpitSharing, type CockpitStore, type MeasureInput, type MeasureRef, type Person, type Written } from "./store";
 import { ACCOUNT_KINDS, DEFAULT_COCKPIT_PREFS, MEASURES, type Account, type AccountKind, type Balance, type CockpitPrefs, type CockpitSettings, type Connection, type DailyRead, type FinanceFacts, type MarketingFacts, type Measure, type MeasureKey, type MetricKey, type PersonalFacts, type Provider } from "./types";
 
 interface Box { measures: Map<string, Measure>; accounts: Account[]; balances: Map<string, Balance>; settings: CockpitSettings; reads: Map<string, DailyRead>; connections: (Connection & { secret: string })[] }
@@ -129,11 +129,10 @@ export class DemoCockpit implements CockpitStore {
   }
   async cutConnection(provider: Provider) { const b = await this.box(); b.connections = b.connections.filter((c) => c.provider !== provider); }
 
-  async links(): Promise<CockpitLinks> {
-    const { links } = demo(), all = this.admins(), person = (id: string) => all.find((p) => p.id === id) ?? { id, name: "Un autre compte" }, mine = links.find((l) => l.viewer === this.viewer), opened = links.filter((l) => l.owner === this.viewer);
+  async sharing(): Promise<CockpitSharing> {
+    const { links } = demo(), all = this.admins(), person = (id: string): Person => all.find((p) => p.id === id) ?? { id, name: "Un autre compte", email: null }, from = links.find((l) => l.viewer === this.viewer), opened = links.filter((l) => l.owner === this.viewer);
     return {
-      viewing: mine?.accepted ? person(mine.owner) : null, invited: mine && !mine.accepted ? person(mine.owner) : null,
-      opened: opened.map((l) => ({ ...person(l.viewer), accepted: l.accepted })), candidates: all.filter((p) => p.id !== this.viewer && !opened.some((l) => l.viewer === p.id)),
+      others: all.filter((p) => p.id !== this.viewer && !opened.some((l) => l.viewer === p.id)), opened: opened.map((l) => ({ ...person(l.viewer), accepted: l.accepted })), from: from ? { ...person(from.owner), accepted: from.accepted } : null,
     };
   }
   async openTo(profileId: string) {

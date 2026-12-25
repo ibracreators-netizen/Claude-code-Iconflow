@@ -10,6 +10,7 @@ import { ApiError } from "../src/lib/api/errors";
 import { StoreError } from "../src/lib/data/store";
 import { METRICS } from "../src/lib/cockpit/catalogue";
 import { DemoCockpit, demoAgency, demoHealthMark, demoHealthOwner, resetCockpitDemo } from "../src/lib/cockpit/demo-store";
+import { cockpitSeed } from "../src/lib/cockpit/demo-seed";
 import { cockpitMessage, OLD_BASE } from "../src/lib/cockpit/errors";
 import { hashKey, looksLikeKey, newHealthKey, readHealth, stamp } from "../src/lib/cockpit/health";
 import { CALLS_MAX, KEY_MAX, UNKNOWN_MAX, handleHealth, newHealthLimits, type HealthDeps } from "../src/lib/cockpit/health-http";
@@ -27,7 +28,7 @@ const eq = (name: string, a: unknown, b: unknown) => ok(name, JSON.stringify(a) 
 const refused = async (name: string, work: () => unknown, words: RegExp) => { try { const r = await work(); ok(name, false, `accepté : ${JSON.stringify(r)}`); } catch (e) { const m = e instanceof ApiError ? e.message : cockpitMessage(e); ok(name, words.test(m), m); } };
 
 const ME = "00000000-0000-4000-8000-000000000001", OTHER = "00000000-0000-4000-8000-0000000000b2", today = dayOf(new Date()), ctx = { today };
-const people = () => [{ id: ME, name: "Ibra" }, { id: OTHER, name: "Second compte" }];
+const people = () => [{ id: ME, name: "Ibra", email: null }, { id: OTHER, name: "Second compte", email: null }];
 const day = (n: number) => addDays(today, n);
 
 async function main() {
@@ -88,7 +89,7 @@ async function main() {
   await refused("effacer deux fois", () => op.deleteAccount(store, { id }), /n'existe plus/);
 
   await op.saveTargets(store, S.parse(S.targetsSchema, { targets: { leads: "45", sommeil: "7h30", encaisse: null } }));
-  eq("objectifs : ajout, effacement, les autres restent", (await store.settings()).targets, { verse: 3500, leads: 45, sommeil: 7.5 });
+  eq("objectifs : ajout, effacement, les autres restent", (await store.settings()).targets, { leads: 45, verse: 3500, sommeil: 7.5 });
   await refused("objectif sur un chiffre sans objectif", () => op.saveTargets(store, { targets: { fortune: 5 } }), /pas d'objectif/);
   await refused("objectif de zéro", () => op.saveTargets(store, { targets: { leads: 0 } }), /plus grand que zéro/);
   await op.savePrefs(store, S.parse(S.prefsSchema, { monthly_spend: "2 400", off: ["energie"] }));
@@ -99,10 +100,10 @@ async function main() {
   ok("un autre administrateur a son propre cockpit, vide", (await second.personal({ since: "2015-01-01", today })).measures.length === 0 && (await second.accounts()).length === 0);
   await refused("soldes d'un compte qui n'est pas à lui", async () => second.putBalances([{ account_id: (await store.accounts())[0].id, day: today, amount: 1, source: "toi" }]), /n'existe plus/);
   await op.openTo(store, { profile_id: OTHER });
-  ok("proposé, pas encore accepté : rien ne change", (await second.owner()) === OTHER && (await second.links()).invited?.id === ME && (await store.links()).opened[0].accepted === false);
-  await op.accept(second); ok("accepté : il voit le cockpit du premier", (await second.owner()) === ME && (await second.accounts()).length > 0 && (await second.links()).viewing?.name === "Ibra");
+  ok("proposé, pas encore accepté : rien ne change", (await second.owner()) === OTHER && (await second.sharing()).from?.id === ME && (await store.sharing()).opened[0].accepted === false);
+  await op.accept(second); ok("accepté : il voit le cockpit du premier", (await second.owner()) === ME && (await second.accounts()).length > 0 && (await second.sharing()).from?.name === "Ibra");
   await refused("pas de chaîne de cockpits", () => op.openTo(second, { profile_id: ME }), /coupe d'abord/);
-  await op.cut(second, { profile_id: ME }); ok("coupé par le second compte", (await second.owner()) === OTHER && !(await store.links()).opened.length);
+  await op.cut(second, { profile_id: ME }); ok("coupé par le second compte", (await second.owner()) === OTHER && !(await store.sharing()).opened.length);
   await refused("pas à moi-même", () => op.openTo(store, { profile_id: ME }), /déjà ton compte/);
 
   /* ─── Sources isolées, fenêtre ─── */
@@ -194,16 +195,20 @@ async function main() {
   ok("six mois et plus, rien à venir sauf les rendez-vous", first <= day(-180) && !m.prospects.some((x) => dayOf(x.created_at) > today) && !p.measures.some((x) => x.day > today) && !p.balances.some((x) => x.day > today), first);
   ok("étiquetée fictive", p.accounts.every((a) => /exemple/.test(a.name)) && p.measures.every((x) => !x.account || /exemple/.test(x.account)) && f.sales.every((x) => /exemple/.test(x.contact_name ?? "")) && f.expenses.every((x) => /exemple/.test(x.supplier)));
   ok("deux comptes Instagram, une dette, le compte de l'agence", new Set(p.measures.filter((x) => x.key === "ig_vues").map((x) => x.account)).size === 2 && p.accounts.some((a) => a.kind === "dette") && p.accounts.some((a) => a.kind === "pro"));
-  ok("chaque vente a sa facture, une vente vient d'un rendez-vous tenu", signed.length === f.sales.length && f.ledger.views.length === signed.length && signed.every((x) => m.appointments.some((a) => a.prospect_id === x.id && a.result === "present")), [signed.length, f.sales.length]);
+  ok("chaque vente a sa facture, une vente vient d'un rendez-vous tenu", signed.length === f.sales.length && f.ledger.views.filter((v) => v.invoice.prospect_id).length === signed.length && signed.every((x) => m.appointments.some((a) => a.prospect_id === x.id && a.result === "present")), [signed.length, f.sales.length]);
   const R = { from: day(-29), to: today }, cash = collected(f.ledger, R).ht, res = cashResult(f.ledger, f.expenses, R, f.prefs), due = outstanding(f.ledger), leads = (a: number, z: number) => m.prospects.filter((x) => dayOf(x.created_at) >= day(a) && dayOf(x.created_at) <= day(z)).length;
   ok("l'agence gagne de l'argent, un client est en retard", cash > 4000 && res.result > 0 && due.late > 0, [cash, res.result, due]);
-  ok("les leads baissent depuis un mois", leads(-29, 0) < 0.85 * leads(-59, -30), [leads(-29, 0), leads(-59, -30), leads(-89, -60)]);
+  ok("les leads baissent depuis un mois", leads(-29, 0) < 0.7 * leads(-59, -30), [leads(-29, 0), leads(-59, -30), leads(-89, -60)]);
   // Un vrai lien : semaines à plus de 7 h de sommeil, contre les autres.
   const week = (d: string) => addDays(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7)), weeks = [...new Set(p.measures.filter((x) => x.key === "sommeil").map((x) => week(x.day)))].filter((x) => x < week(today));
   const rows = weeks.map((x) => { const nights = p.measures.filter((y) => y.key === "sommeil" && week(y.day) === x), held = m.appointments.filter((a) => a.result === "present" && week(dayOf(a.starts_at)) === x).length; return { sleep: nights.reduce((a, y) => a + y.value, 0) / nights.length, held }; }), mean = (l: number[]) => l.reduce((a, x) => a + x, 0) / l.length;
   const high = mean(rows.filter((x) => x.sleep >= 7).map((x) => x.held)), low = mean(rows.filter((x) => x.sleep < 7).map((x) => x.held));
   ok("le sommeil va avec les rendez-vous tenus", rows.length >= 20 && high > 1.2 * low, [rows.length, high, low]);
   ok("le point du matin reste à faire aujourd'hui", !p.measures.some((x) => x.key === "energie" && x.day === today));
+  for (let i = 0; i < 7; i++) { // Quel que soit le jour de la semaine où l'on ouvre la démo.
+    const s = cockpitSeed(new Date(Date.UTC(2026, 11, 25 + i, 9))), x = addDays("2026-12-25", i), o = outstanding(s.finance.ledger), count = (a: number, z: number) => s.marketing.prospects.filter((l) => dayOf(l.created_at) >= addDays(x, a) && dayOf(l.created_at) <= addDays(x, z)).length;
+    ok(`démo du ${x} : un retard, une facture à venir, moins de leads`, o.late > 0 && o.due > o.late && count(-29, 0) < 0.7 * count(-59, -30), [o, count(-29, 0), count(-59, -30)]);
+  }
   ok("même démo à chaque chargement", JSON.stringify(demoAgency().marketing.insights.slice(0, 5)) === JSON.stringify((resetCockpitDemo(), demoAgency()).marketing.insights.slice(0, 5)));
   ok("tous les chiffres du catalogue ont une donnée possible", Object.keys(METRICS).length === 23);
 

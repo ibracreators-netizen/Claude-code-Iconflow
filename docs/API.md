@@ -1,12 +1,12 @@
 # API du cockpit fondateur
 
 Cette API relie **ton cockpit** (ton outil de pilotage, quel qu'il soit) à IconFlow. Avec un seul jeton, le cockpit
-peut **lire** tes données Studio et Marketing, en **créer** et les **mettre à jour**, comme si c'était toi.
+peut **lire** tes données Studio et Marketing, et ton IconFlow Cockpit, en **créer** et les **mettre à jour**, comme si c'était toi.
 
 Deux portes, les mêmes possibilités :
 
 - **REST** (JSON) : `https://<ton-app>/api/v1` — pour une app, un script, un tableur, n'importe quel serveur.
-- **MCP** : `https://<ton-app>/api/mcp` — pour un cockpit piloté par Claude (outils `studio_*`).
+- **MCP** : `https://<ton-app>/api/mcp` — pour un cockpit piloté par Claude (outils `studio_*` et `cockpit_*`).
 
 > ⚠️ Ce jeton donne **les mêmes droits que toi**. Garde-le côté serveur de ton cockpit (variable d'environnement,
 > coffre de secrets), **jamais** dans une page web publique, une appli mobile, un dépôt Git ou un message.
@@ -278,6 +278,36 @@ création automatique coupée, client supprimé depuis dans Studio, ou Studio en
 enregistrée, et l'app dit quoi faire sur la fiche du prospect. Règles complètes :
 [docs/features/marketing.md](features/marketing.md#un-prospect-closé-devient-un-client-studio-sans-migration-décembre-2026).
 
+### IconFlow Cockpit
+
+La page `/cockpit` : l'agence, la santé et l'argent personnel, chaque chiffre avec son pourcentage, sa couleur et sa
+phrase ([docs/features/cockpit.md](features/cockpit.md)). Le cockpit lu et rempli est celui que voit le compte du jeton.
+
+| Adresse | Rôle |
+|---|---|
+| `GET /cockpit?fenetre=7\|30\|90` | la vue complète : scores, maillon faible et son levier, `chiffres[]` (`cle`, `valeur`, `pourcentage`, `couleur`, `dit`, `courbe`…), fortune, liens santé et business, état des sources |
+| `POST /cockpit-mesures` | `{ "mesures": [{ "cle", "valeur", "jour"?, "compte"? }] }`, 500 au plus |
+| `POST /cockpit-soldes` | `{ "soldes": [{ "compte", "montant" }], "jour"? }`, par nom de compte |
+| `POST /cockpit-mot-du-jour` | `{ "texte" }`, 1 200 caractères au plus, en haut du Cockpit aujourd'hui |
+
+- **Santé et argent personnel ne sortent que si tu l'as autorisé** dans Cockpit › Connexions (éteint au départ). Sinon ces
+  parties sont absentes, comme le score général, et `prive.message` dit où l'autoriser. Écrire reste possible ; la réponse
+  ne dit alors rien de ce qui est déjà noté, et un nom de compte inconnu est refusé sans citer les autres.
+- `cle` : `ig_vues`, `ig_abonnes`, `ig_visites`, `pub_depense` (€), `pub_clics`, `pub_leads`, `sommeil` (heures),
+  `recuperation` (%), `vfc` (ms), `fc_repos` (bpm), `activite` (minutes), `pas`, `energie` (1 à 5), `verse` (€).
+- `jour` : `AAAA-MM-JJ`, aujourd'hui (heure de Paris) par défaut, jamais à venir. Une nuit compte pour le jour du réveil.
+- `compte` : seulement pour Instagram et la publicité, obligatoire dès que plusieurs comptes sont suivis.
+- Renvoyer une mesure la remplace. Une valeur que tu as saisie toi-même n'est **jamais** remplacée. Une erreur dans une
+  liste : rien n'est écrit. Sans la migration 0031 : `503`.
+
+```bash
+curl -s -X POST "$ICONFLOW_URL/api/v1/cockpit-mesures" -H "Authorization: Bearer $COCKPIT_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"mesures":[{"cle":"ig_vues","valeur":12400,"compte":"@iconflow","jour":"2026-12-24"},{"cle":"recuperation","valeur":61}]}'
+```
+
+L'iPhone a sa propre porte, `POST /api/cockpit/sante`, avec sa propre clé, qui ne sait qu'écrire des mesures de santé.
+
 ## 5. Codes d'erreur
 
 | Statut | Code | Quand |
@@ -292,6 +322,7 @@ enregistrée, et l'app dit quoi faire sur la fiche du prospect. Règles complèt
 | 413 / 415 | `trop_volumineux` / `type_non_supporte` | corps de plus de 256 Ko, ou pas du JSON |
 | 429 | `trop_de_requetes` | plus de **120 requêtes par minute** pour ce jeton, par instance du serveur (en-tête `Retry-After: 60`) ; ou plus de 30 requêtes refusées (jeton absent, faux ou révoqué) par minute depuis la même adresse IP |
 | 500 | `erreur_interne` | erreur inattendue (base, réseau) : « Une erreur est survenue. Réessaie dans un instant. » Jamais de détail technique ni de texte de la base dans la réponse (il est dans le journal du serveur, sans le jeton) |
+| 503 | `indisponible` | IconFlow Cockpit seulement : la base n'est pas à jour (migration 0031) |
 
 ## 6. CORS (facultatif)
 
@@ -320,6 +351,13 @@ Le même jeton ouvre `/api/mcp`. En plus des outils de briefs existants (`lister
 | `studio_creer` | `{ ressource, donnees }` | `POST /api/v1/<ressource>` |
 | `studio_modifier` | `{ ressource, id, donnees }` | `PATCH /api/v1/<ressource>/<id>` |
 | `studio_action` | `{ ressource, id, action, donnees }` | `POST /api/v1/<ressource>/<id>/<action>` |
+| `cockpit_lire` | `{ fenetre }` | `GET /api/v1/cockpit` |
+| `cockpit_enregistrer` | `{ mesures: [{ cle, valeur, jour, compte }] }` | `POST /api/v1/cockpit-mesures` |
+| `cockpit_soldes` | `{ soldes: [{ compte, montant }], jour }` | `POST /api/v1/cockpit-soldes` |
+| `cockpit_mot_du_jour` | `{ texte }` | `POST /api/v1/cockpit-mot-du-jour` |
+
+Une demande à donner à Claude, chaque matin : « Lis mes vues et abonnés Instagram et ma dépense publicitaire d'hier, note-les
+dans le Cockpit par compte, puis lis le Cockpit et écris le mot du jour. N'invente aucun chiffre. »
 
 Les outils appellent exactement le même code que le REST : mêmes validations, mêmes réponses, mêmes erreurs (en
 français, sans détail technique, pour les outils `studio_*` comme pour les outils de briefs).
@@ -393,6 +431,6 @@ curl -s "$ICONFLOW_URL/api/mcp" -H "Authorization: Bearer $COCKPIT_TOKEN" -H "Co
   aussi comme un refus pour cette adresse. Ces compteurs sont en mémoire,
   **par instance du serveur** (sur un hébergement qui lance plusieurs instances, la limite vaut pour chacune), et
   bornés : un flot de faux jetons ne peut ni les remplir ni ralentir le serveur.
-- Le jeton n'apparaît jamais dans les journaux d'erreurs du serveur. Une erreur inattendue (base, réseau) répond 500
+- Le jeton (et la clé du lien santé) n'apparaît jamais dans les journaux d'erreurs du serveur. Une erreur inattendue (base, réseau) répond 500
   avec un message générique ; le détail ne va qu'au journal.
 - Vérification hors ligne : `pnpm dlx tsx scripts/cockpit-api-selfcheck.ts`.

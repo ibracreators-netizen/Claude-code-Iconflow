@@ -90,9 +90,9 @@ async function main() {
   p = await a.personal(all); ok("rien n'a bougé chez moi", p.accounts[0].name === "Livret A bis" && p.measures.find((m) => m.key === "sommeil" && m.day === today)?.value === 7.5 && p.balances.find((x) => x.account_id === id && x.day === today)?.amount === 6000);
 
   console.log("Second compte");
-  await op.openTo(a, { profile_id: B }); ok("proposé : rien ne change encore", (await byUser(B).owner()) === B && (await ownerFor(admin, B)) === B && (await byUser(B).links()).invited?.id === A);
+  await op.openTo(a, { profile_id: B }); ok("proposé : rien ne change encore", (await byUser(B).owner()) === B && (await ownerFor(admin, B)) === B && (await byUser(B).sharing()).from?.id === A);
   await refused("un membre limité n'est pas invitable", () => op.openTo(a, { profile_id: LIMITED }), /administrateur à accès complet/);
-  const b2 = byUser(B); await op.accept(b2); ok("accepté : même cockpit, par la session et par le jeton", (await b2.owner()) === A && (await byToken(B).owner()) === A && (await b2.accounts()).length === 2 && (await a.links()).opened[0]?.accepted === true && !(await a.links()).candidates.some((x) => x.id === B));
+  const b2 = byUser(B); await op.accept(b2); ok("accepté : même cockpit, par la session et par le jeton", (await b2.owner()) === A && (await byToken(B).owner()) === A && (await b2.accounts()).length === 2 && (await a.sharing()).opened[0]?.accepted === true && !(await a.sharing()).others.some((x) => x.id === B));
   await op.saveCheckin(b2, { day: addDays(today, -2), energie: 5 }, ctx); ok("ses saisies vont dans ce cockpit", (await a.personal(all)).measures.some((m) => m.key === "energie" && m.day === addDays(today, -2)));
   await op.cut(b2, { profile_id: A }); ok("coupé : chacun chez soi", (await byUser(B).owner()) === B && (await byToken(B).owner()) === B); await refused("couper deux fois", () => op.cut(byUser(B), { profile_id: A }), /n'existe plus/);
 

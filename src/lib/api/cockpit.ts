@@ -62,7 +62,7 @@ export async function cockpitView(port: CockpitPort | undefined, window?: Window
       jour: v.today, fenetre: { jours: Number(v.window), choix: Object.keys(WINDOWS).map(Number) },
       ...(open ? { score: scoreOut(v.score), phrase_du_jour: v.says } : {}),
       piliers: open ? { sante: scoreOut(v.pillars.sante), business: scoreOut(v.pillars.business), argent: scoreOut(v.pillars.argent) } : { business: scoreOut(v.pillars.business) },
-      maillon_faible: weak && { cle: weak.key, nom: weak.label, pourcentage: weak.pct, dit: weak.says, levier_par_mois: weak.lever && { signe_ht: weak.lever.signed, encaisse_ht: weak.lever.cash, ...(open ? { pour_toi: weak.lever.you } : {}), dit: weak.lever.says } },
+      maillon_faible: weak && { cle: weak.key, nom: weak.label, pourcentage: weak.pct, dit: weak.says, levier: weak.lever && { signe_ht: weak.lever.signed, encaisse_ht: weak.lever.cash, ...(open ? { pour_toi: weak.lever.you } : {}), dit: weak.lever.says } },
       chaine: v.chain, passages: v.passages.map((p) => ({ de: p.from, a: p.to, nombre: p.n, sur: p.of, taux: p.rate })), delais_jours: { signature: v.speed.sign, encaissement: v.speed.cash, dit: v.speed.says },
       chiffres: metrics.filter((m) => open || m.pillar === "business").map(metricOut),
       ...(open ? {

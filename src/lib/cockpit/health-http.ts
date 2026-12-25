@@ -5,7 +5,7 @@
  *
  * Sans dépendance serveur : la recherche de la clé et l'écriture sont données par la route (ou par la vérification hors ligne).
  */
-import { MAX_BODY, readCapped } from "@/lib/api/http";
+import { readCapped } from "@/lib/api/http";
 import { boundedLimiter, type Limiter } from "@/lib/api/rate-limit";
 import { addDays, dayOf } from "@/lib/finance/calc";
 import { KEY_PREFIX, hashKey, keyOf, readHealth, sameHash, type HealthRow } from "./health";

@@ -3,7 +3,8 @@
  * et chaque nom porte « (exemple) » ou « .exemple ». Tout est calculé à partir d'aujourd'hui, toujours de la même façon.
  *
  * L'histoire : les semaines où il dort bien, il tient plus de rendez-vous et signe plus (le lien santé et ventes est dans les
- * données, pas dans l'écran). Depuis un mois, les leads baissent alors que la pub coûte autant, et un client paie en retard.
+ * données, pas dans l'écran). Depuis un mois, les leads tombent de moitié alors que la pub coûte autant,
+ * et un client paie en retard.
  */
 import { buildLedger, addDays, addMonths, dayOf } from "@/lib/finance/calc";
 import { round2 } from "@/lib/data/money";
@@ -22,7 +23,7 @@ const WEEKS = 28;
 /** Sommeil moyen de chaque semaine, de la plus ancienne à celle en cours : de bonnes et de mauvaises semaines, sans ordre. */
 const SLEEP = [7.2, 6.1, 7.6, 7.4, 5.9, 6.3, 7.7, 6.0, 7.3, 7.5, 6.2, 5.8, 7.1, 7.8, 6.4, 7.4, 6.0, 7.6, 5.9, 7.2, 6.3, 7.5, 7.7, 6.1, 6.2, 7.3, 6.4, 6.8];
 /** Leads par semaine : une dizaine, puis une baisse nette sur les quatre dernières. */
-const LEADS = [9, 10, 11, 9, 10, 12, 10, 9, 11, 10, 12, 11, 10, 9, 11, 12, 10, 11, 12, 10, 11, 10, 12, 11, 7, 6, 7, 6];
+const LEADS = [9, 10, 11, 9, 10, 12, 10, 9, 11, 10, 12, 11, 10, 9, 11, 12, 10, 11, 12, 10, 11, 10, 12, 11, 5, 6, 5, 5];
 const good = (w: number) => SLEEP[w] >= 7;
 
 export interface CockpitSeed {
@@ -64,13 +65,18 @@ export function cockpitSeed(now = new Date()): CockpitSeed {
   /* ─── Finance : une facture par vente, des paiements, des dépenses ─── */
   const invoices: FinanceInvoice[] = [], payments: Payment[] = [], expenses: Expense[] = [], sales: Sale[] = [];
   signed.sort((a, b) => a.at.localeCompare(b.at)).forEach((s, i) => {
-    const day = s.at.slice(0, 10), number = `F-EXEMPLE-${String(i + 1).padStart(3, "0")}`, ttc = round2(s.amount * 1.2), late = i === signed.length - 6 || i === signed.length - 8, paidOn = addDays(day, late ? 999 : pick(4, 19));
+    const day = s.at.slice(0, 10), number = `F-EXEMPLE-${String(i + 1).padStart(3, "0")}`, ttc = round2(s.amount * 1.2), late = i === signed.length - 6, paidOn = addDays(day, late ? 999 : pick(4, 19));
     sales.push({ prospect_id: s.id, contact_name: s.name, company: s.name, email: null, amount_ht: s.amount, signed_at: s.at, closer_id: null, closer_name: null, setter_name: null, client_id: null, client_name: null, client_status: null });
     invoices.push({
       id: `ck-facture-${i}`, number, type: "facture", client_id: "ck-client", status: paidOn <= today ? "payee" : "envoyee", issue_date: day, due_date: addDays(day, 14), lines: [{ id: `ck-ligne-${i}`, label: "Creative Sprint (exemple)", qty: 1, unit_price: s.amount, vat_pct: 20 }],
       notes: null, paid_at: paidOn <= today ? at(paidOn, 9) : null, created_by: null, created_at: s.at, updated_at: s.at, prospect_id: s.id, origin_id: null, paid_from_payments: true,
     });
     if (paidOn <= today) payments.push({ id: `ck-paiement-${i}`, invoice_id: `ck-facture-${i}`, amount: ttc, paid_on: paidOn, method: "virement", reference: null, note: null, created_by: null, created_at: at(paidOn, 9) });
+  });
+  // Un forfait envoyé il y a quatre jours, pas encore dû : tout ce qu'on attend n'est pas en retard.
+  invoices.push({
+    id: "ck-facture-forfait", number: "F-EXEMPLE-FORFAIT", type: "facture", client_id: "ck-client", status: "envoyee", issue_date: D(-4), due_date: D(10), lines: [{ id: "ck-ligne-forfait", label: "Forfait mensuel (exemple)", qty: 1, unit_price: 1800, vat_pct: 20 }],
+    notes: null, paid_at: null, created_by: null, created_at: at(D(-4), 9), updated_at: at(D(-4), 9), prospect_id: null, origin_id: null, paid_from_payments: false,
   });
   const firstMonth = `${addMonths(today, -7).slice(0, 7)}-01`;
   const cost = (day: string, supplier: string, category: ExpenseCategory, ht: number, tva: number) => {
@@ -110,7 +116,7 @@ export function cockpitSeed(now = new Date()): CockpitSeed {
 
   return {
     marketing: { prospects, appointments, stages, insights }, finance: { ledger: buildLedger(invoices, payments, today), expenses, sales, prefs: DEFAULT_PREFS }, measures, accounts, balances,
-    settings: { targets: { encaisse: 12000, verse: 3500 }, prefs: { off: [], accounts_off: [], monthly_spend: 2200, claude_private: false } },
+    settings: { targets: { leads: 60, encaisse: 12000, verse: 3500 }, prefs: { off: [], accounts_off: [], monthly_spend: 2200, claude_private: false } },
     connections: [{ provider: "sante", account: null, expires_at: null, last_sync_at: past(at(today, 6, 30)) ? at(today, 6, 30) : now.toISOString(), last_error: null, created_at: opened }],
   };
 }

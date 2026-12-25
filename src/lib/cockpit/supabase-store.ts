@@ -10,7 +10,7 @@ import { allPages } from "@/lib/data/pages";
 import { StoreError } from "@/lib/data/store";
 import { refuse } from "./errors";
 import { isMeasure, readSettings } from "./schemas";
-import { autoWrite, lastOfEach, measureId, type CockpitLinks, type CockpitStore, type MeasureInput, type MeasureRef, type Written } from "./store";
+import { autoWrite, lastOfEach, measureId, type CockpitSharing, type CockpitStore, type MeasureInput, type MeasureRef, type Person, type Written } from "./store";
 import { ACCOUNT_KINDS, type Account, type AccountKind, type Balance, type CockpitPrefs, type CockpitSettings, type Connection, type DailyRead, type Measure, type MeasureKey, type MetricKey, type PersonalFacts, type Provider } from "./types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -165,16 +165,16 @@ export class SupabaseCockpit implements CockpitStore {
   }
 
   /* ─── Mon second compte ─── (toujours avec la session : les règles de la base disent qui peut quoi) */
-  async links(): Promise<CockpitLinks> {
+  async sharing(): Promise<CockpitSharing> {
     const [links, people] = await Promise.all([
       this.sb.from("cockpit_viewers").select("viewer_id,owner_id,accepted").or(`viewer_id.eq.${this.viewer},owner_id.eq.${this.viewer}`).then(done) as Promise<Row[] | null>,
       this.sb.from("profiles").select("id,display_name,email").eq("role", "agency").is("permissions", null).is("disabled_at", null).order("display_name").then(done) as Promise<Row[] | null>,
     ]);
-    const all = (people ?? []).map((p) => ({ id: p.id as string, name: (p.display_name as string | null)?.trim() || (p.email as string | null) || "Administrateur" }));
-    const person = (id: string) => all.find((p) => p.id === id) ?? { id, name: "Un autre compte" }, rows = links ?? [], asViewer = rows.find((l) => l.viewer_id === this.viewer), opened = rows.filter((l) => l.owner_id === this.viewer);
+    const all: Person[] = (people ?? []).map((p) => ({ id: p.id, name: p.display_name?.trim() || p.email || "Administrateur", email: p.email ?? null }));
+    const person = (id: string): Person => all.find((p) => p.id === id) ?? { id, name: "Un autre compte", email: null }, rows = links ?? [], from = rows.find((l) => l.viewer_id === this.viewer), opened = rows.filter((l) => l.owner_id === this.viewer);
     return {
-      viewing: asViewer?.accepted ? person(asViewer.owner_id) : null, invited: asViewer && !asViewer.accepted ? person(asViewer.owner_id) : null,
-      opened: opened.map((l) => ({ ...person(l.viewer_id), accepted: l.accepted === true })), candidates: all.filter((p) => p.id !== this.viewer && !opened.some((l) => l.viewer_id === p.id)),
+      others: all.filter((p) => p.id !== this.viewer && !opened.some((l) => l.viewer_id === p.id)), opened: opened.map((l) => ({ ...person(l.viewer_id), accepted: l.accepted === true })),
+      from: from ? { ...person(from.owner_id), accepted: from.accepted === true } : null,
     };
   }
   async openTo(profileId: string): Promise<void> {

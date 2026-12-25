@@ -1,13 +1,15 @@
 import "server-only";
 import { cache } from "react";
+import { addDays, dayOf } from "@/lib/finance/calc";
 import { getFinanceStoreFor } from "@/lib/finance/session";
 import { crmAction, facts } from "@/lib/marketing/crm-server";
-import { cockpitMessage } from "./errors";
+import { buildCockpit } from "./engine";
+import { OLD_BASE, cockpitMessage } from "./errors";
 import { demoAgency } from "./demo-store";
 import { financeFacts, gatherFacts, part, type FactSources } from "./load-core";
 import { requireCockpit } from "./session";
-import type { CockpitLinks } from "./store";
-import type { CockpitFacts, MarketingFacts, Part, WindowKey } from "./types";
+import type { CockpitSharing } from "./store";
+import type { CockpitFacts, CockpitSettings, CockpitView, Connection, MarketingFacts, Part, WindowKey } from "./types";
 
 async function marketing(): Promise<MarketingFacts> {
   const f = await facts(await crmAction("marketing_dashboard"));
@@ -27,8 +29,24 @@ export const loadCockpit = cache(async (window?: WindowKey): Promise<CockpitFact
   return gatherFacts(src, { window });
 });
 
-/** Page Connexions : le second compte administrateur, dans les deux sens. */
-export const loadCockpitLinks = cache(async (): Promise<Part<CockpitLinks>> => {
-  const { store } = await requireCockpit();
-  return part(() => store.links(), cockpitMessage);
+/** Ce que règlent les pages Mon argent, Objectifs et Connexions, et que la vue ne porte pas. */
+export interface CockpitSetup {
+  settings: CockpitSettings; connections: Connection[];
+  /** Comptes Instagram et publicitaires déjà vus dans les mesures, y compris ceux qu'on a choisi de ne pas compter. */
+  channels: string[];
+  sharing: CockpitSharing;
+}
+const setup = cache(async (): Promise<Part<CockpitSetup>> => {
+  const { store } = await requireCockpit(), today = dayOf(new Date());
+  return part(async () => {
+    const [settings, personal, sharing] = await Promise.all([store.settings(), store.personal({ since: addDays(today, -400), today }), store.sharing()]);
+    return { settings, connections: personal.connections, sharing, channels: [...new Set(personal.measures.map((m) => m.account).filter(Boolean))].sort((a, b) => a.localeCompare(b, "fr")) };
+  }, cockpitMessage);
 });
+
+/* ─── Les trois lectures de l'écran ─── */
+
+export async function cockpitView(window?: WindowKey): Promise<CockpitView> { return buildCockpit(await loadCockpit(window)); }
+export async function cockpitSetup(): Promise<Part<CockpitSetup>> { return setup(); }
+/** La migration 0031 manque : les chiffres d'agence restent affichés, un bandeau le dit. */
+export async function cockpitOutdated(): Promise<boolean> { const s = await setup(); return !s.ok && s.message === OLD_BASE; }

@@ -39,6 +39,10 @@ Les migrations 0014 à 0029 (avatars, Marketing, fin de contrat) s'appliquent en
 
 `supabase/migrations/0030_finance.sql`, après toutes les autres — paiements, dépenses, coordonnées de facturation, réglages, compte « Comptable », numérotation des factures à l'émission, stockage privé `finance` pour les justificatifs. Rejouable ; elle ne modifie et ne supprime aucune ligne existante, et les numéros déjà donnés ne changent pas. Sans elle, Studio, Marketing et l'espace client marchent comme avant ; Finance dit que la base n'est pas à jour. Aucune variable d'environnement à ajouter. Retour arrière : `supabase/rollbacks/0030_finance.down.sql` (exporter d'abord les paiements et les dépenses). Test : `supabase/tests/finance.sql`. Contrôle après coup, qui doit rendre 30 : `select value->>'version' from public.finance_settings where key = 'schema';`. Voir [docs/features/finance.md](features/finance.md).
 
+### IconFlow Cockpit
+
+`supabase/migrations/0031_cockpit.sql`, après 0030 — objectifs, mesures (santé, Instagram, versements), comptes personnels et soldes, lecture du jour, connexions. Rejouable ; aucune table existante n'est modifiée. Chaque administrateur à accès complet a son cockpit, et personne d'autre ne le lit. Sans elle, Studio, Marketing, Finance et l'espace client marchent comme avant ; le Cockpit garde les chiffres de l'agence et dit que la base n'est pas à jour. Aucune variable d'environnement à ajouter : le lien santé et l'API se servent de `SUPABASE_SERVICE_ROLE_KEY`, déjà en place. Retour arrière : `supabase/rollbacks/0031_cockpit.down.sql` (il efface les mesures et les soldes : exporte-les d'abord). Test : `supabase/tests/cockpit.sql`. Contrôle après coup, qui doit rendre 7 : `select count(*) from information_schema.tables where table_schema = 'public' and table_name like 'cockpit%';`. Voir [docs/features/cockpit.md](features/cockpit.md).
+
 Vérification rapide :
 
 ```sql
