@@ -23,7 +23,7 @@ interface SheetProps extends Common {
   /** Le paiement à modifier (`editable(receipt)`). Absent : on en ajoute un. */
   payment?: EditablePayment;
   /** Valeurs de départ d'un nouveau paiement (un virement en devise, déjà daté par la banque). */
-  preset?: { paid_on: string; reference: string | null; note?: string };
+  preset?: { paid_on: string; note: string };
 }
 
 /** Ce qu'on propose de saisir : le reste dû, sinon ce qui manque à une facture « payée sans détail », sinon le trop-perçu à rendre. */
@@ -55,7 +55,7 @@ function PaymentForm({ open, onOpenChange, invoice, invoices = [], payment, pres
   const target = invoice ?? invoices.find((i) => i.id === chosenId) ?? null, start = payment ? { refund: payment.amount < 0, amount: amountText(Math.abs(payment.amount)) } : proposed(target);
   const [refund, setRefund] = React.useState(start.refund), [amount, setAmount] = React.useState(start.amount);
   const [day, setDay] = React.useState(payment?.paid_on ?? preset?.paid_on ?? today), [method, setMethod] = React.useState<PaymentMethod | "">(payment ? payment.method ?? "" : "virement");
-  const [reference, setReference] = React.useState(payment?.reference ?? preset?.reference?.slice(0, 120) ?? ""), [note, setNote] = React.useState(payment?.note ?? preset?.note ?? "");
+  const [reference, setReference] = React.useState(payment?.reference ?? ""), [note, setNote] = React.useState(payment?.note ?? preset?.note ?? "");
 
   const typed = readAmount(amount), signed = typed === null ? null : refund ? -Math.abs(typed) : typed;
   // Averti pendant la saisie d'un nouveau paiement. Pour une correction, seul le serveur connaît la facture sans ce paiement.

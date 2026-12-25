@@ -32,7 +32,12 @@ begin
   if p <> q or public.finance_bank_match(m1, f1, 1200, q, true) <> q then raise exception 'FAIL la même demande ne rend pas le même paiement'; end if;
   reset role;
   if (select status from public.invoices where id = f1) <> 'payee' or (select count(*) from public.finance_payments where invoice_id = f1) <> 1 then raise exception 'FAIL la facture n''est pas payée une seule fois'; end if;
-  raise notice 'PASS le serveur rattache un virement : la facture est payée, une seule fois';
+  -- Le libellé reste sur le virement : un membre de Studio limité à la facturation lit les paiements, pas la banque.
+  if (select reference from public.finance_payments where id = q) is not null then raise exception 'FAIL le libellé du virement est recopié dans le paiement'; end if;
+  perform pg_temp.be('d0000000-0000-4000-8000-000000000005');
+  if (select count(*) from public.finance_payments where id = q) <> 1 or (select row_to_json(x)::text from public.finance_payments x where id = q) like '%9002%' then raise exception 'FAIL le membre limité à la facturation lit ce que le payeur a écrit'; end if;
+  reset role;
+  raise notice 'PASS le serveur rattache un virement : la facture est payée, une seule fois, et le libellé ne sort pas de la banque';
 
   -- Une personne de Finance rattache le reste, jamais plus que le virement.
   perform pg_temp.be(compta);
@@ -69,6 +74,14 @@ begin
   if not pg_temp.fails(format('select public.finance_bank_match(%L, %L, 1200, %L)', m1, f2, q), 'payment_mismatch') then raise exception 'FAIL relié à la mauvaise facture'; end if;
   perform public.finance_bank_match(m1, f1, 1200, q);
   if (select count(*) from public.finance_payments where invoice_id = f1) <> 1 then raise exception 'FAIL paiement compté deux fois'; end if;
+  -- Défaire ce lien garde le paiement saisi à la main ; un paiement né d'un virement ne se sépare pas.
+  if not pg_temp.fails(format('select public.finance_bank_unlink(%L)', p), 'payment_from_bank') then raise exception 'FAIL un paiement né d''un virement se sépare de lui'; end if;
+  perform public.finance_bank_unlink(q); perform public.finance_bank_unlink(q);
+  if (select count(*) from public.finance_payments where id = q) <> 1 or exists (select 1 from public.finance_bank_matches where payment_id = q) then raise exception 'FAIL défaire le lien efface le paiement saisi à la main'; end if;
+  perform public.finance_bank_match(m1, f1, 1200, q);
+  -- « Saisi en euros » : seulement pour une autre devise.
+  if not pg_temp.fails(format('select public.finance_bank_decide(%L, ''saisi'')', m4), 'finance_bank_movements_typed') then raise exception 'FAIL un virement en euros noté « saisi en euros »'; end if;
+  perform public.finance_bank_decide(m3, 'saisi'); perform public.finance_bank_decide(m3, null);
   perform public.finance_bank_decide(m4, 'moi');
   if not pg_temp.fails(format('select public.finance_bank_match(%L, %L, 10, gen_random_uuid())', m4, f2), 'movement_not_income') then raise exception 'FAIL « pas un revenu » paie une facture'; end if;
   perform public.finance_bank_decide(m4, null);
@@ -90,7 +103,8 @@ begin
     perform pg_temp.be(who);
     select (select count(*) from public.finance_bank_movements) + (select count(*) from public.finance_bank_balances) + (select count(*) from public.finance_bank_matches) + (select count(*) from public.finance_bank_state) into n;
     if n <> 0 then raise exception 'FAIL % lit la banque', who; end if;
-    if not pg_temp.fails(format('select public.finance_bank_match(%L, %L, 1, gen_random_uuid())', m4, f2), 'forbidden_module') or not pg_temp.fails(format('select public.finance_bank_decide(%L, ''moi'')', m4), 'forbidden_module') then raise exception 'FAIL % agit sur la banque', who; end if;
+    if not pg_temp.fails(format('select public.finance_bank_match(%L, %L, 1, gen_random_uuid())', m4, f2), 'forbidden_module') or not pg_temp.fails(format('select public.finance_bank_decide(%L, ''moi'')', m4), 'forbidden_module')
+      or not pg_temp.fails(format('select public.finance_bank_unlink(%L)', q), 'forbidden_module') then raise exception 'FAIL % agit sur la banque', who; end if;
     reset role;
   end loop;
   execute 'set local role anon';

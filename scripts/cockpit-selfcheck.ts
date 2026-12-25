@@ -62,7 +62,7 @@ function facts(k: Kit = {}): CockpitFacts {
   };
 }
 /** Le compte relié : ses soldes (jour, montant), et ce qui change dans son résumé. */
-const linked = (balances: [string, number][], over: Partial<BankFacts["summary"]> = {}): BankFacts => ({ label: "Airwallex", balances: balances.map(([day, amount]) => ({ day, amount })), summary: { provider: "airwallex", label: "Airwallex", balance: balances.length ? { day: balances.at(-1)![0], amount: balances.at(-1)![1] } : null, others: [], waiting: { count: 0, amount: 0, oldest: null }, taken: 0, readAt: balances.length ? "2026-12-24T07:12:00Z" : null, error: null, ...over } });
+const linked = (balances: [string, number][], over: Partial<BankFacts["summary"]> = {}): BankFacts => ({ label: "Airwallex", balances: balances.map(([day, amount]) => ({ day, amount })), summary: { provider: "airwallex", label: "Airwallex", balance: balances.length ? { day: balances.at(-1)![0], amount: balances.at(-1)![1] } : null, others: [], waiting: { count: 0, amount: 0, oldest: null }, own: { count: 0, amount: 0 }, foreign: 0, taken: 0, changed: 0, unread: 0, readAt: balances.length ? "2026-12-24T07:12:00Z" : null, error: null, ...over } });
 const times = <T,>(c: number, make: (i: number) => T): T[] => Array.from({ length: c }, (_, i) => make(i));
 
 /** Ce que toute vue doit respecter, quelle que soit la situation. */
@@ -450,7 +450,7 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
       targets: { leads: int(0, 40), signe: int(0, 9000), taux_rdv: int(0, 90), epargne: int(0, 900), sommeil: int(4, 9), liberte: int(0, 12) }, prefs: { monthly_spend: pick([null, 0, 1800]), off: some(3, () => pick(METRIC_KEYS)), accounts_off: some(1, () => "@b") }, down: some(1, () => pick(["marketing", "finance", "personal"] as const)),
     }, bare = build(`tirage ${r}`, kit);
     // Le même, avec une banque : seule la trésorerie change de valeur, seuls elle et l'encaissé changent de phrase.
-    const c = r % 4, bank = linked(times(c * 3, (i) => [D(-7 * (c * 3 - i)), 700 * i - 900 * c] as [string, number]), { waiting: { count: c, amount: 1234.56 * c, oldest: c ? D(-9) : null }, taken: r % 7 ? 0 : 1, error: r % 5 ? null : "Airwallex ne répond pas." }), tied = build(`tirage ${r}, relié`, { ...kit, accounts: r % 3 ? kit.accounts : kit.accounts!.map((a) => (a.kind === "pro" ? { ...a, name: `Airwallex ${a.name}` } : a)), bank });
+    const c = r % 4, bank = linked(times(c * 3, (i) => [D(-7 * (c * 3 - i)), 700 * i - 900 * c] as [string, number]), { waiting: { count: c, amount: 1234.56 * c, oldest: c ? D(-9) : null }, taken: r % 7 ? 0 : 1, own: { count: r % 3, amount: 321.4 * (r % 3) }, foreign: r % 11 ? 0 : 2, error: r % 5 ? null : "Airwallex ne répond pas." }), tied = build(`tirage ${r}, relié`, { ...kit, accounts: r % 3 ? kit.accounts : kit.accounts!.map((a) => (a.kind === "pro" ? { ...a, name: `Airwallex ${a.name}` } : a)), bank });
     const same = (v: CockpitView, k: MetricKey) => { const m = v.metrics[k]; return [m.value, m.before, m.usual, m.pct, m.history, k === "encaisse" ? "" : m.says]; };
     eq(`tirage ${r}, relié : rien d'autre ne bouge`, METRIC_KEYS.filter((k) => k !== "treso" && JSON.stringify(same(bare, k)) !== JSON.stringify(same(tied, k))), []);
   }
@@ -646,6 +646,12 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   reads("aucune facture dans Finance, deux virements", build("deux virements, aucune facture", { bank: money(2, 3400) }).metrics.encaisse.says, "3 400 € sont arrivés en deux virements, sans facture. Crée-les dans Finance, rattache-les, et ça comptera.");
   eq("accords à 0, 1, 2 virements, et à 1 €", [money(0, 0), money(1, 1200), money(2, 3400), money(1, 1)].map((bank) => plain(buildCockpit(facts({ bank })).bank?.says)), ["Aucun virement n'attend sa facture.", "1 200 € reçus attendent leur facture.", "3 400 € reçus en deux virements attendent leurs factures.", "1 € reçu attend sa facture."]);
   eq("repris par la banque : un, deux", [1, 2].map((taken) => plain(buildCockpit(facts({ bank: linked([[D(-1), 5000]], { taken }) })).bank?.says)), ["La banque a repris un virement qui payait une facture. Le paiement est à retirer.", "La banque a repris deux virements qui payaient des factures. Les paiements sont à retirer."]);
+
+  // L'argent que l'agence se verse n'est jamais réclamé comme une facture ; les autres devises et les montants baissés se disent.
+  const mine = build("premier jour, 5 000 € de l'agence à elle-même", { bank: linked([[D(-1), 5000]], { own: { count: 1, amount: 5000 } }) });
+  reads("de toi à toi : aucune facture à créer", mine.metrics.encaisse.says, "Aucune facture dans Finance pour l'instant. La première allumera ce chiffre."); reads("de toi à toi : à ranger", mine.bank?.says, "On dirait que 5 000 € viennent de toi. Range-les dans Finance, d'un toucher.");
+  eq("autre devise, montant baissé", [{ foreign: 1 }, { foreign: 2 }, { changed: 1 }, { changed: 2 }, { own: { count: 1, amount: 1 } }].map((over) => plain(buildCockpit(facts({ bank: linked([[D(-1), 5000]], over) })).bank?.says)), ["Un virement dans une autre devise est à saisir en euros.", "Deux virements dans une autre devise sont à saisir en euros.", "La banque a baissé le montant d'un virement. Son paiement est à refaire.", "La banque a baissé le montant de deux virements. Leurs paiements sont à refaire.", "On dirait que 1 € vient de toi. Range-le dans Finance, d'un toucher."]);
+  eq("un virement illisible se dit dans les sources", [1, 2].map((unread) => plain(bankSource(linked([[D(-1), 1]], { unread }), today).detail).split(". ").at(-1)), ["Un virement n'a pas pu être lu : regarde dans Airwallex.", "Deux virements n'ont pas pu être lus : regarde dans Airwallex."]);
 
   // Une panne du relevé se voit sur la ligne Finance, sans rien éteindre.
   const refused = build("clé refusée", { ...income, bank: linked([[D(-3), 5000]], { error: "Airwallex refuse la clé", readAt: "2026-12-21T17:05:00Z" }) });

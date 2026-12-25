@@ -3,8 +3,8 @@ import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { StoreError } from "@/lib/data/store";
 import { canRead } from "@/lib/finance/access";
-import { bankSummary, suggest } from "@/lib/finance/bank";
-import { bankConfigured } from "@/lib/finance/bank-server";
+import { bankSummary, looksOwn, suggest } from "@/lib/finance/bank";
+import { bankConfigured, bankKeyless } from "@/lib/finance/bank-server";
 import type { Bank, BankSummary, Movement, Suggestion } from "@/lib/finance/bank-types";
 import { buildLedger, dayOf, type Ledger } from "@/lib/finance/calc";
 import { FINANCE_ERRORS, financeError } from "@/lib/finance/errors";
@@ -18,6 +18,8 @@ export interface BankView {
   bank: Bank | null; summary: BankSummary | null;
   /** Les deux variables sont posées chez l'hébergeur. */
   configured: boolean; shown: boolean;
+  /** Il manque la clé service du serveur : aucun relevé ne viendra. */
+  keyless: boolean;
 }
 
 /** Ce qu'une page peut demander. `pieces` : factures, devis, avoirs et paiements, déjà calculés (buildLedger). */
@@ -62,15 +64,22 @@ const READ: { [K in keyof FinanceParts]: (store: FinanceStore) => Promise<Part<F
   bank: cache((s: FinanceStore) => read(true, async () => {
     const bank = await s.bank();
     const configured = s.session.demo || bankConfigured(); // la démo montre une banque reliée
-    return { bank, configured, summary: bank && bankSummary(bank, parisToday()), shown: !!bank && (configured || bank.movements.length > 0 || bank.balances.length > 0) };
+    return { bank, configured, keyless: !s.session.demo && bankKeyless(), summary: bank && bankSummary(bank, parisToday()), shown: !!bank && (configured || bank.movements.length > 0 || bank.balances.length > 0) };
   })),
 };
 
+type Who = { settings: Part<FinanceSettings>; members: Part<{ id: string; display_name: string }[]> };
+/** Les noms qui désignent l'agence : l'émetteur des factures et son équipe. */
+const ownersOf = ({ settings, members }: Who): string[] => [settings.ok ? settings.data.issuer.legal_name : "", ...(members.ok ? members.data.map((m) => m.display_name) : [])].filter((n) => n.trim());
+/** Les virements que l'agence s'est faits à elle-même, d'après ces noms. Sans les factures, seulement ceux qu'elle a tirés elle-même. */
+export function ownTransfers(pieces: Part<Ledger>, who: Who): (m: Movement) => boolean {
+  if (!pieces.ok) return (m) => m.own === true;
+  const input = { ledger: pieces.data, owners: ownersOf(who) }; return (m) => looksOwn(m, input);
+}
 /** Ce que l'application propose pour chaque virement. */
-export function proposer(bank: Bank, ledger: Ledger, who: { settings: Part<FinanceSettings>; members: Part<{ id: string; display_name: string }[]>; clients: Part<FinanceClient[]>; billing: Part<ClientBilling[]> }): (m: Movement) => Suggestion {
+export function proposer(bank: Bank, ledger: Ledger, who: Who & { clients: Part<FinanceClient[]>; billing: Part<ClientBilling[]> }): (m: Movement) => Suggestion {
   const names = new Map(who.clients.ok ? who.clients.data.map((c) => [c.id, c.name]) : []), legal = new Map(who.billing.ok ? who.billing.data.map((b) => [b.client_id, b.legal_name]) : []);
-  const owners = [who.settings.ok ? who.settings.data.issuer.legal_name : "", ...(who.members.ok ? who.members.data.map((m) => m.display_name) : [])].filter((n) => n.trim());
-  const input = { bank, ledger, today: ledger.today, owners, clientName: (id: string) => names.get(id) ?? null, legalName: (id: string) => legal.get(id) ?? null };
+  const input = { bank, ledger, today: ledger.today, owners: ownersOf(who), clients: [...names.keys()], clientName: (id: string) => names.get(id) ?? null, legalName: (id: string) => legal.get(id) ?? null };
   return (m) => suggest(m, input);
 }
 

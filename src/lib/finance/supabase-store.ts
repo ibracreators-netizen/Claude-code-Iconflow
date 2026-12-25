@@ -9,7 +9,7 @@ import { allPages } from "@/lib/data/pages";
 import type { Invoice, InvoiceLine } from "@/lib/data/types";
 import { assertAdmin, assertFinance, assertRead, assertWrite, canRead } from "./access";
 import { toMovement } from "./bank";
-import type { Bank, BankBalance, BankState, MovementMatch, NotIncome } from "./bank-types";
+import type { Bank, BankBalance, BankState, MovementMatch, Filed } from "./bank-types";
 import { cleanReceiptName, isReceiptPath, RECEIPT_BUCKET, RECEIPT_REFUSED, RECEIPT_TYPES, receiptExt, receiptPath, receiptProblem, sniffReceipt } from "./receipts";
 import { refuse } from "./errors";
 import type { FinanceStore, InvoiceGuard, MatchInput } from "./store";
@@ -27,7 +27,7 @@ const fail = (error: { message: string; code?: string }): StoreError => new Stor
 const one = ({ data, error }: Reply): Row | null => { if (error) throw error.code === "23505" ? new StoreError("already_exists", "23505") : fail(error); return data ?? null; };
 /** Table ou fonction absente : la migration n'est pas passée. */
 const isMissing = (e: { code?: string }): boolean => ["42P01", "PGRST205", "42883", "PGRST202"].includes(e.code ?? "");
-const MOVEMENT = "id,provider,external_id,status,amount,currency,received_on,payer,reference,own,reason,decided_at,hands_off,created_at";
+const MOVEMENT = "id,provider,external_id,status,amount,currency,received_on,arrived_on,payer,reference,own,reason,decided_at,hands_off,created_at";
 /** Les montants (numeric) arrivent en nombre ou en texte selon la version de PostgREST. */
 const num = (v: unknown): number => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const numOrNull = (v: unknown): number | null => (v === null || v === undefined ? null : num(v));
@@ -214,23 +214,28 @@ export class SupabaseFinance implements FinanceStore {
   async bank(): Promise<Bank | null> {
     if (!canRead(this.me, "banque")) return null;
     // Cette première lecture dit si 0032 est là : sans elle, Finance marche comme avant, sans erreur dans les journaux.
-    const { data, error } = await this.sb.from("finance_bank_state").select("provider,last_sync_at,last_try_at,last_error,read_from").eq("provider", "airwallex").maybeSingle();
+    const { data, error } = await this.sb.from("finance_bank_state").select("provider,last_sync_at,last_try_at,last_error,read_from,unread").eq("provider", "airwallex").maybeSingle();
     if (error) { if (isMissing(error)) return null; throw fail(error); }
     const [balances, movements, matches] = await Promise.all([
       this.rows(() => this.sb.from("finance_bank_balances").select("provider,currency,day,amount,read_at").order("day", { ascending: false }).order("currency").order("provider"), (r): BankBalance => ({ ...r, amount: num(r.amount) })),
       this.rows(() => this.sb.from("finance_bank_movements").select(MOVEMENT).order("received_on", { ascending: false }).order("created_at", { ascending: false }).order("id"), (r) => r),
-      this.rows(() => this.sb.from("finance_bank_matches").select("payment_id,movement_id,auto,finance_payments(invoice_id,amount)").order("created_at").order("payment_id"), (r) => r),
+      this.rows(() => this.sb.from("finance_bank_matches").select("payment_id,movement_id,auto,linked,finance_payments(invoice_id,amount)").order("created_at").order("payment_id"), (r) => r),
     ]);
     const by = new Map<string, MovementMatch[]>();
-    for (const x of matches) if (x.finance_payments) by.set(x.movement_id, [...(by.get(x.movement_id) ?? []), { payment_id: x.payment_id, invoice_id: x.finance_payments.invoice_id, amount: num(x.finance_payments.amount), auto: x.auto === true }]);
-    return { state: (data as BankState | null) ?? null, balances, movements: movements.map((r) => toMovement({ ...r, amount: num(r.amount) }, by.get(r.id) ?? [])) };
+    for (const x of matches) if (x.finance_payments) by.set(x.movement_id, [...(by.get(x.movement_id) ?? []), { payment_id: x.payment_id, invoice_id: x.finance_payments.invoice_id, amount: num(x.finance_payments.amount), auto: x.auto === true, linked: x.linked === true }]);
+    return { state: data ? { ...(data as Omit<BankState, "unread">), unread: Object.keys(data.unread ?? {}).length } : null, balances, movements: movements.map((r) => toMovement({ ...r, amount: num(r.amount) }, by.get(r.id) ?? [])) };
   }
   async matchMovement(m: MatchInput): Promise<void> {
     assertWrite(this.me, "paiements");
     const { error } = await this.sb.rpc("finance_bank_match", { p_movement: m.movement_id, p_invoice: m.invoice_id, p_amount: m.amount, p_payment: m.payment_id, p_auto: m.auto === true, p_seen_paid: m.seen_paid ?? null });
     if (error) throw isMissing(error) ? new StoreError("bank_not_ready") : fail(error);
   }
-  async decideMovement(id: string, reason: NotIncome | null): Promise<void> {
+  async unlinkMovement(paymentId: string): Promise<void> {
+    assertWrite(this.me, "paiements");
+    const { error } = await this.sb.rpc("finance_bank_unlink", { p_payment: paymentId });
+    if (error) throw isMissing(error) ? new StoreError("bank_not_ready") : fail(error);
+  }
+  async decideMovement(id: string, reason: Filed | null): Promise<void> {
     assertWrite(this.me, "paiements");
     const { error } = await this.sb.rpc("finance_bank_decide", { p_movement: id, p_reason: reason });
     if (error) throw isMissing(error) ? new StoreError("bank_not_ready") : fail(error);

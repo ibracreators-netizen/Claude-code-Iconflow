@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowDownToLine, Building2, ChevronRight, CircleCheck, FilePenLine, HandCoins, Handshake, PencilLine, Receipt, RefreshCw, Repeat, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
+import { ArrowDownToLine, ArrowLeftRight, Building2, ChevronRight, CircleCheck, FilePenLine, HandCoins, Handshake, PencilLine, Receipt, RefreshCw, Repeat, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { canAccess, type ModuleKey } from "@/lib/permissions";
 import type { Profile } from "@/lib/data/types";
@@ -7,20 +7,23 @@ import { draftsToIssue, monthLabel, recurringDue, retainersToInvoice, salesToInv
 import { displayNumber } from "@/lib/finance/rules";
 import { ISSUER_REQUIRED, type Expense, type FinanceClient, type FinanceSettings, type Sale } from "@/lib/finance/types";
 import { euros, plural } from "../_lib/format";
-import type { BankView } from "../_lib/load";
 import { together, type Part } from "../_lib/part";
-import { sumLeft, transferGroups } from "../_lib/transfers";
+import { sumLeft, type TransferGroups } from "../_lib/transfers";
 
 interface Task { key: string; icon: LucideIcon; title: string; detail: string; href: string; module: ModuleKey; late?: boolean }
-export interface TodoParts { today: string; pieces: Part<Ledger>; sales: Part<Sale[]>; expenses: Part<Expense[]>; clients: Part<FinanceClient[]>; settings: Part<FinanceSettings>; bank: Part<BankView> }
+export interface TodoParts { today: string; pieces: Part<Ledger>; sales: Part<Sale[]>; expenses: Part<Expense[]>; clients: Part<FinanceClient[]>; settings: Part<FinanceSettings>; /** Les virements rangés par ce qu'ils demandent ; null sans banque reliée. */ transfers: TransferGroups | null; /** Virements que l'application n'a pas su lire. */ unread: number }
 
 /** Ce qui attend quelqu'un, le plus pressé d'abord. Seulement ce que le compte peut ouvrir ; une partie illisible n'invente rien (la page le dit). */
-export function tasks({ today, pieces, sales, expenses, clients, settings, bank }: TodoParts, me: Pick<Profile, "role" | "permissions">): Task[] {
+export function tasks({ today, pieces, sales, expenses, clients, settings, transfers: g, unread }: TodoParts, me: Pick<Profile, "role" | "permissions">): Task[] {
   const out: Task[] = [], month = today.slice(0, 7), one = (list: { invoice: { id: string } }[], href: string) => (list.length === 1 ? `/finance/factures/${list[0].invoice.id}` : href);
-  if (bank.ok && bank.data.shown && bank.data.bank) {
-    const g = transferGroups(bank.data.bank), to = { href: "/finance/encaissements?vue=virements", module: "finance_encaissements" as const };
-    if (g.taken.length) out.push({ key: "taken", icon: Undo2, late: true, title: plural(g.taken.length, "virement repris par la banque", "virements repris par la banque"), detail: "Un paiement à retirer", ...to });
+  if (g) {
+    const to = { href: "/finance/encaissements?vue=virements", module: "finance_encaissements" as const };
+    const back = g.taken.filter((m) => m.status === "annule").length, less = g.taken.length - back;
+    if (back) out.push({ key: "taken", icon: Undo2, late: true, title: plural(back, "virement repris par la banque", "virements repris par la banque"), detail: back > 1 ? "Leurs paiements sont à retirer" : "Un paiement à retirer", ...to });
+    if (less) out.push({ key: "changed", icon: Undo2, late: true, title: plural(less, "virement au montant baissé par la banque", "virements au montant baissé par la banque"), detail: less > 1 ? "Leurs paiements sont à refaire" : "Son paiement est à refaire", ...to });
     if (g.open.length) out.push({ key: "transfers", icon: ArrowDownToLine, title: plural(g.open.length, "virement à rattacher", "virements à rattacher"), detail: `${euros(sumLeft(g.open))} reçus, sans facture encore`, ...to });
+    if (g.own.length) out.push({ key: "own", icon: ArrowLeftRight, title: plural(g.own.length, "virement de toi à toi", "virements de toi à toi"), detail: `${euros(sumLeft(g.own))} à ranger`, ...to });
+    if (unread) out.push({ key: "unread", icon: TriangleAlert, title: plural(unread, "virement illisible", "virements illisibles"), detail: "À regarder dans Airwallex", ...to });
     if (g.foreign.length) out.push({ key: "foreign", icon: ArrowDownToLine, title: plural(g.foreign.length, "virement dans une autre devise", "virements dans une autre devise"), detail: "À saisir en euros", ...to });
   }
   if (pieces.ok) {

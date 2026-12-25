@@ -17,9 +17,10 @@ import { YearChart } from "./_accueil/chart";
 import { Categories } from "./_accueil/categories";
 import { tasks, TodoList } from "./_accueil/todo";
 import { euros, plural } from "./_lib/format";
-import { loadFinance } from "./_lib/load";
+import { loadFinance, ownTransfers } from "./_lib/load";
 import { periodTitle, readPeriod, sinceName, type Params } from "./_lib/params";
 import { figure, mapPart, problem, together } from "./_lib/part";
+import { transferGroups } from "./_lib/transfers";
 
 // Titre complet : le modèle « … · IconFlow Finance » du cadre ne vaut que pour les pages en dessous.
 export const metadata: Metadata = { title: { absolute: "Tableau de bord · IconFlow Finance" } };
@@ -27,7 +28,7 @@ export const metadata: Metadata = { title: { absolute: "Tableau de bord · IconF
 /** Accueil de Finance : l'argent de la période, ce qui attend quelqu'un, douze mois en un coup d'œil. */
 export default async function FinanceHome({ searchParams }: { searchParams: Promise<Params> }) {
   const store = await requireFinance("finance_accueil"), me = store.session.profile, can = (m: ModuleKey) => canAccess(me, m);
-  const parts = await loadFinance(store, { pieces: true, sales: true, expenses: true, clients: true, settings: true, bank: true }), { today, pieces, expenses, settings, bank } = parts;
+  const parts = await loadFinance(store, { pieces: true, sales: true, expenses: true, clients: true, settings: true, members: true, bank: true }), { today, pieces, expenses, settings, members, bank } = parts;
   refreshBankAfterResponse(); // cette page montre le solde : il se relit derrière, sans la faire attendre
   const p = readPeriod(await searchParams, today), before = shiftPeriod(p, -1), than = sinceName(before), to = (m: ModuleKey, href: string) => (can(m) ? href : undefined);
 
@@ -37,13 +38,14 @@ export default async function FinanceHome({ searchParams }: { searchParams: Prom
   // Une période en cours s'arrête à ce mois-ci : des mois à venir, vides, écraseraient la courbe.
   const last = p.to.slice(0, 7) < today.slice(0, 7) ? p.to.slice(0, 7) : p.from > today ? p.from.slice(0, 7) : today.slice(0, 7);
   const months = mapPart(all, ([l, list, s]) => monthlySeries(l, list, s.prefs, last, 12).map((m) => ({ key: m.key, label: fmt.date(`${m.key}-15`, { month: "short", year: "numeric" }), collected: m.collected, spent: m.spent, result: m.result })));
-  const todo = tasks(parts, me);
+  const view = bank.ok && bank.data.shown ? bank.data : null, transfers = view?.bank ? transferGroups(view.bank, ownTransfers(pieces, { settings, members })) : null;
+  const todo = tasks({ ...parts, transfers, unread: view?.bank?.state?.unread ?? 0 }, me);
 
   return (
     <>
       <PageHeader title="Tableau de bord" className="mk-keep-title" />
       <div className="space-y-4 lg:space-y-5">
-        {bank.ok && bank.data.shown ? <BankStrip view={bank.data} href={to("finance_encaissements", "/finance/encaissements?vue=virements") ?? null} /> : null}
+        {view ? <BankStrip view={view} open={transfers?.open.length ?? 0} href={to("finance_encaissements", "/finance/encaissements?vue=virements") ?? null} /> : null}
         <PeriodNav period={p} today={today} />
         <ReadErrors parts={[pieces, parts.sales, expenses, parts.clients, settings]} />
         <StatGrid>

@@ -10,7 +10,7 @@ import { Sources } from "@/components/cockpit/sources";
 import { CARD } from "@/components/marketing/kit";
 import type { Connection } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
-import { bankConfigured } from "@/lib/finance/bank-server";
+import { bankConfigured, bankGap } from "@/lib/finance/bank-server";
 import { appUrl } from "@/lib/cockpit/address";
 import { requireCockpit } from "@/lib/cockpit/session";
 import { cockpitSetup, cockpitView } from "@/lib/cockpit/load";
@@ -42,7 +42,7 @@ function HealthState({ link }: { link: Connection | null }) {
 /** Connexions : ce qui remplit le cockpit tout seul, ce qui se note à la main, et ce qui arrive. */
 export default async function ConnexionsPage() {
   await requireCockpit();
-  const [view, setup] = await Promise.all([cockpitView("30"), cockpitSetup()]);
+  const [view, setup, gap] = await Promise.all([cockpitView("30"), cockpitSetup(), bankGap()]);
   if (!setup.ok) return <><h1 className="sr-only">Connexions</h1><ReadError message={setup.message} /></>;
   const { settings, connections, channels, sharing } = setup.data, sante = connections.find((c) => c.provider === "sante") ?? null, share = sharing.others.length || sharing.opened.length || sharing.from;
   return (
@@ -57,7 +57,7 @@ export default async function ConnexionsPage() {
           <Block icon={PenLine} title="Noter un chiffre à la main"><HandMeasure today={view.today} channels={channels} /></Block>
         </div>
         <div className="space-y-4">
-          <Block id="airwallex" icon={Landmark} title="Airwallex"><BankLink bank={view.bank ?? null} keys={bankConfigured()} /></Block>
+          <Block id="airwallex" icon={Landmark} title="Airwallex"><BankLink bank={view.bank ?? null} keys={bankConfigured()} stuck={gap !== null} /></Block>
           <Block id="claude" icon={Bot} title="Claude, pour Instagram et la pub">
             <p>Claude lit tes comptes Instagram et publicitaires, puis écrit les chiffres ici. Dis-lui par exemple&nbsp;:</p>
             <CopyBox label="la phrase" text="Mets à jour mes chiffres Instagram et publicité dans mon cockpit, puis écris ma lecture du jour." />

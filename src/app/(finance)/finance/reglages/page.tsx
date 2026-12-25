@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/ui/misc";
 import { canRead } from "@/lib/finance/access";
+import { bankGap } from "@/lib/finance/bank-server";
 import { definitiveNumber, lastNumber } from "@/lib/finance/rules";
 import { requireFinance } from "@/lib/finance/session";
 import { hasFullAccess } from "@/lib/permissions";
@@ -28,7 +29,7 @@ export default async function SettingsPage() {
     <>
       <PageHeader title="Réglages" />
       {problem(pieces) ? <ReadError className="mb-4" title="Numérotation : lecture impossible" message={problem(pieces)!} /> : null}
-      <SettingsView settings={settings.data} series={series} year={year} today={today} bank={hasFullAccess(store.session.profile) ? <BankSection part={bank} /> : undefined} />
+      <SettingsView settings={settings.data} series={series} year={year} today={today} bank={hasFullAccess(store.session.profile) ? <BankSection part={bank} gap={store.session.demo ? null : await bankGap()} /> : undefined} />
     </>
   );
 }

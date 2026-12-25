@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Banknote, FileCheck2, FileMinus2, FileText, Handshake, Landmark, Send, type LucideIcon } from "lucide-react";
 import { Panel } from "@/components/marketing/kit";
 import { pieceLinks, pieceName, pieceState } from "@/lib/data/invoices";
+import { isShort } from "@/lib/finance/bank";
 import type { Movement } from "@/lib/finance/bank-types";
 import type { InvoiceView, Ledger } from "@/lib/finance/calc";
 import { PAYMENT_METHODS, saleName, type Sale } from "@/lib/finance/types";
@@ -11,7 +12,7 @@ import { PaymentButton, RemovePaymentButton } from "../../_components/payment-sh
 import { StatePill } from "../../_components/state-pill";
 import { dateFr, euros } from "../../_lib/format";
 import { editable, payable } from "../../_lib/payable";
-import { UndoMatchButton } from "../../encaissements/_components/transfer-actions";
+import { TakenButton, UndoMatchButton } from "../../encaissements/_components/transfer-actions";
 
 const ROW = "flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left sm:px-5";
 function Body({ icon: Icon, title, sub, amount, note }: { icon: LucideIcon; title: string; sub?: string; amount?: string; note?: React.ReactNode }) {
@@ -38,11 +39,11 @@ export function History({ view: v, ledger, sale, saleHref, client, today, pay, t
   for (const r of v.receipts) {
     const from = transfers.get(r.id);
     if (from) {
-      const taken = from.status === "annule", auto = from.matches.some((x) => x.payment_id === r.id && x.auto);
+      const taken = from.status === "annule", match = from.matches.find((x) => x.payment_id === r.id)!;
       rows.push({ day: r.paid_on, rank: 3, key: r.id, node: (
         <div className="flex items-center pr-2 sm:pr-3">
-          <div className={cn(ROW, "min-w-0 flex-1 pr-2")}><Body icon={Landmark} title={taken ? "Virement repris par la banque" : "Virement Airwallex"} sub={[dateFr(r.paid_on), taken ? "à défaire" : auto ? "rattaché tout seul" : null].filter(Boolean).join(" · ")} amount={euros(r.amount)} /></div>
-          {pay ? <UndoMatchButton payments={[r.id]} what={i.number} className="shrink-0 px-2.5 max-lg:border-0 lg:px-2.5" /> : null}
+          <div className={cn(ROW, "min-w-0 flex-1 pr-2")}><Body icon={Landmark} title={taken ? "Virement repris par la banque" : "Virement Airwallex"} sub={[dateFr(r.paid_on), taken ? "à retirer" : isShort(from) ? `la banque n'a reçu que ${euros(from.amount)}` : match.auto ? "rattaché tout seul" : null].filter(Boolean).join(" · ")} amount={euros(r.amount)} /></div>
+          {!pay ? null : taken ? <TakenButton payments={[r.id]} what={`${i.number} est`} small /> : <UndoMatchButton matches={[match]} what={i.number} className="shrink-0 px-2.5 max-lg:border-0 lg:px-2.5" />}
         </div>
       ) });
       continue;

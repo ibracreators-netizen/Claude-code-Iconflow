@@ -60,7 +60,8 @@ Relié dans Finance › Réglages › Banque, il se lit tout seul. Sans lui, rie
 - **La trésorerie** : le solde relié du jour (le dernier lu) plus les comptes « Compte de l'agence » saisis à la main. Un compte saisi dont le nom dit Airwallex (« Airwalex », « Air Wallex »…) est le même argent : il n'est plus compté dès le premier relevé, et Mon argent le dit. Avant ce premier relevé, c'est lui qui sert ; sans lui, le passé reste « — » et **rien n'est comparé** à une période qui n'était pas relevée.
 - **Pas de dépense notée dans Finance** : le nombre de mois reste inconnu, le solde se voit.
 - **De l'argent reçu sans facture n'est pas du chiffre d'affaires.** Il ne s'ajoute ni à l'encaissé, ni à la marge, ni à la note. L'étape « Encaisser » le signale et mène à Finance › Encaissements.
-- **Une ligne dans « Encaisser »** seulement si elle apprend quelque chose : un virement attend sa facture, la banque en a repris un, le relevé date d'avant-hier ou plus, ou la trésorerie ne se calcule pas encore.
+- **L'argent que l'agence se verse à elle-même** (reconnu à l'émetteur, à l'équipe, ou tiré d'un autre compte à elle) n'est jamais réclamé comme une facture : il est « à ranger ».
+- **Une ligne dans « Encaisser »** seulement si elle apprend quelque chose : un virement attend un geste (facture, montant en euros, rangement), la banque en a repris un ou baissé son montant, le relevé date d'avant-hier ou plus, ou la trésorerie ne se calcule pas encore.
 - **Mon argent** : en tête des comptes de l'agence, avec l'heure du relevé. Il ne se modifie pas. Une autre devise s'affiche à côté, jamais convertie.
 - **Une panne du relevé** se lit dans la ligne « Finance » des sources et dans Connexions. Le dernier solde connu reste. Si la base de la banque ne se lit pas du tout, la trésorerie reste « — » : jamais un total à moitié.
 - À l'ouverture du Cockpit, la banque se relit en arrière-plan si son relevé a plus de dix minutes.

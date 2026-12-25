@@ -18,7 +18,7 @@ import { ReadError, ReadErrors } from "../_components/read-error";
 import { StatCard, StatGrid } from "../_components/stat";
 import { StatePill } from "../_components/state-pill";
 import { dateFr, euros, NONE, plural } from "../_lib/format";
-import { loadFinance, proposer } from "../_lib/load";
+import { loadFinance, ownTransfers, proposer } from "../_lib/load";
 import { choice, inPeriod, matches, param, posed, readPeriod, readShown, sinceName, type Params } from "../_lib/params";
 import { figure, mapPart } from "../_lib/part";
 import { awaiting, editable, payable } from "../_lib/payable";
@@ -38,14 +38,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   const store = await requireFinance("finance_encaissements"), params = await searchParams, me = store.session.profile, pay = canWrite(me, "paiements"), bill = canWrite(me, "factures");
   const { today, pieces, clients, settings, billing, members, bank } = await loadFinance(store, { pieces: true, clients: true, settings: true, billing: true, members: true, bank: true });
   // La banque ne se montre que si elle est reliée ; sans elle, la page et ses onglets restent ceux d'avant.
-  const view = bank.ok && bank.data.shown ? bank.data : null, groups = view?.bank ? transferGroups(view.bank) : null, waiting = groups ? gestures(groups) : 0, banked = !!view || (!bank.ok && bankConfigured());
+  const view = bank.ok && bank.data.shown ? bank.data : null, groups = view?.bank ? transferGroups(view.bank, ownTransfers(pieces, { settings, members })) : null, waiting = groups ? gestures(groups) : 0, banked = !!view || (!bank.ok && bankConfigured());
   refreshBankAfterResponse();
   if (waiting && !["vue", "p", "q", "moyen"].some((k) => param(params, k))) redirect("/finance/encaissements?vue=virements"); // quelque chose attend : on ouvre là
   const vue = choice(params, "vue", ["virements", "attente", "verifier"] as const) ?? "recus", q = param(params, "q");
   const people = new Map(clients.ok ? clients.data.map((c) => [c.id, c]) : []), nameOf = (v: InvoiceView) => people.get(v.invoice.client_id)?.name ?? NONE;
   const found = (v: InvoiceView) => matches(q, v.invoice.number, nameOf(v), euros(v.ttc), euros(v.due)), href = (v: InvoiceView) => (canAccess(me, "finance_factures") ? `/finance/factures/${v.invoice.id}` : null);
   // Un paiement venu d'un virement se défait, il ne se corrige pas : son montant est celui de la banque.
-  const fromBank = new Set(view?.bank?.movements.flatMap((m) => m.matches.map((x) => x.payment_id))), methodName = (r: Receipt) => (fromBank.has(r.id) ? "Virement Airwallex" : receiptMethod(r));
+  // Le libellé du virement se lit sur lui, avec le droit de lire la banque : le paiement ne le recopie pas.
+  const fromBank = new Map(view?.bank?.movements.flatMap((m) => m.matches.map((x) => [x.payment_id, { m, match: x }] as const))), refOf = (r: Receipt) => r.reference ?? fromBank.get(r.id)?.m.reference ?? null, methodName = (r: Receipt) => (fromBank.has(r.id) ? "Virement Airwallex" : receiptMethod(r));
   const views = pieces.ok ? pieces.data.views : [], open = awaiting(views).map((v) => payable(v, nameOf(v)));
   const vague = views.filter((v) => v.undetailed > 0).sort((a, b) => (b.lastPaidOn ?? "").localeCompare(a.lastPaidOn ?? "")), over = views.filter((v) => v.refund > 0), now = mapPart(pieces, outstanding);
 
@@ -130,7 +131,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
   }
 
   const p = readPeriod(params, today), before = shiftPeriod(p, -1), moyen = choice(params, "moyen", METHODS), ledger = pieces.ok ? pieces.data : null, of = (r: Receipt) => ledger!.byId.get(r.invoice_id)!;
-  const listed = (ledger?.receipts ?? []).filter((r) => inPeriod(r.paid_on, p) && matches(q, of(r).invoice.number, nameOf(of(r)), euros(r.amount), r.reference, r.note)), key = (r: Receipt) => (r.implicit ? "sans_detail" : r.method ?? "autre");
+  const listed = (ledger?.receipts ?? []).filter((r) => inPeriod(r.paid_on, p) && matches(q, of(r).invoice.number, nameOf(of(r)), euros(r.amount), refOf(r), r.note)), key = (r: Receipt) => (r.implicit ? "sans_detail" : r.method ?? "autre");
   const rows = listed.filter((r) => !moyen || key(r) === moyen), sum = ledger ? collected({ ...ledger, receipts: rows }, p) : null;
   const change = (read: (c: ReturnType<typeof collected>) => number) => (ledger ? { before: read(collected(ledger, before)), than: sinceName(before), good: "up" as const } : undefined);
   return (
@@ -148,11 +149,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
       <DataList label="Paiements reçus" rows={rows} rowKey={(r) => r.id} href={(r) => href(of(r))} error={pieces.ok ? null : pieces.message} shown={readShown(params)}
         columns={[
           { key: "date", head: "Date", cell: (r) => dateFr(r.paid_on), className: "whitespace-nowrap" }, { key: "client", head: "Client", cell: (r) => nameOf(of(r)) }, { key: "facture", head: "Facture", cell: (r) => of(r).invoice.number, className: "whitespace-nowrap" },
-          { key: "etat", head: "État", wide: true, cell: (r) => <StatePill state={pieceState(of(r), ledger!)} /> }, { key: "moyen", head: "Moyen", cell: (r) => <>{methodName(r)}{r.reference ? <span className="block text-[13px] text-mk-sub [overflow-wrap:anywhere]">{r.reference}</span> : null}</> },
+          { key: "etat", head: "État", wide: true, cell: (r) => <StatePill state={pieceState(of(r), ledger!)} /> }, { key: "moyen", head: "Moyen", cell: (r) => <>{methodName(r)}{refOf(r) ? <span className="block text-[13px] text-mk-sub [overflow-wrap:anywhere]">{refOf(r)}</span> : null}</> },
           { key: "ht", head: "HT", align: "right", cell: (r) => euros(r.ht) }, { key: "tva", head: "TVA", align: "right", wide: true, cell: (r) => euros(r.tva) }, { key: "ttc", head: "Reçu TTC", align: "right", cell: (r) => <b className="font-semibold text-mk-strong">{euros(r.amount)}</b> },
         ]}
-        phone={(r) => ({ title: nameOf(of(r)), sub: <>{dateFr(r.paid_on)} · {of(r).invoice.number}<br />{[r.amount < 0 ? "Remboursement" : null, methodName(r), r.reference].filter(Boolean).join(" · ")}</>, value: euros(r.amount) })}
-        action={pay ? (r) => { const e = editable(r), v = of(r); return e && fromBank.has(r.id) ? <UndoMatchButton payments={[r.id]} what={v.invoice.number} /> : e ? <><PaymentButton invoice={payable(v, nameOf(v))} payment={e} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Modifier</PaymentButton><RemovePaymentButton payment={e} variant="ghost" className="text-mk-logout max-lg:border max-lg:border-mk-input" /></> : <PaymentButton invoice={payable(v, nameOf(v))} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Préciser</PaymentButton>; } : undefined}
+        phone={(r) => ({ title: nameOf(of(r)), sub: <>{dateFr(r.paid_on)} · {of(r).invoice.number}<br />{[r.amount < 0 ? "Remboursement" : null, methodName(r), refOf(r)].filter(Boolean).join(" · ")}</>, value: euros(r.amount) })}
+        action={pay ? (r) => { const e = editable(r), v = of(r), from = fromBank.get(r.id); return e && from ? <UndoMatchButton matches={[from.match]} what={v.invoice.number} /> : e ? <><PaymentButton invoice={payable(v, nameOf(v))} payment={e} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Modifier</PaymentButton><RemovePaymentButton payment={e} variant="ghost" className="text-mk-logout max-lg:border max-lg:border-mk-input" /></> : <PaymentButton invoice={payable(v, nameOf(v))} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Préciser</PaymentButton>; } : undefined}
         total={sum && rows.length ? { label: plural(sum.count, "paiement"), cells: { ht: euros(sum.ht), tva: euros(sum.tva), ttc: euros(sum.ttc) } } : undefined}
         filters={posed(params, ["q", "moyen"])} empty={{ icon: Banknote, title: "Aucun paiement sur cette période", description: "Change de période, ou enregistre un paiement sur une facture émise.", action: pay && open.length ? <PaymentButton variant="primary" invoices={open} today={today} /> : undefined }} />
       {pay && open.length ? <PayFab invoices={open} today={today} /> : null}

@@ -13,7 +13,7 @@ import { frenchVat } from "./identifiers";
 import { DEFAULT_PREFS, EMPTY_ISSUER, type ClientBilling, type Expense, type FinancePrefs, type Issuer, type Payment, type Sale } from "./types";
 
 /** La banque de la démo, rangée comme en base : virements, et quel virement explique quel paiement. */
-export interface DemoBank { state: BankState; balances: BankBalance[]; movements: Omit<Movement, "matches" | "left">[]; matches: { payment_id: string; movement_id: string; auto: boolean }[] }
+export interface DemoBank { state: BankState; balances: BankBalance[]; movements: Omit<Movement, "matches" | "left">[]; matches: { payment_id: string; movement_id: string; auto: boolean; linked: boolean }[] }
 export interface FinanceSeed {
   sales: Sale[]; invoices: (Omit<Invoice, "created_at" | "updated_at" | "created_by" | "notes" | "paid_at"> & Partial<Pick<Invoice, "notes" | "paid_at">>)[]; payments: Omit<Payment, "created_by" | "created_at">[];
   expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: { path: string; bytes: Uint8Array }[]; bank: DemoBank;
@@ -113,7 +113,7 @@ function bankSeed(today: string): DemoBank {
     if (cameIn(day, "USD")) balances.push({ provider, currency: "USD", day, amount: cameIn(day, "USD"), read_at });
   }
   const read = new Date(now - 4 * 60_000).toISOString();
-  return { state: { provider, last_sync_at: read, last_try_at: read, last_error: null, read_from: D(-365) }, balances, movements, matches: [{ payment_id: "fp-2", movement_id: "fv-10", auto: true }, { payment_id: "fp-1", movement_id: "fv-11", auto: false }, { payment_id: "fp-6", movement_id: "fv-9", auto: false }] };
+  return { state: { provider, last_sync_at: read, last_try_at: read, last_error: null, read_from: D(-365), unread: 0 }, balances, movements, matches: [{ payment_id: "fp-2", movement_id: "fv-10", auto: true, linked: false }, { payment_id: "fp-1", movement_id: "fv-11", auto: false, linked: false }, { payment_id: "fp-6", movement_id: "fv-9", auto: false, linked: false }] };
 }
 
 /** Un vrai PDF d'une page (il s'ouvre), fabriqué ici pour ne pas ranger de fichier d'essai dans le dépôt. */

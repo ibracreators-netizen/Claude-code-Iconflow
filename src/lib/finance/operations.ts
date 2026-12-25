@@ -19,7 +19,7 @@ import type { Invoice, InvoiceLine } from "@/lib/data/types";
 import { hasFullAccess } from "@/lib/permissions";
 import { fmt } from "@/lib/utils";
 import { canRead } from "./access";
-import { certain, isUntouched, SAME_MONEY_DAYS } from "./bank";
+import { certain, daysApart, isUntouched, SAME_MONEY_DAYS, typedPayments } from "./bank";
 import type { Bank, Movement } from "./bank-types";
 import { addDays, buildLedger, daysBetween, instalments, invoiceView, isIssued, monthInvoices, monthLabel, overRefunded, paymentCheck, recurringDue, retainerDay, retainerLineId, retainersToInvoice, saleView, type InvoiceState, type InvoiceView } from "./calc";
 import { refuse } from "./errors";
@@ -354,6 +354,15 @@ function twinPayment(view: InvoiceView, amount: number, day: string): string | n
   const twin = view.receipts.find((r) => !r.implicit && cents(r.amount) === cents(amount) && r.paid_on === day);
   return twin ? `Un ${amount < 0 ? "remboursement" : "paiement"} de ${eur(Math.abs(amount))} du ${fmt.dateLong(`${day}T12:00:00Z`)} est déjà saisi sur cette facture${twin.reference ? ` (référence ${twin.reference})` : ""}. C'en est un autre ?` : null;
 }
+/**
+ * Le même argent est déjà là, venu de la banque à quelques jours près : une personne note rarement le jour exact du virement. Un
+ * paiement le même jour a déjà sa question (twinPayment). La banque ne se lit que si un paiement lui ressemble.
+ */
+async function twinTransfer(store: FinanceStore, view: InvoiceView, amount: number, day: string): Promise<string | null> {
+  const like = new Map(view.receipts.filter((r) => !r.implicit && cents(r.amount) === cents(amount) && r.paid_on !== day).map((r) => [r.id, r])); if (amount <= 0 || !like.size) return null;
+  const twin = (await store.bank())?.movements.filter((m) => daysApart(day, m) <= SAME_MONEY_DAYS).flatMap((m) => m.matches.flatMap((x) => like.get(x.payment_id) ?? []))[0];
+  return twin ? `Un virement de ${eur(amount)} du ${fmt.dateLong(`${twin.paid_on}T12:00:00Z`)} paie déjà cette facture. Ce paiement est-il un autre versement ?` : null;
+}
 /** Enregistre un paiement reçu (positif) ou un remboursement (négatif). Au-delà du reste dû, ou déjà saisi : seulement confirmé. */
 export async function addPayment(store: FinanceStore, v: In<typeof S.paymentSchema>, ctx: Ctx): Promise<Confirmable<{ payment_id: string; invoice: PaidState }>> {
   const same = (p: Payment) => { if (p.invoice_id !== v.invoice_id || cents(p.amount) !== cents(v.amount) || p.paid_on !== v.paid_on) throw refuse(REUSED); };
@@ -363,14 +372,14 @@ export async function addPayment(store: FinanceStore, v: In<typeof S.paymentSche
   if (i.type !== "facture" || !isIssued(i)) throw new StoreError("payment_needs_issued_invoice");
   if (v.paid_on > ctx.today) throw refuse(FUTURE);
   const { error, confirm } = paymentCheck(view, v.amount); if (error) throw refuse(error);
-  const ask = [twinPayment(view, v.amount, v.paid_on), confirm].filter((x) => x !== null);
+  const ask = [twinPayment(view, v.amount, v.paid_on), await twinTransfer(store, view, v.amount, v.paid_on), confirm].filter((x) => x !== null);
   if (ask.length && !v.confirm) return { done: false, confirm: ask };
   const { row, existing } = await once(() => store.addPayment({ id: v.id, invoice_id: v.invoice_id, amount: v.amount, paid_on: v.paid_on, method: v.method, reference: v.reference ?? null, note: v.note ?? null }), () => store.payment(v.id));
   if (existing) same(row);
   // Deux personnes saisissent le même virement au même instant : chacune a vu la facture encore due. On relit après avoir
   // écrit ; si l'autre paiement a pris la place, celui-ci est retiré. Au pire les deux le sont, jamais l'argent compté deux fois.
   const rest = v.confirm || existing ? null : await paidView(store, v.invoice_id, ctx.today, row.id);
-  if (rest && (paymentCheck(rest, v.amount).confirm || twinPayment(rest, v.amount, v.paid_on))) {
+  if (rest && (paymentCheck(rest, v.amount).confirm || twinPayment(rest, v.amount, v.paid_on) || await twinTransfer(store, rest, v.amount, v.paid_on))) {
     await store.deletePayment(row.id).catch((e) => { if (!isCode(e, "payment_not_found")) throw e; });
     throw refuse("Un autre paiement vient d'être saisi sur cette facture, au même moment : celui-ci n'a pas été enregistré. Vérifie la liste avant de recommencer.");
   }
@@ -430,9 +439,8 @@ export async function matchTransfer(store: FinanceStore, v: In<typeof S.matchTra
   if (i.type !== "facture" || !isIssued(i)) throw new StoreError("payment_needs_issued_invoice");
   if (m.received_on > ctx.today) throw refuse(FUTURE);
   const check = paymentCheck(view, v.amount); if (check.error) throw refuse(check.error);
-  // Le même argent déjà saisi à la main, à quelques jours près : le relier évite de le compter deux fois. Un paiement qui vient d'un autre virement n'est pas un doublon.
-  const linked = new Set(bank.movements.flatMap((x) => x.matches.map((y) => y.payment_id)));
-  const twin = view.receipts.find((r) => !r.implicit && !linked.has(r.id) && cents(r.amount) === cents(v.amount) && Math.abs(daysBetween(r.paid_on, m.received_on)) <= SAME_MONEY_DAYS);
+  // Le même argent déjà saisi à la main sur cette facture : le relier évite de le compter deux fois, quelle que soit la date notée. Un paiement qui vient d'un autre virement n'est pas un doublon.
+  const [twin] = typedPayments(bank, view.receipts, v.amount);
   const ask = [twin ? `Un paiement de ${eur(twin.amount)} du ${fmt.dateLong(`${twin.paid_on}T12:00:00Z`)} est déjà saisi à la main sur cette facture. Ce virement est-il un autre paiement ?` : null, check.confirm].filter((x) => x !== null);
   if (ask.length && !v.confirm) return { done: false, confirm: ask };
   await store.matchMovement({ movement_id: m.id, invoice_id: i.id, amount: v.amount, payment_id: v.id, seen_paid: entered(view) });
@@ -448,9 +456,18 @@ export async function linkTransfer(store: FinanceStore, v: In<typeof S.linkTrans
   return { payment_id: p.id };
 }
 
-/** « Ce n'est pas un revenu », avec sa raison ; `reason` null pour revenir dessus. */
+/** « Défaire » un rattachement. Un paiement né du virement est retiré ; un paiement que quelqu'un avait saisi avant reste, seul le lien part. Déjà défait : rien à faire. */
+export async function undoMatch(store: FinanceStore, v: In<typeof S.undoMatchSchema>, ctx: Ctx): Promise<{ kept: boolean }> {
+  const bank = await store.bank(); if (!bank) throw new StoreError("bank_not_ready");
+  const match = bank.movements.flatMap((m) => m.matches).find((x) => x.payment_id === v.payment_id); if (!match) return { kept: false };
+  if (match.linked) await store.unlinkMovement(v.payment_id); else await removePayment(store, { id: v.payment_id }, ctx);
+  return { kept: match.linked };
+}
+
+/** « Ce n'est pas un revenu », avec sa raison, ou « saisi en euros » pour une autre devise ; `reason` null pour revenir dessus. */
 export async function setNotIncome(store: FinanceStore, v: In<typeof S.notIncomeSchema>): Promise<{ movement_id: string }> {
   const { m } = await movementOf(store, v.movement_id);
+  if (v.reason === "saisi" && m.currency === "EUR") throw refuse("Ce virement est déjà en euros : rattache-le à sa facture.");
   if (m.reason !== v.reason) await store.decideMovement(m.id, v.reason);
   return { movement_id: m.id };
 }

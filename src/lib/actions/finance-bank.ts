@@ -1,12 +1,12 @@
 "use server";
 /**
  * Les gestes de la banque dans Finance. Mêmes règles que les autres actions de Finance (actions/finance.ts) : droit, saisie, opération,
- * puis pages rafraîchies ; { ok: false, error } porte un message prêt à montrer. « Défaire » un rattachement, c'est retirer son paiement
- * (removePayment) : le virement redevient à rattacher.
+ * puis pages rafraîchies ; { ok: false, error } porte un message prêt à montrer. « Défaire » un rattachement retire son paiement, sauf
+ * s'il avait été saisi à la main avant ; dans les deux cas le virement redevient à rattacher.
  */
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
-import type { NotIncome } from "@/lib/finance/bank-types";
+import type { Filed } from "@/lib/finance/bank-types";
 import { syncBank, type BankSync } from "@/lib/finance/bank-server";
 import { dayOf } from "@/lib/finance/calc";
 import { financeError, refuse } from "@/lib/finance/errors";
@@ -32,8 +32,10 @@ async function act<T extends z.ZodType, R>(schema: T, input: unknown, operation:
 export async function matchTransfer(input: { id: string; movement_id: string; invoice_id: string; amount: number | string; confirm?: boolean }): Promise<ActionResult<op.Confirmable<op.PaidState>>> { return act(S.matchTransferSchema, input, op.matchTransfer); }
 /** Relie un virement à un paiement déjà saisi à la main. */
 export async function linkTransfer(input: { movement_id: string; payment_id: string }): Promise<ActionResult<{ payment_id: string }>> { return act(S.linkTransferSchema, input, op.linkTransfer); }
-/** « Ce n'est pas un revenu » ; `reason` null pour revenir dessus. */
-export async function setNotIncome(input: { movement_id: string; reason: NotIncome | null }): Promise<ActionResult<{ movement_id: string }>> { return act(S.notIncomeSchema, input, op.setNotIncome); }
+/** Défait un rattachement. `kept` : le paiement, saisi à la main avant le virement, reste. */
+export async function undoMatch(input: { payment_id: string }): Promise<ActionResult<{ kept: boolean }>> { return act(S.undoMatchSchema, input, op.undoMatch); }
+/** « Ce n'est pas un revenu », ou « saisi en euros » pour une autre devise ; `reason` null pour revenir dessus. */
+export async function setNotIncome(input: { movement_id: string; reason: Filed | null }): Promise<ActionResult<{ movement_id: string }>> { return act(S.notIncomeSchema, input, op.setNotIncome); }
 /** Relit la banque maintenant. Une lecture ratée rend { ok: false, error } ; `message` : à montrer quand tout va bien (lecture déjà en cours, démonstration). */
 export async function refreshBank(): Promise<ActionResult<BankSync>> {
   return run(async () => {

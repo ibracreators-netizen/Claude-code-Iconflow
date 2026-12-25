@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ExternalLink, Lock, TriangleAlert } from "lucide-react";
 import { Notice, Panel, Pill } from "@/components/marketing/kit";
+import type { BankGap } from "@/lib/finance/bank-server";
 import { BANK_MIGRATION } from "@/lib/finance/bank-types";
 import { dateFr, euros } from "../../_lib/format";
 import type { BankView } from "../../_lib/load";
@@ -15,14 +16,14 @@ const B = ({ children }: { children: React.ReactNode }) => <b className="font-se
 const Path = ({ steps }: { steps: string[] }) => <span translate="no"><B>{steps.join(" › ")}</B></span>;
 
 /** Réglages › Banque : où en est la liaison avec Airwallex, ou comment la faire. Pour l'administrateur seulement (la page le vérifie). */
-export function BankSection({ part }: { part: Part<BankView> }) {
-  const view = part.ok ? part.data : null, on = !!view?.configured, state = view?.bank?.state ?? null, error = view?.summary?.error ?? state?.last_error ?? null, ready = on && !!view?.bank, read = view?.bank ? state?.last_sync_at ?? null : null;
-  const pill = !view ? null : !on ? <Pill>{view.shown ? "Coupé" : "À relier"}</Pill> : !ready || error ? <Pill tone="warn" className="text-mk-warn-strong">À corriger</Pill> : read ? <Pill tone="success" className="text-accent-2">Relié</Pill> : <Pill tone="warn" className="text-mk-warn-strong">Premier relevé à venir</Pill>;
+export function BankSection({ part, gap }: { part: Part<BankView>; /** Ce qui manque au serveur pour se servir des clés. */ gap: BankGap | null }) {
+  const view = part.ok ? part.data : null, on = !!view?.configured, state = view?.bank?.state ?? null, error = view?.summary?.error ?? state?.last_error ?? null, ready = on && !!view?.bank && !gap, read = view?.bank ? state?.last_sync_at ?? null : null;
+  const pill = !view ? null : !on ? <Pill>{view.shown ? "Coupé" : "À relier"}</Pill> : !ready || error ? <Pill tone="warn" className="text-mk-warn-strong">À corriger</Pill> : read ? <Pill tone="success" className="text-accent-2">Relié</Pill> : <Pill>Premier relevé à venir</Pill>;
   return (
     <div id="banque" className="scroll-mt-20">
       <Panel flush title={<>Banque{pill}</>} description={on ? "Tes virements reçus sur Airwallex arrivent tout seuls dans Encaissements." : "Relie Airwallex : tes virements reçus arrivent tout seuls, et tes factures passent à « Payée »."} action={ready ? <RefreshBankButton>{read ? "Actualiser" : "Lire maintenant"}</RefreshBankButton> : undefined}>
         {!part.ok ? <div className="p-4 sm:p-5"><ReadError message={part.message} /></div> : null}
-        {on && !ready && part.ok ? <div className="p-4 sm:p-5"><Notice tone="warn" icon={TriangleAlert} title="Tes clés sont en place" className="text-mk-warn-strong">Il manque une mise à jour de la base : <span className="font-semibold [overflow-wrap:anywhere]">{BANK_MIGRATION}</span>.</Notice></div> : null}
+        {on && !ready && part.ok ? <div className="p-4 sm:p-5"><Notice tone="warn" icon={TriangleAlert} title="Tes clés sont en place" className="text-mk-warn-strong">{gap === "service" ? <>Il manque la clé service du site : ajoute <span className="font-semibold [overflow-wrap:anywhere]">SUPABASE_SERVICE_ROLE_KEY</span> chez ton hébergeur, puis redéploie. Sans elle, rien ne peut être lu.</> : <>Il manque une mise à jour de la base : <span className="font-semibold [overflow-wrap:anywhere]">{BANK_MIGRATION}</span>.</>}</Notice></div> : null}
         {ready && error ? <div className="px-4 pt-4 sm:px-5 sm:pt-5"><Notice tone="warn" icon={TriangleAlert} title="Le dernier relevé n'est pas passé" className="text-mk-warn-strong">{error}</Notice></div> : null}
         {view?.bank && (read || !ready) && view.shown ? <Facts view={view} /> : null}
         {ready && !read && !error ? <p className="px-4 py-4 text-[15px] leading-relaxed text-mk-text sm:px-5">Tes clés sont en place. Le premier relevé arrive d&apos;ici quelques minutes.</p> : null}

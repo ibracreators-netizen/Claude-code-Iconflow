@@ -72,20 +72,28 @@ Quand un client paie par virement, l'argent arrive dans Finance tout seul. L'app
 et tout de suite avec « Actualiser ».
 
 - **C'est certain** : la facture passe à « Payée » sans rien faire. Il faut trois choses à la fois : le libellé cite le numéro d'une
-  seule facture, cette facture est encore à payer, et le montant est exactement ce qui reste dû.
+  seule facture, cette facture est encore à payer, et le montant est exactement ce qui reste dû. Jamais si ce montant est déjà saisi à
+  la main sur cette facture, même il y a longtemps : Finance demande si c'est le même argent.
 - **Sinon**, Finance propose la facture la plus vraisemblable, et une personne confirme. Un paiement du même montant déjà saisi à la
-  main, à dix jours près, est relié au virement : il ne compte pas deux fois.
-- **Défaire** retire le paiement : la facture se rouvre, le virement redevient à rattacher, et la règle automatique n'y touche plus.
+  main, à dix jours près, est relié au virement : il ne compte pas deux fois. Dans l'autre sens aussi, Finance pose la question.
+- **Le virement dit autre chose** (il cite une facture déjà payée, un numéro inconnu, ou le client n'a rien à payer) : pas de réponse
+  toute faite, une question. Finance ne conseille de créer une facture que s'il n'en existe aucune de ce montant.
+- **Payé deux fois** : le virement va sur la facture citée, et le trop-perçu s'affiche « à rembourser ».
+- **Défaire** : le virement redevient à rattacher, et la règle automatique n'y touche plus. Le paiement né du virement est retiré, la
+  facture se rouvre ; un paiement que quelqu'un avait saisi à la main avant reste.
 - **« Ce n'est pas un revenu »** : virement de toi à toi, remboursement, prêt. Il sort de la liste, et on peut revenir dessus.
 - **Repris par la banque** après avoir payé une facture : Finance le signale. C'est à une personne de retirer le paiement.
+  Pareil si la banque baisse le montant après coup, ou reprend un virement en devise.
 - **Une autre devise que l'euro** n'est jamais convertie : saisis le paiement en euros à la main, sur sa facture.
+- **Un virement illisible** est laissé de côté, et signalé pendant un mois : regarde-le dans Airwallex, puis saisis son paiement à la main.
 
 L'argent reçu sans facture n'est pas du chiffre d'affaires : l'encaissé, la TVA et les exports ne comptent que les paiements rattachés.
 Le montant d'un paiement venu d'un virement ne se modifie pas : défais-le, puis rattache-le autrement.
 
 Le solde affiché est le solde disponible, comme dans Airwallex. Les virements et le solde se lisent avec les pages Tableau de bord et
 Encaissements ; la page Factures et devis donne les virements sans le solde. Rattacher demande Encaissements ou Factures et devis.
-Setters, closers, clients et membres de Studio à droits limités ne voient rien.
+Setters, closers, clients et membres de Studio à droits limités ne voient rien. Le libellé et le nom du payeur restent sur le virement :
+ils ne sont recopiés ni dans le paiement, ni dans Studio, ni dans les exports (qui disent « Virement reçu sur Airwallex »).
 
 ### Relier Airwallex
 
@@ -101,7 +109,8 @@ l'état de la liaison et, si un relevé ne passe pas, pourquoi.
 Le premier passage lit un an en arrière. Cette clé peut lire, jamais envoyer d'argent, et l'application ne sait faire que deux lectures.
 Pour couper : supprimer la clé dans Airwallex, ou retirer les deux variables. Ce qui a déjà été lu reste.
 
-Si la lecture échoue, Finance garde ce qu'il a et dit pourquoi : clé refusée, permission manquante, Airwallex qui ne répond pas.
+Si la lecture échoue, Finance garde ce qu'il a et dit pourquoi : clé refusée ou mal recopiée, permission manquante, Airwallex qui ne
+répond pas. S'il manque la migration ou `SUPABASE_SERVICE_ROLE_KEY`, Réglages le dit aussi.
 
 ## Pour les développeurs
 
@@ -110,7 +119,7 @@ Si la lecture échoue, Finance garde ce qu'il a et dit pourquoi : clé refusée,
 - Vérifications, sans base ni réseau : `pnpm dlx tsx scripts/finance-selfcheck.ts` (calculs, et chiffres de Studio et de Finance
   identiques au centime) ; `pnpm dlx tsx scripts/finance-sync-selfcheck.ts` (les trois applications, de bout en bout).
 - Banque : `airwallex.ts` lit (un jeton et deux adresses, rien d'autre), `bank-server.ts` range et lance la règle automatique,
-  `bank.ts` propose (fonctions pures), `operations.ts` agit (`matchTransfer`, `linkTransfer`, `setNotIncome`, `matchCertain`). La base
+  `bank.ts` propose (fonctions pures), `operations.ts` agit (`matchTransfer`, `linkTransfer`, `undoMatch`, `setNotIncome`, `matchCertain`). La base
   verrouille le virement et la facture : un double clic ou deux personnes ne paient jamais deux fois. Rien de ce que répond la banque
   n'est écrit dans un journal.
 - `pnpm dlx tsx scripts/finance-bank-selfcheck.ts` : un faux Airwallex et les gestes sur la démo ; avec `BANK_DB_REST`, la même chose

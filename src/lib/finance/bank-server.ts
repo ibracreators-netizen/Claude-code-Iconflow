@@ -11,7 +11,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { SERVER } from "./access";
 import { AirwallexError, airwallexReady, missingScope, readBalances, readDeposits, type Deposit } from "./airwallex";
-import { dayOf } from "./calc";
+import { addDays, dayOf } from "./calc";
 import { FINANCE_ERRORS } from "./errors";
 import { matchCertain, type Ctx } from "./operations";
 import { SupabaseFinance } from "./supabase-store";
@@ -26,10 +26,23 @@ const HOLD = 2 * MINUTE, BUDGET = 45_000;
 /** 30 jours par demande : Airwallex en refuse plus de 31. Au premier passage, un an en arrière. */
 const SLICE = 30 * DAY, HISTORY = 365 * DAY;
 /** Un virement change encore après coup : dix jours sont relus à chaque fois, et soixante une fois par jour (banque qui reprend tard). */
-const REREAD = 10 * DAY, REREAD_DAILY = 60 * DAY;
+const REREAD = 10 * DAY, DEEP = 60 * DAY;
+/** Un virement illisible reste signalé un mois. */
+const TOLD_DAYS = 30;
 
 /** Les deux variables sont-elles posées chez l'hébergeur ? (jamais leur valeur) */
 export const bankConfigured = (): boolean => airwallexReady();
+
+/** Les clés sont posées, mais sans la clé service du serveur rien ne sera jamais lu : aucune page ne doit promettre un relevé. */
+export const bankKeyless = (): boolean => airwallexReady() && isSupabaseConfigured() && !createAdminClient();
+/** Les clés sont posées, mais le serveur ne peut pas s'en servir : sa clé service manque, ou la base attend 0032. null : rien ne manque. */
+export type BankGap = "service" | "base";
+export async function bankGap(): Promise<BankGap | null> {
+  if (!airwallexReady() || !isSupabaseConfigured()) return null;
+  const sb = createAdminClient(); if (bankKeyless() || !sb) return "service";
+  const { error } = await sb.from("finance_bank_state").select("provider").limit(1);
+  return error && isMissing(error) ? "base" : null;
+}
 
 const idle = (message: string | null = null): BankSync => ({ ran: false, ok: true, fresh: 0, matched: 0, message });
 const FAILED = "La lecture de la banque n'a pas abouti. Nouvel essai dans quelques minutes.";
@@ -38,7 +51,7 @@ class DbError extends Error { constructor(readonly code: string) { super("base")
 const must = <T,>({ data, error }: { data: T; error: { code?: string } | null }): T => { if (error) throw new DbError(error.code || "DB"); return data; };
 const codeOf = (e: unknown): string => String((e as { code?: string } | null)?.code ?? (e as { name?: string } | null)?.name ?? "inconnue");
 
-interface State { last_sync_at: string | null; last_try_at: string | null; last_error: string | null; busy_until: string | null; read_from: string | null }
+interface State { last_sync_at: string | null; last_try_at: string | null; last_error: string | null; busy_until: string | null; read_from: string | null; deposits_at: string | null; deep_on: string | null; unread: Record<string, string> | null }
 
 /** `force` : tout de suite (bouton). Sinon seulement si la dernière lecture date de plus de dix minutes. `budgetMs` : le temps qu'elle peut prendre. Ne lève jamais. */
 export async function syncBank(opts: { force?: boolean; budgetMs?: number } = {}): Promise<BankSync> {
@@ -68,11 +81,12 @@ export function refreshBankAfterResponse(): void {
 
 /* ─── Une seule lecture à la fois ──────────────────────────────────────── */
 
-const COLUMNS = "last_sync_at,last_try_at,last_error,busy_until,read_from";
+const COLUMNS = "last_sync_at,last_try_at,last_error,busy_until,read_from,deposits_at,deep_on,unread";
+const isMissing = (e: { code?: string }): boolean => ["42P01", "PGRST205"].includes(e.code ?? "");
 /** null : la migration 0032 n'est pas passée. */
 async function readState(sb: SupabaseClient): Promise<State | null> {
   const get = () => sb.from("finance_bank_state").select(COLUMNS).eq("provider", PROVIDER).maybeSingle<State>();
-  const first = await get(); if (first.error && ["42P01", "PGRST205"].includes(first.error.code)) return null;
+  const first = await get(); if (first.error && isMissing(first.error)) return null;
   const had = must(first); if (had) return had;
   must(await sb.from("finance_bank_state").upsert({ provider: PROVIDER }, { onConflict: "provider", ignoreDuplicates: true }));
   return must(await get());
@@ -86,32 +100,50 @@ async function claim(sb: SupabaseClient, seen: State, now: number): Promise<stri
 
 /* ─── Lire et ranger ───────────────────────────────────────────────────── */
 
+/**
+ * Dans l'ordre de ce qui compte : le solde, les virements récents, puis l'ancien s'il reste du temps. Seuls les deux premiers font la
+ * réussite d'une lecture : une banque lente ou un vieux virement en contrôle ne fige ni le solde ni l'heure du relevé.
+ */
 async function run(sb: SupabaseClient, state: State, hold: string, until: number): Promise<BankSync> {
-  const today = dayOf(new Date()), out: BankSync = { ran: true, ok: true, fresh: 0, matched: 0, message: null }, missing: string[] = [];
-  let skipped = 0, readFrom = state.read_from, error: string | null = null;
-  const slice = async (from: number, to: number) => { const { rows, skipped: n } = await readDeposits(from, to, today, until); out.fresh += await save(sb, rows); skipped += n; const day = dayOf(from); if (!readFrom || day < readFrom) readFrom = day; };
-  /** Une permission absente n'empêche pas l'autre lecture ; toute autre panne arrête celle-ci. */
-  const part = async (work: () => Promise<void>) => { try { await work(); } catch (e) { if (e instanceof AirwallexError && e.scope) missing.push(e.scope); else throw e; } };
-  try {
-    await part(async () => {
-      const end = Date.now(), floor = end - HISTORY, last = state.last_sync_at ? Date.parse(state.last_sync_at) : null, waiting = await oldestPending(sb);
-      const back = last === null ? end - SLICE : last - (dayOf(last) === today ? REREAD : REREAD_DAILY), from = Math.max(floor, Math.min(back, waiting ?? back));
-      for (let to = end; to > from; to -= SLICE) await slice(Math.max(from, to - SLICE), to);
-      // L'historique se remplit en remontant. S'il manque de temps ou de réponse, le récent est déjà là : la suite viendra au prochain passage.
-      try { while (readFrom! > dayOf(floor) && until - Date.now() > 12_000) { const to = Date.parse(`${readFrom!}T00:00:00Z`) + DAY; await slice(Math.max(floor, to - SLICE), to); } }
-      catch (e) { if (!(e instanceof AirwallexError)) throw e; }
-    });
-    await part(() => saveBalances(sb, today, until));
-  } catch (e) {
-    error = e instanceof AirwallexError ? e.message : FAILED;
-    if (!(e instanceof AirwallexError)) console.error(`[banque] lecture interrompue (${codeOf(e)})`);
-  }
+  const end = Date.now(), today = dayOf(end), out: BankSync = { ran: true, ok: true, fresh: 0, matched: 0, message: null }, missing: string[] = [];
+  let skipped = 0, readFrom = state.read_from, depositsAt = state.deposits_at, deepOn = state.deep_on, error: string | null = null;
+  const unread = new Map(Object.entries(state.unread ?? {}).filter(([, day]) => day > addDays(today, -TOLD_DAYS)));
+  /** Du plus récent au plus ancien, 30 jours à la fois. */
+  const read = async (from: number, to: number) => {
+    for (let t = to; t > from; t -= SLICE) {
+      const start = Math.max(from, t - SLICE), { rows, skipped: lost } = await readDeposits(start, t, today, until), saved = await save(sb, rows), bad = [...lost, ...saved.refused];
+      out.fresh += saved.fresh; skipped += bad.length;
+      for (const r of rows) unread.delete(r.external_id);
+      for (const id of bad) if (unread.size < 50 && !unread.has(id)) unread.set(id, today);
+      const day = dayOf(start); if (!readFrom || day < readFrom) readFrom = day;
+    }
+  };
+  /** Une panne ou une permission absente n'empêche pas l'autre lecture ; une clé refusée, si. */
+  const part = async (work: () => Promise<void>): Promise<boolean> => {
+    try { await work(); return true; } catch (e) {
+      const known = e instanceof AirwallexError; if (!known) console.error(`[banque] lecture interrompue (${codeOf(e)})`);
+      if (known && e.scope) missing.push(e.scope); else error ??= known ? e.message : FAILED;
+      return !(known && e.refused);
+    }
+  };
+  if (await part(() => saveBalances(sb, today, until))) await part(async () => {
+    // Le point de départ est la dernière fois où les virements ont tous été lus, pas celle où le solde l'a été aussi : rien ne tombe entre deux.
+    const floor = end - HISTORY, last = depositsAt ? Date.parse(depositsAt) : null, back = Math.max(floor, last === null ? end - SLICE : last - REREAD);
+    await read(back, end); depositsAt = new Date(end).toISOString();
+    try {
+      const waiting = await oldestPending(sb); if (waiting !== null && waiting < back) await read(Math.max(waiting, end - DEEP), back);
+      // L'historique se remplit en remontant. S'il manque de temps ou de réponse, la suite viendra au prochain passage.
+      while (readFrom! > dayOf(floor) && until - Date.now() > 12_000) { const to = Date.parse(`${readFrom!}T00:00:00Z`) + DAY; await read(Math.max(floor, to - SLICE), to); }
+      if (last === null) deepOn = today; // tout vient d'être lu
+      else if (deepOn !== today && until - Date.now() > 5_000) { await read(Math.max(floor, Math.min(waiting ?? end, end - DEEP)), back); deepOn = today; }
+    } catch (e) { if (!(e instanceof AirwallexError)) throw e; }
+  });
   if (!error && missing.length) error = missingScope([...missing].sort());
   // Rattacher même après une lecture en partie ratée : ce qui est rangé est juste.
   try { out.matched = await matchCertain(new SupabaseFinance(sb, SERVER), { today, journal: journal(sb) }, await admins(sb)); }
   catch (e) { console.error(`[banque] règle automatique (${codeOf(e)})`); }
   // `busy_until` : la place n'est rendue que si c'est encore la nôtre.
-  must(await sb.from("finance_bank_state").update({ busy_until: null, last_error: error, read_from: readFrom, ...(error ? {} : { last_sync_at: new Date().toISOString() }) }).eq("provider", PROVIDER).eq("busy_until", hold));
+  must(await sb.from("finance_bank_state").update({ busy_until: null, last_error: error, read_from: readFrom, deposits_at: depositsAt, deep_on: deepOn, unread: Object.fromEntries(unread), ...(error ? {} : { last_sync_at: new Date().toISOString() }) }).eq("provider", PROVIDER).eq("busy_until", hold));
   if (skipped) console.warn(`[banque] ${skipped} virement(s) illisible(s) laissé(s) de côté`);
   return { ...out, ok: !error, message: error ?? (skipped ? `${skipped > 1 ? `${skipped} virements illisibles ont été laissés` : "Un virement illisible a été laissé"} de côté.` : null) };
 }
@@ -122,22 +154,30 @@ async function oldestPending(sb: SupabaseClient): Promise<number | null> {
   return row ? Date.parse(`${row.received_on}T00:00:00Z`) - DAY : null;
 }
 
-const FIELDS = ["status", "currency", "received_on", "payer", "reference", "own"] as const;
-/** Range les virements : seules les lignes neuves ou changées s'écrivent. Rend le nombre de lignes jamais vues. */
-async function save(sb: SupabaseClient, rows: Deposit[]): Promise<number> {
-  let fresh = 0;
+const FIELDS = ["status", "currency", "received_on", "arrived_on", "payer", "reference", "own"] as const;
+/** Range les virements : seules les lignes neuves ou changées s'écrivent. `fresh` : jamais vues. `refused` : la base n'en veut pas, elles seules sont laissées de côté. */
+async function save(sb: SupabaseClient, rows: Deposit[]): Promise<{ fresh: number; refused: string[] }> {
+  const refused: string[] = []; let fresh = 0;
+  const put = async (list: Deposit[]) => sb.from("finance_bank_movements").upsert(list.map((r) => ({ ...r, provider: PROVIDER })), { onConflict: "provider,external_id" });
   for (let n = 0; n < rows.length; n += 100) {
     const part = rows.slice(n, n + 100);
     const known = new Map((must(await sb.from("finance_bank_movements").select(`external_id,amount,${FIELDS.join(",")}`).eq("provider", PROVIDER).in("external_id", part.map((r) => r.external_id))) as unknown as Deposit[]).map((k) => [k.external_id, k]));
     const write = part.flatMap((r) => {
-      const k = known.get(r.external_id); if (!k) { fresh++; return [r]; }
+      const k = known.get(r.external_id); if (!k) return [r];
       const next = { ...r, payer: r.payer ?? k.payer, reference: r.reference ?? k.reference }; // un nom déjà connu ne s'efface pas
       return cents(Number(k.amount)) !== cents(next.amount) || FIELDS.some((f) => k[f] !== next[f]) ? [next] : [];
     });
-    if (write.length) must(await sb.from("finance_bank_movements").upsert(write.map((r) => ({ ...r, provider: PROVIDER })), { onConflict: "provider,external_id" }));
+    if (!write.length) continue;
+    const { error } = await put(write), bad = new Set<string>();
+    // Une seule ligne impossible ferait refuser tout le paquet, à chaque passage et sans fin : les lignes repassent alors une par une.
+    if (error && !unfit(error)) must({ data: null, error });
+    if (error) for (const r of write) { const alone = await put([r]); if (alone.error && unfit(alone.error)) bad.add(r.external_id); else must(alone); }
+    fresh += write.filter((r) => !known.has(r.external_id) && !bad.has(r.external_id)).length; refused.push(...bad);
   }
-  return fresh;
+  return { fresh, refused };
 }
+/** La base refuse la valeur elle-même (classes 22 et 23 de PostgreSQL), pas la connexion ni le droit. */
+const unfit = (e: { code?: string }): boolean => /^2[23]/.test(e.code ?? "");
 
 async function saveBalances(sb: SupabaseClient, today: string, until: number): Promise<void> {
   const lines = await readBalances(until), listed = new Set(lines.map((l) => l.currency)), last = new Map<string, number>();

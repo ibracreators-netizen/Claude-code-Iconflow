@@ -11,7 +11,7 @@ import { isSigned } from "@/lib/marketing/crm";
 import type { Prospect, Stage } from "@/lib/marketing/types";
 import { assertAdmin, assertFinance, assertRead, assertWrite, canRead, canWrite } from "./access";
 import { toMovement } from "./bank";
-import type { Bank, MovementMatch, NotIncome } from "./bank-types";
+import type { Bank, Filed, MovementMatch } from "./bank-types";
 import { addDays, dayOf } from "./calc";
 import { financeSeed, type DemoBank, type FinanceSeed } from "./demo-seed";
 import { refuse } from "./errors";
@@ -258,7 +258,7 @@ export class DemoFinance implements FinanceStore {
     b.matches = b.matches.filter((x) => alive.has(x.payment_id));
     return b;
   }
-  private matchesOf(movementId: string) { return this.bankRows.matches.filter((x) => x.movement_id === movementId).map((x): MovementMatch => { const p = this.t.payments.find((y) => y.id === x.payment_id)!; return { payment_id: p.id, invoice_id: p.invoice_id, amount: p.amount, auto: x.auto }; }); }
+  private matchesOf(movementId: string) { return this.bankRows.matches.filter((x) => x.movement_id === movementId).map((x): MovementMatch => { const p = this.t.payments.find((y) => y.id === x.payment_id)!; return { payment_id: p.id, invoice_id: p.invoice_id, amount: p.amount, auto: x.auto, linked: x.linked }; }); }
   private movement(id: string) { const m = this.bankRows.movements.find((x) => x.id === id); if (!m) throw new StoreError("movement_not_found", "P0001"); return m; }
   async bank(): Promise<Bank | null> {
     if (!canRead(this.me, "banque")) return null;
@@ -282,11 +282,17 @@ export class DemoFinance implements FinanceStore {
     else {
       const paid = this.t.payments.reduce((a, x) => a + (x.invoice_id === v.invoice_id ? cents(x.amount) : 0), 0);
       if (v.seen_paid !== undefined && cents(v.seen_paid) !== paid) throw no("changed");
-      this.insertPayment({ id: v.payment_id, invoice_id: v.invoice_id, amount: v.amount, paid_on: m.received_on, method: "virement", reference: m.reference?.slice(0, 120) ?? null, note: "Virement reçu sur Airwallex" }, person ? this.session.user.id : null);
+      this.insertPayment({ id: v.payment_id, invoice_id: v.invoice_id, amount: v.amount, paid_on: m.received_on, method: "virement", reference: null, note: "Virement reçu sur Airwallex" }, person ? this.session.user.id : null);
     }
-    b.matches.push({ payment_id: v.payment_id, movement_id: m.id, auto: v.auto === true });
+    b.matches.push({ payment_id: v.payment_id, movement_id: m.id, auto: v.auto === true, linked: !!p });
   }
-  async decideMovement(id: string, reason: NotIncome | null): Promise<void> {
+  async unlinkMovement(paymentId: string): Promise<void> {
+    assertWrite(this.me, "paiements");
+    const b = this.bankRows, x = b.matches.find((y) => y.payment_id === paymentId); if (!x) return;
+    if (!x.linked) throw new StoreError("payment_from_bank", "P0001");
+    b.matches = b.matches.filter((y) => y !== x); this.movement(x.movement_id).hands_off = true;
+  }
+  async decideMovement(id: string, reason: Filed | null): Promise<void> {
     assertWrite(this.me, "paiements");
     const m = this.movement(id);
     if (reason && this.matchesOf(id).length) throw new StoreError("movement_matched", "P0001");

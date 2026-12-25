@@ -18,6 +18,9 @@ create table if not exists public.finance_bank_state (
   busy_until timestamptz,                                     -- une seule lecture à la fois : la place est prise jusque-là, et se libère seule
   last_error text check (last_error is null or char_length(last_error) <= 300),
   read_from date,                                             -- les virements sont lus depuis ce jour (l'historique se remplit en remontant)
+  deposits_at timestamptz,                                    -- les virements sont tous lus jusqu'à cet instant, même si le solde ne l'a pas été
+  deep_on date,                                               -- dernier jour où les virements anciens ont été relus
+  unread jsonb not null default '{}'::jsonb check (jsonb_typeof(unread) = 'object'), -- virements illisibles : identifiant → jour où on l'a vu
   updated_at timestamptz not null default now()
 );
 
@@ -40,18 +43,20 @@ create table if not exists public.finance_bank_movements (
   amount numeric(14,2) not null check (amount > 0 and amount <> 'NaN'::numeric),
   currency text not null check (currency ~ '^[A-Z]{3}$'),
   received_on date not null,                                  -- jour de Paris : crédité, sinon arrivé
+  arrived_on date,                                            -- jour de Paris où il est arrivé (la banque peut le garder en contrôle)
   payer text check (payer is null or char_length(payer) <= 160),
   reference text check (reference is null or char_length(reference) <= 300),
   own boolean not null default false,                         -- tiré par l'agence elle-même d'un autre compte à elle
   decision text check (decision in ('hors_ca')),              -- « Ce n'est pas un revenu »
-  reason text check (reason in ('moi','remboursement','pret','autre')),
+  reason text check (reason in ('moi','remboursement','pret','autre','saisi')), -- « saisi » : autre devise, son paiement est saisi en euros à la main
   decided_by uuid references public.profiles(id) on delete set null,
   decided_at timestamptz,
   hands_off boolean not null default false,                   -- une personne est revenue sur ce virement : la règle automatique n'y touche plus
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint finance_bank_movements_once unique (provider, external_id),
-  constraint finance_bank_movements_reason check ((decision is null) = (reason is null))
+  constraint finance_bank_movements_reason check ((decision is null) = (reason is null)),
+  constraint finance_bank_movements_typed check (reason is distinct from 'saisi' or currency <> 'EUR')
 );
 create index if not exists finance_bank_movements_day_idx on public.finance_bank_movements (received_on desc);
 
@@ -61,6 +66,7 @@ create table if not exists public.finance_bank_matches (
   payment_id uuid primary key references public.finance_payments(id) on delete cascade,
   movement_id uuid not null references public.finance_bank_movements(id) on delete cascade,
   auto boolean not null default false,
+  linked boolean not null default false,                      -- le paiement était déjà saisi à la main : « Défaire » le garde
   created_by uuid references public.profiles(id) on delete set null,
   created_at timestamptz not null default now()
 );
@@ -76,7 +82,7 @@ begin
   end loop;
 end $$;
 
--- Défaire un rattachement (le paiement est retiré) : la règle automatique n'y touche plus.
+-- Défaire un rattachement (paiement retiré, ou lien retiré) : la règle automatique n'y touche plus.
 create or replace function public.finance_bank_released() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
@@ -112,6 +118,7 @@ revoke all on function public.finance_bank_actor() from public, anon, authentica
 
 /* Rattache un virement à une facture. `p_payment` est l'identifiant choisi par l'application : renvoyer la même demande rend le
    même paiement. S'il désigne un paiement déjà saisi à la main pour cette facture, il est relié sans être compté deux fois.
+   Le libellé n'est pas recopié dans le paiement : d'autres comptes lisent les paiements, sans avoir droit à la banque.
    `p_seen_paid` : total des paiements de la facture au moment où l'application a vérifié le reste dû. S'il a changé depuis (une autre
    personne, un autre virement), rien n'est écrit : « changed ». Ordre des verrous : paiement, virement, facture, comme une suppression. */
 drop function if exists public.finance_bank_match(uuid, uuid, numeric, uuid, boolean);
@@ -143,10 +150,24 @@ begin
     select coalesce(sum(y.amount), 0) into v_paid from public.finance_payments y where y.invoice_id = p_invoice;
     if p_seen_paid is not null and v_paid <> p_seen_paid then raise exception 'changed'; end if;
     insert into public.finance_payments (id, invoice_id, amount, paid_on, method, reference, note, created_by)
-    values (p_payment, p_invoice, p_amount, m.received_on, 'virement', left(m.reference, 120), 'Virement reçu sur Airwallex', auth.uid());
+    values (p_payment, p_invoice, p_amount, m.received_on, 'virement', null, 'Virement reçu sur Airwallex', auth.uid());
   end if;
-  insert into public.finance_bank_matches (payment_id, movement_id, auto, created_by) values (p_payment, m.id, p_auto, auth.uid());
+  insert into public.finance_bank_matches (payment_id, movement_id, auto, linked, created_by) values (p_payment, m.id, p_auto, p.id is not null, auth.uid());
   return p_payment;
+end $$;
+
+/* Sépare un virement d'un paiement que quelqu'un avait saisi à la main : le paiement reste, le virement redevient à rattacher. Un
+   paiement né du virement, lui, se retire (finance_payments) : le lien part avec lui. Déjà séparé : rien à faire. */
+create or replace function public.finance_bank_unlink(p_payment uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare v_linked boolean;
+begin
+  if public.finance_bank_actor() is distinct from 'personne' then raise exception 'forbidden_module'; end if;
+  perform 1 from public.finance_payments where id = p_payment for update;
+  select x.linked into v_linked from public.finance_bank_matches x where x.payment_id = p_payment;
+  if not found then return; end if;
+  if not v_linked then raise exception 'payment_from_bank'; end if;
+  delete from public.finance_bank_matches where payment_id = p_payment;
 end $$;
 
 /* « Ce n'est pas un revenu » (avec sa raison), ou l'inverse (`p_reason` null). Refusé si le virement paie déjà une facture. */
@@ -164,8 +185,10 @@ begin
 end $$;
 revoke all on function public.finance_bank_match(uuid, uuid, numeric, uuid, boolean, numeric) from public, anon;
 revoke all on function public.finance_bank_decide(uuid, text) from public, anon;
+revoke all on function public.finance_bank_unlink(uuid) from public, anon;
 grant execute on function public.finance_bank_match(uuid, uuid, numeric, uuid, boolean, numeric) to authenticated, service_role;
 grant execute on function public.finance_bank_decide(uuid, text) to authenticated;
+grant execute on function public.finance_bank_unlink(uuid) to authenticated;
 
 -- ─── 6. Droits : lire avec la bonne page de Finance, n'écrire que par les gestes ci-dessus ─────
 alter table public.finance_bank_state enable row level security;

@@ -4,11 +4,11 @@ import { CARD } from "@/components/marketing/kit";
 import { cn } from "@/lib/utils";
 import { euros, plural } from "../_lib/format";
 import type { BankView } from "../_lib/load";
-import { money, readMoment, transferGroups } from "../_lib/transfers";
+import { money, readMoment } from "../_lib/transfers";
 
 /** L'argent sur le compte de l'agence, là, maintenant : il ne dépend pas de la période choisie, il passe donc avant elle. */
-export function BankStrip({ view: { bank, summary: s }, href }: { view: BankView; href: string | null }) {
-  const n = bank ? transferGroups(bank).open.length : 0, late = !!s?.error, name = s?.label ?? "Airwallex";
+export function BankStrip({ view: { summary: s }, open: n, href }: { view: BankView; /** Virements qui attendent leur facture. */ open: number; href: string | null }) {
+  const late = !!s?.error, name = s?.label ?? "Airwallex";
   if (!s?.balance && !n) return null; // relié, pas encore lu : rien à dire ici, les Réglages le suivent
   const sub = s?.readAt ? `${late ? "Dernier relevé" : "Relevé"} ${readMoment(s.readAt, true)}` : null;
   const others = s?.others.length ? `et ${s.others.map((o) => money(o.amount, o.currency)).join(", ")}` : null;

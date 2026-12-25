@@ -10,5 +10,6 @@ drop table if exists public.finance_bank_state;
 drop function if exists public.finance_bank_match(uuid, uuid, numeric, uuid, boolean, numeric);
 drop function if exists public.finance_bank_match(uuid, uuid, numeric, uuid, boolean);
 drop function if exists public.finance_bank_decide(uuid, text);
+drop function if exists public.finance_bank_unlink(uuid);
 drop function if exists public.finance_bank_actor();
 drop function if exists public.finance_bank_released();

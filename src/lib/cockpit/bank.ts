@@ -7,7 +7,7 @@ import { BANK_PROVIDERS, type BankProvider } from "@/lib/finance/bank-types";
 import { addDays, dayOf } from "@/lib/finance/calc";
 import { clock, shortDay } from "./time";
 import type { BankFacts, CockpitView } from "./types";
-import { eur, inWords, s } from "./words";
+import { cap, eur, inWords, s } from "./words";
 import { cash, openOn, type Books } from "./wealth";
 
 /** Là où un virement se rattache à sa facture, et là où la banque se relie. */
@@ -58,11 +58,17 @@ export function readWhen(at: string, today: string): string {
 }
 const dot = (t: string) => (/[.!?…]$/.test(t.trim()) ? t.trim() : `${t.trim()}.`);
 
-/** Une phrase, la plus utile : ce que la banque a repris, ce qui attend sa facture, puis l'état du relevé. */
+/** Un geste est attendu dans Finance : un paiement à corriger, une facture à trouver, un virement à saisir en euros ou à ranger. */
+export const needsHand = (b: Pick<Linked, "taken" | "changed" | "waiting" | "foreign" | "own">): boolean => b.taken + b.changed + b.waiting.count + b.foreign + b.own.count > 0;
+/** Une phrase, la plus utile : ce que la banque a repris ou corrigé, ce qui attend sa facture, ce qui reste à ranger, puis l'état du relevé. */
 function says(bank: BankFacts, today: string): string {
-  const { taken, waiting, readAt, error, balance } = bank.summary, name = BANK_PROVIDERS[bank.summary.provider];
+  const { taken, changed, waiting, foreign, own, readAt, error, balance } = bank.summary, name = BANK_PROVIDERS[bank.summary.provider];
   if (taken) return taken === 1 ? "La banque a repris un virement qui payait une facture. Le paiement est à retirer." : `La banque a repris ${inWords(taken)} virements qui payaient des factures. Les paiements sont à retirer.`;
+  if (changed) return changed === 1 ? "La banque a baissé le montant d'un virement. Son paiement est à refaire." : `La banque a baissé le montant de ${inWords(changed)} virements. Leurs paiements sont à refaire.`;
   if (waiting.count) return waiting.count === 1 ? `${eur(waiting.amount)} reçu${s(waiting.amount)} ${s(waiting.amount, "attendent leur", "attend sa")} facture.` : `${eur(waiting.amount)} reçu${s(waiting.amount)} en ${inWords(waiting.count)} virements attendent leurs factures.`;
+  if (foreign) return foreign === 1 ? "Un virement dans une autre devise est à saisir en euros." : `${cap(inWords(foreign))} virements dans une autre devise sont à saisir en euros.`;
+  // Jamais « attend sa facture » : l'argent que l'agence se verse n'est pas du chiffre d'affaires.
+  if (own.count) return `On dirait que ${eur(own.amount)} ${s(own.amount, "viennent", "vient")} de toi. Range${s(own.amount, "-les", "-le")} dans Finance, d'un toucher.`;
   if (!readAt) return error ? `${name} est relié, mais ne se lit pas encore.` : `${name} est relié. Le premier relevé arrive dans quelques minutes.`;
   if (isStale({ readAt }, today)) return `Le dernier relevé date du ${shortDay(dayOf(readAt))}.`;
   if (balance && balance.amount < 0) return `Le compte est à découvert de ${eur(-balance.amount)}.`;
@@ -72,8 +78,8 @@ export const bankView = (bank: BankFacts, today: string): Linked => ({ ...bank.s
 
 /** La fin de la ligne « Finance » dans les sources : l'heure du relevé, ou ce qui l'empêche. `ok` : rien à rafraîchir. */
 export function bankSource(bank: BankFacts, today: string): { ok: boolean; detail: string } {
-  const { readAt, error } = bank.summary, name = BANK_PROVIDERS[bank.summary.provider];
-  if (error) return { ok: false, detail: `${readAt ? `Dernier relevé ${name} ${readWhen(readAt, today)}.` : `Pas encore de relevé ${name}.`} ${dot(error)}` };
+  const { readAt, error, unread } = bank.summary, name = BANK_PROVIDERS[bank.summary.provider], lost = unread ? ` ${unread === 1 ? "Un virement n'a pas pu être lu" : `${cap(inWords(unread))} virements n'ont pas pu être lus`} : regarde dans ${name}.` : "";
+  if (error) return { ok: false, detail: `${readAt ? `Dernier relevé ${name} ${readWhen(readAt, today)}.` : `Pas encore de relevé ${name}.`} ${dot(error)}${lost}` };
   if (!readAt) return { ok: true, detail: `${name} est relié, son premier relevé arrive.` };
-  return { ok: !isStale({ readAt }, today), detail: `${isStale({ readAt }, today) ? "Dernier relevé" : "Relevé"} ${name} ${readWhen(readAt, today)}.` };
+  return { ok: !isStale({ readAt }, today), detail: `${isStale({ readAt }, today) ? "Dernier relevé" : "Relevé"} ${name} ${readWhen(readAt, today)}.${lost}` };
 }

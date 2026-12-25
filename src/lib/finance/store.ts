@@ -1,6 +1,6 @@
 import type { Session } from "@/lib/data/store";
 import type { Invoice } from "@/lib/data/types";
-import type { Bank, NotIncome } from "./bank-types";
+import type { Bank, Filed } from "./bank-types";
 import type {
   ClientBilling, ClientBillingInput, Expense, ExpenseInput, FinanceClient, FinanceInvoice, FinanceSettings, InvoiceInput, InvoicePatch, Payment, PaymentInput, PaymentPatch, Sale,
 } from "./types";
@@ -82,8 +82,10 @@ export interface FinanceStore {
   bank(): Promise<Bank | null>;
   /** Un virement paie une facture : crée le paiement `payment_id`, ou relie celui-ci s'il est déjà saisi. La base tient les règles. */
   matchMovement(input: MatchInput): Promise<void>;
-  /** « Ce n'est pas un revenu », ou null pour revenir dessus. */
-  decideMovement(id: string, reason: NotIncome | null): Promise<void>;
+  /** Sépare un virement d'un paiement saisi à la main avant lui : le paiement reste. */
+  unlinkMovement(paymentId: string): Promise<void>;
+  /** « Ce n'est pas un revenu » ou « saisi en euros », ou null pour revenir dessus. */
+  decideMovement(id: string, reason: Filed | null): Promise<void>;
 
   billing(): Promise<ClientBilling[]>;
   saveBilling(clientId: string, patch: ClientBillingInput): Promise<ClientBilling>;

@@ -1,15 +1,18 @@
 /** Virements reçus : les ranger par ce qu'ils demandent, écrire leur montant et l'heure du relevé. Module pur. */
 import { cents } from "@/lib/data/money";
-import { NOT_INCOME, type Bank, type Movement, type Suggestion } from "@/lib/finance/bank-types";
+import { isShort, isTaken } from "@/lib/finance/bank";
+import { FILED, type Bank, type Movement, type Suggestion } from "@/lib/finance/bank-types";
 import { dayOf } from "@/lib/finance/calc";
 import { dateFr, euros } from "./format";
 import type { Payable } from "./payable";
 
 export interface TransferGroups {
-  /** Repris par la banque alors qu'ils paient une facture : à corriger d'abord. */
+  /** Repris ou baissés par la banque alors qu'un paiement les compte : à corriger d'abord. */
   taken: Movement[];
   /** Reçus en euros, encore sans facture (ou pas en entier). */
   open: Movement[];
+  /** De l'agence à elle-même, sans doute : à ranger, jamais à facturer. */
+  own: Movement[];
   /** Reçus dans une autre devise : le paiement se saisit en euros, à la main. */
   foreign: Movement[];
   /** Arrivés, pas encore crédités. */
@@ -17,19 +20,19 @@ export interface TransferGroups {
   /** Plus rien à faire. */
   filed: Movement[];
 }
-/** Chaque virement est dans un seul groupe, le plus récent d'abord. */
-export function transferGroups(bank: Pick<Bank, "movements">): TransferGroups {
-  const g: TransferGroups = { taken: [], open: [], foreign: [], pending: [], filed: [] };
+/** Chaque virement est dans un seul groupe, le plus récent d'abord. `isOwn` : voir load.ts, ownTransfers. */
+export function transferGroups(bank: Pick<Bank, "movements">, isOwn: (m: Movement) => boolean = (m) => m.own === true): TransferGroups {
+  const g: TransferGroups = { taken: [], open: [], own: [], foreign: [], pending: [], filed: [] };
   for (const m of [...bank.movements].sort((a, b) => b.received_on.localeCompare(a.received_on) || a.id.localeCompare(b.id))) {
-    if (m.status === "en_attente") g.pending.push(m);
-    else if (m.status === "annule") (m.matches.length ? g.taken : g.filed).push(m);
-    else if (m.reason || m.left <= 0) g.filed.push(m);
-    else (m.currency === "EUR" ? g.open : g.foreign).push(m);
+    if (isTaken(m) || isShort(m)) g.taken.push(m);
+    else if (m.status === "en_attente") g.pending.push(m);
+    else if (m.status === "annule" || m.reason || m.left <= 0) g.filed.push(m);
+    else (m.currency !== "EUR" ? g.foreign : isOwn(m) ? g.own : g.open).push(m);
   }
   return g;
 }
 /** Ce qui attend un geste : le nombre de l'onglet. */
-export const gestures = (g: TransferGroups): number => g.taken.length + g.open.length + g.foreign.length;
+export const gestures = (g: TransferGroups): number => g.taken.length + g.open.length + g.own.length + g.foreign.length;
 export const sumLeft = (list: readonly Movement[]): number => list.reduce((a, m) => a + cents(m.left), 0) / 100;
 
 /** « 1 200,00 € », « 650,00 $US ». Une devise que le navigateur ne connaît pas s'écrit avec son code. */
@@ -39,7 +42,7 @@ export function money(amount: number, currency: string): string {
 }
 /** Nom du payeur, tel que la banque le donne. */
 export const payerName = (m: Pick<Movement, "payer">): string => m.payer?.trim() || "Payeur non précisé";
-export const reasonLabel = (m: Movement): string => (m.status === "annule" ? "Annulé par la banque" : m.reason === "autre" && m.currency !== "EUR" ? "Saisi en euros" : m.reason ? NOT_INCOME[m.reason] : "");
+export const reasonLabel = (m: Movement): string => (m.status === "annule" ? "Annulé par la banque" : m.reason ? FILED[m.reason] : "");
 
 const S = "\u00a0", clock = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** « aujourd'hui à 14 h 32 », « hier à 9 h 05 », « le 12 déc. 2026 à 8 h 00 », à l'heure de Paris. `short` : « à 14 h 32 » pour aujourd'hui. */
@@ -51,7 +54,7 @@ export function readMoment(at: string, short = false): string {
 
 /** Deux factures du même client dont la somme fait exactement ce virement, proposées en tête : un seul appui suffit. */
 export function exactPair(s: Suggestion, left: number, byId: ReadonlyMap<string, Payable>): [Payable, Payable] | null {
-  if (s.kind !== "choix" || s.invoice_ids.length < 2) return null;
+  if (s.kind !== "choix" || !s.pair) return null;
   const [a, b] = s.invoice_ids.slice(0, 2).map((id) => byId.get(id));
   return a && b && a.due > 0 && b.due > 0 && a.client !== null && a.client === b.client && cents(a.due) + cents(b.due) === cents(left) ? [a, b] : null;
 }
