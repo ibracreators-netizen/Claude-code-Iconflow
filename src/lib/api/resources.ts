@@ -45,7 +45,10 @@ import {
   CALL_RESULT, KPI_FIELDS, OUTCOME, PROSPECT_EVENT, STAGE_KIND, TASK_KIND as MK_TASK_KIND, TASK_STATUS as MK_TASK_STATUS,
   type Contact as MkContact, type MarketingTask, type Member, type Prospect, type ProspectEvent, type Stage,
 } from "@/lib/marketing/types";
+import { WINDOWS, type WindowKey } from "@/lib/cockpit/types";
 import { BriefInputError, conceptContent, createBriefWithConcepts, mergeConceptContent } from "./brief-create";
+import { balancesBody, cockpitBalances, cockpitRead, cockpitRecord, cockpitView, measuresBody, readBody, type CockpitPort } from "./cockpit";
+import { ApiError, badRequest } from "./errors";
 
 /* ═══════════════════════════ Contexte ═══════════════════════════ */
 
@@ -70,6 +73,8 @@ export interface ApiContext {
   members: () => Promise<Member[]>;
   upcomingCalls: (from: Date, until: Date) => Promise<CallView[]>;
   timezone: () => Promise<string>;
+  /** IconFlow Cockpit du compte du jeton (santé, argent personnel, vue d'ensemble). Absent : les ressources cockpit répondent 503. */
+  cockpit?: CockpitPort;
   /** Journal serveur des erreurs inattendues (le détail ne sort jamais dans la réponse). */
   logError?: (line: string) => void;
 }
@@ -89,10 +94,7 @@ export function withVia(db: Db, via = "cockpit (API)"): Db {
 
 /* ═══════════════════════════ Erreurs ═══════════════════════════ */
 
-export class ApiError extends Error {
-  constructor(public readonly status: number, public readonly code: string, message: string) { super(message); this.name = "ApiError"; }
-}
-export const badRequest = (m: string) => new ApiError(400, "entree_invalide", m);
+export { ApiError, badRequest };
 export const notFound = (m = "Élément introuvable.") => new ApiError(404, "introuvable", m);
 export const INTERNAL = "Une erreur est survenue. Réessaie dans un instant.";
 
@@ -397,7 +399,7 @@ interface Writer<D> { schema: z.ZodType<D>; run: (ctx: ApiContext, data: D) => P
 interface Patcher<D> { schema: z.ZodType<D>; run: (ctx: ApiContext, id: string, data: D) => Promise<unknown> }
 interface Action<D> { description: string; schema: z.ZodType<D>; run: (ctx: ApiContext, id: string, data: D) => Promise<unknown> }
 export interface Resource {
-  space: "studio" | "marketing";
+  space: "studio" | "marketing" | "cockpit";
   description: string;
   /** Filtres de liste acceptés (nom → description). `limit` et `offset` s'ajoutent toujours. */
   filters?: Record<string, string>;
@@ -1289,9 +1291,38 @@ const appels: Resource = {
   },
 };
 
+/* ─────────── IconFlow Cockpit ─────────── */
+
+const windowParam = (v: string | undefined): WindowKey | undefined => {
+  if (v === undefined || v === "") return undefined;
+  if (!has(WINDOWS, v)) throw badRequest(`« fenetre » : ${Object.keys(WINDOWS).join(", ")} (jours).`);
+  return v as WindowKey;
+};
+const cockpit: Resource = {
+  space: "cockpit",
+  description: "La vue complète du Cockpit : scores, maillon faible, chaque chiffre avec son pourcentage, sa couleur et sa phrase. Santé et argent personnel seulement si tu l'as autorisé (Cockpit › Connexions).",
+  read: { params: { fenetre: "7, 30 ou 90 jours (absent : la fenêtre d'ouverture de l'écran)" }, run: (ctx, q) => cockpitView(ctx.cockpit, windowParam(q.fenetre)) },
+};
+const cockpitMesures: Resource = {
+  space: "cockpit",
+  description: "Noter des mesures (Instagram, publicité, santé, argent versé) : une valeur par jour et par compte. Renvoyer la même remplace la précédente ; une valeur saisie à la main n'est jamais remplacée.",
+  create: writer(measuresBody, (ctx, d) => cockpitRecord(ctx.cockpit, d, ctx.now())),
+};
+const cockpitSoldes: Resource = {
+  space: "cockpit",
+  description: "Noter les soldes d'un jour, par nom de compte tel qu'il est écrit dans Cockpit › Mon argent. Une dette s'écrit en positif.",
+  create: writer(balancesBody, (ctx, d) => cockpitBalances(ctx.cockpit, d, ctx.now())),
+};
+const cockpitMot: Resource = {
+  space: "cockpit",
+  description: "Écrire la lecture du jour, affichée en haut du Cockpit (1 200 caractères au plus).",
+  create: writer(readBody, (ctx, d) => cockpitRead(ctx.cockpit, d, ctx.now())),
+};
+
 export const RESOURCES: Record<string, Resource> = {
   clients, etapes, briefs, livrables, taches, factures, documents, connaissances, planning, activite,
   membres, "etapes-marketing": etapesMarketing, prospects, contacts, "taches-marketing": tachesMarketing, kpi, appels,
+  cockpit, "cockpit-mesures": cockpitMesures, "cockpit-soldes": cockpitSoldes, "cockpit-mot-du-jour": cockpitMot,
 };
 export const RESOURCE_NAMES = Object.keys(RESOURCES);
 

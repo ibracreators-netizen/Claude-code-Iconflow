@@ -1,0 +1,100 @@
+# IconFlow Cockpit
+
+Une seule page, `/cockpit`, qui relie l'agence, la santé et l'argent personnel : de la publicité jusqu'à la fortune. Chaque chiffre porte un pourcentage, une couleur et une phrase. C'est un outil **personnel** : il contient ta santé et ton argent.
+
+## Les couleurs
+
+| Couleur | Pourcentage | Ce que ça veut dire |
+|---|---|---|
+| Vert | 67 % et plus | ça tient |
+| Orange | de 34 à 66 % | à surveiller |
+| Rouge | 33 % et moins | ça freine le reste |
+
+Le pourcentage compare le chiffre à **ton objectif** si tu en as choisi un, sinon à un **repère** reconnu quand il existe (7 heures de sommeil, 6 mois de dépenses de côté…), sinon à **ta normale** : la moyenne des trois périodes précédentes. Faire comme d'habitude vaut 67 %, juste au vert. Un taux calculé sur moins de cinq cas s'affiche sans pourcentage : c'est trop peu pour juger.
+
+**Le score** réunit trois piliers : Santé, Business, Argent perso. Il en faut deux. Il vaut la moyenne des piliers, tirée vers le plus bas des trois : c'est une chaîne, elle vaut ce que vaut son maillon le plus faible. **Le maillon à regarder** est le chiffre d'agence le plus bas ; quand c'est calculable, la page dit ce que son retour à la normale rapporterait, sur tes propres chiffres. **Ce qui va ensemble** compare tes semaines de santé à tes semaines d'agence, à partir de huit semaines communes. C'est un lien, pas une preuve.
+
+Le Cockpit ne donne ni conseil médical ni conseil d'investissement.
+
+## Les chiffres
+
+La chaîne se lit sur 7, 30 ou 90 jours. La santé, toujours sur 7 jours. Une valeur inconnue s'affiche « — », avec le geste qui la fait apparaître : jamais 0.
+
+| Étape | Chiffre | Comment il est compté |
+|---|---|---|
+| Attirer | Vues Instagram | vues de la période, tous les comptes suivis |
+| | Abonnés Instagram | dernier relevé de chaque compte (information, sans note) |
+| | Budget pub | dépense publicitaire (information, sans note) |
+| | Leads | prospects arrivés dans Marketing |
+| | Coût par lead | budget pub ÷ tous les leads |
+| Vendre | Prise de rendez-vous | leads qui ont un rendez-vous ÷ leads |
+| | Présence | présents ÷ rendez-vous passés dont le résultat est noté |
+| | Closing | ventes ÷ rendez-vous tenus |
+| | Signé HT | montant des ventes, à la date de signature |
+| Encaisser | Encaissé HT | paiements reçus, hors taxes |
+| | Payé à l'heure | part de ce qu'on te doit qui n'est pas en retard |
+| | Marge | ce qui reste de l'encaissé une fois les dépenses payées |
+| | Trésorerie | solde de l'agence ÷ dépenses d'un mois moyen |
+| Pour toi | Versé pour toi | ce que tu as noté comme arrivé sur ton compte perso |
+| | Fortune gagnée | évolution de ta fortune, sur les comptes déjà suivis au début |
+| | Mois de liberté | argent disponible ÷ ce que tu dépenses par mois |
+| | Fortune nette | ce que tu possèdes moins tes dettes, sans le compte de l'agence |
+| Santé | Sommeil, récupération, variabilité cardiaque, cœur au repos, activité, énergie | moyenne des jours notés (activité : somme) |
+
+Les chiffres d'agence viennent de Marketing et de Finance, avec les mêmes calculs : le Cockpit ne recopie rien. La règle complète de chaque chiffre est dans son info-bulle, et dans `src/lib/cockpit/catalogue.ts`.
+
+## Qui voit quoi
+
+- Seul un **administrateur à accès complet** entre dans le Cockpit, et chacun a **le sien**. Un autre administrateur ne voit ni ta santé ni ton argent : c'est la base qui le garantit, pas seulement l'écran.
+- **Ton second compte** : dans Cockpit › Connexions, tu peux ouvrir ton cockpit à un autre compte administrateur. Il doit l'accepter depuis ce compte ; ensuite les deux regardent et remplissent le même. Chacun peut couper le lien.
+- **Claude** (jeton de Studio › Paramètres) lit les chiffres de l'agence. Il ne lit ta santé et ton argent personnel que si tu allumes le réglage dans Cockpit › Connexions. Il est éteint au départ. Il peut écrire dans tous les cas.
+- **L'iPhone** (lien santé) écrit des mesures de santé, et ne lit rien.
+
+## Remplir le Cockpit
+
+- **Le point du matin** : sommeil, énergie sur 5, activité. Dix secondes.
+- **Mes soldes** : tous les comptes d'un coup, une fois par mois suffit. Une dette s'écrit en positif.
+- **Une valeur que tu saisis n'est jamais remplacée** par une source automatique. Pour laisser la source reprendre la main, efface ta valeur.
+- Une seule valeur par jour, et par compte pour Instagram et la publicité. « iconflow », « @IconFlow » et le lien du profil sont le même compte.
+
+## Les connexions
+
+| Source | Comment | État |
+|---|---|---|
+| Marketing, Finance, publicité reliée à Marketing | lues en direct | en place |
+| Santé (Apple Santé, donc montre et apps qui y écrivent) | lien santé, ci-dessous | en place |
+| Instagram, publicité, WHOOP, soldes | Claude les lit chez eux et les note ici ([API.md](../API.md)), ou à la main | en place |
+| Meta et WHOOP en direct | demandent une application à créer chez eux | pas encore |
+
+### Lien santé
+
+1. Cockpit › Connexions › **Créer ma clé**. Elle s'affiche une seule fois. En créer une autre coupe la première.
+2. Sur l'iPhone, au choix :
+
+**L'app « Health Auto Export »** : nouvelle automatisation, type **REST API**, adresse `https://<ton-app>/api/cockpit/sante`, format **JSON**, type de données **Health Metrics**, en-tête `Authorization` = `Bearer <ta clé>`. Mesures à choisir : *Sleep Analysis*, *Heart Rate Variability*, *Resting Heart Rate*, *Apple Exercise Time*, *Step Count*. Réglages : **Summarize Data allumé**, regroupement **par jour**, période **Default** ou **Previous 7 Days**. Évite *Since Last Sync* (la journée arriverait par petits bouts) et *Batch Requests*. L'iPhone doit être déverrouillé pour que l'app lise tes données : iOS ne garantit pas l'heure d'envoi.
+
+**Un Raccourci iPhone** : action « Obtenir le contenu de l'URL », méthode POST, corps JSON, en-tête `x-cle` = ta clé :
+
+```json
+{ "jour": "2026-12-25", "sommeil": 7.4, "vfc": 52 }
+```
+
+Clés acceptées : `sommeil` (heures), `recuperation` (%), `vfc` (ms), `fc_repos` (battements par minute), `activite` (minutes), `pas`, `energie` (1 à 5). Une liste d'objets marche aussi. `jour` absent : aujourd'hui.
+
+**Ce que fait la lecture**, selon la documentation de l'éditeur (relevée le 25 décembre 2026 : [forme générale et dates](https://help.healthyapps.dev/en/health-auto-export/export-format/), [mesures et sommeil](https://help.healthyapps.dev/en/health-auto-export/export-format/health-metrics), [envoi REST](https://help.healthyapps.dev/en/health-auto-export/automations/rest-api) ; le [wiki GitHub](https://github.com/Lybron/health-auto-export/wiki/API-Export---JSON-Format) y renvoie) :
+
+- le jour est celui du lieu où tu es, tel que l'iPhone l'écrit (`2026-12-25 00:00:00 +0400` est le 25) ; une nuit compte pour **le jour du réveil** ;
+- les unités annoncées sont converties (heures, minutes, secondes) ; les calories (kcal) et le reste sont ignorés ;
+- plusieurs lignes par jour : pas et activité s'additionnent, cœur et VFC font la moyenne ; deux appareils qui mesurent la même nuit ou les mêmes pas ne comptent pas deux fois ;
+- un envoi partiel ne fait jamais baisser le total d'un jour ; renvoyer la même chose ne crée pas de doublon ;
+- une valeur impossible (48 h de sommeil) ou un jour à venir est laissé de côté.
+
+**Sécurité** : la clé est aléatoire (32 octets) et seule son empreinte est gardée. Elle ne va jamais dans l'adresse. 256 Ko par envoi, 30 envois par minute et par clé, 60 par adresse ; compteurs en mémoire, par instance du serveur. Les réponses ne disent rien de ce qui est déjà enregistré ; le journal ne reçoit ni clé ni mesure. Un compte qui n'est plus administrateur n'a plus de lien santé.
+
+## Pour les développeurs
+
+- Base : migration `0031_cockpit.sql` (voir [SETUP.md](../SETUP.md)). Sans elle, le Cockpit garde les chiffres de l'agence et dit que la base n'est pas à jour ; le reste de l'application n'est pas touché.
+- `src/lib/cockpit/` : `load.ts` (lecture de l'écran), `load-core.ts` (sources isolées, partagées avec l'API), `store.ts` et ses deux réalisations, `operations.ts` (les gestes), `schemas.ts` (saisie), `health*.ts` (lien santé), `engine.ts` (calcul).
+- La clé service passe outre les règles de la base : `SupabaseCockpit` met donc le propriétaire dans chaque requête.
+- En démo (sans base), six mois de données **inventées**, étiquetées « (exemple) ». Elles sont propres au Cockpit : les démos de Marketing et de Finance ne changent pas.
+- Vérifications : `scripts/cockpit-data-selfcheck.ts` (hors ligne), `scripts/cockpit-db-check.ts` (base locale avec PostgREST), `supabase/tests/cockpit.sql` (droits).

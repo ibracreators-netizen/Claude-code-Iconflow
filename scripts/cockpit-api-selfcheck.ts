@@ -20,7 +20,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import * as tk from "../src/lib/api/token";
 import { SETTINGS_TABLE, SettingUnavailable, UNAVAILABLE, appSettingsSource, unavailableReason } from "../src/lib/api/setting-source";
 import { FAIL_MAX, MCP_BATCH_MAX, handleApiRequest, handleCockpitMcp, parseOrigins, type HttpDeps, type McpDeps } from "../src/lib/api/http";
-import { ACTIVITY_MAX, INTERNAL, KPI_ROWS_MAX, RESOURCE_NAMES, VIA, apiList, apiResume, htmlToText, marketingTeam, textToHtml, toApiError, withVia, type ApiContext } from "../src/lib/api/resources";
+import { ACTIVITY_MAX, INTERNAL, KPI_ROWS_MAX, RESOURCES, RESOURCE_NAMES, VIA, apiList, apiResume, htmlToText, marketingTeam, textToHtml, toApiError, withVia, type ApiContext } from "../src/lib/api/resources";
 import { boundedLimiter } from "../src/lib/api/rate-limit";
 import { BriefInputError, createBriefWithConcepts } from "../src/lib/api/brief-create";
 import { allPages } from "../src/lib/data/pages";
@@ -28,6 +28,8 @@ import { StoreError } from "../src/lib/data/store";
 import { DbError } from "../src/lib/marketing/db";
 import { eventVia } from "../src/lib/marketing/types";
 import { COCKPIT_TOOLS, callCockpitTool, cockpitToolError } from "../src/lib/api/mcp-tools";
+import { DemoCockpit, demoAgency } from "../src/lib/cockpit/demo-store";
+import { gatherFacts } from "../src/lib/cockpit/load-core";
 import { DemoStore, demoFinanceTables, demoSyncInvoice } from "../src/lib/data/demo-store";
 import type { DataStore, Session } from "../src/lib/data/store";
 import type { Profile } from "../src/lib/data/types";
@@ -38,6 +40,8 @@ import { MemoryDb, type MemoryTables } from "../src/lib/marketing/db";
 import type { Member } from "../src/lib/marketing/types";
 import { redactCockpitTokens } from "../src/instrumentation";
 
+/** Les ressources « cockpit-… » s'écrivent seulement. */
+const readable = (n: string) => !!(RESOURCES[n].list || RESOURCES[n].read);
 let pass = 0, fail = 0;
 const ok = (name: string, cond: boolean, extra = "") => { if (cond) { pass++; console.log(`  ok  ${name}`); } else { fail++; console.log(`ÉCHEC ${name} ${extra}`); } };
 
@@ -49,6 +53,7 @@ const members: Member[] = [
   { id: "demo-closer", name: "Closer (essai)", email: null, marketing_role: "closer", admin: false, sales: true },
 ];
 
+const cockpitStore = new DemoCockpit(ADMIN);
 function makeCtx(opts: { store?: DataStore; tables?: MemoryTables; demo?: boolean; now?: () => Date; logError?: (l: string) => void } = {}): ApiContext {
   const session: Session = { user: { id: ADMIN, email: "ibra@demo.invalid" }, profile: profile(), demo: true };
   const tables = opts.tables ?? {}, bag: Record<string, unknown> = {};
@@ -57,6 +62,7 @@ function makeCtx(opts: { store?: DataStore; tables?: MemoryTables; demo?: boolea
     store: opts.store ?? new DemoStore(session, { via: VIA }), studioStore: opts.store ? undefined : (via) => new DemoStore(session, { via }),
     db: withVia(new MemoryDb(tables, ADMIN, bag)), systemDb: new MemoryDb(tables, null, bag),
     members: async () => members, upcomingCalls: async () => [], timezone: async () => "Europe/Paris",
+    cockpit: { store: cockpitStore, facts: (window) => gatherFacts({ store: cockpitStore, marketing: async () => demoAgency().marketing, finance: async () => demoAgency().finance }, { window }) },
   };
 }
 
@@ -237,8 +243,8 @@ async function main() {
 
   console.log("Studio : une lecture et une écriture par ressource");
   for (const n of RESOURCE_NAMES) {
-    const res = await call("GET", `/api/v1/${n}`);
-    ok(`GET /api/v1/${n} : 200`, res.status === 200, `${res.status} ${res.text.slice(0, 200)}`);
+    const res = await call("GET", `/api/v1/${n}`), want = readable(n) ? 200 : 405;
+    ok(`GET /api/v1/${n} : ${want}`, res.status === want, `${res.status} ${res.text.slice(0, 200)}`);
   }
   r = await call("POST", "/api/v1/clients", { nom: "  Maison\u0000 Test​  ", honoraires_mensuels: 3000, etape: "in_progress" });
   const cid = r.json?.data?.id;
@@ -428,7 +434,7 @@ async function main() {
   await store.saveIntegration({ client_id: cid, provider: "meta", account_id: "act_1", access_token: "JETON-META-SECRET-42" });
   const pub = await store.publishBrief(bid);
   const dump: string[] = [JSON.stringify(await apiResume(demoCtx))];
-  for (const n of RESOURCE_NAMES) dump.push(JSON.stringify(await apiList(demoCtx, n, n === "kpi" ? {} : { limit: 200 })));
+  for (const n of RESOURCE_NAMES) if (readable(n)) dump.push(JSON.stringify(await apiList(demoCtx, n, RESOURCES[n].read ? {} : { limit: 200 })));
   dump.push(JSON.stringify(await callCockpitTool(demoCtx, "studio_lire", { ressource: "briefs", id: bid })));
   const all = dump.join("\n");
   ok("aucune réponse n'expose un jeton d'intégration, un lien public ou un mot de passe", !all.includes("JETON-META-SECRET-42") && !!pub.public_token && !all.includes(pub.public_token!) && !/"(access_token|public_token|password|integrationToken|token)"\s*:/.test(all));

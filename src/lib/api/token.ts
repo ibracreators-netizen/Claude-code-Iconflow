@@ -237,7 +237,7 @@ export const maskToken = (t: string) => `${TOKEN_PREFIX}${"•".repeat(12)}${t.s
 export const maskedFor = (key: Buffer, setting: CockpitSetting, viewerId: string) => (setting.created_by === viewerId ? maskToken(tokenFor(key, setting)) : maskToken(""));
 /** Jamais un jeton du cockpit ni un en-tête Bearer dans un journal. */
 export const redactTokens = (s: string) => s
-  .replace(/ifc_[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?/g, "ifc_[jeton]")
+  .replace(/ifc_[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?/g, "ifc_[jeton]").replace(/ifs_[A-Za-z0-9_-]+/g, "ifs_[clé]")
   .replace(/(bearer\s+)[^\s"',;]+/gi, "$1[jeton]");
 /** Clé du limiteur de débit : une empreinte courte du jeton, jamais le jeton lui-même. */
 export const rateKey = (token: string) => `cockpit:${createHash("sha256").update(token, "utf8").digest("base64url").slice(0, 22)}`;
