@@ -149,9 +149,9 @@ function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: 
     return { hint: <Hint tone="ask"><p>{s.why}</p></Hint>, main: <PickButton main transfer={t} first={picks}>Choisir la facture</PickButton>, quiet: income };
   }
   if (s.kind === "moi") return { hint: <Hint tone="ask"><p>{s.why}</p></Hint>, main: <MineButton transfer={t} />, quiet: <>{p.open.length ? <PickButton transfer={t}>C&apos;est un client</PickButton> : null}<NotIncomeButton transfer={t}>Autre raison</NotIncomeButton></> };
-  const why = s.why || `Aucune facture de ${euros(m.left)} n'attend de paiement.`;
-  if (p.create) return { hint: <Hint tone="ask"><p>{why}</p></Hint>, main: <ButtonLink primary href="/finance/factures/nouvelle" className={THUMB}>Créer la facture</ButtonLink>, quiet: <>{other(undefined, "En choisir une")}{income}</> };
-  return { hint: <Hint tone="ask"><p>{why}</p></Hint>, main: p.open.length ? <PickButton main transfer={t}>Choisir une facture</PickButton> : null, quiet: income };
+  const none = `Aucune facture de ${euros(m.left)} n'attend de paiement.`; // sans le conseil de la créer, pour qui ne peut pas
+  if (p.create) return { hint: <Hint tone="ask"><p>{s.why || none}</p></Hint>, main: <ButtonLink primary href="/finance/factures/nouvelle" className={THUMB}>Créer la facture</ButtonLink>, quiet: <>{other(undefined, "En choisir une")}{income}</> };
+  return { hint: <Hint tone="ask"><p>{none}</p></Hint>, main: p.open.length ? <PickButton main transfer={t}>Choisir une facture</PickButton> : null, quiet: income };
 }
 
 /* ─── Ce qui est rangé ─────────────────────────────────────────────────── */
