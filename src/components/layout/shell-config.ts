@@ -1,16 +1,16 @@
 import {
-  FINANCE_APPS_HREF, financeNav, financeTabs, MARKETING_APPS_HREF, marketingNav, marketingTabs, type NavGroup, type NavItem,
+  cockpitNav, cockpitTabs, FINANCE_APPS_HREF, financeNav, financeTabs, MARKETING_APPS_HREF, marketingNav, marketingTabs, type NavGroup, type NavItem,
 } from "./nav";
 
 /**
- * Réglages de la coque commune à IconFlow Marketing et IconFlow Finance (`MarketingShell`) : même thème, même barre,
+ * Réglages de la coque commune à IconFlow Marketing, IconFlow Finance et IconFlow Cockpit (`MarketingShell`) : même thème, même barre,
  * mêmes gestes ; seuls le logo, le nom, les pages et les titres changent. Studio a sa propre coque (`AppShell`).
  *
  * Ajouter une page à Finance :
  *  1. une entrée dans `financeNav` (nav.ts) si elle doit apparaître dans la barre et dans Applications ;
  *  2. sinon, une ligne dans `subPages` ci-dessous : son titre et le « ← » du téléphone.
  */
-export type ShellApp = "marketing" | "finance";
+export type ShellApp = "marketing" | "finance" | "cockpit";
 
 /**
  * Page sans onglet : titre et page de retour affichés en haut sur téléphone (« ← Paramètres », comme LeadConnector).
@@ -32,7 +32,8 @@ export interface ShellConfig {
   /** Lien du logo dans la barre latérale, et page ouverte par l'en-tête du téléphone. */
   home: string; start: string;
   nav: NavGroup[]; tabs: NavItem[];
-  appsHref: string; searchHref: string; settingsHref: string;
+  /** Page « Applications » et page « Rechercher ». null : l'application tient dans ses onglets, elle n'en a pas. */
+  appsHref: string | null; searchHref: string | null; settingsHref: string;
   /** Page ouverte par la cloche. null : l'application n'a pas de cloche. */
   notificationsHref: string | null;
   /** Téléphone : une loupe dans l'en-tête, quand « Rechercher » n'est pas un onglet. */
@@ -124,7 +125,25 @@ const finance: ShellConfig = {
   fabs: [],
 };
 
-export const SHELLS: Record<ShellApp, ShellConfig> = { marketing, finance };
+const cockpit: ShellConfig = {
+  name: "Cockpit", logo: "/brand/cockpit-logo-96.png", home: "/cockpit", start: "/cockpit",
+  nav: cockpitNav, tabs: cockpitTabs,
+  // Quatre pages, quatre onglets : ni « Applications », ni recherche, ni cloche (la page dit elle-même quoi regarder).
+  appsHref: null, searchHref: null, settingsHref: "/cockpit/parametres", notificationsHref: null,
+  phoneSearch: false, fluidTabs: false,
+  subPages: [
+    { prefix: "/cockpit/parametres", title: "Paramètres", back: "/cockpit" },
+    { prefix: "/cockpit/compte", title: "Mon profil", back: "/cockpit/parametres" },
+  ],
+  titledTabs: {
+    "/cockpit/argent": { title: "Mon argent" },
+    "/cockpit/objectifs": { title: "Objectifs" },
+    "/cockpit/connexions": { title: "Connexions" },
+  },
+  fabs: [],
+};
+
+export const SHELLS: Record<ShellApp, ShellConfig> = { marketing, finance, cockpit };
 
 /** Le chemin est-il visé par ce préfixe ? (« /x/ » : les sous-pages seulement ; « /x » : la page et ses sous-pages.) */
 export const matchesPrefix = (pathname: string, prefix: string) => (prefix.endsWith("/") ? pathname.startsWith(prefix) : pathname === prefix || pathname.startsWith(prefix + "/"));

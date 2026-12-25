@@ -2,11 +2,12 @@ import type { Profile } from "@/lib/data/types";
 import { canAccessSpace, type Space } from "@/lib/permissions";
 import type { SpaceLink } from "@/components/layout/space-switcher";
 
-/** Les trois applications d'Ibra Group, dans l'ordre du commutateur et du hub. `icon` : l'icône de l'application installée (carrée). */
+/** Les quatre applications d'Ibra Group, dans l'ordre du commutateur et du hub. `icon` : l'icône de l'application installée (carrée). */
 export const SPACES: Array<Omit<SpaceLink, "active"> & { space: Space; icon: string }> = [
   { space: "studio", label: "Studio", href: "/studio", logo: "/brand/iconflow-logo-96.png", logoOnDark: true, icon: "/brand/studio-icon-192.png" },
   { space: "marketing", label: "Marketing", href: "/marketing", logo: "/brand/marketing-logo-96.png", icon: "/brand/marketing-icon-192.png" },
   { space: "finance", label: "Finance", href: "/finance", logo: "/brand/finance-logo-96.png", icon: "/brand/finance-icon-192.png" },
+  { space: "cockpit", label: "Cockpit", href: "/cockpit", logo: "/brand/cockpit-logo-96.png", icon: "/brand/cockpit-icon-192.png" },
 ];
 
 /** Applications ouvertes à ce compte. Un commercial ou un comptable n'en a jamais qu'une. */

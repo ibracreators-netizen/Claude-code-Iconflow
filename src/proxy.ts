@@ -7,7 +7,7 @@ import { DEMO_COOKIE, isSupabaseConfigured } from "@/lib/supabase/env";
  * /kpi/<jeton> (saisie des KPI) et /bienvenue/<jeton> (lien d'onboarding) s'ouvrent sans compte ; le jeton y est
  * vérifié par la page elle-même.
  */
-const PROTECTED = [/^\/studio(\/|$)/, /^\/app(\/|$)/, /^\/print(\/|$)/, /^\/marketing(\/|$)/, /^\/finance(\/|$)/];
+const PROTECTED = [/^\/studio(\/|$)/, /^\/app(\/|$)/, /^\/print(\/|$)/, /^\/marketing(\/|$)/, /^\/finance(\/|$)/, /^\/cockpit(\/|$)/];
 /** Icônes de l'application installée (téléphone) : servies même hors connexion. */
 const PUBLIC_ASSET = /\/(apple-icon|icon)(-\w+)?\.png$/;
 /** Vrai si la page demande une session (sinon : page publique, ouverte sans compte). */

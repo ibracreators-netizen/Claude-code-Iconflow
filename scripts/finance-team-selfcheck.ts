@@ -43,9 +43,10 @@ const greedy: Who = { role: "finance", permissions: rights.ALL_MODULE_KEYS };
 
   console.log("Applications ouvertes et commutateur");
   const spaces = (w: Who) => openSpaces(w).map((s) => s.space).join("+");
-  ok("administrateur : les trois, dans l'ordre", spaces(admin) === "studio+marketing+finance", spaces(admin));
+  ok("administrateur : les quatre, dans l'ordre", spaces(admin) === "studio+marketing+finance+cockpit", spaces(admin));
   ok("agence avec une page de Marketing : deux", spaces(media) === "studio+marketing", spaces(media));
   ok("membre limité, commercial, comptable, client : une ou aucune", same([limited, closer, accountant, client].map(spaces), ["studio", "marketing", "finance", ""]), [limited, closer, accountant, client].map(spaces));
+  ok("Cockpit : l'administrateur à accès complet, et personne d'autre", rights.canAccessSpace(admin, "cockpit") && ![limited, media, closer, accountant, client].some((w) => rights.canAccessSpace(w, "cockpit")) && !rights.STUDIO_MODULES.some((m) => (m.space as string) === "cockpit"));
   ok("une seule application : pas de commutateur", spaceLinks(accountant, "finance") === undefined && spaceLinks(limited, "studio") === undefined && spaceLinks(closer, "marketing") === undefined);
   ok("commutateur : une seule application marquée, la bonne", same(spaceLinks(admin, "finance")?.filter((l) => l.active).map((l) => l.href), ["/finance"]));
   ok("page d'accueil de chacun", same([admin, closer, accountant, client].map(rights.homeFor), ["/studio", "/marketing", "/finance", "/app"]));

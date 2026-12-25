@@ -9,11 +9,11 @@ import * as React from "react";
  * repartiraient à zéro. Sans effet visible dans le cas normal (mêmes valeurs).
  */
 /**
- * Pages au style Marketing : l'espace lui-même, IconFlow Finance (/finance, même style), la page publique de saisie des
+ * Pages au style Marketing : l'espace lui-même, IconFlow Finance (/finance) et IconFlow Cockpit (/cockpit), de même style, la page publique de saisie des
  * KPI (/kpi/<jeton>) et le lien d'onboarding des recrues (/bienvenue/<jeton>). La page /bienvenue du mot de passe (sans
  * jeton) reste au style Studio. Même règle que le script de démarrage du layout racine.
  */
-export const isMarketingPath = (path: string) => path.startsWith("/marketing") || path.startsWith("/finance") || path.startsWith("/kpi/") || path.startsWith("/bienvenue/");
+export const isMarketingPath = (path: string) => path.startsWith("/marketing") || path.startsWith("/finance") || path.startsWith("/cockpit") || path.startsWith("/kpi/") || path.startsWith("/bienvenue/");
 
 export function BootAttrs() {
   React.useLayoutEffect(() => {
