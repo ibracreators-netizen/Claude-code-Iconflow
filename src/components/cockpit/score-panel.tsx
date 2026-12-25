@@ -5,7 +5,7 @@ import { InfoTip } from "@/components/shared/info-tip";
 import { PILLARS, type CockpitView, type Pillar } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { AppLink, Ring, ZoneWord } from "./bits";
-import { firstUp, longDay } from "./format";
+import { firstUp, longDay, tidy } from "./format";
 import { MorningButton } from "./morning";
 import { ReadText } from "./read-text";
 
@@ -25,19 +25,19 @@ export function ScorePanel({ view, className }: { view: CockpitView; className?:
         <h1 id="ck-score" className="text-[14px] font-medium text-white/70"><span className="sr-only">Mon cockpit, </span>{firstUp(longDay(view.today))}</h1>
         {day.appointments ? <AppLink href="/marketing/calendrier" className="-mr-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg px-2 text-[14px] font-medium text-white/70 transition hover:text-white"><CalendarDays className="size-4" strokeWidth={1.9} aria-hidden />{day.appointments}&nbsp;rendez-vous</AppLink> : null}
       </div>
-      <div className="flex flex-1 flex-col items-center gap-5 lg:mt-1 lg:flex-row lg:items-center lg:gap-9">
+      <div className="flex flex-1 flex-col items-center gap-4 lg:mt-3 lg:flex-row lg:items-center lg:gap-9">
         <div className="flex shrink-0 flex-col items-center">
-          <Ring score={score} label="Ton score" size={196} stroke={17} className="mt-1">
+          <Ring score={score} label="Ton score" size={196} stroke={17} className="-my-2 max-lg:scale-[0.87] lg:my-0">
             <span className="flex flex-col items-center">
               <span className="flex items-baseline text-[68px] font-semibold leading-[68px] tracking-[-0.045em] tabular-nums">{score.value ?? "—"}{score.value === null ? null : <span className="ml-0.5 text-[26px] font-medium tracking-normal text-white/60">%</span>}</span>
               <span className="mt-1 text-[14px]">{score.zone ? <ZoneWord zone={score.zone} /> : <span className="font-medium text-white/60">Bientôt</span>}</span>
             </span>
           </Ring>
-          <p className="mt-2.5 flex items-center gap-1.5 text-[13px] text-white/60"><span className="tabular-nums">{score.known} chiffres sur {score.total}</span><InfoTip label={`${score.says} ${RULE}`} className="text-white/60 hover:text-white" /></p>
+          <p className="mt-1 flex items-center gap-1.5 text-[13px] lg:mt-2.5 text-white/60"><span className="tabular-nums">{score.known} chiffres sur {score.total}</span><InfoTip label={`${score.says} ${RULE}`} className="text-white/60 hover:text-white" /></p>
         </div>
         <div className="flex w-full min-w-0 flex-1 flex-col gap-5 lg:gap-6">
-          {read ? <ReadText body={read.body} by={read.source === "claude" ? "Claude" : null} /> : <p className="text-[17px] font-medium leading-[1.45] text-white max-lg:text-center lg:text-[19px]">{view.says}</p>}
-          <ul className="flex items-start" aria-label="Les trois piliers">
+          {read ? <ReadText body={read.body} by={read.source === "claude" ? "Claude" : null} /> : <p className="text-[17px] font-medium leading-[1.45] text-white max-lg:text-center lg:text-[19px]">{tidy(view.says)}</p>}
+          <ul className="flex items-start max-lg:order-first" aria-label="Les trois piliers">
             {ORDER.map((k, i) => (
               <React.Fragment key={k}>
                 {i ? <li aria-hidden className="mt-[37px] h-[2px] min-w-2 flex-1 rounded-full bg-(--ck-thread)" /> : null}

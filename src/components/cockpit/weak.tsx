@@ -4,7 +4,7 @@ import type { CockpitView } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { AppLink, ZonePill } from "./bits";
 import { FicheButton } from "./fiche";
-import { valueText } from "./format";
+import { tidy, valueText } from "./format";
 
 /** Le maillon à regarder : ce qui freine le plus, et ce que son retour à la normale rapporterait, jusqu'à la poche. */
 export function Weak({ view, className }: { view: CockpitView; className?: string }) {
@@ -24,21 +24,21 @@ export function Weak({ view, className }: { view: CockpitView; className?: strin
         <h2 id="ck-weak" className="text-[23px] font-semibold leading-8 tracking-[-0.02em] text-mk-strong">{weak.label}</h2>
         <ZonePill pct={weak.pct} zone={m.zone} className="mt-0.5 h-8 text-[15px]" />
       </div>
-      <p className="mt-2 text-[15.5px] leading-relaxed text-mk-strong">{weak.says}</p>
+      <p className="mt-2 text-[15.5px] leading-relaxed text-mk-strong">{tidy(weak.says)}</p>
       {lever && steps.length ? (
         <div className="mt-5 lg:mt-auto lg:pt-5">
           <p className="text-[14px] text-mk-text">De {valueText(lever.from, m.unit)} à {valueText(lever.to, m.unit)}, tu gagnerais chaque mois&nbsp;:</p>
-          <ol className="mt-2 flex items-center justify-between gap-1.5">
+          <ol className="mt-2 flex items-center justify-between gap-1">
             {steps.map(([word, v], i) => (
               <React.Fragment key={word}>
                 {i ? <li aria-hidden className="shrink-0 text-mk-sub"><ArrowRight className="size-4" strokeWidth={2} /></li> : null}
-                <li className="min-w-0"><span className="block whitespace-nowrap text-[20px] font-semibold leading-7 tracking-[-0.02em] text-mk-strong tabular-nums">+&nbsp;{valueText(v, "eur")}</span><span className="block text-[13px] text-mk-text">{word}</span></li>
+                <li className="min-w-0"><span className="block whitespace-nowrap text-[19px] font-semibold leading-7 tracking-[-0.02em] text-mk-strong tabular-nums">+{valueText(v, "eur")}</span><span className="block text-[13px] text-mk-text">{word}</span></li>
               </React.Fragment>
             ))}
           </ol>
         </div>
       ) : null}
-      {lever ? <p className={cn("text-[13px] leading-relaxed text-mk-text", steps.length ? "mt-3" : "mt-4")}>{lever.says}</p> : null}
+      {lever ? <p className={cn("text-[13px] leading-relaxed text-mk-text", steps.length ? "mt-3" : "mt-4")}>{tidy(lever.says)}</p> : null}
       <div className="mt-4 flex gap-2.5">
         {weak.href ? <AppLink href={weak.href} className="inline-flex h-12 flex-1 items-center justify-center rounded-xl bg-mk-strong px-4 text-[15px] font-semibold text-surface transition hover:opacity-90 lg:h-11">Agir maintenant</AppLink> : null}
         <FicheButton id={weak.key} className="inline-flex h-12 flex-1 items-center justify-center rounded-xl px-4 text-[15px] font-semibold text-mk-strong ring-1 ring-inset ring-mk-strong/20 transition hover:ring-mk-strong/40 lg:h-11">Voir le détail</FicheButton>

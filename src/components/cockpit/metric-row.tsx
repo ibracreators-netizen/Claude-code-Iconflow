@@ -1,16 +1,24 @@
+import { METRICS } from "@/lib/cockpit/catalogue";
 import type { Metric } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
 import { BigValue, GoLink, Spark, ZonePill } from "./bits";
 import { FicheButton } from "./fiche";
+import { tidy } from "./format";
 
-/** Un chiffre : son nom, sa pastille, sa valeur, son évolution, et ce qu'il dit. Toute la ligne ouvre sa fiche. `spark` : mini-courbe. */
+/**
+ * Un chiffre : son nom, sa pastille, sa valeur, son évolution, et ce qu'il dit. Toute la ligne ouvre sa fiche. `spark` : mini-courbe.
+ * Une simple information (jamais notée) se fait plus petite : sa valeur prend la place de la pastille.
+ */
 export function MetricRow({ m, spark, focus, className }: { m: Metric; spark?: boolean; focus?: boolean; className?: string }) {
+  const info = METRICS[m.key].better === null;
   return (
     <FicheButton id={m.key} className={cn("block w-full rounded-xl text-left transition hover:bg-mk-chip/70 active:bg-mk-chip", focus && "bg-(--z-soft) hover:bg-(--z-soft)", className)}>
-      <span className="flex min-h-7 items-center justify-between gap-3"><span className="text-[14px] font-medium leading-5 text-mk-text">{m.label}</span><ZonePill pct={m.pct} zone={m.zone} counted={m.counted} /></span>
-      <span className="flex items-end justify-between gap-3"><BigValue m={m} />{spark ? <Spark values={m.history.map((p) => p.value)} zone={m.zone} /> : null}</span>
-      {m.detail ? <span className="block text-[13px] leading-5 text-mk-sub">{m.detail}</span> : null}
-      <span className="mt-1 block text-[14.5px] leading-[1.45] text-mk-text">{m.says}</span>
+      <span className="flex min-h-7 items-center justify-between gap-3">
+        <span className={cn("text-[14px] font-medium leading-5 text-mk-text", info && "whitespace-nowrap")}>{m.label}</span>
+        {info ? <BigValue m={m} className="flex-nowrap gap-x-1.5 text-[18px] leading-7 tracking-[-0.01em]" /> : <ZonePill pct={m.pct} zone={m.zone} counted={m.counted} />}
+      </span>
+      {info ? null : <span className="flex items-end justify-between gap-3"><BigValue m={m} note={m.detail} />{spark ? <Spark values={m.history.map((p) => p.value)} zone={m.zone} /> : null}</span>}
+      <span className={cn("block text-pretty text-[14.5px] leading-[1.45] text-mk-text", !info && "mt-1")}>{tidy(m.says)}</span>
     </FicheButton>
   );
 }

@@ -1,7 +1,8 @@
 /*
  * IconFlow Cockpit. Le thème est celui de Marketing (mk-*) ; ce fichier n'ajoute que :
  *  - les trois couleurs de zone : --ck-* (trait, anneau) et --ck-*-ink (texte, lisible à 4,5:1), en clair, en sombre et sur le panneau sombre ;
- *  - des gris tirant sur le vert à la place des gris ardoise du thème : aucun bleu, même discret, dans les fonds et les ombres ;
+ *  - des gris tirant sur le vert à la place des gris ardoise du thème : aucun bleu, même discret, dans les textes, les fonds et les ombres ;
+ *  - un accent franchement vert : celui du thème tire sur le turquoise, surtout en sombre ;
  *  - l'anneau qui se remplit une fois, et le curseur du point du matin.
  * Un élément porte data-zone="vert|orange|rouge" ; ses enfants lisent --z, --z-ink et --z-soft.
  */
@@ -11,6 +12,9 @@ html:root[data-app="marketing"] {
   --ck-rouge: #d92d20; --ck-rouge-ink: #b42318;
   --ck-track: #e3e9e3; --ck-thread: #b9c8bb; --ck-soft: 10%;
   --mk-line: #e5eae5; --mk-chip: #f0f4f0; --mk-strip: #e3e9e3; --mk-settings: #eff4ef; --mk-icon-bg: #e2e9e2; --mk-input: #cfd8d0;
+  --mk-strong: #0d140f; --mk-text: #39443b; --mk-sub: #647067; --mk-icon: #4b574e; --mk-agenda: #f7f9f7;
+  --fg: #0d140f; --fg-2: #39443b; --muted: #647067; --muted-2: #8b968e; --color-info: #08703f;
+  --accent: #0a6b42; --accent-2: #0a6b42; --accent-soft: #dcefe1; --mk-link: #0a6b42; --mk-fab: #0a5636; --mk-ink: #06391f; --mk-pill: #d3ead9; --mk-teal: #0a5636; --mk-teal-soft: #dcefe1;
   --bg: #f7f9f7; --surface-2: #f0f4f0; --surface-3: #e3e9e3; --border: #e5eae5; --border-strong: #cfd8d0;
   --sh-soft: 0 1px 2px rgb(12 24 14 / 0.05), 0 1px 3px rgb(12 24 14 / 0.05);
 }
@@ -20,6 +24,9 @@ html:root[data-app="marketing"][data-theme="dark"] {
   --ck-rouge: #f97066; --ck-rouge-ink: #fb8a82;
   --ck-track: #222a24; --ck-thread: #37463a; --ck-soft: 13%;
   --mk-line: #212923; --mk-chip: #151b17; --mk-strip: #212923; --mk-icon-bg: #212923; --mk-input: #3b473e;
+  --mk-text: #d1d9d2; --mk-sub: #97a39a; --mk-icon: #97a39a;
+  --fg: #f7faf7; --fg-2: #d1d9d2; --muted: #97a39a; --muted-2: #6d796f; --color-info: #6fe992;
+  --accent: #5be683; --accent-2: #6fe992; --accent-fg: #06140a; --accent-soft: #14291a; --mk-link: #6fe992; --mk-ink: #a9f1bd; --mk-pill: #173a22; --mk-teal: #8fe9aa; --mk-teal-soft: #14291a;
   --surface: #0b0e0c; --surface-2: #151b17; --surface-3: #212923; --border: #212923; --border-strong: #3b473e;
   --sh-soft: 0 0 0 1px var(--border);
 }

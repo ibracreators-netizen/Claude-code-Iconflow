@@ -4,7 +4,7 @@ import { CARD } from "@/components/marketing/kit";
 import { METRIC_KEYS } from "@/lib/cockpit/catalogue";
 import { STAGES, WINDOWS, type CockpitView, type Passage, type StageKey, type WindowKey } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
-import { valueText } from "./format";
+import { tidy, valueText } from "./format";
 import { MetricRow, MissingRows } from "./metric-row";
 
 const STAGE: Record<StageKey, { icon: LucideIcon; ask: string }> = {
@@ -26,7 +26,7 @@ function between(view: CockpitView, stage: StageKey): { big: string; small: stri
 function Windows({ value }: { value: WindowKey }) {
   return (
     <nav aria-label="Période" className="grid w-full grid-cols-3 gap-1 rounded-[12px] bg-mk-chip p-1 sm:w-auto">
-      {(Object.keys(WINDOWS) as WindowKey[]).map((k) => <Link key={k} href={`/cockpit?p=${k}`} replace scroll={false} aria-current={k === value ? "true" : undefined} className={cn("inline-flex h-10 items-center justify-center whitespace-nowrap rounded-[9px] px-4 text-[14px] font-semibold transition lg:h-9", k === value ? "bg-surface text-mk-strong shadow-[var(--shadow-soft)]" : "text-mk-sub hover:text-mk-strong")}>{WINDOWS[k]}</Link>)}
+      {(Object.keys(WINDOWS) as WindowKey[]).map((k) => <Link key={k} href={`/cockpit?p=${k}`} replace scroll={false} aria-current={k === value ? "true" : undefined} className={cn("inline-flex h-10 items-center justify-center whitespace-nowrap rounded-[9px] px-4 text-[14px] font-semibold transition", k === value ? "bg-surface text-mk-strong shadow-[var(--shadow-soft)]" : "text-mk-sub hover:text-mk-strong")}>{WINDOWS[k]}</Link>)}
     </nav>
   );
 }
@@ -41,7 +41,7 @@ export function Chain({ view }: { view: CockpitView }) {
       <div className="mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
         <div className="min-w-0 max-w-[62ch]">
           <h2 id="ck-chain" className="text-[24px] font-semibold leading-8 tracking-[-0.02em] text-mk-strong">De la pub à ta poche</h2>
-          <p className="mt-1.5 text-[16px] leading-relaxed text-mk-text">{view.chain ?? "Dès 10 leads, je te dirai ici ce qu'ils deviennent, jusqu'à l'argent."}{view.speed.says ? ` ${view.speed.says}` : ""}</p>
+          <p className="mt-1.5 text-pretty text-[16px] leading-relaxed text-mk-text">{tidy(view.chain ?? "Dès 10 leads, je te dirai ici ce qu'ils deviennent, jusqu'à l'argent.")}{view.speed.says ? ` ${tidy(view.speed.says)}` : ""}</p>
         </div>
         <Windows value={view.window} />
       </div>
@@ -71,8 +71,7 @@ export function Chain({ view }: { view: CockpitView }) {
                 </ul>
                 {last ? null : (
                   <div className="relative py-4 lg:hidden">
-                    <span aria-hidden className="absolute -left-[33px] top-1/2 h-[3px] w-[25px] -translate-y-1/2 bg-(--ck-thread)" />
-                    {pass ? <Pass {...pass} className="inline-block rounded-full bg-mk-chip px-4 py-2" inline /> : <span className="block h-2" />}
+                    {pass ? <><span aria-hidden className="absolute -left-[33px] top-1/2 h-[3px] w-[25px] -translate-y-1/2 bg-(--ck-thread)" /><Pass {...pass} className="inline-block rounded-full bg-mk-chip px-4 py-2" inline /></> : null}
                   </div>
                 )}
               </li>

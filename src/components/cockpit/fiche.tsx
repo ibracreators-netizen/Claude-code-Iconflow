@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { AppLink, BigValue, ZonePill } from "./bits";
 import { Courbe } from "./courbe";
 import { NumField } from "./fields";
-import { ago, fieldText, readNumber, UNIT_SUFFIX, valueText } from "./format";
+import { ago, fieldText, readNumber, tidy, UNIT_SUFFIX, valueText } from "./format";
 
 const Open = React.createContext<(key: MetricKey) => void>(() => {});
 
@@ -55,8 +55,8 @@ function Fiche({ m, target, off }: { m: Metric; target: number | null; off: Metr
     <div className="flex flex-col gap-5">
       <div>
         <div className="flex items-start justify-between gap-3"><BigValue m={m} className="text-[36px] leading-[44px]" /><ZonePill pct={m.pct} zone={m.zone} counted={m.counted} className="mt-2 h-8 text-[15px]" /></div>
-        {m.detail ? <p className="text-[14px] text-mk-sub">{m.detail}</p> : null}
-        <p className="mt-2 text-[16px] leading-relaxed text-mk-strong">{m.missing?.text ?? m.says}</p>
+        {m.detail ? <p className="text-[14px] text-mk-sub">{tidy(m.detail)}</p> : null}
+        <p className="mt-2 text-[16px] leading-relaxed text-mk-strong">{tidy(m.missing?.text ?? m.says)}</p>
         {m.missing ? <AppLink href={m.missing.href} className={cn("mt-3 inline-flex items-center justify-center bg-accent text-accent-fg", BTN)}>{m.missing.label}</AppLink> : null}
       </div>
       {m.value !== null || m.history.some((p) => p.value !== null) ? <Courbe points={m.history} unit={m.unit} label={m.label} line={ref} /> : null}

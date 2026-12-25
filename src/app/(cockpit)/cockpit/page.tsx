@@ -24,6 +24,7 @@ export default async function CockpitPage({ searchParams }: { searchParams: Prom
   const [view, setup] = await Promise.all([cockpitView(asked), cockpitSetup()]);
   // Premier jour : sans score, les gestes à faire prennent la place du maillon faible, à côté du panneau.
   const steps = firstSteps(view).length > 0, start = steps && view.score.value === null && !view.weak;
+  const quiet = view.wealth.net === null && !Object.values(view.metrics).some((m) => m.pillar === "sante" && m.value !== null);
   return (
     <FicheProvider metrics={view.metrics} targets={setup.ok ? setup.data.settings.targets : {}}>
       <div className="space-y-12 lg:space-y-14">
@@ -35,8 +36,8 @@ export default async function CockpitPage({ searchParams }: { searchParams: Prom
           </div>
         </div>
         <Chain view={view} />
-        <Health view={view} />
-        <Money view={view} />
+        {/* Santé et argent tous deux vides : côte à côte, une carte chacun. */}
+        {quiet ? <div className="grid gap-4 lg:grid-cols-2"><Health view={view} /><Money view={view} /></div> : <><Health view={view} /><Money view={view} /></>}
         <Links view={view} />
         <Sources view={view} />
       </div>
