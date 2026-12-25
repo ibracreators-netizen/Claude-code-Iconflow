@@ -13,7 +13,8 @@ stop() { printf '\n✗ %s\n' "$1" >&2; exit 1; }
 oui()  { local r; read -r -p "  $1 (o/n) " r; [ "$r" = "o" ] || [ "$r" = "O" ]; }
 brew_ou_stop() { # $1 = nom affiché, $2 = lien, puis les arguments de brew
   local nom="$1" lien="$2"; shift 2
-  if command -v brew >/dev/null && oui "$nom manque. L'installer avec Homebrew ?"; then brew install "$@"
+  if command -v brew >/dev/null && [ ! -t 0 ]; then stop "$nom manque. Avec l'accord de la personne : brew install $*   puis relance ce script."
+  elif command -v brew >/dev/null && oui "$nom manque. L'installer avec Homebrew ?"; then brew install "$@"
   else stop "$nom manque. Installe-le depuis $lien puis relance ce script."; fi
 }
 
@@ -54,6 +55,7 @@ cle_test() { # lecture seule, ne coûte aucun crédit ; la clé passe par l'entr
   printf 'X-Api-Key: %s\n' "$(security find-generic-password -s pletor-api-key -w 2>/dev/null)" | curl -s -m 20 -o /dev/null -w '%{http_code}' -H @- "$API" || true
 }
 if ! security find-generic-password -s pletor-api-key >/dev/null 2>&1; then
+  [ -t 0 ] || stop "Il manque la clé Pletor. À taper toi-même dans l'app Terminal (rien ne s'affiche, c'est normal) : security add-generic-password -U -a \"\$USER\" -s pletor-api-key -w   puis relance ce script."
   echo "  Crée une clé dans Pletor : Settings > API Keys. Colle-la ci-dessous (rien ne s'affiche, c'est normal), deux fois."
   security add-generic-password -U -a "$(id -un)" -s pletor-api-key -w
 fi
