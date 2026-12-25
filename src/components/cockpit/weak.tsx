@@ -1,20 +1,31 @@
 import * as React from "react";
 import { ArrowRight, CircleCheck } from "lucide-react";
-import type { CockpitView } from "@/lib/cockpit/types";
+import type { CockpitView, Pillar } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
-import { AppLink, ZonePill } from "./bits";
+import { AppLink, GoLink, ZonePill } from "./bits";
 import { FicheButton } from "./fiche";
 import { tidy, valueText } from "./format";
+
+const ELSE: Record<Exclude<Pillar, "business">, { name: string; href: string }> = { sante: { name: "ta santé", href: "#sante" }, argent: { name: "ton argent perso", href: "#argent" } };
+/** Aucun maillon de l'agence ne freine : on le dit, et si un autre pilier n'est pas au vert, c'est lui qu'on montre. */
+function Smooth({ view, className }: { view: CockpitView; className?: string }) {
+  const low = (Object.keys(ELSE) as (keyof typeof ELSE)[]).map((k) => ({ ...ELSE[k], ...view.pillars[k] })).filter((p) => p.value !== null && p.zone !== "vert").sort((a, b) => a.value! - b.value!)[0];
+  return (
+    <section aria-labelledby="ck-weak" data-zone="vert" className={cn("flex items-start gap-4 rounded-[22px] bg-(--z-soft) p-5 lg:flex-col lg:justify-center lg:p-7", className)}>
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-(--z-soft) text-(--z-ink)"><CircleCheck className="size-6" strokeWidth={2} aria-hidden /></span>
+      <div>
+        <h2 id="ck-weak" className="text-[19px] font-semibold tracking-[-0.01em] text-mk-strong">Rien ne coince dans l&apos;agence</h2>
+        <p className="mt-1 text-pretty text-[15px] leading-relaxed text-mk-text">{low ? `Regarde plutôt ${low.name}. ${tidy(low.says)}` : "Aucun maillon de ta chaîne ne freine les autres. Continue comme ça."}</p>
+        {low ? <GoLink href={low.href}>Voir {low.name}</GoLink> : null}
+      </div>
+    </section>
+  );
+}
 
 /** Le maillon à regarder : ce qui freine le plus, et ce que son retour à la normale rapporterait, jusqu'à la poche. */
 export function Weak({ view, className }: { view: CockpitView; className?: string }) {
   const { weak } = view;
-  if (!weak) return (
-    <section aria-label="Le maillon à regarder" data-zone="vert" className={cn("flex items-start gap-4 rounded-[22px] bg-(--z-soft) p-5 lg:flex-col lg:justify-center lg:p-7", className)}>
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-(--z-soft) text-(--z-ink)"><CircleCheck className="size-6" strokeWidth={2} aria-hidden /></span>
-      <div><h2 className="text-[19px] font-semibold tracking-[-0.01em] text-mk-strong">Rien ne coince en ce moment</h2><p className="mt-1 text-[15px] leading-relaxed text-mk-text">Aucun maillon de ta chaîne n&apos;est sous sa normale. Continue comme ça.</p></div>
-    </section>
-  );
+  if (!weak) return <Smooth view={view} className={className} />;
   const m = view.metrics[weak.key], { lever } = weak;
   const steps = lever ? ([["signés", lever.signed], ["encaissés", lever.cash], ["pour toi", lever.you]] as const).filter(([, v]) => v !== null) : [];
   return (

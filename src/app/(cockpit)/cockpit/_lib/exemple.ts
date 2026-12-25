@@ -144,6 +144,17 @@ export function premierJour(window: WindowKey): CockpitView {
   };
 }
 
+/** Les cas rares : Finance ne répond pas, rien ne freine, le point du matin est noté, Claude a écrit sa lecture. */
+export function enPanne(window: WindowKey): CockpitView {
+  const v = exemple(window);
+  for (const k of ["encaisse", "retard", "marge"] as const) Object.assign(v.metrics[k], { value: null, before: null, usual: null, pct: null, zone: null, detail: null, history: v.metrics[k].history.map((p) => ({ ...p, value: null })), says: "Finance ne répond pas.", missing: { text: "Finance ne répond pas en ce moment.", label: "Ouvrir Finance", href: "/finance" } });
+  return {
+    ...v, weak: null, day: { appointments: 0, checkin: { sommeil: 6.25, energie: 3, activite: null } },
+    read: { day: v.today, source: "claude", updated_at: new Date().toISOString(), body: "Tu as signé 3 clients ce mois-ci et ton closing monte. Le vrai sujet, c'est l'entrée : 24 leads, et seulement 7 rendez-vous. La semaine où tu as rappelé dans l'heure, tu avais deux fois plus de rendez-vous.\n\nCôté forme, tu dors moins de 6 h depuis dix jours. Ce soir, coupe à 23 h. Et avant midi, relance le client qui te doit 1 080 €." },
+    sources: v.sources.map((s) => (s.key === "finance" ? { ...s, state: "panne", detail: "La lecture a échoué. Tes autres chiffres sont là." } : s)),
+  };
+}
+
 export const exempleReglages = (): CockpitSetup => ({
   settings: { targets: { signe: 12000, encaisse: 10000, verse: 3000, epargne: 1500 }, prefs: { ...DEFAULT_COCKPIT_PREFS, monthly_spend: 2800 } },
   connections: [{ provider: "sante", account: null, expires_at: null, last_sync_at: new Date().toISOString(), last_error: null, created_at: "2026-11-02T08:00:00Z" }],

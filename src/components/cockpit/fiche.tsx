@@ -49,7 +49,7 @@ function basisText(m: Metric): string | null {
 
 function Fiche({ m, target, off }: { m: Metric; target: number | null; off: MetricKey[] }) {
   const def = METRICS[m.key], ref = m.target !== null && m.basis !== "normale" ? { value: m.target, label: m.basis === "repere" ? "Repère" : "Objectif" } : m.usual !== null ? { value: m.usual, label: "D'habitude" } : null;
-  const rows = [["Maintenant", m.value], [def.pillar === "sante" ? "Semaine d'avant" : "Période d'avant", m.before], ["D'habitude", m.usual], [m.basis === "repere" ? "Repère" : "Objectif", m.target]] as const;
+  const rows = [["Maintenant", m.value], ["Avant", m.before], ["D'habitude", m.usual], [m.basis === "repere" ? "Repère" : "Objectif", m.target]] as const;
   const how = basisText(m);
   return (
     <div className="flex flex-col gap-5">
@@ -83,7 +83,7 @@ function TargetForm({ m, target, label }: { m: Metric; target: number | null; la
     <form noValidate className="rounded-xl bg-mk-chip p-4" onSubmit={(e) => { e.preventDefault(); if (readNumber(text) === null) a.fail("Écris un nombre, par exemple 7,5 ou 12 000."); else send(text); }}>
       <div className="flex items-end gap-2.5">
         <NumField className="flex-1" label={target === null ? `Fixer un objectif : ${label.charAt(0).toLowerCase()}${label.slice(1)}` : label} value={text} onChange={setText} suffix={UNIT_SUFFIX[m.unit]} placeholder={ref ? fieldText(ref.value) : m.usual !== null ? fieldText(Math.round(m.usual * 10) / 10) : ""} enterKeyHint="done" />
-        <Button type="submit" className={cn(BTN, "h-12 lg:h-10")} loading={a.pending} disabled={a.resting || !text.trim() || readNumber(text) === target}>Enregistrer</Button>
+        <Button type="submit" className={cn(BTN, "h-12 lg:h-10")} loading={a.pending} disabled={a.resting || !text.trim() || (target !== null && readNumber(text) === target)}>Enregistrer</Button>
       </div>
       <ActionMessage action={a} className="mt-3" />
       {target !== null ? <Button type="button" variant="ghost" className={cn(BTN_GHOST, "-mb-2 -ml-3 mt-1")} disabled={a.pending} onClick={() => send(null)}>{ref ? "Revenir au repère" : "Retirer mon objectif"}</Button> : null}

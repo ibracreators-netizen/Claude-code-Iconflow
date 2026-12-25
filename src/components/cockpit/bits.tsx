@@ -90,10 +90,9 @@ export function EmptyPillar({ id, title, score, children, href, label }: { id: s
 }
 
 /** Mini-courbe : la forme des douze dernières périodes, le dernier point à la couleur de la zone. Les trous restent des trous. */
-export function Spark({ values, zone, width = 96, height = 34 }: { values: (number | null)[]; zone: Zone | null; width?: number; height?: number }) {
-  const first = values.findIndex((v) => v !== null), known = values.filter((v): v is number => v !== null);
+export function Spark({ values: all, zone, width = 96, height = 34 }: { values: (number | null)[]; zone: Zone | null; width?: number; height?: number }) {
+  const values = all.slice(Math.max(0, all.findIndex((v) => v !== null))), known = values.filter((v): v is number => v !== null);
   if (known.length < 2) return null;
-  values = values.slice(first);
   const min = Math.min(...known), span = Math.max(...known) - min || 1, x = (i: number) => 4 + (i / (values.length - 1)) * (width - 9), y = (v: number) => 5 + (1 - (v - min) / span) * (height - 10);
   let d = "", open = false;
   values.forEach((v, i) => { if (v === null) { open = false; return; } d += `${open ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; open = true; });

@@ -1,5 +1,6 @@
 "use client";
 import * as React from "react";
+import { ChevronDown } from "lucide-react";
 import { ActionMessage } from "@/app/(finance)/finance/_components/action-form";
 import { useFinanceAction } from "@/app/(finance)/finance/_components/use-action";
 import { BTN, BTN_GHOST, CARD } from "@/components/marketing/kit";
@@ -39,7 +40,7 @@ export function TargetsForm({ targets, metrics }: { targets: Targets; metrics: R
                 <li key={k} className="grid grid-cols-[minmax(0,1fr)_132px] items-center gap-x-4 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_160px] lg:px-5">
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 text-[15px] font-medium leading-5 text-mk-strong">{d.target}<InfoTip label={d.rule} /></p>
-                    <p className="mt-0.5 text-[13.5px] leading-snug text-mk-sub">{text[k].trim() ? (m.value !== null ? `En ce moment : ${valueText(m.value, m.unit)}` : d.label) : d.reference ? `Sans objectif, le repère : ${d.reference.why}` : "Sans objectif : comparé à ce que tu fais d'habitude"}</p>
+                    <p className="mt-0.5 text-[13.5px] leading-snug text-mk-sub">{m.value !== null ? `En ce moment : ${valueText(m.value, m.unit)}` : "Pas encore de chiffre"}{d.reference && !text[k].trim() ? <span className="block">Repère : {d.reference.why}</span> : null}</p>
                   </div>
                   <ZonePill pct={m.pct} zone={m.zone} counted={m.counted} className="hidden sm:inline-flex" />
                   <NumField label={d.target!} hideLabel value={text[k]} onChange={(v) => setText((t) => ({ ...t, [k]: v }))} suffix={UNIT_SUFFIX[d.unit]} placeholder={d.reference ? fieldText(d.reference.value) : "—"} enterKeyHint="done" />
@@ -68,9 +69,12 @@ export function CountedList({ off }: { off: MetricKey[] }) {
   return (
     <div>
       <ActionMessage action={a} className="mb-3" />
-      <ul className={cn(CARD, "overflow-hidden sm:grid sm:grid-cols-2")}>
+      <details className="group">
+      <summary className="inline-flex min-h-11 list-none items-center gap-1.5 text-[15px] font-semibold text-accent-2 [&::-webkit-details-marker]:hidden">{mine.length ? `${JUDGED.length - mine.length} chiffres sur ${JUDGED.length} comptent` : `Les ${JUDGED.length} chiffres comptent`}<ChevronDown className="size-4 transition group-open:rotate-180" aria-hidden /></summary>
+      <ul className={cn(CARD, "mt-2 overflow-hidden sm:grid sm:grid-cols-2")}>
         {JUDGED.map((k) => <li key={k} className="border-b border-mk-line last:border-b-0"><label className="flex min-h-[52px] items-center justify-between gap-4 px-4 transition hover:bg-mk-chip/60 lg:px-5"><span className="min-w-0"><span className="block text-[15px] font-medium leading-5 text-mk-text">{METRICS[k].label}</span><span className="block text-[13px] leading-4 text-mk-sub">{PILLARS[METRICS[k].pillar]}</span></span><Switch checked={!mine.includes(k)} disabled={a.pending} onCheckedChange={(on) => flip(k, on)} /></label></li>)}
       </ul>
+      </details>
     </div>
   );
 }

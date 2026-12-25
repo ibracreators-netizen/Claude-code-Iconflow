@@ -81,12 +81,12 @@ function Sport({ value, onChange }: { value: number | null; onChange: (v: number
   const [other, setOther] = React.useState<string | null>(value !== null && !SPORT.includes(value) ? fieldText(value) : null);
   return (
     <fieldset>
-      <legend className="mb-2 text-[15px] font-medium text-mk-text">Sport ou marche aujourd&apos;hui <span className="font-normal text-mk-sub">(tu peux revenir ce soir)</span></legend>
+      <legend className="mb-2 text-[15px] font-medium text-mk-text">Sport ou marche aujourd&apos;hui, en minutes</legend>
       <div className="grid grid-cols-7 gap-1.5">
         {SPORT.map((n) => <button key={n} type="button" aria-pressed={other === null && value === n} aria-label={n ? `${n} minutes` : "Rien"} onClick={() => { setOther(null); onChange(n); }} className={cn(TILE, "h-12 text-[15px] font-semibold tabular-nums", on(other === null && value === n))}>{n || "Rien"}</button>)}
         <button type="button" aria-pressed={other !== null} onClick={() => setOther(other ?? "")} className={cn(TILE, "h-12 text-[14px] font-semibold", on(other !== null))}>Autre</button>
       </div>
-      {other !== null ? <NumField className="mt-2.5" label="Minutes d'activité" suffix="min" value={other} onChange={(t) => { setOther(t); onChange(readNumber(t)); }} /> : <p className="mt-1.5 text-[13px] text-mk-sub">En minutes.</p>}
+      {other !== null ? <NumField className="mt-2.5" label="Minutes d'activité" suffix="min" value={other} onChange={(t) => { setOther(t); onChange(readNumber(t)); }} /> : <p className="mt-1.5 text-[13px] text-mk-sub">Pas encore bougé ? Reviens le noter ce soir.</p>}
     </fieldset>
   );
 }

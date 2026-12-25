@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import type { CockpitSettings, CockpitView, Connection, Part, WindowKey } from "@/lib/cockpit/types";
-import { exemple, exempleReglages, premierJour, premierJourReglages } from "./exemple";
+import { enPanne, exemple, exempleReglages, premierJour, premierJourReglages } from "./exemple";
 
 /**
  * TOUTE la lecture de l'écran passe par ce fichier : l'assemblage le remplace par loadCockpit + buildCockpit, sans toucher
@@ -30,20 +30,21 @@ export interface CockpitSetup {
   sharing: CockpitSharing;
 }
 
-/** Démonstration : le cookie `cockpit_exemple=vide` montre le premier jour, presque vide. */
-async function vide(): Promise<boolean> {
+/** Démonstration : le cookie `cockpit_exemple` vaut « vide » (premier jour), « panne » (une source ne répond pas) ou rien. */
+async function cas(): Promise<string | undefined> {
   if (isSupabaseConfigured()) throw new Error("La lecture du cockpit n'est pas encore branchée.");
-  return (await cookies()).get("cockpit_exemple")?.value === "vide";
+  return (await cookies()).get("cockpit_exemple")?.value;
 }
 
 /** La page, pour une fenêtre. Sans fenêtre : celle par défaut, rendue dans `view.window`. */
 export async function cockpitView(window?: WindowKey): Promise<CockpitView> {
-  return (await vide()) ? premierJour(window ?? "30") : exemple(window ?? "30");
+  const c = await cas(), w = window ?? "30";
+  return c === "vide" ? premierJour(w) : c === "panne" ? enPanne(w) : exemple(w);
 }
 export async function cockpitSetup(): Promise<Part<CockpitSetup>> {
-  return { ok: true, data: (await vide()) ? premierJourReglages() : exempleReglages() };
+  return { ok: true, data: (await cas()) === "vide" ? premierJourReglages() : exempleReglages() };
 }
 /** La migration 0031 manque-t-elle ? Les chiffres d'agence restent affichés, un bandeau le dit. */
 export async function cockpitOutdated(): Promise<boolean> {
-  return false;
+  return (await cas()) === "panne";
 }

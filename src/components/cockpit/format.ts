@@ -5,6 +5,7 @@ import { fmt } from "@/lib/utils";
 export const NONE = "—";
 const one = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const whole = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 0 });
+const field = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 const compact = new Intl.NumberFormat("fr-FR", { notation: "compact", maximumFractionDigits: 1 });
 const S = "\u00a0"; // espace insécable : un nombre ne se sépare jamais de son unité
 
@@ -57,7 +58,8 @@ export const ZONE_WORD: Record<Zone, string> = { vert: "Au vert", orange: "À su
 
 /** « vendredi 25 décembre » pour un jour AAAA-MM-JJ, sans décalage de fuseau. */
 export const longDay = (day: string) => new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
-export const shortDay = (day: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
+/** « 20 déc. », avec l'année si ce n'est pas celle-ci. */
+export const shortDay = (day: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", year: day.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 /** « à l'instant », « il y a 5 jours » : fraîcheur d'une source. */
 export const ago = (at: string) => fmt.relative(at);
 export const firstUp = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -66,7 +68,7 @@ export const firstUp = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const tidy = (text: string) => text.replace(/(\d) (?=\d{3}(\D|$)|h\b|min\b|€|%)/g, `$1${S}`).replace(/(\bh) (?=\d)/g, `$1${S}`).replace(/ (?=[:;?!»])/g, S);
 
 /** Nombre → texte d'un champ (« 7,5 ») ; "" s'il manque. */
-export const fieldText = (n: number | null | undefined) => (n === null || n === undefined ? "" : String(Math.round(n * 100) / 100).replace(".", ","));
+export const fieldText = (n: number | null | undefined) => (n === null || n === undefined ? "" : field.format(n));
 /** « 1 234,5 » → nombre ; null si ce n'en est pas un. Le serveur revérifie. */
 export function readNumber(text: string): number | null {
   const s = text.replace(/[\s\u00A0\u202F€%]/g, "").replace(",", ".");
