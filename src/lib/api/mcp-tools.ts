@@ -1,9 +1,11 @@
 /**
- * Outils MCP du cockpit fondateur (studio_*), servis par /api/mcp quand l'appel porte le jeton du cockpit. Ils appellent
+ * Outils MCP du cockpit fondateur (studio_*) et d'IconFlow Cockpit (cockpit_*), servis par /api/mcp quand l'appel porte le jeton du cockpit. Ils appellent
  * exactement la même couche que l'API REST (resources.ts) et renvoient la même réponse JSON ({ data, pagination… }).
  * Sans dépendance serveur : vérifiable hors ligne.
  */
+import { MEASURES, type MeasureKey } from "@/lib/cockpit/types";
 import { BriefInputError } from "./brief-create";
+import { MEASURES_MAX, READ_MAX } from "./cockpit";
 import { ApiError, RESOURCES, RESOURCE_NAMES, apiAction, apiCreate, apiGet, apiIndex, apiList, apiResumeResult, apiUpdate, badRequest, toApiError, type ApiContext, type ApiResult } from "./resources";
 
 const listable = RESOURCE_NAMES.filter((n) => RESOURCES[n].list || RESOURCES[n].read);
@@ -12,6 +14,7 @@ const creatable = RESOURCE_NAMES.filter((n) => RESOURCES[n].create);
 const updatable = RESOURCE_NAMES.filter((n) => RESOURCES[n].update);
 const withActions = RESOURCE_NAMES.filter((n) => RESOURCES[n].actions);
 const actionsDoc = withActions.map((n) => `${n} : ${Object.keys(RESOURCES[n].actions!).join(", ")}`).join(" ; ");
+const units = (["agence", "sante", "argent"] as const).map((scope) => (Object.keys(MEASURES) as MeasureKey[]).filter((k) => MEASURES[k].scope === scope).map((k) => `${k} (${MEASURES[k].label}, ${MEASURES[k].unit})`).join(", ")).join(" ; ");
 const resource = (names: string[]) => ({ type: "string", enum: names, description: "Ressource visée (voir studio_aide)." });
 
 export const COCKPIT_TOOLS = [
@@ -65,6 +68,46 @@ export const COCKPIT_TOOLS = [
       additionalProperties: false,
     },
   },
+  {
+    name: "cockpit_lire",
+    description: "Lit IconFlow Cockpit en un appel : le score du jour, les piliers, le maillon qui freine et ce qu'il rapporterait, puis chaque chiffre de la publicité à l'argent personnel, avec son pourcentage, sa couleur (vert, orange, rouge) et sa phrase. La santé et l'argent personnel n'y sont que si le propriétaire l'a autorisé (Cockpit › Connexions) ; sinon la réponse le dit. Un lien entre santé et ventes est une observation, pas une preuve : ni conseil médical, ni conseil d'investissement.",
+    inputSchema: { type: "object", properties: { fenetre: { type: "integer", enum: [7, 30, 90], description: "Période en jours. Absent : celle que l'écran ouvre." } }, additionalProperties: false },
+  },
+  {
+    name: "cockpit_enregistrer",
+    description: `Note des mesures dans le Cockpit : une valeur par jour (et par compte pour Instagram et la publicité). Seulement des valeurs réellement lues dans une source, jamais estimées. Renvoyer la même mesure la remplace ; une valeur saisie à la main par le propriétaire n'est jamais remplacée. Une nuit de sommeil compte pour le jour du réveil. Mesures : ${units}.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        mesures: {
+          type: "array", minItems: 1, maxItems: MEASURES_MAX,
+          items: {
+            type: "object",
+            properties: {
+              cle: { type: "string", enum: Object.keys(MEASURES) }, valeur: { type: ["number", "string"], description: "Dans l'unité de la mesure : heures pour le sommeil, minutes pour l'activité, euros pour la dépense." },
+              jour: { type: "string", description: "AAAA-MM-JJ, aujourd'hui (heure de Paris) par défaut. Jamais une date à venir." }, compte: { type: "string", description: "Compte Instagram (« @iconflow ») ou publicitaire. Obligatoire dès que plusieurs comptes sont suivis." },
+            },
+            required: ["cle", "valeur"], additionalProperties: false,
+          },
+        },
+      },
+      required: ["mesures"], additionalProperties: false,
+    },
+  },
+  {
+    name: "cockpit_soldes",
+    description: "Note les soldes d'un jour, par nom de compte tel qu'il est écrit dans Cockpit › Mon argent (les majuscules et accents ne comptent pas). Le compte doit déjà exister. Une dette s'écrit en positif.",
+    inputSchema: {
+      type: "object",
+      properties: { soldes: { type: "array", minItems: 1, maxItems: 100, items: { type: "object", properties: { compte: { type: "string" }, montant: { type: ["number", "string"], description: "En euros." } }, required: ["compte", "montant"], additionalProperties: false } }, jour: { type: "string", description: "AAAA-MM-JJ, aujourd'hui par défaut." } },
+      required: ["soldes"], additionalProperties: false,
+    },
+  },
+  {
+    name: "cockpit_mot_du_jour",
+    description: `Écrit la lecture du jour, affichée en haut du Cockpit : ce que les chiffres disent ensemble aujourd'hui, en français simple, à partir de cockpit_lire et sans rien inventer. ${READ_MAX} caractères au plus. Un second envoi le même jour remplace le premier.`,
+    inputSchema: { type: "object", properties: { texte: { type: "string", maxLength: READ_MAX } }, required: ["texte"], additionalProperties: false },
+  },
 ] as const;
 
 export const COCKPIT_TOOL_NAMES: ReadonlySet<string> = new Set(COCKPIT_TOOLS.map((t) => t.name));
@@ -80,7 +123,7 @@ const strict = (args: Record<string, unknown>, allowed: string[]) => {
   if (extra.length) throw badRequest(`Champ non autorisé : ${extra.map((k) => `« ${k} »`).join(", ")}.`);
 };
 
-/** Exécute un outil studio_* : la même réponse que l'API REST. Les erreurs sont des ApiError (message en français). */
+/** Exécute un outil studio_* ou cockpit_* : la même réponse que l'API REST. Les erreurs sont des ApiError (message en français). */
 export async function callCockpitTool(ctx: ApiContext, name: string, args: Record<string, unknown>): Promise<ApiResult> {
   switch (name) {
     case "studio_aide": strict(args, []); return apiIndex(ctx);
@@ -96,6 +139,10 @@ export async function callCockpitTool(ctx: ApiContext, name: string, args: Recor
     case "studio_creer": strict(args, ["ressource", "donnees"]); return apiCreate(ctx, str(args.ressource, "ressource"), obj(args.donnees, "donnees"));
     case "studio_modifier": strict(args, ["ressource", "id", "donnees"]); return apiUpdate(ctx, str(args.ressource, "ressource"), str(args.id, "id"), obj(args.donnees, "donnees"));
     case "studio_action": strict(args, ["ressource", "id", "action", "donnees"]); return apiAction(ctx, str(args.ressource, "ressource"), str(args.id, "id"), str(args.action, "action"), obj(args.donnees, "donnees"));
+    case "cockpit_lire": strict(args, ["fenetre"]); return apiList(ctx, "cockpit", args.fenetre === undefined ? {} : { fenetre: args.fenetre });
+    case "cockpit_enregistrer": return apiCreate(ctx, "cockpit-mesures", args);
+    case "cockpit_soldes": return apiCreate(ctx, "cockpit-soldes", args);
+    case "cockpit_mot_du_jour": return apiCreate(ctx, "cockpit-mot-du-jour", args);
     default: throw badRequest(`Outil inconnu : ${name}`);
   }
 }
@@ -108,7 +155,7 @@ export function cockpitToolError(ctx: ApiContext, tool: string, e: unknown): str
   // Erreur de saisie d'un brief (titre, type, mois, client) : déjà une phrase en français.
   if (e instanceof BriefInputError) return e.message;
   const err = toApiError(e);
-  // Les erreurs des outils studio_* (ApiError) sont déjà journalisées par la couche ressources.
+  // Les erreurs des outils studio_* et cockpit_* (ApiError) sont déjà journalisées par la couche ressources.
   if (err.status >= 500 && !(e instanceof ApiError)) ctx.logError?.(`[api cockpit] outil ${tool} : ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`.slice(0, 500));
   return err.message;
 }

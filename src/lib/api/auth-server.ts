@@ -12,6 +12,11 @@ import { systemDb } from "@/lib/marketing/crm-server";
 import { upcomingCalls } from "@/lib/marketing/dashboard-server";
 import { publicMarketingSettings } from "@/lib/marketing/public";
 import type { MarketingRole, Member } from "@/lib/marketing/types";
+import { DemoCockpit, demoAgency } from "@/lib/cockpit/demo-store";
+import { financeFacts, gatherFacts, marketingFromTables, salesFromTables } from "@/lib/cockpit/load-core";
+import { SupabaseCockpit, ownerFor } from "@/lib/cockpit/supabase-store";
+import { SupabaseFinance } from "@/lib/finance/supabase-store";
+import type { CockpitPort } from "./cockpit";
 import { CockpitStore } from "./cockpit-store";
 import { VIA, marketingTeam, withVia, type ApiContext, type CallView } from "./resources";
 import { SettingUnavailable, UNAVAILABLE, appSettingsSource, unavailableReason, type UnavailableReason } from "./setting-source";
@@ -87,6 +92,20 @@ async function teamOf(admin: NonNullable<ReturnType<typeof createAdminClient>>):
   return marketingTeam((data ?? []) as Parameters<typeof marketingTeam>[0]);
 }
 
+/**
+ * IconFlow Cockpit du compte du jeton, sans session. La clé service passe outre les règles de la base : le propriétaire est
+ * donc trouvé ici (celui du jeton, ou le cockpit qu'il a accepté, même règle que my_cockpit()), et SupabaseCockpit le met dans
+ * chaque requête. Marketing et Finance sont lus par les tables : leurs fonctions de lecture demandent une session.
+ */
+export function cockpitPortFor(session: Session, admin: NonNullable<ReturnType<typeof createAdminClient>>): CockpitPort {
+  const me = session.profile.id, db = new SupabaseDb(admin, me), store = new SupabaseCockpit(admin, me, () => ownerFor(admin, me), () => null);
+  return { store, facts: (window) => gatherFacts({ store, marketing: () => marketingFromTables(db), finance: (today) => financeFacts(new SupabaseFinance(admin, session), today, () => salesFromTables(db)) }, { window }) };
+}
+function demoCockpitPort(me: string): CockpitPort {
+  const store = new DemoCockpit(me);
+  return { store, facts: (window) => gatherFacts({ store, marketing: async () => demoAgency().marketing, finance: async () => demoAgency().finance }, { window }) };
+}
+
 /** Contexte d'un appel, au nom du compte du jeton. */
 function contextFor(p: Profile, sys: Db, origin: string | null): ApiContext {
   const demo = !isSupabaseConfigured();
@@ -103,6 +122,7 @@ function contextFor(p: Profile, sys: Db, origin: string | null): ApiContext {
     demo, appUrl: process.env.NEXT_PUBLIC_APP_URL?.trim() ? APP_URL.replace(/\/+$/, "") : origin ?? APP_URL, now: () => new Date(),
     store: studioStore(VIA), studioStore,
     db: withVia(base), systemDb: sys, members, timezone,
+    cockpit: demo ? demoCockpitPort(p.id) : cockpitPortFor(session, admin!),
     logError: (line) => console.error(tk.redactTokens(line)),
     upcomingCalls: async (from, until): Promise<CallView[]> => {
       const r = await upcomingCalls({ db: base, session }, { now: from, until, team: await members() });

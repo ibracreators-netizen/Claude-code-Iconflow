@@ -12,7 +12,7 @@ export const redactSecretPaths = (s: string) => s.replace(/\/(kpi|b|ia|casting|b
  * recopie l'en-tête Authorization ou une adresse qui le contiendrait. Même règle que redactTokens (src/lib/api/token.ts),
  * écrite ici sans dépendance pour rester chargeable partout.
  */
-export const redactCockpitTokens = (s: string) => s.replace(/ifc_[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?/g, "ifc_[jeton]").replace(/(bearer\s+)[^\s"',;]+/gi, "$1[jeton]");
+export const redactCockpitTokens = (s: string) => s.replace(/ifc_[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)?/g, "ifc_[jeton]").replace(/ifs_[A-Za-z0-9_-]+/g, "ifs_[clé]").replace(/(bearer\s+)[^\s"',;]+/gi, "$1[jeton]");
 const redact = (s: string) => redactCockpitTokens(redactSecretPaths(s));
 
 /**

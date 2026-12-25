@@ -15,7 +15,7 @@ const fail = (id: RpcId, code: number, message: string) => ({ jsonrpc: "2.0", id
 
 /**
  * Traite un message JSON-RPC MCP. Renvoie l'objet réponse, ou null pour une notification (pas de réponse).
- * `cockpit` : l'appel porte le jeton du cockpit fondateur ; les outils studio_* s'ajoutent, et tout agit comme le
+ * `cockpit` : l'appel porte le jeton du cockpit fondateur ; les outils studio_* et cockpit_* s'ajoutent, et tout agit comme le
  * compte administrateur du jeton (les outils de briefs compris). Sans lui, rien ne change.
  */
 export async function handleRpc(msg: RpcMessage, cockpit?: ApiContext): Promise<object | null> {
@@ -32,7 +32,7 @@ export async function handleRpc(msg: RpcMessage, cockpit?: ApiContext): Promise<
         capabilities: { tools: { listChanged: false } },
         serverInfo: SERVER_INFO,
         instructions: cockpit
-          ? "Cockpit fondateur d'IconFlow : lire, créer et mettre à jour Studio (clients, briefs, livrables, tâches, factures, documents, planning) et Marketing (prospects, contacts, KPI, appels) comme l'administrateur du jeton. Commence par studio_aide ou studio_resume. Aucune suppression, aucun envoi au client."
+          ? "Cockpit fondateur d'IconFlow : lire, créer et mettre à jour Studio (clients, briefs, livrables, tâches, factures, documents, planning) et Marketing (prospects, contacts, KPI, appels) comme l'administrateur du jeton. Commence par studio_aide ou studio_resume. Aucune suppression, aucun envoi au client. IconFlow Cockpit (outils cockpit_*) : cockpit_lire donne le score du jour et chaque chiffre, de la publicité à l'argent personnel ; cockpit_enregistrer et cockpit_soldes y notent des valeurs réelles ; cockpit_mot_du_jour écrit la lecture du jour."
           : "Outils pour créer et lister des briefs dans les espaces clients d'IconFlow Studio.",
       });
     case "ping":
