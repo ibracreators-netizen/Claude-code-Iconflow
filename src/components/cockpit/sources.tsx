@@ -11,7 +11,7 @@ const STATE: Record<SourceState["state"], { word: string; icon: LucideIcon; zone
   absent: { word: "Pas relié", icon: Circle, zone: null, act: "Relier" }, panne: { word: "En panne", icon: TriangleAlert, zone: "rouge", act: "Voir" },
 };
 /** Marketing et Finance ne se relient pas : on les ouvre. La cause d'une base en retard est déjà dite en haut de la page. */
-const actOf = (s: SourceState) => (s.state === "absent" && (s.key === "marketing" || s.key === "finance") ? "Ouvrir" : STATE[s.state].act);
+const actOf = (s: SourceState) => (s.state === "absent" && (s.key === "marketing" || s.key === "finance") ? "Ouvrir" : s.state === "absent" && s.key === "argent" ? "Ajouter" : STATE[s.state].act);
 const said = (s: SourceState) => (s.detail === OLD_BASE ? "La base n'est pas à jour." : s.detail);
 /** D'où viennent les chiffres : une ligne par source, son état, et le geste utile. */
 export function Sources({ view }: { view: CockpitView }) {
