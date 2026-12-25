@@ -1,0 +1,122 @@
+diff --git a/index.html b/index.html
+index 9c62880..e97719b 100644
+--- a/index.html
++++ b/index.html
+@@ -176,7 +176,7 @@ textarea.prompt{width:100%;height:170px;resize:vertical;background:var(--ink);bo
+     <label class="note" style="display:block;margin-top:8px"><input type="checkbox" id="useclaude" checked> Claude lit mon dessin et mes notes (volume, matière, profondeur). Ce que j'ai réglé à la main ne bouge pas.</label>
+     <label class="note" style="display:block;margin-top:6px"><input type="checkbox" id="exactlbl" checked> Étiquettes exactes : Nano Banana reçoit les flacons sans leurs lettres, puis les vraies lettres sont recollées sous sa lumière (0 €).</label>
+     <div id="rstatus" class="status"></div>
+-    <div class="gen" style="margin-top:10px"><label class="k">Générer l'image (crédits Comfy)</label>
++    <div class="gen" style="margin-top:10px"><label class="k">Générer l'image (crédits <span id="gwho">Comfy</span>)</label>
+       <div class="row" style="margin:0"><select class="mini" id="gmodel" style="width:auto"></select><select class="mini" id="gres" style="width:auto"><option>1K</option><option selected>2K</option><option>4K</option></select><button class="btn amber" id="ggo">Générer</button></div>
+       <div class="note" id="gnote"></div><div id="gout"></div></div>
+     <details class="adv"><summary>Prompt (modifiable)</summary><textarea id="prompt" class="prompt" aria-label="Prompt" spellcheck="false"></textarea></details>
+@@ -936,9 +936,11 @@ $('#bmgen').onclick = () => { if (adjMoved().length) return $('#bminfo').textCon
+ addEventListener('resize', () => { if (ADJ.r && $('#adjwrap').style.display !== 'none') adjSize(); });
+ 
+ const NB = { 'Nano Banana 3':'Nano Banana 3 (le plus récent)', 'gemini-3-pro-image-preview':'Nano Banana Pro', 'Nano Banana 2 (Gemini 3.1 Flash Image)':'Nano Banana 2' };
++let PLETOR = false;
+ async function loadModels(){ try { const m = await (await fetch('/api/models')).json();
+   $('#gmodel').innerHTML = m.models.map(x => `<option value="${x}">${NB[x] || x}</option>`).join('') + (m.models.some(x => /banana[ -]?3|nano-banana-3/i.test(x)) ? '' : '<option disabled>Nano Banana 3 (pas encore dans ComfyUI)</option>');
+-  $('#gnote').textContent = !m.key ? 'Clé Comfy absente du serveur : voir README, Configuration.' : (m.comfy ? '' : 'ComfyUI local éteint : seuls Nano Banana Pro et 2 en ont besoin. ') + 'Image 1 = le rendu Blender, puis tes photos produit. Nano Banana 3 : environ 0,06 $ (1K), 0,08 $ (2K), 0,17 $ (4K). Pro : environ 0,13 $ l\'image en 1K/2K, 0,24 $ en 4K (crédits Comfy).';
++  PLETOR = !!m.pletor; if (PLETOR) $('#gwho').textContent = 'Pletor';
++  $('#gnote').textContent = PLETOR ? 'Image 1 = le rendu Blender, puis tes photos produit. Nano Banana 3 par Pletor : 6 crédits (1K), 9 (2K), 12 (4K).' : !m.key ? 'Clé Pletor ou Comfy absente du serveur : voir README, Configuration.' : (m.comfy ? '' : 'ComfyUI local éteint : seuls Nano Banana Pro et 2 en ont besoin. ') + 'Image 1 = le rendu Blender, puis tes photos produit. Nano Banana 3 : environ 0,06 $ (1K), 0,08 $ (2K), 0,17 $ (4K). Pro : environ 0,13 $ l\'image en 1K/2K, 0,24 $ en 4K (crédits Comfy).';
+ } catch {} }
+ loadModels();
+ function letterbox(url, W, H){ return new Promise(async res => { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+@@ -970,7 +972,7 @@ const EDCHIPS = [['Fond', 'Change le fond : '], ['Lumière', 'Change la lumière
+ $('#emchips').innerHTML = EDCHIPS.map(([k], i) => `<button data-i="${i}">${k}</button>`).join('');
+ $('#emchips').onclick = e => { const i = e.target.dataset.i; if (i == null) return; const t = $('#emtxt'); t.value = EDCHIPS[i][1]; t.focus(); t.setSelectionRange(t.value.length, t.value.length); };
+ function edCost(){ if (!$('#gmodel').value) return $('#emnote').textContent = 'Le modèle se choisit dans « Générer ».'; const m = $('#gmodel').value, r = $('#emres').value, P = { [NB3_NAME]:{ '1K':0.06, '2K':0.08, '4K':0.17 }, 'gemini-3-pro-image-preview':{ '1K':0.13, '2K':0.13, '4K':0.24 } }[m];
+-  $('#emnote').textContent = (P ? `Environ ${P[r].toFixed(2).replace('.', ',')} $ par édition` : 'Coût selon le modèle') + ` (${NB[m] || m}, ${r}, crédits Comfy). Le modèle se choisit dans « Générer ».`; }
++  $('#emnote').textContent = PLETOR ? `${{ '1K':6, '2K':9, '4K':12 }[r]} crédits Pletor par édition (${NB[m] || m}, ${r}).` : (P ? `Environ ${P[r].toFixed(2).replace('.', ',')} $ par édition` : 'Coût selon le modèle') + ` (${NB[m] || m}, ${r}, crédits Comfy). Le modèle se choisit dans « Générer ».`; }
+ const NB3_NAME = 'Nano Banana 3';
+ $('#emres').onchange = edCost;
+ function editOpen(url){ if (!ED.vers.includes(url)) ED.vers.push(url); edShow(url); $('#emres').value = $('#gres').value; edCost(); $('#em').classList.add('on'); }
+@@ -1030,7 +1032,7 @@ function labelJobs(){ const im = $('#emimg'), W = im.naturalWidth, H = im.natura
+     if (w / h < a / b) w = h * a / b; else h = w * b / a; w = Math.min(w, W); h = Math.min(h, H); // le cadre prend exactement le format envoyé
+     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, bx = Math.round(Math.min(Math.max(cx - w/2, 0), W - w)), by = Math.round(Math.min(Math.max(cy - h/2, 0), H - h));
+     return { it, ar, box:[bx, by, Math.round(w), Math.round(h)] }; }); }
+-function labCost(){ const n = labelJobs().length, P = { [NB3_NAME]:.06, 'gemini-3-pro-image-preview':.13 }[$('#gmodel').value]; return n ? `${n} flacon${n > 1 ? 's' : ''}${P ? `, environ ${(n*P).toFixed(2).replace('.', ',')} $ (1K)` : ''}` : ''; }
++function labCost(){ const n = labelJobs().length, P = { [NB3_NAME]:.06, 'gemini-3-pro-image-preview':.13 }[$('#gmodel').value]; return n ? `${n} flacon${n > 1 ? 's' : ''}${PLETOR ? `, ${n*6} crédits Pletor (1K)` : P ? `, environ ${(n*P).toFixed(2).replace('.', ',')} $ (1K)` : ''}` : ''; }
+ $('#emlab').onmouseenter = () => { const c = labCost(); $('#emnote').textContent = c ? `Corriger les étiquettes : ${c}. Chaque flacon est recadré, réécrit d'après sa photo, puis recollé.` : 'Pas de flacon repérable sur cette image (elle doit venir d\'un rendu Blender de cette version de l\'outil).'; };
+ $('#emlab').onclick = async () => {
+   const jobs = labelJobs(); if (!jobs.length) return $('#emlab').onmouseenter();
+diff --git a/lancer b/lancer
+index c711b98..62bd0a4 100755
+--- a/lancer
++++ b/lancer
+@@ -1,14 +1,15 @@
+ #!/usr/bin/env bash
+ # Pocket Studio : lance ComfyUI s'il dort (facultatif, seulement pour Nano Banana Pro et 2), puis le serveur, puis ouvre l'app.
+-# La clé Comfy vient de l'environnement (COMFY_API_KEY) ou du trousseau macOS (service « comfy-api-key »).
++# La clé Pletor (service « pletor-api-key ») ou la clé Comfy vient de l'environnement (COMFY_API_KEY) ou du trousseau macOS (service « comfy-api-key »).
+ cd "$(dirname "$0")"
+ if [ -z "$COMFY_API_KEY" ]; then COMFY_API_KEY="$(security find-generic-password -s comfy-api-key -w 2>/dev/null)"; fi
+-if [ -z "$COMFY_API_KEY" ]; then echo "Clé Comfy introuvable : voir README, section Configuration."; exit 1; fi
++if [ -z "$PLETOR_API_KEY" ]; then PLETOR_API_KEY="$(security find-generic-password -s pletor-api-key -w 2>/dev/null)"; fi
++if [ -z "$PLETOR_API_KEY$COMFY_API_KEY" ]; then echo "Clé introuvable. Range ta clé Pletor : security add-generic-password -a \"\$USER\" -s pletor-api-key -w"; exit 1; fi
+ if [ -n "$COMFYUI_DIR" ] && ! curl -s -m 2 -o /dev/null http://127.0.0.1:8188/system_stats; then
+   (cd "$COMFYUI_DIR" && nohup venv/bin/python main.py --listen 127.0.0.1 --port 8188 > "${TMPDIR:-/tmp}/pocket-comfy.log" 2>&1 &)
+   echo "ComfyUI démarre…"
+ fi
+ PORT="${PORT:-5180}"
+ lsof -ti "tcp:$PORT" -sTCP:LISTEN | xargs kill 2>/dev/null  # seulement ce qui occupe le port de l'outil
+-PORT="$PORT" COMFY_API_KEY="$COMFY_API_KEY" nohup node server.js > "${TMPDIR:-/tmp}/pocket-studio.log" 2>&1 &
++PORT="$PORT" COMFY_API_KEY="$COMFY_API_KEY" PLETOR_API_KEY="$PLETOR_API_KEY" nohup node server.js > "${TMPDIR:-/tmp}/pocket-studio.log" 2>&1 &
+ sleep 1; open "http://127.0.0.1:$PORT"
+diff --git a/server.js b/server.js
+index 5ebea7a..ed3ecfb 100644
+--- a/server.js
++++ b/server.js
+@@ -51,7 +51,38 @@ async function generateNB3({ images, prompt, resolution, aspect }) {
+   const p = out[out.length - 1], buf = p.inlineData ? Buffer.from(p.inlineData.data, 'base64') : Buffer.from(await (await fetch(p.fileData.fileUri)).arrayBuffer());
+   fs.writeFileSync(path.join(dir, 'image.png'), buf); return { image: `/.runs/gen-${id}/image.png`, run: 'gen-' + id };
+ }
++// Nano Banana 3 par Pletor : une app privée (prompt + images -> une image), appelée par l'API publique v2 (docs.pletor.ai).
++const PLETOR = process.env.PLETOR_URL || 'https://api.pletor.ai/api/public', PLETOR_APP = process.env.PLETOR_APP || 'pocket-studio-nb3';
++const PLETOR_AR = { '21:9':'21:9 Widescreen', '16:9':'16:9 Widescreen', '3:2':'3:2 Standard', '4:3':'4:3 Classic', '5:4':'5:4 Medium', '1:1':'1:1 Square', '4:5':'4:5 Social Post', '3:4':'3:4 Traditional', '2:3':'2:3 Portrait', '9:16':'9:16 Social Story' };
++const PLETOR_POLL = 3000;
++const PLETOR_WHY = { insufficient_credits:'crédits Pletor épuisés', content_policy:'image refusée par la modération', timeout:'délai dépassé chez Pletor', invalid_input:'image ou prompt refusé', provider_error:'panne chez le fournisseur du modèle, réessaie' };
++async function pletor(route, opt = {}, wait = []) { // réessaie seulement quand rien n'a été lancé : trop d'appels (429) ou fichier pas encore prêt (425)
++  for (let i = 0; ; i++) {
++    const r = await fetch(PLETOR + route, { ...opt, headers: { 'X-Api-Key': process.env.PLETOR_API_KEY, ...opt.headers } });
++    if (r.ok) return r;
++    const txt = await r.text(); let m; try { m = JSON.parse(txt).error.message; } catch { m = txt.slice(0, 200); }
++    if (i < 20 && (r.status === 429 || wait.includes(r.status))) { await new Promise(ok => setTimeout(ok, Math.min(30, +r.headers.get('retry-after') || 2) * 1000)); continue; }
++    throw new Error('Pletor (' + r.status + ') : ' + (r.status === 401 ? 'clé API refusée' : r.status === 404 ? 'app « ' + PLETOR_APP + ' » introuvable avec cette clé' : m));
++  }
++}
++async function generatePletor({ images, prompt, resolution, aspect }) {
++  if (images.length > 14) throw new Error('Nano Banana 3 accepte 14 images au plus, il y en a ' + images.length);
++  const id = String(Date.now()), dir = path.join(__dirname, '.runs', 'gen-' + id); fs.mkdirSync(dir, { recursive: true });
++  fs.writeFileSync(path.join(dir, 'prompt.txt'), prompt);
++  const ids = []; for (const [i, u] of images.entries()) { // une par une : l'ordre compte, le prompt dit « image 1, image 2 »
++    const m = u.match(/^data:(image\/(\w+));base64,(.+)$/), f = new FormData(); f.append('file', new Blob([Buffer.from(m[3], 'base64')], { type: m[1] }), `ps-${id}-${i + 1}.${m[2] === 'jpeg' ? 'jpg' : m[2]}`);
++    ids.push((await (await pletor('/v1/assets/upload/', { method: 'POST', body: f })).json()).id); }
++  const runs = '/v2/apps/' + encodeURIComponent(PLETOR_APP) + '/runs';
++  let run = await (await pletor(runs, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ external_id: 'pocket-studio-' + id, inputs: { prompt, images: { asset_ids: ids } }, settings: { resolution: resolution || '2K', aspect_ratio: PLETOR_AR[aspect] || 'Auto' } }) })).json();
++  let miss = 0; for (let t = 0; run.status === 'in_progress'; t++) { if (t >= 200) throw new Error('délai dépassé (10 min), regarde dans Pletor'); await new Promise(r => setTimeout(r, PLETOR_POLL)); try { run = await (await pletor(runs + '/' + run.id)).json(); miss = 0; } catch (e) { if (++miss > 5) throw e; } } // l'image est déjà payée : une coupure réseau passagère ne la perd pas
++  if (run.status !== 'completed') throw new Error('Pletor : ' + (PLETOR_WHY[run.failure_reason] || run.failure_reason || run.status));
++  const asset = (JSON.stringify(run.outputs?.image ?? '').match(/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i) || [])[0]; if (!asset) throw new Error('Pletor n\'a pas rendu d\'image');
++  const link = ((await (await pletor('/v1/assets/' + asset + '/download', {}, [425])).text()).match(/^data:\s*(\S+)/m) || [])[1]; if (!link) throw new Error('lien de l\'image Pletor illisible');
++  const img = await fetch(link); if (!img.ok) throw new Error('téléchargement de l\'image Pletor (' + img.status + ')');
++  fs.writeFileSync(path.join(dir, 'image.png'), Buffer.from(await img.arrayBuffer())); return { image: `/.runs/gen-${id}/image.png`, run: 'gen-' + id, credits: run.cost };
++}
+ async function generate({ images, prompt, model, resolution, aspect }) {
++  if (process.env.PLETOR_API_KEY && model === NB3) return generatePletor({ images, prompt, resolution, aspect });
+   if (!process.env.COMFY_API_KEY) throw new Error('clé Comfy absente : relance le serveur avec ta clé : COMFY_API_KEY=… node server.js (voir README)');
+   if (model === NB3) return generateNB3({ images, prompt, resolution, aspect });
+   try { await fetch(COMFY + '/system_stats'); } catch { throw new Error('ComfyUI éteint : lance-le (port 8188)'); }
+@@ -127,8 +158,9 @@ http.createServer(async (req, res) => {
+   if (u.pathname === '/api/models') { // ce que ton ComfyUI sait faire (Nano Banana 3 apparaîtra ici dès que ComfyUI l'ajoute)
+     let models = [], up = true;
+     try { const j = await (await fetch(COMFY + '/object_info/GeminiImage2Node')).json(); models = j.GeminiImage2Node.input.required.model[1].options; } catch { up = false; }
+-    if (process.env.COMFY_API_KEY) models = [NB3, ...models]; // direct sur l'API Comfy, sans ComfyUI
+-    res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ comfy: up, models, key: !!process.env.COMFY_API_KEY }));
++    const viaPletor = !!process.env.PLETOR_API_KEY; if (viaPletor && !process.env.COMFY_API_KEY) models = []; // Pro et 2 passent par ComfyUI et sa clé
++    if (viaPletor || process.env.COMFY_API_KEY) models = [NB3, ...models]; // direct sur l'API Pletor ou Comfy, sans ComfyUI
++    res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ comfy: up, models, key: viaPletor || !!process.env.COMFY_API_KEY, pletor: viaPletor }));
+   }
+   if (u.pathname === '/api/generate' && req.method === 'POST') {
+     let body = ''; req.on('data', d => body += d); await new Promise(r => req.on('end', r));
