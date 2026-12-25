@@ -10,11 +10,13 @@ import type { Client, Invoice } from "@/lib/data/types";
 import { isSigned } from "@/lib/marketing/crm";
 import type { Prospect, Stage } from "@/lib/marketing/types";
 import { assertAdmin, assertFinance, assertRead, assertWrite, canRead, canWrite } from "./access";
+import { toMovement } from "./bank";
+import type { Bank, MovementMatch, NotIncome } from "./bank-types";
 import { addDays, dayOf } from "./calc";
-import { financeSeed, type FinanceSeed } from "./demo-seed";
+import { financeSeed, type DemoBank, type FinanceSeed } from "./demo-seed";
 import { refuse } from "./errors";
 import { cleanReceiptName, isReceiptPath, pathExt, RECEIPT_REFUSED, RECEIPT_TYPES, receiptExt, receiptPath, receiptProblem, sniffReceipt } from "./receipts";
-import type { FinanceStore, InvoiceGuard } from "./store";
+import type { FinanceStore, InvoiceGuard, MatchInput } from "./store";
 import {
   EMPTY_ISSUER, EXPENSE_CATEGORIES, FINANCE_SCHEMA, PAYMENT_METHODS, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice,
   type FinancePrefs, type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale,
@@ -24,7 +26,7 @@ type Rows = Record<string, unknown>[];
 /** Tables de la démo de Marketing, passées par session.ts : ce module reste utilisable hors du serveur (vérifications). */
 export type DemoMarketing = () => Record<string, Rows>;
 
-interface FinanceDemo { marker: Numbering; sales: Sale[]; expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: Map<string, Uint8Array> }
+interface FinanceDemo { marker: Numbering; sales: Sale[]; expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: Map<string, Uint8Array>; bank: DemoBank }
 const g = globalThis as unknown as { __iconflowFinanceDemo?: FinanceDemo };
 
 /** Données de Finance, posées au premier accès, puis de nouveau si la démo de Studio a été remise à zéro (repère : son objet « numbering »). */
@@ -33,7 +35,7 @@ function demo(): FinanceDemo {
   if (g.__iconflowFinanceDemo?.marker !== t.numbering) {
     const s = financeSeed(dayOf(new Date()));
     seedInvoices(s);
-    g.__iconflowFinanceDemo = { marker: t.numbering, sales: s.sales, expenses: s.expenses, billing: s.billing, issuer: s.issuer, prefs: s.prefs, receipts: new Map(s.receipts.map((r) => [r.path, r.bytes])) };
+    g.__iconflowFinanceDemo = { marker: t.numbering, sales: s.sales, expenses: s.expenses, billing: s.billing, issuer: s.issuer, prefs: s.prefs, receipts: new Map(s.receipts.map((r) => [r.path, r.bytes])), bank: s.bank };
   }
   return g.__iconflowFinanceDemo!;
 }
@@ -165,13 +167,15 @@ export class DemoFinance implements FinanceStore {
     return copy(this.t.payments.filter((p) => !opts?.invoiceId || p.invoice_id === opts.invoiceId)).sort((a, b) => b.paid_on.localeCompare(a.paid_on) || b.created_at.localeCompare(a.created_at) || a.id.localeCompare(b.id));
   }
   async payment(id: string) { assertRead(this.me, "paiements"); const p = this.t.payments.find((x) => x.id === id); return p ? copy(p) : null; }
-  async addPayment(input: PaymentInput): Promise<Payment> {
+  async addPayment(input: PaymentInput): Promise<Payment> { return this.insertPayment(input, this.session.user.id); }
+  /** D'un seul tenant, sans attente : rien ne peut se glisser entre le paiement et le lien vers son virement. */
+  private insertPayment(input: PaymentInput, by: string | null): Payment {
     assertWrite(this.me, "paiements");
     const t = this.t, id = input.id ?? uuid(), i = this.find(input.invoice_id);
     if (!i || i.type !== "facture" || i.status === "brouillon" || i.status === "annulee") throw new StoreError("payment_needs_issued_invoice", "P0001");
     if (t.payments.some((p) => p.id === id)) throw new StoreError("already_exists", "23505");
     this.checkPayment(input);
-    const p: Payment = { id, invoice_id: input.invoice_id, amount: round2(input.amount), paid_on: input.paid_on, method: input.method, reference: input.reference ?? null, note: input.note ?? null, created_by: this.session.user.id, created_at: stamp(t.payments[0]?.created_at) };
+    const p: Payment = { id, invoice_id: input.invoice_id, amount: round2(input.amount), paid_on: input.paid_on, method: input.method, reference: input.reference ?? null, note: input.note ?? null, created_by: by, created_at: stamp(t.payments[0]?.created_at) };
     t.payments.unshift(p); demoSyncInvoice(p.invoice_id);
     return copy(p);
   }
@@ -181,6 +185,7 @@ export class DemoFinance implements FinanceStore {
     if (!p) throw new StoreError("payment_not_found", "DB");
     if (seen && (cents(seen.amount) !== cents(p.amount) || seen.paid_on !== p.paid_on)) throw new StoreError("changed", "DB");
     const next = { ...p, ...patch }; this.checkPayment(next);
+    if (cents(next.amount) !== cents(p.amount) && this.bankRows.matches.some((x) => x.payment_id === id)) throw new StoreError("payment_from_bank", "P0001");
     Object.assign(p, next, { amount: round2(next.amount) }); demoSyncInvoice(p.invoice_id);
     return copy(p);
   }
@@ -245,12 +250,51 @@ export class DemoFinance implements FinanceStore {
   async receiptUrl(path: string): Promise<string> { assertRead(this.me, "justificatifs"); const bytes = demo().receipts.get(this.path(path))!; return `data:${RECEIPT_TYPES[pathExt(path)]};base64,${base64(bytes)}`; }
   async receiptBytes(path: string): Promise<Uint8Array> { assertRead(this.me, "justificatifs"); return demo().receipts.get(this.path(path))!.slice(); }
 
-  /* ─── Coordonnées de facturation, réglages ─── */
-  // Contrat de la banque (0032) : à écrire.
-  async bank() { return null; }
-  async matchMovement() { throw new StoreError("bank_not_ready"); }
-  async decideMovement() { throw new StoreError("bank_not_ready"); }
+  /* ─── Banque : les mêmes règles que finance_bank_match et finance_bank_decide (0032), dans le même ordre ─── */
+  /** Un paiement disparu (retiré ici, ou parti avec son client) libère son virement, comme le déclencheur de la base. */
+  private get bankRows(): DemoBank {
+    const b = demo().bank, alive = new Set(this.t.payments.map((p) => p.id));
+    for (const x of b.matches) if (!alive.has(x.payment_id)) { const m = b.movements.find((y) => y.id === x.movement_id); if (m) m.hands_off = true; }
+    b.matches = b.matches.filter((x) => alive.has(x.payment_id));
+    return b;
+  }
+  private matchesOf(movementId: string) { return this.bankRows.matches.filter((x) => x.movement_id === movementId).map((x): MovementMatch => { const p = this.t.payments.find((y) => y.id === x.payment_id)!; return { payment_id: p.id, invoice_id: p.invoice_id, amount: p.amount, auto: x.auto }; }); }
+  private movement(id: string) { const m = this.bankRows.movements.find((x) => x.id === id); if (!m) throw new StoreError("movement_not_found", "P0001"); return m; }
+  async bank(): Promise<Bank | null> {
+    if (!canRead(this.me, "banque")) return null;
+    const b = this.bankRows, solde = canRead(this.me, "solde");
+    return copy({ state: solde ? b.state : null, balances: solde ? [...b.balances].reverse() : [], movements: b.movements.map((m) => toMovement(m, this.matchesOf(m.id))).sort((x, y) => y.received_on.localeCompare(x.received_on) || x.id.localeCompare(y.id)) });
+  }
+  async matchMovement(v: MatchInput): Promise<void> {
+    assertWrite(this.me, "paiements");
+    const no = (code: string) => new StoreError(code, "P0001"), person = this.session.user.id !== "";
+    if (v.auto && person) throw no("forbidden_module");
+    if (!(v.amount > 0) || cents(v.amount) / 100 !== v.amount) throw no("movement_amount");
+    const m = this.movement(v.movement_id), b = this.bankRows, had = b.matches.find((x) => x.payment_id === v.payment_id), p = this.t.payments.find((x) => x.id === v.payment_id);
+    if (had) { if (had.movement_id === m.id) return; throw no("payment_already_matched"); }
+    if (m.status !== "recu") throw no("movement_not_received");
+    if (m.reason) throw no("movement_not_income");
+    if (m.currency !== "EUR") throw no("movement_currency");
+    const mine = this.matchesOf(m.id);
+    if (v.auto && (m.hands_off || m.own || mine.length)) throw no("movement_hands_off");
+    if (mine.reduce((a, x) => a + cents(x.amount), 0) + cents(v.amount) > cents(m.amount)) throw no("movement_amount");
+    if (p) { if (p.invoice_id !== v.invoice_id || cents(p.amount) !== cents(v.amount)) throw no("payment_mismatch"); }
+    else {
+      const paid = this.t.payments.reduce((a, x) => a + (x.invoice_id === v.invoice_id ? cents(x.amount) : 0), 0);
+      if (v.seen_paid !== undefined && cents(v.seen_paid) !== paid) throw no("changed");
+      this.insertPayment({ id: v.payment_id, invoice_id: v.invoice_id, amount: v.amount, paid_on: m.received_on, method: "virement", reference: m.reference?.slice(0, 120) ?? null, note: "Virement reçu sur Airwallex" }, person ? this.session.user.id : null);
+    }
+    b.matches.push({ payment_id: v.payment_id, movement_id: m.id, auto: v.auto === true });
+  }
+  async decideMovement(id: string, reason: NotIncome | null): Promise<void> {
+    assertWrite(this.me, "paiements");
+    const m = this.movement(id);
+    if (reason && this.matchesOf(id).length) throw new StoreError("movement_matched", "P0001");
+    if (!reason && m.reason) m.hands_off = true;
+    m.reason = reason; m.decided_at = reason ? new Date().toISOString() : null;
+  }
 
+  /* ─── Coordonnées de facturation, réglages ─── */
   async billing(): Promise<ClientBilling[]> { assertRead(this.me, "coordonnees"); return copy(demo().billing); }
   async saveBilling(clientId: string, patch: ClientBillingInput): Promise<ClientBilling> {
     assertWrite(this.me, "coordonnees");

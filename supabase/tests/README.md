@@ -10,6 +10,7 @@ Trois fichiers, chacun dans une transaction annulée à la fin (`rollback`) :
 - `share.sql` — migration 0007 : jeton de partage unique, aucune lecture anonyme/client d'un brief par le jeton (la page publique lit par la clé service) ;
 - `marketing.sql` — migration 0008 : indépendance des droits Marketing (un membre sans module ne lit/écrit rien, même par requête directe), anti-double-réservation par la base.
 - `storage.sql` — migration 0013 : un compte client lit les fichiers partagés de son dossier du bucket `studio`, ni les non partagés ni ceux d'un autre client.
+- `finance-banque.sql` : migration 0032. Un virement ne sert qu'une fois et jamais au-delà de son montant, le rattacher crée un vrai paiement, le retirer le libère ; seules les bonnes pages de Finance lisent, personne n'écrit en direct.
 - `finance.sql` — migration 0030 : un comptable n'ouvre que ses pages de Finance (un compte par page), ne lit rien de Studio ni de Marketing ; numérotation sans trou, identifiant déjà pris refusé, statut « payée » tenu par les paiements et les avoirs.
 
 `rls.sql` vérifie :

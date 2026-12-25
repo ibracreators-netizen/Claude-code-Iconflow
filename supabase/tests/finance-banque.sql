@@ -13,7 +13,7 @@ update public.profiles set role='marketing', client_id=null, permissions='["mark
 update public.profiles set role='agency', permissions='["clients","factures"]'::jsonb where id='d0000000-0000-4000-8000-000000000005';
 
 do $$
-declare admin uuid := 'd0000000-0000-4000-8000-000000000001'; compta uuid := 'd0000000-0000-4000-8000-000000000002'; who uuid; c uuid; f1 uuid; f2 uuid; m1 uuid; m2 uuid; m3 uuid; m4 uuid; p uuid; q uuid := gen_random_uuid(); n int;
+declare admin uuid := 'd0000000-0000-4000-8000-000000000001'; compta uuid := 'd0000000-0000-4000-8000-000000000002'; who uuid; c uuid; f1 uuid; f2 uuid; m1 uuid; m2 uuid; m3 uuid; m4 uuid; m5 uuid; p uuid; q uuid := gen_random_uuid(); n int;
 begin
   insert into public.clients (name, slug) values ('Client banque', 'client-banque-essai') returning id into c;
   insert into public.invoices (client_id, type, status, number, issue_date, due_date, lines) values (c, 'facture', 'envoyee', 'F-2026-9001', current_date, current_date + 30, '[{"id":"a","label":"x","qty":1,"unit_price":1000,"vat_pct":20}]') returning id into f1;
@@ -47,6 +47,13 @@ begin
   if not pg_temp.fails(format('select public.finance_bank_match(%L, %L, 0.01, gen_random_uuid())', m1, f2), 'movement_amount') then raise exception 'FAIL virement vidé réutilisé'; end if;
   raise notice 'PASS un virement paie plusieurs factures, jamais plus que son montant';
 
+  -- Le paiement d'un virement garde son montant ; sa note se corrige. Un reste dû qui a changé depuis la vérification arrête tout.
+  if not pg_temp.fails(format('update public.finance_payments set amount = 900 where id = %L', p), 'payment_from_bank') then raise exception 'FAIL le montant d''un virement se modifie'; end if;
+  update public.finance_payments set note = 'relu', amount = 500 where id = p;
+  if not pg_temp.fails(format('select public.finance_bank_match(%L, %L, 10, gen_random_uuid(), false, 0)', m4, f2), 'changed') then raise exception 'FAIL facture payée entre-temps, payée encore'; end if;
+  if public.finance_bank_match(m1, f2, 500, p, false, 0) <> p then raise exception 'FAIL le même envoi répété est refusé'; end if;
+  raise notice 'PASS montant gardé ; facture payée entre-temps : rien n''est écrit';
+
   -- Retirer le paiement libère le virement, et la règle automatique n'y revient pas.
   delete from public.finance_payments where id = q;
   reset role;
@@ -65,7 +72,12 @@ begin
   perform public.finance_bank_decide(m4, 'moi');
   if not pg_temp.fails(format('select public.finance_bank_match(%L, %L, 10, gen_random_uuid())', m4, f2), 'movement_not_income') then raise exception 'FAIL « pas un revenu » paie une facture'; end if;
   perform public.finance_bank_decide(m4, null);
-  if (select decision from public.finance_bank_movements where id = m4) is not null then raise exception 'FAIL la décision ne se défait pas'; end if;
+  if (select decision from public.finance_bank_movements where id = m4) is not null or not (select hands_off from public.finance_bank_movements where id = m4) then raise exception 'FAIL la décision ne se défait pas, ou la règle automatique y revient'; end if;
+  perform pg_temp.server();
+  insert into public.finance_bank_movements (provider, external_id, status, amount, currency, received_on, own) values ('airwallex','essai-5','recu',5,'EUR',current_date,true) returning id into m5;
+  if not pg_temp.fails(format('select public.finance_bank_match(%L, %L, 5, gen_random_uuid(), true)', m5, f2), 'movement_hands_off') then raise exception 'FAIL l''agence se paie elle-même toute seule'; end if;
+  delete from public.finance_bank_movements where id = m5;
+  reset role;
   raise notice 'PASS paiement déjà saisi relié sans doublon ; « pas un revenu » se décide et se défait';
 
   -- Personne n'écrit directement, et les autres comptes ne lisent rien.

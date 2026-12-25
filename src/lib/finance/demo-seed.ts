@@ -7,13 +7,16 @@
 import { DEMO_IDS } from "@/lib/data/demo-data";
 import { round2 } from "@/lib/data/money";
 import type { Invoice, InvoiceLine } from "@/lib/data/types";
+import type { BankBalance, BankState, Movement } from "./bank-types";
 import { addDays, addMonths } from "./calc";
 import { frenchVat } from "./identifiers";
 import { DEFAULT_PREFS, EMPTY_ISSUER, type ClientBilling, type Expense, type FinancePrefs, type Issuer, type Payment, type Sale } from "./types";
 
+/** La banque de la démo, rangée comme en base : virements, et quel virement explique quel paiement. */
+export interface DemoBank { state: BankState; balances: BankBalance[]; movements: Omit<Movement, "matches" | "left">[]; matches: { payment_id: string; movement_id: string; auto: boolean }[] }
 export interface FinanceSeed {
   sales: Sale[]; invoices: (Omit<Invoice, "created_at" | "updated_at" | "created_by" | "notes" | "paid_at"> & Partial<Pick<Invoice, "notes" | "paid_at">>)[]; payments: Omit<Payment, "created_by" | "created_at">[];
-  expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: { path: string; bytes: Uint8Array }[];
+  expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: { path: string; bytes: Uint8Array }[]; bank: DemoBank;
 }
 
 export function financeSeed(today: string): FinanceSeed {
@@ -82,7 +85,35 @@ export function financeSeed(today: string): FinanceSeed {
     // En partie rempli : SIRET, IBAN et conditions de règlement restent à compléter.
     issuer: { ...EMPTY_ISSUER, legal_name: "IconFlow (exemple)", legal_form: "SASU", address: "1 place de l'Exemple", postal_code: "75000", city: "Paris", email: "facturation@iconflow.example" },
     receipts: [{ path: receipt(1, "pdf"), bytes: samplePdf("Justificatif d'essai") }, { path: receipt(7, "png"), bytes: samplePng() }],
+    bank: bankSeed(today),
   };
+}
+
+/** Une banque d'exemple : un virement de chaque sorte, et six mois de soldes qui montent quand un virement arrive. */
+function bankSeed(today: string): DemoBank {
+  const D = (n: number) => addDays(today, n), provider = "airwallex" as const, now = Date.now();
+  const move = (n: number, day: number, amount: number, payer: string | null, reference: string | null, over: Partial<Movement> = {}) =>
+    ({ id: `fv-${n}`, provider, external_id: `exemple-${n}`, status: "recu" as const, amount, currency: "EUR", received_on: D(day), payer, reference, own: false, reason: null, decided_at: null, hands_off: false, ...over });
+  const movements: DemoBank["movements"] = [
+    move(1, 0, 1800, "ATELIER MENDO", "Novembre", { status: "en_attente" }),          // en contrôle chez la banque
+    move(2, 0, 1000, "LASHEA SAS", "Acompte Scale"),                                   // déjà saisi à la main : à relier
+    move(3, 0, 2000, "LASHEA SAS", "Solde novembre"),                                  // probable : ce que ce client doit encore
+    move(4, -1, 7240, "NOVASKIN SARL", "Règlement octobre et novembre"),               // à choisir : deux factures à la fois
+    move(5, -2, 950, "Studio Voltige (exemple)", "Atelier photo"),                     // aucune facture de ce montant
+    move(6, -3, 1500, "IconFlow (exemple)", "Approvisionnement"),                      // de toi à toi
+    move(7, -5, 800, "Northlight LLC (exemple)", "Consulting", { currency: "USD" }),   // autre devise : à saisir en euros
+    move(8, -8, 84.5, "Train (exemple)", "Billet annulé", { reason: "remboursement", decided_at: `${D(-7)}T09:00:00.000Z` }),
+    move(9, -15, 2000, "NOVASKIN SARL", "Acompte"),                                    // rattaché à la main
+    move(10, -58, 1440, "LASHEA SAS", "FACT F-2026-0033 solde"), move(11, -66, 1440, "LASHEA SAS", "Acompte 1/2"),
+  ];
+  const balances: BankBalance[] = [], cameIn = (day: string, currency: string) => movements.reduce((a, m) => a + (m.status === "recu" && m.currency === currency && m.received_on <= day ? m.amount : 0), 0);
+  for (let n = -180, other = 9000; n <= 0; n++) {
+    const day = D(n), read_at = n === 0 ? new Date(now).toISOString() : `${day}T20:00:00.000Z`; other += (day.endsWith("-03") ? 2600 : 0) - 125;
+    balances.push({ provider, currency: "EUR", day, amount: round2(other + cameIn(day, "EUR")), read_at });
+    if (cameIn(day, "USD")) balances.push({ provider, currency: "USD", day, amount: cameIn(day, "USD"), read_at });
+  }
+  const read = new Date(now - 4 * 60_000).toISOString();
+  return { state: { provider, last_sync_at: read, last_try_at: read, last_error: null, read_from: D(-365) }, balances, movements, matches: [{ payment_id: "fp-2", movement_id: "fv-10", auto: true }, { payment_id: "fp-1", movement_id: "fv-11", auto: false }, { payment_id: "fp-6", movement_id: "fv-9", auto: false }] };
 }
 
 /** Un vrai PDF d'une page (il s'ouvre), fabriqué ici pour ne pas ranger de fichier d'essai dans le dépôt. */

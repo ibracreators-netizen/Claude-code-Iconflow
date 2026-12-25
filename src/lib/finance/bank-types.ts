@@ -19,15 +19,17 @@ export interface Movement {
   /** Nom du payeur et libellé, tels que la banque les donne (parfois absents). */
   payer: string | null; reference: string | null;
   reason: NotIncome | null; decided_at: string | null;
-  /** Un rattachement a été défait à la main : la règle automatique n'y touche plus. */
+  /** Une personne est revenue sur ce virement (rattachement défait, « pas un revenu » annulé) : la règle automatique n'y touche plus. */
   hands_off: boolean;
+  /** Tiré par l'agence elle-même d'un autre compte à elle. */
+  own?: boolean;
   matches: MovementMatch[];
   /** Ce qui reste à expliquer, en devise du virement. 0 : tout est rattaché, ou ce n'est pas un revenu. */
   left: number;
 }
 /** Dernier solde lu d'un jour, dans sa devise. Peut être négatif. */
 export interface BankBalance { provider: BankProvider; currency: string; day: string; amount: number; read_at: string }
-export interface BankState { provider: BankProvider; last_sync_at: string | null; last_try_at: string | null; last_error: string | null; read_from: string | null }
+export interface BankState { provider: BankProvider; last_sync_at: string | null; last_try_at: string | null; last_error: string | null; /** Les virements sont lus depuis ce jour. */ read_from: string | null }
 export interface Bank { state: BankState | null; balances: BankBalance[]; movements: Movement[] }
 
 /** Ce que l'application propose pour un virement, avec sa raison en une phrase courte. */

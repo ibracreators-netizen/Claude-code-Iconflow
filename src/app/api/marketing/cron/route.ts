@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { processInbox, recordBeat } from "@/lib/marketing/inbox";
+import { syncBank } from "@/lib/finance/bank-server";
 import { runBookingSync } from "@/lib/marketing/sources/run";
 import { syncGoogleDue } from "@/lib/marketing/google/sync";
 import { syncAgencyAds } from "@/lib/marketing/ads";
@@ -14,7 +15,8 @@ export const maxDuration = 60;
  * Protégé par CRON_SECRET (Bearer). À chaque passage :
  *   1. les lignes « reçu » de leads_inbox deviennent des prospects (rejouable, sans doublon) ;
  *   2. l'outil de réservation est synchronisé (toutes les cinq minutes, si sa clé est posée) ;
- *   3. l'heure du passage est notée : Marketing › Réglages l'affiche et alerte si elle date.
+ *   3. la banque de l'agence est relue (toutes les dix minutes, si sa clé est posée : voir docs/features/finance.md) ;
+ *   4. l'heure du passage est notée : Marketing › Réglages l'affiche et alerte si elle date.
  * Le passage est noté même si le traitement échoue.
  *
  * La file d'emails vers les prospects (relances, rappels) n'avance que si une automatisation allumée le
@@ -46,6 +48,9 @@ async function handle(req: NextRequest) {
   // n'avance que si une règle allumée le demande, et reste en simulation tant que l'envoi réel n'est pas activé.
   const auto = await runAutomationsTick().catch((e) => { problems.push(`automatisations : ${e instanceof Error ? e.message : String(e)}`); return null; });
   if (auto?.outbox) await runOutbox({ limit: 50, worker: "cron" }).catch((e) => problems.push(`emails : ${e instanceof Error ? e.message : String(e)}`));
+
+  // Banque de l'agence (Finance) : relue toutes les dix minutes, en lecture seule. Une panne se voit dans Finance, elle n'arrête rien ici.
+  await syncBank({ budgetMs: 20_000 });
 
   const ok = problems.length === 0;
   await recordBeat({

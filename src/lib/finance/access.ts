@@ -5,7 +5,7 @@
  * PostgreSQL ne dit pas « refusé » sur une lecture, il rend zéro ligne. Une page qui lirait des dépenses sans y avoir
  * droit afficherait donc « 0 € » au lieu d'une erreur. Le magasin vérifie d'abord, et refuse clairement.
  */
-import { StoreError } from "@/lib/data/store";
+import { StoreError, type Session } from "@/lib/data/store";
 import { allowedModulesIn, canAccess, canAccessSpace, hasFullAccess, type ModuleKey } from "@/lib/permissions";
 import type { Profile } from "@/lib/data/types";
 
@@ -19,6 +19,9 @@ export const FINANCE_READ = {
   coordonnees: ["factures", "finance_ventes", "finance_factures", "finance_clients", "finance_exports"],
   ventes: ["finance_accueil", "finance_ventes", "finance_factures", "finance_clients"],
   justificatifs: ["finance_depenses", "finance_exports"],
+  /** Virements de la banque (0032). Le solde, lui, ne se lit pas avec la seule page « Factures et devis ». */
+  banque: ["finance_accueil", "finance_encaissements", "finance_factures"],
+  solde: ["finance_accueil", "finance_encaissements"],
 } as const satisfies Record<string, readonly ModuleKey[]>;
 export const FINANCE_WRITE = {
   factures: ["finance_factures"],
@@ -40,6 +43,11 @@ export function assertFinance(p: Rights): void { if (!canAccessSpace(p, "finance
 /** Relier une vente à un client de Studio : réservé à l'administrateur, comme dans Marketing. */
 export function assertAdmin(p: Rights): void { if (!hasFullAccess(p)) throw new StoreError("admin_only"); }
 
+/**
+ * Le serveur lui-même (lecture de la banque), avec la clé service : les droits d'un administrateur, mais aucune personne derrière.
+ * Lui seul se sert de la règle automatique.
+ */
+export const SERVER: Session = { user: { id: "", email: "" }, profile: { id: "", role: "agency", client_id: null, display_name: null, email: null, avatar_url: null, title: null, permissions: null, disabled_at: null, invited_by: null, created_at: "" }, demo: false };
 /** Page d'un module : « finance_accueil » → /finance, « finance_ventes » → /finance/ventes. */
 export const financeHome = (module: ModuleKey): string => (module === "finance_accueil" ? "/finance" : `/finance/${module.replace(/^finance_/, "")}`);
 /** Première page permise, jamais celle qui vient d'être refusée (pas de boucle) ; « Mon profil », toujours ouvert, à défaut. */
