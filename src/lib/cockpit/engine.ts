@@ -231,11 +231,11 @@ function sourcesOf(facts: CockpitFacts, s: Sources): SourceState[] {
     return { ...base, state: old ? "ancien" : "ok", detail: `${old ? `Un solde date encore du ${shortDay(days[0])}` : `${pl(known.length, "solde")} à jour`}${bare ? `, ${whole(bare)} à saisir` : ""}.`, at };
   };
   const pieces = f?.ledger.views.filter((v) => v.invoice.type === "facture").length ?? 0;
-  // La banque reliée se dit sur la ligne de Finance : l'heure du relevé, ou ce qui l'empêche. Le reste de Finance n'en souffre pas.
+  // La banque reliée se dit sur la ligne de Finance : l'heure du relevé, ou seulement ce qui l'empêche. Le reste n'en souffre pas.
   const withBank = (x: SourceState): SourceState => {
     if (!f || !facts.finance.ok) return x;
-    const b = facts.finance.data.bank_down ? { ok: false, detail: "Le compte relié ne se lit pas pour le moment." } : s.bank ? bankSource(s.bank, today) : null;
-    return b ? { ...x, state: b.ok ? "ok" : "ancien", detail: `${x.detail} ${b.detail}`, href: b.ok ? x.href : TRANSFERS_HREF } : x;
+    const b = facts.finance.data.bank_down ? { ok: false, detail: "Le compte relié ne se lit pas pour le moment. Factures et dépenses, elles, sont là." } : s.bank ? bankSource(s.bank, today) : null;
+    return b ? { ...x, state: b.ok ? "ok" : "ancien", detail: b.ok ? `${x.detail} ${b.detail}` : b.detail, href: b.ok ? x.href : TRANSFERS_HREF } : x;
   };
   const list: SourceState[] = [
     { key: "marketing", label: "Marketing", href: "/marketing/accueil", at: m ? facts.now : null, state: !m ? "panne" : m.since ? "ok" : "absent", detail: !m ? down(facts.marketing) : m.since ? `${pl(m.prospects.length, "prospect")} et ${some(m.appointments.length, "rendez-vous", "rendez-vous")}, lus en direct.` : "Pas encore de prospect." },

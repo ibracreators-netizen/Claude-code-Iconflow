@@ -30,7 +30,7 @@ export function AccountList({ rows, today, bank }: { rows: AccountRow[]; today: 
   const line = (r: AccountRow) => (
     <li key={r.account.id}>
       <button type="button" aria-haspopup="dialog" onClick={() => setEdit(r)} className="flex min-h-[64px] w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-mk-chip/70 active:bg-mk-chip">
-        <span className="min-w-0 flex-1"><span className="block text-[16px] font-medium leading-5 text-mk-strong [overflow-wrap:anywhere]">{r.account.name}</span><span className="block text-[13px] leading-5 text-mk-sub">{kindName(r.account.kind)}. {r.account.closed_on ? "Fermé" : r.replaced ? "Le compte relié le remplace, il n'est plus compté" : since(r.day)}</span></span>
+        <span className="min-w-0 flex-1"><span className="block text-[16px] font-medium leading-5 text-mk-strong [overflow-wrap:anywhere]">{r.account.name}</span><span className="block text-[13px] leading-5 text-mk-sub">{r.replaced && !r.account.closed_on ? "Remplacé par le compte relié, plus compté" : `${kindName(r.account.kind)}. ${r.account.closed_on ? "Fermé" : since(r.day)}`}</span></span>
         <span className={cn("shrink-0 whitespace-nowrap text-[17px] font-semibold tabular-nums", r.replaced ? "text-mk-sub" : "text-mk-strong")}>{r.account.kind === "dette" && r.amount ? "− " : ""}{valueText(r.amount, "eur")}</span>
         <ChevronRight className="size-5 shrink-0 text-mk-icon" aria-hidden />
       </button>

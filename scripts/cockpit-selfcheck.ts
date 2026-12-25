@@ -650,7 +650,7 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   // Une panne du relevé se voit sur la ligne Finance, sans rien éteindre.
   const refused = build("clé refusée", { ...income, bank: linked([[D(-3), 5000]], { error: "Airwallex refuse la clé", readAt: "2026-12-21T17:05:00Z" }) });
   eq("panne du relevé : Finance reste lue", [refused.sources[1].state, refused.sources[1].href, refused.metrics.encaisse.value, refused.bank?.balance?.amount], ["ancien", "/finance/encaissements?vue=virements", 3000, 5000]);
-  reads("panne du relevé : elle se dit", refused.sources[1].detail, "5 factures et aucune dépense, lues en direct. Dernier relevé Airwallex le 21 déc. à 18 h 05. Airwallex refuse la clé.");
+  reads("panne du relevé : elle se dit", refused.sources[1].detail, "Dernier relevé Airwallex le 21 déc. à 18 h 05. Airwallex refuse la clé.");
   eq("hier : encore à jour ; avant-hier : à rafraîchir", ["2026-12-23T22:30:00Z", "2026-12-22T10:00:00Z"].map((readAt) => { const x = bankSource(linked([[D(-3), 1]], { readAt }), today); return [x.ok, plain(x.detail)]; }), [[true, "Relevé Airwallex hier à 23 h 30."], [false, "Dernier relevé Airwallex le 22 déc. à 11 h 00."]]);
   const lost = treso("base de la banque illisible", { ...income, ...pro("Compte de l'agence", D(-200), 1000), bankDown: true });
   eq("base de la banque illisible : pas de trésorerie à moitié", [lost.metrics.treso.value, lost.metrics.treso.missing?.label, lost.metrics.encaisse.value, lost.sources[1].state], [null, "Réessayer", 3000, "ancien"]);

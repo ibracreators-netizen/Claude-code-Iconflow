@@ -26,18 +26,19 @@ export function bankInChain(view: CockpitView): Linked | null {
 export function BankRow({ bank, className }: { bank: Linked; className?: string }) {
   const act = bank.taken > 0 || bank.waiting.count > 0;
   return (
-    <AppLink href={bank.href} className={cn("group block rounded-xl transition hover:bg-mk-chip/70 active:bg-mk-chip", act && "bg-accent-soft hover:bg-accent-soft", className)}>
+    // Un paiement repris par la banque est à corriger : orange. De l'argent qui attend sa facture est une bonne nouvelle : vert.
+    <AppLink href={bank.href} data-zone={bank.taken ? "orange" : undefined} className={cn("group block rounded-xl transition hover:bg-mk-chip/70 active:bg-mk-chip", bank.taken ? "bg-(--z-soft) hover:bg-(--z-soft)" : act && "bg-accent-soft hover:bg-accent-soft", className)}>
       <span className="flex min-h-7 items-center justify-between gap-3">
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-[14px] font-medium leading-5 text-mk-text"><Landmark className="size-4 shrink-0 text-accent-2" strokeWidth={2} aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{bank.label}</span></span>
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-[14px] font-medium leading-5 text-mk-text"><Landmark className={cn("size-4 shrink-0", bank.taken ? "text-(--z-ink)" : "text-accent-2")} strokeWidth={2} aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">{bank.label}</span></span>
         <span className="whitespace-nowrap text-[18px] font-semibold leading-7 tracking-[-0.01em] text-mk-strong tabular-nums">{balanceText(bank)}</span>
       </span>
-      <span className="flex items-end justify-between gap-2 text-pretty text-[14.5px] leading-[1.45] text-mk-text"><span className={act ? "text-mk-strong" : undefined}>{tidy(bank.says)}</span>{act ? <ArrowUpRight className="mb-0.5 size-4 shrink-0 text-accent-2" aria-hidden /> : null}</span>
+      <span className="flex items-end justify-between gap-2 text-pretty text-[14.5px] leading-[1.45] text-mk-text"><span className={act ? "text-mk-strong" : undefined}>{tidy(bank.says)}</span>{act ? <ArrowUpRight className={cn("mb-0.5 size-4 shrink-0", bank.taken ? "text-(--z-ink)" : "text-accent-2")} aria-hidden /> : null}</span>
     </AppLink>
   );
 }
 
 /** Quand le relevé a été lu, ou ce qui l'empêche. */
-const state = (b: Linked) => (b.readAt ? `Relié. Relevé ${moment(b.readAt)}` : "Relié. Premier relevé attendu");
+const state = (b: Linked) => (b.readAt ? `Relié, lu ${moment(b.readAt)}` : "Relié, premier relevé attendu");
 /** Mon argent : en tête des comptes de l'agence. Il se lit tout seul, donc rien à modifier : un toucher ouvre ses virements. */
 export function BankAccount({ bank }: { bank: Linked }) {
   return (
