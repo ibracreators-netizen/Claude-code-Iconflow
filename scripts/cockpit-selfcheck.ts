@@ -390,10 +390,33 @@ const steady = [4, 3, 2, 1].map((i) => flow(i, 20, 10, 8, 2, 2000));
   eq("deux jours par semaine : la semaine ne compte pas", two.links.weeks, 0);
 }
 
+/* ─── La pub s'arrête, les leads aussi ─────────────────────────────────── */
+{
+  // Chiffres inventés : cinq jours de pub il y a trois semaines, le dernier lead le dernier jour, puis plus rien.
+  const people = times(12, (i) => lead(D(-33 + i))), paidDays = times(5, (i) => mes("pub_depense", D(-26 + i), 30, "act", "claude")), zeros = (from: number, to = -1) => times(to - from + 1, (i) => mes("pub_depense", D(from + i), 0, "act", "claude"));
+  const v = build("pub arrêtée", { prospects: people, measures: [...paidDays, ...zeros(-21)], window: "7" }), month = build("pub arrêtée, 30 jours", { prospects: people, measures: [...paidDays, ...zeros(-21)] });
+  reads("pub arrêtée : ni pub ni lead, avec la date", v.metrics.pub_depense.says, "Pas un euro de pub en 7 jours, et aucun lead non plus. Ta dernière dépense date du 2 déc.");
+  ok("pub arrêtée : les leads le disent", plain(v.metrics.leads.says).startsWith("Aucun lead en 7 jours") && plain(v.metrics.leads.says).endsWith(" : plus rien depuis l'arrêt de ta pub, le 2 déc."), v.metrics.leads.says);
+  reads("pub arrêtée : le maillon faible aussi", v.weak?.says, "Plus rien depuis l'arrêt de ta pub, le 2 déc. : c'est le premier maillon, tout ce qui suit en dépend.");
+  reads("pub arrêtée : à 30 jours, les leads d'avant se voient", month.metrics.leads.says, "8 leads en 30 jours, mais plus rien depuis l'arrêt de ta pub, le 2 déc.");
+  eq("pub arrêtée : pas de coût par lead à zéro euro", [v.metrics.cout_lead.value, v.metrics.pub_depense.value], [null, 0]);
+  const silent = (name: string, k: Kit) => { const x = build(name, { prospects: people, window: "7", ...k }); ok(`${name} : aucun arrêt annoncé`, ![x.metrics.leads.says, x.metrics.pub_depense.says, x.weak?.says ?? ""].some((t) => /arrêt/.test(t)), [x.metrics.leads.says, x.weak?.says]); return x; };
+  silent("relevé de pub coupé", { measures: paidDays });
+  silent("un jour de pub inconnu", { measures: [...paidDays, ...zeros(-21, -12), ...zeros(-10)] });
+  silent("pub arrêtée hier seulement", { measures: [...times(5, (i) => mes("pub_depense", D(-6 + i), 30, "act", "claude")), ...zeros(-1)] });
+  silent("pub reliée qui n'envoie plus rien", { insights: times(5, (i) => ad(D(-26 + i), 30)) });
+  const other = silent("des leads sans pub", { prospects: [...people, lead(D(-2))], measures: [...paidDays, ...zeros(-21)] });
+  reads("des leads sans pub : ils viennent d'ailleurs", other.metrics.pub_depense.says, "Pas un euro de pub en 7 jours : tes leads viennent d'ailleurs.");
+  // La plupart des appels passés n'ont pas de résultat : la chaîne ne compte pas de « présents ».
+  const calls = (known: number) => people.map((p, i) => rdv(p, D(-32 + i), i < known ? "present" : "a_venir"));
+  ok("chaîne : sans résultats, pas de présents", !/présent/.test(build("résultats d'appels manquants", { prospects: people, appointments: calls(3) }).chain ?? "présent"));
+  ok("chaîne : avec les résultats, ils se comptent", /présents/.test(build("résultats d'appels notés", { prospects: people, appointments: calls(9) }).chain ?? ""));
+}
+
 /* ─── Chaque phrase possible, et des situations tirées au sort ─────────── */
 {
-  const calm: Around = { sign: null, cash: null, leads: 20, spend: 400, deals: 2, noAmount: 0, toBill: 0, signedEver: 3, payments: 2, pending: 0, upcoming: 0, absent: 2, due: 0, late: 0, result: 500, burn: 1000, held: 4000, liquid: 5000, monthly: 1500, debts: 0, added: [], owed: ["Prêt"], since: null, transfers: 1, subscribers: 12, accounts: 1, lastSeen: D(-3) };
-  const busy: Around = { ...calm, sign: 118, cash: 132, noAmount: 1, toBill: 2, signedEver: 1, pending: 12, upcoming: 14, due: 1_234_567, late: 234_567, result: -1_234_567, debts: 987_654, added: ["Assurance-vie de la banque de famille", "PEA"], owed: ["Un prêt immobilier au nom interminable", "Autre"], since: D(-3), subscribers: -12_345, accounts: 3, lastSeen: today };
+  const calm: Around = { sign: null, cash: null, leads: 20, spend: 400, deals: 2, noAmount: 0, toBill: 0, signedEver: 3, payments: 2, pending: 0, upcoming: 0, absent: 2, due: 0, late: 0, result: 500, burn: 1000, held: 4000, liquid: 5000, monthly: 1500, debts: 0, added: [], owed: ["Prêt"], since: null, stop: null, transfers: 1, subscribers: 12, accounts: 1, lastSeen: D(-3) };
+  const busy: Around = { ...calm, sign: 118, cash: 132, noAmount: 1, toBill: 2, signedEver: 1, pending: 12, upcoming: 14, due: 1_234_567, late: 234_567, result: -1_234_567, debts: 987_654, added: ["Assurance-vie de la banque de famille", "PEA"], owed: ["Un prêt immobilier au nom interminable", "Autre"], since: D(-3), stop: { day: D(-3), leads: 0 }, subscribers: -12_345, accounts: 3, lastSeen: today };
   const refs: Record<string, number> = { ig_vues: 12_345_678, ig_abonnes: 1000, pub_depense: 12_345, leads: 1234, cout_lead: 42.5, taux_rdv: 40, taux_presence: 40, taux_closing: 25, signe: 1_234_567, encaisse: 1_234_567, retard: 100, marge: 50, treso: 3, verse: 123_456, epargne: 123_456, liberte: 6, fortune: 1, sommeil: 7, recuperation: 0, vfc: 60, fc_repos: 55, activite: 150, pas: 7000, energie: 0 };
   const WEAK: Partial<Record<MetricKey, Said["x"]["weak"]>> = { verse: "semaine", epargne: "transfert", ig_vues: "ancien", cout_lead: "ancien" };
   let texts = 0;

@@ -3,9 +3,9 @@ import { cents } from "@/lib/data/money";
 import { METRICS, STAGE_WEIGHT } from "./catalogue";
 import { twoDigits, zoneOf } from "./grade";
 import type { Raw } from "./metrics";
-import type { Said } from "./sentences";
+import { halted, type Said } from "./sentences";
 import { PILLARS, STAGES, ZONE_FROM, type Metric, type MetricKey, type Pillar, type Score, type StageKey, type WeakLink, type Zone } from "./types";
-import { eur, inWords, join, pc, pl, whole } from "./words";
+import { cap, eur, inWords, join, pc, pl, whole } from "./words";
 
 type Metrics = Record<MetricKey, Metric>;
 /** Chiffres qui peuvent compter dans un pilier : la VFC et le cœur au repos remplacent la récupération, jamais en plus. */
@@ -126,7 +126,7 @@ const GOAL: Record<Exclude<LinkKey, "retard" | "marge">, (n: number) => string> 
 
 /** Pourquoi ce maillon-là, et ce qu'il retient derrière lui. */
 const BRAKE: Record<LinkKey, (m: Metric, d: Said) => string> = {
-  leads: (m, d) => `${m.value ? `${pl(m.value, "lead")} au lieu de ${whole(d.ref!)}` : "Aucun lead sur la période"} : c'est le premier maillon, tout ce qui suit en dépend.`,
+  leads: (m, d) => `${m.value ? `${pl(m.value, "lead")} au lieu de ${whole(d.ref!)}${halted(d) ? `, et ${halted(d)}` : ""}` : halted(d) ? cap(halted(d)!) : "Aucun lead sur la période"} : c'est le premier maillon, tout ce qui suit en dépend.`,
   cout_lead: (m, d) => `${eur(m.value!)} le lead au lieu de ${eur(d.ref!)} : ta pub coûte plus cher pour remplir le même agenda.`,
   taux_rdv: (m) => `Des leads arrivent, mais ${m.counts && m.counts.n ? `${whole(m.counts.of - m.counts.n)} sur ${whole(m.counts.of)} n'ont pas pris rendez-vous` : "aucun n'a pris rendez-vous"}. La chaîne se coupe là.`,
   taux_presence: (m) => `Les rendez-vous sont pris, mais ${m.counts!.of - m.counts!.n >= 2 ? `${whole(m.counts!.of - m.counts!.n)} personnes ne sont pas venues` : "une personne n'est pas venue"}. Autant d'appels qui n'ont pas eu lieu.`,

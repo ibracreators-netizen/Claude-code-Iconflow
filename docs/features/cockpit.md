@@ -66,6 +66,8 @@ Les chiffres d'agence viennent de Marketing et de Finance, avec les mêmes calcu
 - **Mes soldes** : tous les comptes d'un coup, une fois par mois suffit. Une dette s'écrit en positif.
 - **Une valeur que tu saisis n'est jamais remplacée** par une source automatique. Pour laisser la source reprendre la main, efface ta valeur.
 - Une seule valeur par jour, et par compte pour Instagram et la publicité. « iconflow », « @IconFlow » et le lien du profil sont le même compte.
+- **Pub arrêtée** : le cockpit le dit (« plus rien depuis l'arrêt de ta pub, le 4 déc. ») seulement si chaque jour après le dernier euro est connu, à zéro, jusqu'à avant-hier au moins. Un relevé coupé n'est jamais présenté comme une pub arrêtée. Pour l'enregistrer, note les jours à 0 €.
+- **Appels sans résultat** : tant que la plupart des rendez-vous passés n'ont pas de résultat, la phrase « Pour 10 leads… » ne compte pas de présents.
 
 ## Les connexions
 

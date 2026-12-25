@@ -14,6 +14,8 @@ export interface Around {
   sign: number | null; cash: number | null;
   /** Leads et dépense sur les mêmes jours ; `since` : premier jour de dépense connu, s'il tombe en cours de période. */
   leads: number | null; spend: number | null; since: string | null;
+  /** Dernier jour payé d'une pub arrêtée depuis, et les leads arrivés après lui. */
+  stop: { day: string; leads: number | null } | null;
   deals: number; noAmount: number; toBill: number; signedEver: number; payments: number;
   pending: number; upcoming: number; absent: number;
   due: number; late: number; result: number | null;
@@ -82,15 +84,15 @@ const LINES: Record<MetricKey, Lines> = {
   },
   pub_depense: {
     gap: { panne: "La dépense publicitaire ne se lit pas pour le moment.", absent: "Relie ta publicité et je te dirai ce que chaque lead te coûte.", vide: (d) => `Aucune dépense de pub relevée ${inDays(d)}. La dernière date du ${shortDay(d.around.lastSeen!)}.` },
-    bare: (d) => { const n = d.around.leads, when = d.around.since ? `depuis le ${shortDay(d.around.since)}` : inDays(d); return !d.x.value ? `Pas un euro de pub ${when} : tes leads viennent d'ailleurs.` : n === null ? `${eur(d.x.value)} de pub ${when}.` : n === 0 ? `${eur(d.x.value)} de pub ${when}, et aucun lead pour l'instant.` : `${eur(d.x.value)} de pub ${when}. Sur les mêmes jours, ${leadsOf(n)} ${n >= 2 ? "sont arrivés" : "est arrivé"}.`; },
+    bare: (d) => { const n = d.around.leads, when = d.around.since ? `depuis le ${shortDay(d.around.since)}` : inDays(d); return !d.x.value ? (n ? `Pas un euro de pub ${when} : tes leads viennent d'ailleurs.` : n === 0 ? `Pas un euro de pub ${when}, et aucun lead non plus.${d.around.stop ? ` Ta dernière dépense date du ${shortDay(d.around.stop.day)}.` : ""}` : `Pas un euro de pub ${when}.`) : n === null ? `${eur(d.x.value)} de pub ${when}.` : n === 0 ? `${eur(d.x.value)} de pub ${when}, et aucun lead pour l'instant.` : `${eur(d.x.value)} de pub ${when}. Sur les mêmes jours, ${leadsOf(n)} ${n >= 2 ? "sont arrivés" : "est arrivé"}.`; },
     vert: () => "", orange: () => "", rouge: () => "",
   },
   leads: {
     gap: { panne: "Marketing ne répond pas : impossible de compter tes leads pour l'instant.", absent: "Pas encore de prospect dans Marketing. Le premier arrivé allumera toute la chaîne." },
-    bare: (d) => (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}. ${d.x.usual === null ? "Encore un peu de recul et je saurai te dire si c'est bien." : "C'est nouveau, continue de regarder."}` : `Aucun lead ${inDays(d)}. Sans eux, la suite de la chaîne s'arrête.`),
-    vert: (d) => `${leadsOf(d.x.value!)} ${inDays(d)}, ${gapTo(d, whole, false)}. ${d.basis === "normale" && same(d, whole) ? "La chaîne est bien nourrie." : "De quoi remplir ton agenda."}`,
-    orange: (d) => `${leadsOf(d.x.value!)}, ${gapTo(d, whole)}.${barely(d, whole) ? "" : d.around.sign ? ` Moins de leads aujourd'hui, c'est moins de ventes dans ${days(d.around.sign)}.` : " Moins de leads aujourd'hui, c'est moins de rendez-vous demain."}`,
-    rouge: (d) => (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}, ${against(d, whole)}. ${d.around.sign ? `Tes ventes dans ${days(d.around.sign)} se jouent ici.` : "C'est ici que se jouent tes prochaines ventes."}` : `Aucun lead ${inDays(d)}, ${against(d, whole)}. Sans leads, l'agenda va se vider.`),
+    bare: (d) => halted(d) ? `${d.x.value ? leadsOf(d.x.value) : "Aucun lead"} ${inDays(d)}${d.x.value ? ", mais" : " :"} ${halted(d)}.` : (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}. ${d.x.usual === null ? "Encore un peu de recul et je saurai te dire si c'est bien." : "C'est nouveau, continue de regarder."}` : `Aucun lead ${inDays(d)}. Sans eux, la suite de la chaîne s'arrête.`),
+    vert: (d) => `${leadsOf(d.x.value!)} ${inDays(d)}, ${gapTo(d, whole, false)}. ${halted(d) ? `Mais ${halted(d)}.` : d.basis === "normale" && same(d, whole) ? "La chaîne est bien nourrie." : "De quoi remplir ton agenda."}`,
+    orange: (d) => halted(d) ? `${leadsOf(d.x.value!)}, ${gapTo(d, whole)} : ${halted(d)}.` : `${leadsOf(d.x.value!)}, ${gapTo(d, whole)}.${barely(d, whole) ? "" : d.around.sign ? ` Moins de leads aujourd'hui, c'est moins de ventes dans ${days(d.around.sign)}.` : " Moins de leads aujourd'hui, c'est moins de rendez-vous demain."}`,
+    rouge: (d) => halted(d) ? `${d.x.value ? leadsOf(d.x.value) : "Aucun lead"} ${inDays(d)}, ${against(d, whole)} : ${halted(d)}.` : (d.x.value ? `${leadsOf(d.x.value)} ${inDays(d)}, ${against(d, whole)}. ${d.around.sign ? `Tes ventes dans ${days(d.around.sign)} se jouent ici.` : "C'est ici que se jouent tes prochaines ventes."}` : `Aucun lead ${inDays(d)}, ${against(d, whole)}. Sans leads, l'agenda va se vider.`),
   },
   cout_lead: {
     gap: { panne: "Marketing ne répond pas : le coût par lead reviendra avec lui.", absent: "Sans budget pub relié, je ne peux pas te dire ce que coûte un lead.", vide: (d) => `Pas de dépense de pub relevée ${inDays(d)}, donc pas de coût par lead.`, resultats: (d) => `${eur(d.around.spend!)} de pub ${inDays(d)} et aucun lead arrivé. À regarder avant de dépenser plus.` },
@@ -256,6 +258,8 @@ function rateGap(d: Said): string {
   return v > r ? `mieux que d'habitude (${pc(r)})` : `contre ${pc(r)} d'habitude`;
 }
 /** Des rendez-vous passés sans résultat : c'est ça qui manque, pas des rendez-vous. */
+/** La pub s'est arrêtée et plus aucun lead n'est arrivé depuis : deux faits datés, mis côte à côte. */
+export const halted = (d: Said): string | null => (d.around.stop && d.around.stop.leads === 0 ? `plus rien depuis l'arrêt de ta pub, le ${shortDay(d.around.stop.day)}` : null);
 function waiting(d: Said, what: string): string | null {
   const n = d.around.pending;
   return !n ? null : n === 1 ? `Un rendez-vous passé attend son résultat. Note-le et ${what} apparaît.` : `${cap(n <= 10 ? inWords(n) : whole(n))} rendez-vous passés attendent leur résultat. Note-les et ${what} apparaît.`;

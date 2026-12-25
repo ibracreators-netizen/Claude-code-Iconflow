@@ -108,7 +108,7 @@ function chainOf(s: Sources, facts: CockpitFacts): string | null {
   const m = s.marketing, r = rolling(facts.now, 90); if (!m) return null;
   const x = m.funnel(r), n = x.leads; if (n < MIN_CHAIN) return null;
   // Rien ne doit disparaître dans l'arrondi : si une étape tombe sous 1 pour 10 leads, on compte sur 100, ou sur les vrais leads.
-  const met = m.firstAppointment !== null || x.booked > 0, seen = x.showed > 0 || m.closing(r).noShow > 0, parts = [met ? x.booked : 0, seen ? x.showed : 0, x.signed].filter((v) => v > 0);
+  const c = m.closing(r), told = x.showed + c.noShow, met = m.firstAppointment !== null || x.booked > 0, seen = told > 0 && c.pending <= told, parts = [met ? x.booked : 0, seen ? x.showed : 0, x.signed].filter((v) => v > 0);
   const base = parts.some((v) => (v / n) * 10 < 0.95) ? (n >= 100 ? 100 : n) : 10, per = (v: number) => (v / n) * base;
   const list = [met ? pl(per(x.booked), "rendez-vous", "rendez-vous") : "", met && seen ? pl(per(x.showed), "présent") : "", met || x.signed ? (x.signed ? pl(per(x.signed), "vente") : "pas encore de vente") : "", x.signed && x.amount > 0 ? `${eur(Math.round(per(x.amount)))} signés` : ""].filter(Boolean);
   if (!list.length) return null;
@@ -138,7 +138,7 @@ function around(facts: CockpitFacts, s: Sources, raw: Record<MetricKey, Raw>, sp
   const { today } = facts, t = rolling(facts.now, Number(facts.window)), r = raw.encaisse.r, { marketing: m, finance: f, books: b, measure } = s, closing = m?.closing(t), deals = m?.dealsIn(t) ?? [], owed = f?.owed(today), burn = f?.burn(today) ?? null, now = new Date(facts.now).toISOString();
   const billed = new Set(f?.ledger.views.filter((v) => v.invoice.type === "facture" && v.invoice.status !== "annulee").map((v) => v.invoice.prospect_id)), verse = measure?.("verse");
   return {
-    sign: speed.sign, cash: speed.cash, leads: raw.leads.value, spend: null, since: null, deals: deals.length, noAmount: deals.filter((d) => d.amount === null).length, toBill: f ? (m?.deals.filter((d) => !billed.has(d.id)).length ?? 0) : 0, signedEver: m?.deals.length ?? 0,
+    sign: speed.sign, cash: speed.cash, leads: raw.leads.value, spend: null, since: null, stop: s.spendStop, deals: deals.length, noAmount: deals.filter((d) => d.amount === null).length, toBill: f ? (m?.deals.filter((d) => !billed.has(d.id)).length ?? 0) : 0, signedEver: m?.deals.length ?? 0,
     payments: f?.collected(r).count ?? 0, pending: closing?.pending ?? 0, absent: closing?.noShow ?? 0, upcoming: m?.appointments.filter((a) => a.starts_at >= now && a.status !== "annule" && a.result !== "annule" && a.result !== "reporte" && a.result !== "present" && a.result !== "absent").length ?? 0,
     due: owed?.due ?? 0, late: owed?.late ?? 0, result: f && f.sinceExpenses ? f.result(r).result : null,
     burn: burn?.month ?? null, held: b ? cash(b, today) : null, liquid: b ? liquid(b, today) : null, monthly: facts.settings.prefs.monthly_spend, debts: b ? wealth(b, today, []).debts : 0, ...(b ? (({ added, owed }) => ({ added, owed }))(gain(b, r)) : { added: [], owed: [] }), transfers: verse?.days(r).filter((d) => d.value > 0).length ?? 0, subscribers: null, accounts: 0, lastSeen: null,

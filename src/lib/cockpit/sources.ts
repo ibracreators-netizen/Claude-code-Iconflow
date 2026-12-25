@@ -156,6 +156,8 @@ export interface Sources {
   adCost(r: Range): { spent: number; leads: number | null; from: string; days: number } | null;
   /** Dernier jour à lire : hier, sauf si tu as saisi celui d'aujourd'hui ou si tout commence aujourd'hui. */
   spendEnd: string; spendSince: string | null; spendLast: string | null; spendFrom: "marketing" | "mesure" | null; spendDormant: boolean;
+  /** La pub s'est arrêtée : son dernier jour payé, et les leads arrivés depuis. Seulement si chaque jour d'après est connu, à zéro, jusqu'à avant-hier au moins. */
+  spendStop: { day: string; leads: number | null } | null;
 }
 const HEALTH: readonly MeasureKey[] = ["sommeil", "recuperation", "vfc", "fc_repos", "activite", "pas", "energie"];
 export function gather(facts: CockpitFacts): Sources {
@@ -168,6 +170,10 @@ export function gather(facts: CockpitFacts): Sources {
   const spendDays = [...byDay.keys()].sort(), usualGap = median(spendDays.slice(1).map((d, i) => daysBetween(spendDays[i], d)).slice(-12));
   const spend = (r: Range) => { const l = spendDays.filter((d) => d >= r.from && d <= r.to); return l.length ? l.reduce((a, d) => a + byDay.get(d)!, 0) / 100 : null; };
   const spendLast = [adDays.at(-1), typed?.last].filter((d): d is string => !!d).sort().at(-1) ?? null, spendSince = [adDays[0], typed?.since].filter((d): d is string => !!d).sort()[0] ?? null;
+  const spendEnd = spendDays[0] === today || (kept ?? []).some((x) => x.key === "pub_depense" && x.day === today && x.source === "toi") ? today : addDays(today, -1);
+  // Un jour sans relevé n'est pas un jour sans dépense : une lecture coupée ne doit pas passer pour une pub arrêtée.
+  const paid = spendDays.filter((d) => byDay.get(d)! > 0).at(-1), idle = paid ? spendDays.filter((d) => d > paid) : [], known = idle.at(-1);
+  const stopped = paid && known && idle.length >= 2 && idle.length === daysBetween(paid, known) && daysBetween(known, spendEnd) <= 1 ? paid : null;
   return {
     marketing: m, finance: f, books: facts.personal.ok ? books(facts.personal.data.accounts, facts.personal.data.balances) : null, measure,
     spend,
@@ -177,8 +183,8 @@ export function gather(facts: CockpitFacts): Sources {
       const first = spendDays.find((d) => d >= r.from)!, eve = spendDays.filter((d) => d < r.from).at(-1), from = eve && daysBetween(eve, first) <= Math.max(14, 2 * (usualGap ?? 7)) ? r.from : first;
       return { spent, leads: m ? m.funnel(instants({ from, to: r.to })).leads : null, from, days: daysBetween(from, r.to) + 1 };
     },
-    spendEnd: spendDays[0] === today || (kept ?? []).some((x) => x.key === "pub_depense" && x.day === today && x.source === "toi") ? today : addDays(today, -1),
-    spendSince, spendLast, spendFrom: adDays.length && adDays.at(-1) === spendLast ? "marketing" : typed?.last ? "mesure" : null,
+    spendStop: stopped ? { day: stopped, leads: m ? m.funnel(instants({ from: addDays(stopped, 1), to: today })).leads : null } : null,
+    spendEnd, spendSince, spendLast, spendFrom: adDays.length && adDays.at(-1) === spendLast ? "marketing" : typed?.last ? "mesure" : null,
     // Une campagne reliée qui s'arrête ne dépense plus : ce n'est pas un relevé en retard.
     spendDormant: !adDays.length && !!typed?.dormant,
   };
