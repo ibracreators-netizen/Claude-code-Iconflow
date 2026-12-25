@@ -22,11 +22,13 @@ function pillarScore(metrics: Metrics, pillar: Pillar, weak: WeakLink | null, br
   if (pillar === "business") {
     const stages = BUSINESS.flatMap((stage) => { const l = known.filter((x) => x.m.stage === stage); return l.length ? [{ stage, pct: mean(l), weight: STAGE_WEIGHT[stage] }] : []; });
     if (known.length < MIN_BUSINESS.metrics || stages.length < MIN_BUSINESS.stages) {
-      return { ...base, value: null, zone: null, says: broken ? "Une partie de l'agence ne se lit pas pour le moment. La note reviendra avec elle." : known.length === 0 ? "Pas encore de quoi noter l'agence. Encore une période de chiffres, ou un premier objectif, et c'est parti." : `${known.length >= 2 ? `${known.length} chiffres jugés` : "Un seul chiffre jugé"} pour l'instant. Il m'en faut trois, dans deux étapes, pour noter l'agence.` };
+      return { ...base, value: null, zone: null, says: broken ? "Une partie de l'agence ne se lit pas pour le moment. La note reviendra avec elle." : known.length === 0 ? "Pas encore de quoi noter l'agence. Encore une période de chiffres, ou un premier objectif, et c'est parti." : known.length >= MIN_BUSINESS.metrics ? `Je ne peux juger que « ${STAGES[stages[0].stage]} » pour l'instant. Il me faut une deuxième étape pour noter l'agence.` : `${known.length >= 2 ? `${known.length} chiffres jugés` : "Un seul chiffre jugé"} pour l'instant. Il m'en faut trois, dans deux étapes, pour noter l'agence.` };
     }
-    const value = Math.round(mean(stages)), low = [...stages].sort((a, b) => a.pct - b.pct)[0], high = [...stages].sort((a, b) => b.pct - a.pct)[0], z = zoneOf(value);
-    const says = !weak ? `Rien ne coince dans la chaîne. ${z === "vert" ? "Continue comme ça." : "Ce sont les montants qui restent à faire monter."}`
-      : Math.round(high.pct) >= 67 && low.stage !== high.stage ? `« ${STAGES[high.stage]} » va bien, « ${STAGES[low.stage]} » freine (${pc(low.pct)}).` : `C'est « ${STAGES[low.stage]} » qui freine le plus l'agence (${pc(low.pct)}).`;
+    const value = Math.round(mean(stages)), high = [...stages].sort((a, b) => b.pct - a.pct)[0], low = [...stages].sort((a, b) => a.pct - b.pct)[0], z = zoneOf(value), checked = known.some((x) => (LINKS as readonly MetricKey[]).includes(x.m.key));
+    // Le maillon nommé ici est celui que montre l'écran, jamais un autre.
+    const brake = weak ? `${weak.label.toLowerCase()}, à ${pc(weak.pct)}` : "", strong = weak && Math.round(high.pct) >= 67 && high.stage !== metrics[weak.key].stage;
+    const says = !weak ? (checked ? `Rien ne coince dans la chaîne. ${z === "vert" ? "Continue comme ça." : "Ce sont les montants qui restent à faire monter."}` : `« ${STAGES[low.stage]} » est l'étape la plus basse (${pc(low.pct)}).`)
+      : strong ? `« ${STAGES[high.stage]} » va bien. Ce qui freine : ${brake}.` : `Ce qui freine le plus : ${brake}.`;
     return { ...base, value, zone: z, says };
   }
   if (!known.length) return { ...base, value: null, zone: null, says: pillar === "sante" ? "Note deux nuits et ta santé entre dans la chaîne." : "Ajoute tes comptes et l'argent que tu gardes entre dans la chaîne." };
@@ -57,7 +59,7 @@ export function scores(metrics: Metrics, weak: WeakLink | null, broken: boolean)
 /** De l'amont vers l'aval : à égalité, le premier passe devant, parce que tout le reste en dépend. */
 export const LINKS = ["leads", "cout_lead", "taux_rdv", "taux_presence", "taux_closing", "retard", "marge"] as const satisfies readonly MetricKey[];
 type LinkKey = (typeof LINKS)[number];
-const ACT: Record<LinkKey, string> = { leads: "/marketing/acquisition", cout_lead: "/marketing/publicite", taux_rdv: "/marketing/prospects", taux_presence: "/marketing/calendrier", taux_closing: "/marketing/kpi?onglet=closing", retard: "/finance/factures?etat=en_retard", marge: "/finance/depenses" };
+export const ACT: Record<LinkKey, string> = { leads: "/marketing/acquisition", cout_lead: "/marketing/acquisition", taux_rdv: "/marketing/crm", taux_presence: "/marketing/calendrier", taux_closing: "/marketing/kpi?onglet=closing", retard: "/finance/factures?etat=en_retard", marge: "/finance/depenses" };
 
 /** Les 90 derniers jours : ce qu'un mois rapporte aujourd'hui, à chaque étape. */
 export interface Pace {
@@ -78,7 +80,7 @@ export function weakest(metrics: Metrics, said: Record<MetricKey, Said>, pace: P
 const per = (n: number | null, months: number) => (n === null ? null : n / months);
 function lever(key: LinkKey, m: Metric, d: Said, pace: Pace, late: number): WeakLink["lever"] {
   const from = m.value!, to = d.ref; if (to === null) return null;
-  if (key === "retard") return late > 0 ? { from, to, signed: null, cash: late, you: null, says: `${eur(late)} à encaisser tout de suite, sans signer une vente de plus.` } : null;
+  if (key === "retard") return late > 0 ? { from, to, signed: null, cash: late, you: null, says: `${eur(late)} TTC à encaisser tout de suite, sans signer une vente de plus.` } : null;
   const up = key === "cout_lead" ? from / to : to / from;
   if (!Number.isFinite(up) || up <= 1 || up > MAX_LIFT) return null;
   // Ta part de ce qui est encaissé : la marge, puis ce que tu te verses du résultat (jamais plus que ce que l'agence a gagné).
@@ -99,7 +101,7 @@ const GOAL: Record<Exclude<LinkKey, "retard" | "marge">, (n: number) => string> 
 
 /** Pourquoi ce maillon-là, et ce qu'il retient derrière lui. */
 const BRAKE: Record<LinkKey, (m: Metric, d: Said) => string> = {
-  leads: (m, d) => `${m.value ? `${pl(m.value, "lead")} au lieu de ${whole(d.ref!)}` : "Plus de leads"} : c'est le premier maillon, tout ce qui suit en dépend.`,
+  leads: (m, d) => `${m.value ? `${pl(m.value, "lead")} au lieu de ${whole(d.ref!)}` : "Aucun lead sur la période"} : c'est le premier maillon, tout ce qui suit en dépend.`,
   cout_lead: (m, d) => `${eur(m.value!)} le lead au lieu de ${eur(d.ref!)} : ta pub coûte plus cher pour remplir le même agenda.`,
   taux_rdv: (m) => `Des leads arrivent, mais ${m.counts && m.counts.n ? `${whole(m.counts.of - m.counts.n)} sur ${whole(m.counts.of)} n'ont pas pris rendez-vous` : "aucun n'a pris rendez-vous"}. La chaîne se coupe là.`,
   taux_presence: (m) => `Les rendez-vous sont pris, mais ${m.counts!.of - m.counts!.n >= 2 ? `${whole(m.counts!.of - m.counts!.n)} personnes ne sont pas venues` : "une personne n'est pas venue"}. Autant d'appels qui n'ont pas eu lieu.`,

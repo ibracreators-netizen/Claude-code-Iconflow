@@ -55,10 +55,11 @@ export function gain(b: Books, r: Range): Gain {
   return { value: known && fresh ? sum / 100 || 0 : null, added, stale: known > 0 && !fresh };
 }
 
+/** `byKind` : ce que tu possèdes, par type. Les dettes sont à part (`debts`). `accounts` : tous les comptes, l'agence et les fermés compris. */
 export function wealth(b: Books, today: string, history: Point[]): Wealth {
   const accounts = b.accounts.map((account) => { const x = b.last(account, today); return { account, amount: x?.amount ?? null, day: x?.day ?? null }; });
   const counted = accounts.filter((x) => x.account.kind !== "pro" && openOn(x.account, today) && x.amount !== null);
-  const byKind = (Object.keys(ACCOUNT_KINDS) as AccountKind[]).filter((k) => k !== "pro").flatMap((kind) => { const l = counted.filter((x) => x.account.kind === kind); return l.length ? [{ kind, label: ACCOUNT_KINDS[kind], amount: l.reduce((s, x) => s + cents(x.amount!), 0) / 100 }] : []; });
-  return { net: net(b, today), liquid: liquid(b, today), debts: byKind.find((x) => x.kind === "dette")?.amount ?? 0, asOf: counted.map((x) => x.day!).sort().at(-1) ?? null, byKind, accounts, history };
+  const byKind = (Object.keys(ACCOUNT_KINDS) as AccountKind[]).filter((k) => k !== "pro" && k !== "dette").flatMap((kind) => { const l = counted.filter((x) => x.account.kind === kind); return l.length ? [{ kind, label: ACCOUNT_KINDS[kind], amount: l.reduce((s, x) => s + cents(x.amount!), 0) / 100 }] : []; });
+  return { net: net(b, today), liquid: liquid(b, today), debts: counted.filter((x) => x.account.kind === "dette").reduce((s, x) => s + cents(x.amount!), 0) / 100, asOf: counted.map((x) => x.day!).sort().at(-1) ?? null, byKind, accounts, history };
 }
 export const NO_WEALTH = (history: Point[]): Wealth => ({ net: null, liquid: null, debts: 0, asOf: null, byKind: [], accounts: [], history });

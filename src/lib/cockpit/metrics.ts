@@ -35,7 +35,7 @@ function defs(facts: CockpitFacts, s: Sources): Record<MetricKey, Def> {
   const rate = (n: number, of: number, scale = 100): Reading => ({ value: of > 0 ? round((n / of) * scale, scale === 100 ? 1 : 2) : null, n, of });
   const latest = (...d: (string | null | undefined)[]) => (d.some((x) => !x) ? null : (d as string[]).sort().at(-1)!);
   const flow = (key: MeasureKey): Def => { const x = measure?.(key); return { since: x?.since ?? null, read: (r) => { const l = x?.days(r) ?? []; return { value: l.length ? round(l.reduce((a, d) => a + d.value, 0)) : null }; } }; };
-  const body = (key: MeasureKey, total = false): Def => { const x = measure?.(key); return { days: 7, since: x?.since ?? null, read: (r) => { const l = x?.days(r) ?? [], all = l.reduce((a, d) => a + d.value, 0); return { value: l.length >= MIN_DAYS ? round(total ? all : all / l.length) : null, n: undefined, of: undefined }; } }; };
+  const body = (key: MeasureKey, total = false): Def => { const x = measure?.(key); return { days: 7, since: x?.since ?? null, read: (r) => { const l = x?.days(r) ?? [], all = l.reduce((a, d) => a + d.value, 0); return { value: l.length >= MIN_DAYS ? round(total ? all : all / l.length) : null }; } }; };
   const has = (r: Range, since: string | null) => !!since && since <= r.to;
   return {
     ig_vues: flow("ig_vues"),
@@ -63,9 +63,9 @@ function defs(facts: CockpitFacts, s: Sources): Record<MetricKey, Def> {
   };
 }
 
-/** Moyenne des trois périodes d'avant ; pour un rapport, tous les numérateurs sur tous les dénominateurs. */
+/** Moyenne des trois périodes d'avant (un mois de dépenses sans rien encaisser compte dans la marge habituelle) ; pour un rapport, tous les numérateurs sur tous les dénominateurs. */
 function usualOf(key: MetricKey, def: Def, past: { r: Range; x: Reading }[]): number | null {
-  const valid = past.filter(({ r, x }) => !!def.since && def.since <= r.from && x.value !== null).map(({ x }) => x);
+  const valid = past.filter(({ r, x }) => !!def.since && def.since <= r.from && (x.value !== null || x.of !== undefined)).map(({ x }) => x);
   if (!valid.length) return null;
   if (valid[0].of === undefined) return round(valid.reduce((a, x) => a + x.value!, 0) / valid.length);
   const n = valid.reduce((a, x) => a + x.n!, 0), of = valid.reduce((a, x) => a + x.of!, 0);

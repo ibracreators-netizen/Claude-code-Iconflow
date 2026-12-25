@@ -35,4 +35,8 @@ export const months = (n: number): string => {
 const NUMBERS = ["zéro", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix"];
 export const inWords = (n: number): string => NUMBERS[n] ?? whole(n);
 export const join = (list: readonly string[]): string => (list.length < 2 ? (list[0] ?? "") : `${list.slice(0, -1).join(", ")} et ${list.at(-1)}`);
+/** Zéro se dit : « aucune facture », pas « 0 facture ». */
+export const some = (n: number, one: string, many = `${one}s`, feminine = false): string => (n ? pl(n, one, many) : `${feminine ? "aucune" : "aucun"} ${one}`);
+/** « le 12 déc. » en fin de phrase : un seul point. */
+export const stops = (t: string): string => t.replace(/(\p{L})\.\.(?!\.)/gu, "$1.");
 export const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);

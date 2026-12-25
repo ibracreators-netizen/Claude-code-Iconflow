@@ -8,8 +8,8 @@ const CONNECT = "/cockpit/connexions", MONEY = "/cockpit/argent", GOALS = "/cock
 
 /** L'écran d'où vient le chiffre, ou celui où il se saisit. */
 export const HREF: Record<MetricKey, string> = {
-  ig_vues: CONNECT, ig_abonnes: CONNECT, pub_depense: "/marketing/publicite", leads: "/marketing/acquisition", cout_lead: "/marketing/publicite",
-  taux_rdv: "/marketing/prospects", taux_presence: "/marketing/kpi?onglet=closing", taux_closing: "/marketing/kpi?onglet=closing", signe: "/finance/ventes",
+  ig_vues: CONNECT, ig_abonnes: CONNECT, pub_depense: CONNECT, leads: "/marketing/acquisition", cout_lead: "/marketing/acquisition",
+  taux_rdv: "/marketing/crm", taux_presence: "/marketing/kpi?onglet=closing", taux_closing: "/marketing/kpi?onglet=closing", signe: "/finance/ventes",
   encaisse: "/finance/encaissements", retard: "/finance/factures?etat=en_retard", marge: "/finance", treso: MONEY,
   verse: MONEY, epargne: MONEY, liberte: MONEY, fortune: MONEY,
   sommeil: CONNECT, recuperation: CONNECT, vfc: CONNECT, fc_repos: CONNECT, activite: CONNECT, energie: "/cockpit",
@@ -18,16 +18,16 @@ export const HREF: Record<MetricKey, string> = {
 const RESULTS = m("Des résultats de rendez-vous à noter", "Noter les résultats", "/marketing/calendrier");
 const WATCH: Partial<Record<Gap, Missing>> = { absent: m("Pas encore de mesure", "Relier ma santé", CONNECT), vide: m("Rien reçu cette semaine", "Vérifier la connexion", CONNECT), une: m("Un seul jour cette semaine", "Voir la connexion", CONNECT) };
 const MORNING: Partial<Record<Gap, Missing>> = { absent: m("Pas encore noté", "Faire mon point du matin", "/cockpit"), vide: m("Rien de noté cette semaine", "Faire mon point du matin", "/cockpit"), une: m("Un seul jour noté", "Faire mon point du matin", "/cockpit") };
-const LEADS: Partial<Record<Gap, Missing>> = { absent: m("Pas encore de prospect", "Ouvrir Marketing", "/marketing/prospects"), vide: m("Aucun lead sur la période", "Voir l'acquisition", "/marketing/acquisition") };
+const LEADS: Partial<Record<Gap, Missing>> = { absent: m("Pas encore de prospect", "Ouvrir Marketing", "/marketing/crm"), vide: m("Aucun lead sur la période", "Voir l'acquisition", "/marketing/acquisition") };
 const MISSING: Record<MetricKey, Partial<Record<Gap, Missing>>> = {
   ig_vues: { absent: m("Instagram pas encore relié", "Relier Instagram", CONNECT), vide: m("Pas de relevé sur la période", "Mettre à jour", CONNECT) },
   ig_abonnes: { absent: m("Instagram pas encore relié", "Relier Instagram", CONNECT) },
-  pub_depense: { absent: m("Publicité pas encore reliée", "Relier la publicité", CONNECT), vide: m("Pas de dépense relevée sur la période", "Voir la publicité", "/marketing/publicite") },
-  cout_lead: { absent: m("Publicité pas encore reliée", "Relier la publicité", CONNECT), vide: m("Pas de dépense relevée sur la période", "Voir la publicité", "/marketing/publicite"), resultats: m("Aucun lead sur la période", "Voir la publicité", "/marketing/publicite") },
+  pub_depense: { absent: m("Publicité pas encore reliée", "Relier la publicité", CONNECT), vide: m("Pas de dépense relevée sur la période", "Mettre à jour la publicité", CONNECT) },
+  cout_lead: { absent: m("Publicité pas encore reliée", "Relier la publicité", CONNECT), vide: m("Pas de dépense relevée sur la période", "Mettre à jour la publicité", CONNECT), resultats: m("Aucun lead sur la période", "Voir l'acquisition", "/marketing/acquisition") },
   leads: LEADS, taux_rdv: LEADS,
   taux_presence: { absent: LEADS.absent, resultats: RESULTS, vide: m("Aucun rendez-vous passé sur la période", "Ouvrir le calendrier", "/marketing/calendrier") },
   taux_closing: { absent: LEADS.absent, resultats: RESULTS, vide: m("Aucun appel tenu sur la période", "Ouvrir le calendrier", "/marketing/calendrier") },
-  signe: { absent: LEADS.absent, montant: m("Montant signé à saisir", "Saisir le montant", "/marketing/prospects") },
+  signe: { absent: LEADS.absent, montant: m("Montant signé à saisir", "Saisir le montant", "/marketing/crm") },
   encaisse: { absent: m("Aucune facture", "Créer une facture", "/finance/factures"), vide: m("Rien d'encaissé", "Voir les encaissements", "/finance/encaissements") },
   retard: { absent: m("Aucune facture", "Créer une facture", "/finance/factures") },
   marge: { absent: m("Aucune facture", "Créer une facture", "/finance/factures"), depenses: m("Aucune dépense notée", "Noter une dépense", "/finance/depenses"), vide: m("Rien d'encaissé sur la période", "Voir les factures", "/finance/factures") },
