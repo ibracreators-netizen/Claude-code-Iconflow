@@ -7,6 +7,8 @@ export interface Books {
   accounts: Account[];
   /** Dernier solde connu ce jour-là, en centimes, sans regarder si le compte est fermé. */
   last(account: Account, day: string): Balance | null;
+  /** Jour de son premier solde. */
+  start(account: Account): string | null;
   first: { perso: string | null; pro: string | null; liquid: string | null };
 }
 export const openOn = (a: Account, day: string): boolean => !a.closed_on || day < a.closed_on;
@@ -21,19 +23,21 @@ export function books(accounts: readonly Account[], balances: readonly Balance[]
   return {
     accounts: list,
     last: (a, day) => { const l = by.get(a.id) ?? []; let found: Balance | null = null; for (const b of l) { if (b.day > day) break; found = b; } return found; },
+    start: (a) => by.get(a.id)?.[0]?.day ?? null,
     first: { perso: first((k) => k !== "pro"), pro: first((k) => k === "pro"), liquid: first((k) => LIQUID.includes(k)) },
   };
 }
 
-/** Somme des soldes connus un jour donné (dettes en négatif). null : aucun solde connu. */
-export function total(b: Books, day: string, keep: (k: AccountKind) => boolean): number | null {
-  const rows = b.accounts.filter((a) => keep(a.kind) && openOn(a, day)).flatMap((a) => { const x = b.last(a, day); return x ? [signOf(a.kind) * cents(x.amount)] : []; });
+/** Somme des soldes connus un jour donné (dettes en négatif), sans les comptes `skip`. null : aucun solde connu. */
+export function total(b: Books, day: string, keep: (k: AccountKind) => boolean, skip?: ReadonlySet<string>): number | null {
+  const rows = b.accounts.filter((a) => keep(a.kind) && openOn(a, day) && !skip?.has(a.id)).flatMap((a) => { const x = b.last(a, day); return x ? [signOf(a.kind) * cents(x.amount)] : []; });
   return rows.length ? rows.reduce((s, n) => s + n, 0) / 100 : null;
 }
 export const PERSO = (k: AccountKind) => k !== "pro";
 export const net = (b: Books, day: string) => total(b, day, PERSO);
 export const liquid = (b: Books, day: string) => total(b, day, (k) => LIQUID.includes(k));
-export const cash = (b: Books, day: string) => total(b, day, (k) => k === "pro");
+/** Les comptes de l'agence saisis à la main. Avec le compte relié : `till` (bank.ts). */
+export const cash = (b: Books, day: string, skip?: ReadonlySet<string>) => total(b, day, (k) => k === "pro", skip);
 
 export interface Gain { value: number | null; /** Comptes ajoutés pendant la période : pas comptés. */ added: string[]; /** Dettes ajoutées pendant la période : on ne sait plus dire ce qui est gagné et ce qui est emprunté. */ owed: string[]; /** Soldes connus au début, mais aucun mis à jour depuis. */ stale: boolean }
 /**
@@ -57,9 +61,9 @@ export function gain(b: Books, r: Range): Gain {
   return { value: known && fresh && !owed.length ? sum / 100 || 0 : null, added, owed: known ? owed : [], stale: known > 0 && !fresh };
 }
 
-/** `byKind` : ce que tu possèdes, par type. Les dettes sont à part (`debts`). `accounts` : tous les comptes, l'agence et les fermés compris. */
-export function wealth(b: Books, today: string, history: Point[]): Wealth {
-  const accounts = b.accounts.map((account) => { const x = b.last(account, today); return { account, amount: x?.amount ?? null, day: x?.day ?? null }; });
+/** `byKind` : ce que tu possèdes, par type. Les dettes sont à part (`debts`). `accounts` : tous les comptes, l'agence et les fermés compris ; `replaced` : ceux que le compte relié remplace. */
+export function wealth(b: Books, today: string, history: Point[], replaced?: ReadonlySet<string>): Wealth {
+  const accounts = b.accounts.map((account) => { const x = b.last(account, today); return { account, amount: x?.amount ?? null, day: x?.day ?? null, ...(replaced?.has(account.id) ? { replaced: true } : {}) }; });
   const counted = accounts.filter((x) => x.account.kind !== "pro" && openOn(x.account, today) && x.amount !== null);
   const byKind = (Object.keys(ACCOUNT_KINDS) as AccountKind[]).filter((k) => k !== "pro" && k !== "dette").flatMap((kind) => { const l = counted.filter((x) => x.account.kind === kind); return l.length ? [{ kind, label: ACCOUNT_KINDS[kind], amount: l.reduce((s, x) => s + cents(x.amount!), 0) / 100 }] : []; });
   return { net: net(b, today), liquid: liquid(b, today), debts: counted.filter((x) => x.account.kind === "dette").reduce((s, x) => s + cents(x.amount!), 0) / 100, asOf: counted.map((x) => x.day!).sort().at(-1) ?? null, byKind, accounts, history };

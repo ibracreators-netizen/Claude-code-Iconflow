@@ -23,6 +23,8 @@ export interface Around {
   liquid: number | null; monthly: number | null; debts: number;
   added: string[]; owed: string[]; transfers: number;
   subscribers: number | null; accounts: number; lastSeen: string | null;
+  /** Banque reliée à Finance : ce qui est arrivé et attend encore sa facture (jamais compté dans l'encaissé). Absent : pas de banque. */
+  bank?: { waiting: number; count: number; error: boolean };
 }
 export interface Said { x: Raw; ref: number | null; basis: Basis | null; zone: Zone | null; pct: number | null; around: Around; noted: number }
 
@@ -135,12 +137,12 @@ const LINES: Record<MetricKey, Lines> = {
     rouge: (d) => `${d.x.value ? `${eur(d.x.value)} signés` : `Rien de signé ${inDays(d)}`}, ${against(d, eur)}. ${d.around.upcoming ? `${cap(inWords(d.around.upcoming))} rendez-vous ${d.around.upcoming >= 2 ? "arrivent" : "arrive"} : tout n'est pas joué.` : "Le compte de l'agence le sentira bientôt."}`,
   },
   encaisse: {
-    gap: { panne: "Finance ne répond pas : l'encaissé reviendra avec elle.", absent: (d) => (d.around.signedEver >= 2 ? `Aucune facture dans Finance. Tes ${inWords(d.around.signedEver)} ventes signées attendent la leur pour devenir de l'argent.` : d.around.signedEver ? "Aucune facture dans Finance. Ta vente signée attend la sienne pour devenir de l'argent." : "Aucune facture dans Finance pour l'instant. La première allumera ce chiffre.") },
-    weak: (d) => (d.x.weak === "attente" ? soon(d, "Rien d'encaissé") : `${d.x.value ? `${eur(d.x.value)} encaissés` : "Rien d'encaissé"} ces 7\u00a0jours, ${eur(d.x.month)} sur le mois. L'encaissé se juge au mois, pas à la semaine.`),
-    bare: (d) => (d.x.value! < 0 ? refunded(d) : d.x.value ? `${eur(d.x.value)} encaissés ${inDays(d)}. Je comparerai dès que j'aurai une période d'avance.` : `Rien d'encaissé ${inDays(d)}.${d.around.due ? ` Tes clients te doivent ${eur(d.around.due)}.` : ""}`),
-    vert: (d) => `${eur(d.x.value!)} encaissés, ${gapTo(d, eur)}. ${d.around.late ? `Il reste ${eur(d.around.late)} en retard à récupérer.` : "L'agence respire."}`,
-    orange: (d) => `${eur(d.x.value!)} encaissés, ${gapTo(d, eur)}.${barely(d, eur) ? "" : d.around.late ? ` Il y a ${eur(d.around.late)} en retard chez tes clients.` : " Moins d'argent qui entre, c'est moins à te verser."}`,
-    rouge: (d) => d.x.value! < 0 ? refunded(d) : `${d.x.value! > 0 ? `${eur(d.x.value!)} encaissés` : `Rien d'encaissé ${inDays(d)}`}, ${against(d, eur)}. ${d.around.due ? `On te doit ${eur(d.around.due)} : c'est la première porte à pousser.` : "Les charges, elles, tombent quand même."}`,
+    gap: { panne: "Finance ne répond pas : l'encaissé reviendra avec elle.", absent: (d) => loose(d) ? (d.around.bank!.count >= 2 ? `${eur(loose(d))} sont arrivés en ${inWords(d.around.bank!.count)} virements, sans facture. Crée-les dans Finance, rattache-les, et ça comptera.` : `${came(d)} sans facture. Crée-la dans Finance, rattache-la au virement, et ça comptera.`) : (d.around.signedEver >= 2 ? `Aucune facture dans Finance. Tes ${inWords(d.around.signedEver)} ventes signées attendent la leur pour devenir de l'argent.` : d.around.signedEver ? "Aucune facture dans Finance. Ta vente signée attend la sienne pour devenir de l'argent." : "Aucune facture dans Finance pour l'instant. La première allumera ce chiffre.") },
+    weak: (d) => (d.x.weak === "attente" ? (loose(d) ? `Rien d'encaissé depuis le ${shortDay(d.x.lastDay!)}, mais ${came(d)} sans facture. ${toCount(d)}` : soon(d, "Rien d'encaissé")) : `${d.x.value ? `${eur(d.x.value)} encaissés` : "Rien d'encaissé"} ces 7\u00a0jours, ${eur(d.x.month)} sur le mois. ${loose(d) ? `Et ${unbilled(d)}.` : "L'encaissé se juge au mois, pas à la semaine."}`),
+    bare: (d) => (d.x.value! < 0 ? refunded(d) : loose(d) ? (d.x.value ? `${eur(d.x.value)} encaissés ${inDays(d)}. Et ${unbilled(d)} : rattache-les, ils compteront aussi.` : `${came(d)}, sans facture encore. ${toCount(d)}`) : d.x.value ? `${eur(d.x.value)} encaissés ${inDays(d)}. Je comparerai dès que j'aurai une période d'avance.` : `Rien d'encaissé ${inDays(d)}.${d.around.due ? ` Tes clients te doivent ${eur(d.around.due)}.` : ""}`),
+    vert: (d) => `${eur(d.x.value!)} encaissés, ${gapTo(d, eur)}. ${loose(d) ? `Et ${unbilled(d)}.` : d.around.late ? `Il reste ${eur(d.around.late)} en retard à récupérer.` : "L'agence respire."}`,
+    orange: (d) => `${eur(d.x.value!)} encaissés, ${gapTo(d, eur)}.${loose(d) ? ` Mais ${unbilled(d)}.` : barely(d, eur) ? "" : d.around.late ? ` Il y a ${eur(d.around.late)} en retard chez tes clients.` : " Moins d'argent qui entre, c'est moins à te verser."}`,
+    rouge: (d) => d.x.value! < 0 ? refunded(d) : loose(d) ? (d.x.value! > 0 ? `${eur(d.x.value!)} encaissés, ${against(d, eur)}. Mais ${unbilled(d)} : commence par là.` : `Rien d'encaissé ${inDays(d)}, mais ${came(d)} sans facture. ${toCount(d)}`) : `${d.x.value! > 0 ? `${eur(d.x.value!)} encaissés` : `Rien d'encaissé ${inDays(d)}`}, ${against(d, eur)}. ${d.around.due ? `On te doit ${eur(d.around.due)} : c'est la première porte à pousser.` : "Les charges, elles, tombent quand même."}`,
   },
   retard: {
     gap: { panne: "Finance ne répond pas : les retards de paiement reviendront avec elle.", absent: "Pas encore de facture, donc pas de retard à surveiller.", rien_du: "Personne ne te doit d'argent." },
@@ -158,7 +160,8 @@ const LINES: Record<MetricKey, Lines> = {
     rouge: (d) => (d.x.value! < 0 ? overspent(d) : d.x.value! < 1 ? "Tout ce qui est entré est ressorti en dépenses. Il ne reste rien à te verser." : `Sur 100\u00a0€ encaissés, ${kept(d)} à l'agence, ${rateGap(d)}. Les dépenses mangent ta part.`),
   },
   treso: {
-    gap: { panne: "Il me manque Finance ou tes soldes pour calculer l'avance de l'agence.", compte: "Ajoute le compte de l'agence et je te dirai combien de mois elle peut tenir.", solde: "Le compte de l'agence n'a pas encore de solde.", depenses: (d) => `${eur(d.around.held ?? 0)} sur le compte de l'agence. Avec un mois complet de dépenses, je te dirai combien de temps ça tient.` },
+    gap: { panne: "Il me manque Finance ou tes soldes pour calculer l'avance de l'agence.", compte: "Ajoute le compte de l'agence et je te dirai combien de mois elle peut tenir.", solde: "Le compte de l'agence n'a pas encore de solde.", depenses: (d) => d.around.bank && d.around.held! < 0 ? `Le compte de l'agence est à découvert de ${eur(-d.around.held!)}. Le prochain encaissement passe avant tout.` : `${eur(d.around.held ?? 0)} sur le compte de l'agence. Avec un mois complet de dépenses, je te dirai combien de temps ça tient.`,
+      releve: (d) => (d.around.bank?.error ? "Le compte de l'agence est relié, mais son solde ne se lit pas encore. Je réessaie tout seul." : "Le compte de l'agence est relié. Son premier solde arrive dans quelques minutes.") },
     bare: (d) => `L'agence tiendrait ${months(d.x.value!)} sans rien encaisser.`,
     vert: (d) => `L'agence tiendrait ${months(d.x.value!)} sans rien encaisser. ${reached(d) ? (d.x.value! >= FREE.agence ? "Tu peux choisir tes clients sans urgence." : `Ton objectif de ${months(d.ref!)} est tenu.`) : `Presque ${months(d.ref!)} d'avance.`}`,
     orange: (d) => `L'agence tiendrait ${months(d.x.value!)} sans rien encaisser. À ${months(d.ref!)}, un mauvais mois ne fait plus peur.`,
@@ -265,6 +268,11 @@ function waiting(d: Said, what: string): string | null {
   return !n ? null : n === 1 ? `Un rendez-vous passé attend son résultat. Note-le et ${what} apparaît.` : `${cap(n <= 10 ? inWords(n) : whole(n))} rendez-vous passés attendent leur résultat. Note-les et ${what} apparaît.`;
 }
 const kept = (d: Said) => { const n = Math.round(d.x.value!); return `${whole(n)}\u00a0€ ${n >= 2 ? "restent" : "reste"}`; };
+/** Arrivé en banque, pas encore rattaché à une facture : en euros. Ce n'est pas de l'encaissé, on le dit à côté. */
+const loose = (d: Said) => d.around.bank?.waiting ?? 0;
+const came = (d: Said) => `${eur(loose(d))} ${s(loose(d), "sont arrivés", "est arrivé")}`;
+const unbilled = (d: Said) => `${eur(loose(d))} de plus ${s(loose(d), "attendent leur", "attend sa")} facture`;
+const toCount = (d: Said) => s(loose(d), "Rattache-les et ils compteront.", "Rattache-le et il comptera.");
 const refunded = (d: Said) => `Tu as remboursé ${eur(-d.x.value!)} de plus que tu n'as encaissé ${inDays(d)}.`;
 const overspent = (d: Said) => `Tu as payé ${eur(-(d.around.result ?? 0))} de plus que tu n'as encaissé. Le compte de l'agence comble l'écart.`;
 const backwards = (d: Said) => `Ta fortune a reculé de ${eur(-d.x.value!)} ${inDays(d)}. Un achat ou un placement qui bouge peut l'expliquer.`;

@@ -8,14 +8,14 @@ import { round } from "./grade";
 import type { Series, Sources } from "./sources";
 import { monthly, rolling, span, spanLabel, type Slice } from "./time";
 import { WINDOWS, type CockpitFacts, type MeasureKey, type MetricKey, type Point } from "./types";
-import { cash, gain, liquid, net } from "./wealth";
+import { gain, liquid, net } from "./wealth";
 
 /** Une période lue. `n` et `of` : numérateur et dénominateur d'un rapport (la normale les additionne avant de diviser). */
 export interface Reading { value: number | null; n?: number; of?: number }
 /** Une période : ses jours, et les mêmes à l'heure près pour ce qui est daté à l'heure (leads, rendez-vous, ventes). */
 export interface Span { r: Range; t: Slice }
 /** Pourquoi il n'y a pas de valeur. `panne` : la source ne se lit pas. */
-export type Gap = "panne" | "absent" | "vide" | "solde" | "depenses" | "budget" | "compte" | "montant" | "rien_du" | "une" | "resultats" | "maj" | "dette";
+export type Gap = "panne" | "absent" | "vide" | "solde" | "depenses" | "budget" | "compte" | "montant" | "rien_du" | "une" | "resultats" | "maj" | "dette" | "releve";
 export interface Raw {
   key: MetricKey; days: number; value: number | null; before: number | null; usual: number | null; n: number | null; of: number | null; gap: Gap | null;
   /** Relevé trop ancien, trop peu de cas ou trop peu de jours : affiché, pas jugé. */
@@ -87,7 +87,7 @@ function defs(facts: CockpitFacts, s: Sources): Record<MetricKey, Def> {
     encaisse: { since: f?.since ?? null, read: ({ r }) => (f && has(r, f.since) ? { value: f.collected(r).ht } : none) },
     retard: { since: f?.since ?? null, read: ({ r }) => { if (!f || !has(r, f.since)) return none; const o = f.onTime(r.to); return o.due > 0 ? rate((cents(o.of) - cents(o.late)) / 100, o.of) : { value: null, n: 0, of: 0 }; } },
     marge: { since: latest(f?.since, f?.sinceExpenses), read: ({ r }) => { if (!f || !f.sinceExpenses || !has(r, f.sinceExpenses)) return none; const x = f.result(r); return rate(x.result, x.collectedHt); } },
-    treso: { since: latest(b?.first.pro, f?.sinceExpenses), read: ({ r }) => { const held = b && cash(b, r.to), burn = f?.burn(r.to); return { value: held !== null && burn ? round(held / burn.month) : null }; } },
+    treso: { since: latest(s.till?.since, f?.sinceExpenses), read: ({ r }) => { const held = s.till && s.till.on(r.to), burn = f?.burn(r.to); return { value: held !== null && burn ? round(held / burn.month) : null }; } },
     verse: { since: measure?.("verse").since ?? null, read: ({ r }) => { const x = measure?.("verse"); return x && has(r, x.since) ? { value: round(x.days(r).reduce((a, d) => a + d.value, 0)) } : none; } },
     epargne: { since: b?.first.perso ?? null, read: ({ r }) => (b ? { value: gain(b, r).value } : none) },
     liberte: { since: b?.first.liquid ?? null, read: ({ r }) => { const l = b && liquid(b, r.to); return { value: l !== null && spend && spend > 0 ? round(l / spend) : null }; } },
@@ -198,8 +198,8 @@ function adjust(x: Raw, facts: CockpitFacts, s: Sources, past: readonly Range[])
       else if (key !== "retard") { x.stopped = key === "encaisse" && idle && f!.ledger.receipts.length > 0; rhythm(x, s, today, past); }
       break;
     case "treso":
-      if (lost(f, b)) { x.gap = "panne"; break; }
-      if (x.value === null) x.gap = !b!.accounts.some((a) => a.kind === "pro" && (!a.closed_on || a.closed_on > today)) ? "compte" : cash(b!, today) === null ? "solde" : "depenses";
+      if (lost(f, b, s.till)) { x.gap = "panne"; break; }
+      if (x.value === null) x.gap = s.till!.on(today) !== null ? "depenses" : s.bank ? "releve" : !b!.accounts.some((a) => a.kind === "pro" && (!a.closed_on || a.closed_on > today)) ? "compte" : "solde";
       break;
     case "verse":
       if (lost(measure)) { x.gap = "panne"; break; }
