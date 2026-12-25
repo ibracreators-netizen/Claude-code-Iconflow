@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { BookOpenText, Brain, Building2, CalendarDays, CheckSquare, Clapperboard, ContactRound, CreditCard, FileSpreadsheet, FileText, FolderOpen, Gauge, HandCoins, Handshake, Home, LayoutDashboard, LineChart, ListChecks, MessageSquare, Receipt, ReceiptText, Search, Settings, Sparkles, UserRound, Users, UsersRound, Wallet } from "lucide-react";
+import { BookOpenText, Brain, Building2, Cable, CalendarDays, CheckSquare, Clapperboard, ContactRound, CreditCard, FileSpreadsheet, FileText, FolderOpen, Gauge, HandCoins, Handshake, Home, LayoutDashboard, LineChart, ListChecks, MessageSquare, Receipt, ReceiptText, Search, Settings, Sparkles, Target, UserRound, Users, UsersRound, Wallet } from "lucide-react";
 
 /** `pinned` : entrée utilitaire (réglages) épinglée en bas de barre, hors de la liste qui défile. */
 /** `also` : pages regroupées sous la même entrée (onglets en haut de page). L'entrée s'affiche si l'une d'elles est permise. */
@@ -132,6 +132,17 @@ export const financeTabs: NavItem[] = [
   { href: "/finance/exports", label: "Exports", icon: FileSpreadsheet, module: "finance_exports" },
 ];
 export const FINANCE_APPS_HREF = "/finance/applications";
+/**
+ * IconFlow Cockpit : une page à regarder, trois pages pour la nourrir. Les mêmes quatre entrées dans la barre latérale et
+ * dans les onglets du téléphone ; aucune n'a de droit à elle (l'application entière est réservée à l'administrateur).
+ */
+export const cockpitTabs: NavItem[] = [
+  { href: "/cockpit", label: "Cockpit", icon: Gauge, exact: true },
+  { href: "/cockpit/argent", label: "Mon argent", icon: Wallet },
+  { href: "/cockpit/objectifs", label: "Objectifs", icon: Target },
+  { href: "/cockpit/connexions", label: "Connexions", icon: Cable },
+];
+export const cockpitNav: NavGroup[] = [{ items: cockpitTabs }];
 /** Téléphone, Studio : même principe. */
 export const studioTabs: NavItem[] = [
   { href: "/studio", label: "Accueil", icon: Home, exact: true, module: "dashboard", badgeKey: "inbox" },

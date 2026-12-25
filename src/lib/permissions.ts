@@ -1,12 +1,13 @@
 import type { Profile } from "@/lib/data/types";
 
-export type Space = "studio" | "marketing" | "finance";
+export type Space = "studio" | "marketing" | "finance" | "cockpit";
 
 /**
  * Modules de l'agence, répartis en trois espaces (Studio, Marketing, Finance). La clé sert aux droits par membre
  * (profiles.permissions) et aux policies RLS (my_has_module). Un membre peut recevoir Marketing sans Studio,
  * et inversement : seuls « dashboard » et « parametres » (Studio) sont toujours accordés. Finance ne s'ouvre qu'à
  * l'administrateur (accès complet) et aux comptes Comptable : jamais à un membre de Studio à droits limités.
+ * Le Cockpit (santé et argent personnels) n'a aucun module : il ne se coche pas, il s'ouvre avec l'accès complet seulement.
  */
 export const STUDIO_MODULES = [
   { key: "dashboard", label: "Tableau de bord", always: true, space: "studio" },
@@ -101,6 +102,7 @@ export function allowedModulesIn(profile: Rights, space: Space): ModuleKey[] {
 /**
  * Le compte peut-il ouvrir l'espace ? Marketing et Finance : avec l'accès complet, ou au moins une page de l'espace.
  * (Studio reste accessible à tout membre agence via « dashboard »/« parametres » toujours accordés.)
+ * Cockpit : administrateur à accès complet, et personne d'autre.
  */
 export function canAccessSpace(profile: Rights, space: Space): boolean {
   if (profile.role === "marketing") return space === "marketing" && MARKETING_MODULE_KEYS.some((k) => canAccess(profile, k));
@@ -108,7 +110,7 @@ export function canAccessSpace(profile: Rights, space: Space): boolean {
   if (profile.role !== "agency") return false;
   if (space === "studio") return true;
   if (hasFullAccess(profile)) return true;
-  if (space === "finance") return false;
+  if (space === "finance" || space === "cockpit") return false;
   return MARKETING_MODULE_KEYS.some((k) => canAccess(profile, k));
 }
 

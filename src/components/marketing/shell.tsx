@@ -17,7 +17,7 @@ import { MK_HEADER_SLOT, MkFab, useHeaderTitle } from "./chrome";
 export interface MarketingShellUser { name: string; email: string; avatar?: string | null }
 
 /**
- * Coque commune à IconFlow Marketing et IconFlow Finance : des applications à part de Studio, au style LeadConnector.
+ * Coque commune à IconFlow Marketing, IconFlow Finance et IconFlow Cockpit : des applications à part de Studio, au style LeadConnector.
  * Ce qui change d'une application à l'autre (logo, pages, onglets, titres, bouton +) est dans `shell-config.ts` ; `app` dit laquelle.
  * - Ordinateur : la barre latérale noire (repliable en icônes, l'Accueil en tête) et une barre du haut (recherche, Applications,
  *   notifications, paramètres).
@@ -41,8 +41,8 @@ export function MarketingShell({ app = "marketing", user, accountHref, spaces, a
   const mainNav = React.useMemo(() => nav.map((g) => ({ ...g, items: g.items.filter((i) => !i.pinned) })).filter((g) => g.items.length), [nav]);
   const pinned = React.useMemo(() => nav.flatMap((g) => g.items).filter((i) => i.pinned), [nav]);
   const can = (m?: string) => !m || allowedModules.includes(m);
-  const tabs: NavItem[] = React.useMemo(() => [...shellTabs(c, allowedModules), { href: c.appsHref, label: "Applications", icon: LayoutGrid }], [c, allowedModules]);
-  const activeTab = tabs.find((t) => pathname === t.href)?.href ?? tabs.slice(0, -1).find((t) => isNavActive(pathname, t))?.href ?? c.appsHref;
+  const tabs: NavItem[] = React.useMemo(() => [...shellTabs(c, allowedModules), ...(c.appsHref ? [{ href: c.appsHref, label: "Applications", icon: LayoutGrid }] : [])], [c, allowedModules]);
+  const activeTab = tabs.find((t) => pathname === t.href)?.href ?? tabs.filter((t) => t.href !== c.appsHref).find((t) => isNavActive(pathname, t))?.href ?? c.appsHref;
   const isRoot = tabs.some((t) => pathname === t.href);
   const sub = isRoot ? null : c.subPages.find((p) => matchesPrefix(pathname, p.prefix));
   const titled = isRoot ? c.titledTabs[pathname] : undefined;
@@ -50,7 +50,7 @@ export function MarketingShell({ app = "marketing", user, accountHref, spaces, a
   // Titre et retour posés par la page elle-même (MkHeaderTitle), sinon ceux de l'adresse.
   const own = useHeaderTitle();
   const back = isRoot ? null : own?.back ?? sub?.back ?? null;
-  const title = own?.title ?? sub?.title ?? current?.label ?? (pathname === c.appsHref ? "Applications" : pathname.startsWith(c.searchHref) ? "Rechercher" : pathname === c.start ? "Accueil" : c.name);
+  const title = own?.title ?? sub?.title ?? current?.label ?? (pathname === c.appsHref ? "Applications" : c.searchHref && pathname.startsWith(c.searchHref) ? "Rechercher" : pathname === c.start ? "Accueil" : c.name);
 
   // ⌘K : la recherche de l'application (ses pages, et ce qu'elle contient), comme le champ « Rechercher » de la barre du haut.
   // Ctrl + \ : replier / déplier la barre latérale. AltGr (Ctrl + Alt sous Windows) tape « \ » sur un clavier français : on le laisse passer.
@@ -58,7 +58,7 @@ export function MarketingShell({ app = "marketing", user, accountHref, spaces, a
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.getModifierState?.("AltGraph")) return;
-      if (e.key.toLowerCase() === "k") {
+      if (e.key.toLowerCase() === "k" && c.searchHref) {
         e.preventDefault();
         const field = document.querySelector<HTMLInputElement>('main input[type="search"]');
         if (pathname.startsWith(c.searchHref) && field) { field.focus(); field.select(); } else router.push(c.searchHref);
@@ -101,15 +101,15 @@ export function MarketingShell({ app = "marketing", user, accountHref, spaces, a
           <span className="truncate text-[16px] font-semibold text-mk-strong">{title}</span>
           {demo ? <span className="inline-flex items-center gap-1.5 text-[12px] text-mk-sub"><Sparkles className="size-3 text-accent-2" />Projet de démonstration · données fictives</span> : null}
           <div className="ml-auto flex items-center gap-1">
-            <Link href={c.searchHref} className="mr-1 inline-flex h-9 w-60 items-center gap-2 rounded-lg border border-mk-input bg-surface px-3 text-[14px] text-mk-sub transition hover:border-accent/60" aria-label="Rechercher">
+            {c.searchHref ? <Link href={c.searchHref} className="mr-1 inline-flex h-9 w-60 items-center gap-2 rounded-lg border border-mk-input bg-surface px-3 text-[14px] text-mk-sub transition hover:border-accent/60" aria-label="Rechercher">
               <Search className="size-4" /><span className="flex-1">Rechercher</span><Kbd>⌘ K</Kbd>
-            </Link>
-            <Tooltip label="Applications" side="bottom">
+            </Link> : null}
+            {c.appsHref ? <Tooltip label="Applications" side="bottom">
               <Link href={c.appsHref} aria-label="Applications" aria-current={pathname === c.appsHref ? "page" : undefined}
                 className={cn("inline-flex size-10 items-center justify-center rounded-full text-mk-text transition hover:bg-mk-chip", pathname === c.appsHref && "bg-mk-pill text-mk-ink hover:bg-mk-pill")}>
                 <LayoutGrid className="size-6" strokeWidth={1.7} />
               </Link>
-            </Tooltip>
+            </Tooltip> : null}
             {bell("size-10")}
             {gear("size-10")}
           </div>
@@ -136,7 +136,7 @@ export function MarketingShell({ app = "marketing", user, accountHref, spaces, a
               </button>
             ) : (
               <>
-                {c.phoneSearch && !pathname.startsWith(c.searchHref) ? (
+                {c.phoneSearch && c.searchHref && !pathname.startsWith(c.searchHref) ? (
                   <Link href={c.searchHref} aria-label="Rechercher" className="inline-flex size-11 items-center justify-center rounded-full text-mk-text transition hover:bg-mk-chip"><Search className="size-6" strokeWidth={1.7} /></Link>
                 ) : null}
                 {bell("size-11")}
