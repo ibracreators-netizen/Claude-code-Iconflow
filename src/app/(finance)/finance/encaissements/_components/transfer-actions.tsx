@@ -7,7 +7,7 @@ import { BTN, BTN_GHOST, BTN_LIGHT, INPUT } from "@/components/marketing/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { removePayment } from "@/lib/actions/finance";
-import { linkTransfer, matchTransfer, refreshBank, setNotIncome, undoMatch } from "@/lib/actions/finance-bank";
+import { linkTransfer, matchTransfer, refreshBank, refreshWhop, setNotIncome, undoMatch } from "@/lib/actions/finance-bank";
 import type { ActionResult } from "@/lib/actions/result";
 import { cents } from "@/lib/data/money";
 import type { BankSync } from "@/lib/finance/bank-server";
@@ -17,6 +17,7 @@ import type { Confirmable, PaidState } from "@/lib/finance/operations";
 import { cn } from "@/lib/utils";
 import { amountText, readAmount, UNREADABLE } from "../../_lib/amount";
 import { euros, plural } from "../../_lib/format";
+import { worded } from "@/lib/finance/whop-bank";
 import { matches } from "../../_lib/params";
 import type { Payable } from "../../_lib/payable";
 import { ActionButton } from "../../_components/action-button";
@@ -32,8 +33,9 @@ import { useFinanceAction } from "../../_components/use-action";
  * qu'un paiement saisi à la main en garde, sans le nom ni le libellé (d'autres comptes lisent les paiements, pas la banque).
  */
 export interface Transfer { id: string; left: number; title: string; paid_on: string; note: string }
-interface Shared { invoices: readonly Payable[]; today: string }
+interface Shared { invoices: readonly Payable[]; today: string; /** Des ventes Whop, pas des virements : les mots changent. */ whop?: boolean }
 const Ctx = React.createContext<Shared>({ invoices: [], today: "" });
+const useWord = (): ((text: string) => string) => { const { whop } = React.useContext(Ctx); return (text) => worded(text, whop === true); };
 /** Les factures encore ouvertes, une fois pour toute la page. */
 export function Transfers({ children, ...shared }: Shared & { children: React.ReactNode }) { return <Ctx.Provider value={shared}>{children}</Ctx.Provider>; }
 
@@ -53,31 +55,34 @@ async function matchAll(movement_id: string, rows: readonly Row[], confirm: bool
   }
   return last;
 }
-const matchedText = (d: PaidState & { count: number }): string => (d.count > 1 ? `Virement rattaché à ${d.count} factures` : said("Virement rattaché", d));
+const matchedText = (w: (text: string) => string) => (d: PaidState & { count: number }): string => w(d.count > 1 ? `Virement rattaché à ${d.count} factures` : said("Virement rattaché", d));
 
 /** Les choix discrets, sous le bouton principal. */
 const QUIET = cn(BTN_GHOST, "h-11 px-3 text-accent-2 hover:text-accent-2 lg:h-9");
 /** Le bouton principal : tout le conseil est juste, un seul appui. */
 export function YesButton({ transfer, rows, children }: { transfer: Transfer; rows: readonly { invoice_id: string; amount: number }[]; children: React.ReactNode }) {
   // Un identifiant par paiement proposé : la carte reste en place quand sa proposition change (il restait de l'argent à rattacher), et un identifiant déjà servi serait refusé.
-  const ids = React.useRef(new Map<string, string>());
+  const ids = React.useRef(new Map<string, string>()), w = useWord();
   const idOf = (r: { invoice_id: string; amount: number }) => { const key = `${r.invoice_id}:${r.amount}`, id = ids.current.get(key) ?? crypto.randomUUID(); ids.current.set(key, id); return id; };
-  return <ActionButton variant="primary" className={THUMB} success={matchedText} run={(confirm) => matchAll(transfer.id, rows.map((r) => ({ ...r, id: idOf(r) })), confirm)}>{children}</ActionButton>;
+  return <ActionButton variant="primary" className={THUMB} success={matchedText(w)} run={(confirm) => matchAll(transfer.id, rows.map((r) => ({ ...r, id: idOf(r) })), confirm)}>{children}</ActionButton>;
 }
 /** « Oui, c'est ce paiement » : déjà saisi à la main, on le relie sans rien compter de plus. */
 export function SamePaymentButton({ transfer, payment_id }: { transfer: Transfer; payment_id: string }) {
-  return <ActionButton variant="primary" className={THUMB} success="Virement relié à ton paiement" run={() => linkTransfer({ movement_id: transfer.id, payment_id })}>Oui, c&apos;est ce paiement</ActionButton>;
+  const w = useWord();
+  return <ActionButton variant="primary" className={THUMB} success={w("Virement relié à ton paiement")} run={() => linkTransfer({ movement_id: transfer.id, payment_id })}>Oui, c&apos;est ce paiement</ActionButton>;
 }
 /** « C'est un autre paiement » : le même montant est déjà noté sur cette facture, mais ce virement s'y ajoute. Le serveur demande encore une fois. */
 export function AgainButton({ transfer, invoice_id, amount }: { transfer: Transfer; invoice_id: string; amount: number }) {
-  return <ActionButton variant="ghost" className={QUIET} success={matchedText} run={(confirm, id) => matchAll(transfer.id, [{ id, invoice_id, amount }], confirm)}>C&apos;est un autre paiement</ActionButton>;
+  const w = useWord();
+  return <ActionButton variant="ghost" className={QUIET} success={matchedText(w)} run={(confirm, id) => matchAll(transfer.id, [{ id, invoice_id, amount }], confirm)}>C&apos;est un autre paiement</ActionButton>;
 }
 /** Le client a payé deux fois : le virement va sur sa facture, et la somme s'affiche « à rembourser ». */
 export function OverpaidButton({ transfer, invoice_id, amount }: { transfer: Transfer; invoice_id: string; amount: number }) {
-  return <ActionButton variant="primary" className={THUMB} success={matchedText} run={(confirm, id) => matchAll(transfer.id, [{ id, invoice_id, amount }], confirm)}>Oui, il a payé deux fois</ActionButton>;
+  const w = useWord();
+  return <ActionButton variant="primary" className={THUMB} success={matchedText(w)} run={(confirm, id) => matchAll(transfer.id, [{ id, invoice_id, amount }], confirm)}>Oui, il a payé deux fois</ActionButton>;
 }
-export function MineButton({ transfer }: { transfer: Transfer }) {
-  return <ActionButton variant="primary" className={THUMB} success="Rangé : virement de toi à toi" run={() => setNotIncome({ movement_id: transfer.id, reason: "moi" })}>Oui, c&apos;est moi</ActionButton>;
+export function MineButton({ transfer, payout }: { transfer: Transfer; /** Un versement de Whop vers la banque. */ payout?: boolean }) {
+  return <ActionButton variant="primary" className={THUMB} success={payout ? "Rangé : versement de Whop" : "Rangé : virement de toi à toi"} run={() => setNotIncome({ movement_id: transfer.id, reason: "moi" })}>{payout ? "Oui, range-le" : <>Oui, c&apos;est moi</>}</ActionButton>;
 }
 
 /* ─── Choisir la facture ───────────────────────────────────────────────── */
@@ -99,7 +104,7 @@ interface Picked { id: string; invoice_id: string; amount: string }
  * ajoute une. Le montant proposé est celui du virement, jamais plus que ce qui reste dû.
  */
 function PickSheet({ transfer: t, first, onClose }: { transfer: Transfer; first: readonly string[]; onClose: () => void }) {
-  const shared = React.useContext(Ctx), action = useFinanceAction(), [q, setQ] = React.useState("");
+  const shared = React.useContext(Ctx), w = useWord(), action = useFinanceAction(), [q, setQ] = React.useState("");
   // Photo prise à l'ouverture : la page se met à jour pendant l'envoi, la liste sous le doigt ne bouge pas.
   const [invoices] = React.useState(() => shared.invoices), [picked, setPicked] = React.useState<Picked[]>([]);
   const room = (i: Payable) => i.due || i.undetailed;
@@ -117,8 +122,8 @@ function PickSheet({ transfer: t, first, onClose }: { transfer: Transfer; first:
     const rows = picked.map((p) => ({ ...p, amount: readAmount(p.amount) }));
     if (rows.some((r) => r.amount === null)) return action.fail(UNREADABLE);
     if (rows.some((r) => r.amount! <= 0)) return action.fail("Le montant doit être plus grand que zéro.");
-    if (rest < 0) return action.fail(`Ce virement est de ${euros(t.left)} : tu en répartis ${euros(used / 100)}.`);
-    action.run((confirm) => matchAll(t.id, rows as Row[], confirm), { success: matchedText, onDone: onClose });
+    if (rest < 0) return action.fail(w(`Ce virement est de ${euros(t.left)} : tu en répartis ${euros(used / 100)}.`));
+    action.run((confirm) => matchAll(t.id, rows as Row[], confirm), { success: matchedText(w), onDone: onClose });
   };
 
   const found = invoices.filter((i) => matches(q, i.number, i.client, euros(i.due), euros(i.ttc))), likely = first.flatMap((id) => found.filter((i) => i.id === id));
@@ -146,6 +151,7 @@ function PickSheet({ transfer: t, first, onClose }: { transfer: Transfer; first:
 }
 
 function Choice({ invoice: i, picked, rest, onToggle, onAmount }: { invoice: Payable; picked: Picked | null; /** Ce qui reste du virement, dit sous la dernière facture choisie. */ rest: number; onToggle: () => void; onAmount: (amount: string) => void }) {
+  const w = useWord();
   const typed = picked ? readAmount(picked.amount) : null, check = typed ? paymentCheck(i, typed) : null, after = typed ? cents(i.due) - cents(typed) : 0;
   return (
     <li className={cn("rounded-[10px] border transition", picked ? "border-accent bg-accent-soft/60" : "border-mk-line bg-surface")}>
@@ -158,7 +164,7 @@ function Choice({ invoice: i, picked, rest, onToggle, onAmount }: { invoice: Pay
         <span className="shrink-0 text-right"><span className="block text-[15px] font-semibold leading-snug text-mk-strong tabular-nums">{euros(i.due || i.undetailed)}</span><span className="block text-[13px] leading-snug text-mk-sub">{i.due > 0 ? "reste dû" : "sans détail"}</span></span>
       </button>
       {picked ? <div className="px-3 pb-3"><AmountField label="Montant pour cette facture" value={picked.amount} onChange={onAmount} error={check?.error} hint={check?.confirm ?? (after > 0 ? `Il restera ${euros(after / 100)} à recevoir sur cette facture.` : undefined)} />
-        {rest > 0 ? <p className="mt-2 text-[14px] leading-snug text-mk-text">Reste <b className="font-semibold text-mk-strong tabular-nums">{euros(rest)}</b> du virement : touche une autre facture, ou rattache-le plus tard.</p> : null}
+        {rest > 0 ? <p className="mt-2 text-[14px] leading-snug text-mk-text">Reste <b className="font-semibold text-mk-strong tabular-nums">{euros(rest)}</b> {w("du virement")} : touche une autre facture, ou rattache-le plus tard.</p> : null}
       </div> : null}
     </li>
   );
@@ -172,14 +178,14 @@ const WHY: Record<NotIncome, { icon: LucideIcon; hint: string }> = {
 };
 /** « Pas un revenu » : quatre raisons, l'appui sur l'une d'elles suffit. */
 export function NotIncomeButton({ transfer, children = "Pas un revenu" }: { transfer: Transfer; children?: React.ReactNode }) {
-  const a = useFinanceAction(), [open, setOpen] = React.useState(false), [sent, setSent] = React.useState<NotIncome | null>(null);
+  const { whop } = React.useContext(Ctx), a = useFinanceAction(), [open, setOpen] = React.useState(false), [sent, setSent] = React.useState<NotIncome | null>(null);
   const choose = (reason: NotIncome) => { setSent(reason); a.run(() => setNotIncome({ movement_id: transfer.id, reason }), { success: `Rangé : ${NOT_INCOME[reason].toLowerCase()}`, onDone: () => setOpen(false) }); };
   return (
     <>
       <Button type="button" variant="ghost" className={QUIET} onClick={() => setOpen(true)}>{children}</Button>
       <Sheet open={open} onOpenChange={(o) => { if (a.pending) return; if (!o) a.clear(); setOpen(o); }} title="Ce n'est pas un revenu" description={transfer.title} keep={() => a.pending}>
         <ul className="-mx-2">
-          {(Object.keys(NOT_INCOME) as NotIncome[]).map((k) => { const { icon: Icon, hint } = WHY[k]; return (
+          {(Object.keys(NOT_INCOME) as NotIncome[]).filter((k) => !whop || k === "autre" || k === "remboursement").map((k) => { const { icon: Icon, hint } = WHY[k]; return (
             <li key={k}><button type="button" disabled={a.pending || a.resting} aria-busy={a.pending && sent === k} onClick={() => choose(k)} className={cn("flex min-h-16 w-full items-center gap-3.5 rounded-[10px] px-2 py-2 text-left transition hover:bg-mk-chip active:bg-mk-chip focus-visible:outline-2 focus-visible:outline-accent", a.pending && (sent === k ? "animate-pulse" : "opacity-50"))}>
               <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-mk-chip text-mk-icon"><Icon className="size-5" strokeWidth={1.8} aria-hidden /></span>
               <span className="min-w-0"><span className="block text-[16px] font-semibold leading-snug text-mk-strong">{NOT_INCOME[k]}</span><span className="block text-[14px] leading-snug text-mk-sub">{hint}</span></span>
@@ -210,10 +216,10 @@ async function undoAll(ids: readonly string[]) {
  * que quelqu'un avait saisi à la main avant reste.
  */
 export function UndoMatchButton({ matches, what, bare, wide, className }: { matches: readonly Pick<MovementMatch, "payment_id" | "linked">[]; /** « F-2026-0012 », « F-2026-0012 et F-2026-0013 ». */ what: string; /** Sous une pastille : le mot seul, sans cadre. */ bare?: boolean; /** Le geste principal de la carte. */ wide?: boolean; className?: string }) {
-  const kept = matches.every((x) => x.linked), some = !kept && matches.some((x) => x.linked);
-  const effect = kept ? `Le paiement que tu avais saisi sur ${what} reste.` : some ? `Les paiements nés de ce virement seront retirés de ${what}. Ceux que tu avais saisis à la main restent.` : `Le paiement sera retiré de ${what}.`;
-  return <ActionButton variant={wide ? "outline" : "ghost"} className={cn(wide ? THUMB : bare ? BARE : FRAMED, className)} danger={!kept} success="C'est défait : le virement est de nouveau à rattacher" run={() => undoAll(matches.map((x) => x.payment_id))}
-    ask={{ title: "Défaire ce rattachement ?", description: `${effect} Le virement reviendra dans «\u00a0À rattacher\u00a0».`, confirmLabel: "Défaire" }}>Défaire</ActionButton>;
+  const w = useWord(), kept = matches.every((x) => x.linked), some = !kept && matches.some((x) => x.linked);
+  const effect = kept ? `Le paiement que tu avais saisi sur ${what} reste.` : some ? `Les paiements nés de cet argent seront retirés de ${what}. Ceux que tu avais saisis à la main restent.` : `Le paiement sera retiré de ${what}.`;
+  return <ActionButton variant={wide ? "outline" : "ghost"} className={cn(wide ? THUMB : bare ? BARE : FRAMED, className)} danger={!kept} success={w("C'est défait : le virement est de nouveau à rattacher")} run={() => undoAll(matches.map((x) => x.payment_id))}
+    ask={{ title: "Défaire ce rattachement ?", description: w(`${effect} Le virement reviendra dans «\u00a0À rattacher\u00a0».`), confirmLabel: "Défaire" }}>Défaire</ActionButton>;
 }
 /** La banque a repris l'argent : la facture n'est plus payée. */
 export function TakenButton({ payments, what, small }: { payments: readonly string[]; /** « F-2026-0012 est ». */ what: string; /** Dans une ligne de liste. */ small?: boolean }) {
@@ -222,19 +228,21 @@ export function TakenButton({ payments, what, small }: { payments: readonly stri
 }
 /** Un virement en devise repris par la banque : son paiement en euros se retire à la main, ce bouton range ensuite le virement. */
 export function BackDoneButton({ id }: { id: string }) {
-  return <ActionButton variant="ghost" className={QUIET} success="Virement rangé" run={() => setNotIncome({ movement_id: id, reason: null })}>C&apos;est retiré</ActionButton>;
+  const w = useWord();
+  return <ActionButton variant="ghost" className={QUIET} success={w("Virement rangé")} run={() => setNotIncome({ movement_id: id, reason: null })}>C&apos;est retiré</ActionButton>;
 }
 /** Revenir sur « Pas un revenu ». */
 export function UndoReasonButton({ id, bare }: { id: string; bare?: boolean }) {
-  return <ActionButton variant="ghost" className={bare ? BARE : FRAMED} success="Le virement est de nouveau à rattacher" run={() => setNotIncome({ movement_id: id, reason: null })}>Défaire</ActionButton>;
+  const w = useWord();
+  return <ActionButton variant="ghost" className={bare ? BARE : FRAMED} success={w("Le virement est de nouveau à rattacher")} run={() => setNotIncome({ movement_id: id, reason: null })}>Défaire</ActionButton>;
 }
 
 /* ─── Autre devise ─────────────────────────────────────────────────────── */
 
 /** « Saisir en euros » : la fenêtre de paiement habituelle, date et note déjà remplies ; le virement se range dès que c'est enregistré. */
 export function ForeignButton({ transfer: t }: { transfer: Transfer }) {
-  const { invoices, today } = React.useContext(Ctx), router = useRouter(), [open, setOpen] = React.useState(false);
-  const file = async () => { const r = await setNotIncome({ movement_id: t.id, reason: "saisi" }).catch(() => null); if (r?.ok) router.refresh(); else toast.error("Le paiement est enregistré, mais le virement n'a pas pu être rangé : touche « C'est déjà saisi »."); };
+  const { invoices, today } = React.useContext(Ctx), w = useWord(), router = useRouter(), [open, setOpen] = React.useState(false);
+  const file = async () => { const r = await setNotIncome({ movement_id: t.id, reason: "saisi" }).catch(() => null); if (r?.ok) router.refresh(); else toast.error(w("Le paiement est enregistré, mais le virement n'a pas pu être rangé : touche « C'est déjà saisi ».")); };
   return (
     <>
       <Button type="button" className={cn(BTN, THUMB)} onClick={() => setOpen(true)}>Saisir le montant en euros</Button>
@@ -243,7 +251,8 @@ export function ForeignButton({ transfer: t }: { transfer: Transfer }) {
   );
 }
 export function ForeignDoneButton({ transfer }: { transfer: Transfer }) {
-  return <ActionButton variant="ghost" className={QUIET} success="Virement rangé" run={() => setNotIncome({ movement_id: transfer.id, reason: "saisi" })}>C&apos;est déjà saisi</ActionButton>;
+  const w = useWord();
+  return <ActionButton variant="ghost" className={QUIET} success={w("Virement rangé")} run={() => setNotIncome({ movement_id: transfer.id, reason: "saisi" })}>C&apos;est déjà saisi</ActionButton>;
 }
 
 /* ─── Relire la banque ─────────────────────────────────────────────────── */
@@ -260,4 +269,10 @@ export function RefreshBankButton({ children = "Actualiser", className }: { chil
   const a = useFinanceAction(), busy = a.pending;
   React.useEffect(() => { if (a.error) toast.error(a.error); }, [a.error]);
   return <Button type="button" variant="outline" className={cn(BTN_LIGHT, "shrink-0", className)} disabled={busy || a.resting} aria-busy={busy} onClick={() => a.run(() => refreshBank(), { refresh: true, onDone: (d) => (d.ok ? toast.success(news(d)) : toast.error(d.message ?? "Airwallex n'a pas répondu.")) })}><RotateCw className={cn(busy && "animate-spin")} aria-hidden />{children}</Button>;
+}
+/** « Actualiser » : relit Whop maintenant. */
+export function RefreshWhopButton({ className }: { className?: string }) {
+  const a = useFinanceAction(), busy = a.pending;
+  React.useEffect(() => { if (a.error) toast.error(a.error); }, [a.error]);
+  return <Button type="button" variant="outline" className={cn(BTN_LIGHT, "shrink-0", className)} disabled={busy || a.resting} aria-busy={busy} onClick={() => a.run(() => refreshWhop(), { refresh: true, onDone: (d) => toast.success(d.message) })}><RotateCw className={cn(busy && "animate-spin")} aria-hidden />Actualiser</Button>;
 }

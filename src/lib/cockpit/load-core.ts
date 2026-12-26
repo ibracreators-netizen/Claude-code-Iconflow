@@ -5,6 +5,7 @@
  */
 import { bankSummary, looksOwn } from "@/lib/finance/bank";
 import type { Bank } from "@/lib/finance/bank-types";
+import { payoutOf, whopSummary, type WhopBank } from "@/lib/finance/whop-bank";
 import { addDays, buildLedger, dayOf } from "@/lib/finance/calc";
 import { financeError } from "@/lib/finance/errors";
 import type { FinanceStore } from "@/lib/finance/store";
@@ -83,6 +84,8 @@ export async function gatherFacts(src: FactSources, opts: { window?: WindowKey; 
 async function readBank(store: Pick<FinanceStore, "bank">): Promise<Bank | "down" | null> {
   try { return await inTime(store.bank(), LIMIT_MS / 2); } catch (e) { if (isNextSignal(e)) throw e; return isOldBase(codeOf(e)) ? null : "down"; }
 }
+/** Whop, tel que Finance le lit : des totaux, ni client ni produit. En panne, il se tait : factures et paiements, eux, sont là. */
+async function readWhop(store: Pick<FinanceStore, "whop">): Promise<WhopBank | null> { try { return await inTime(store.whop(), LIMIT_MS / 2); } catch (e) { if (isNextSignal(e)) throw e; return null; } }
 /** Le compte relié, sans payeur ni libellé : le Cockpit n'a besoin que des soldes et du compte de ce qui attend. */
 function bankFacts(bank: Bank | "down" | null, today: string, isOwn: Parameters<typeof bankSummary>[2]): Pick<FinanceFacts, "bank" | "bank_down"> {
   if (bank === "down") return { bank_down: true };
@@ -91,10 +94,11 @@ function bankFacts(bank: Bank | "down" | null, today: string, isOwn: Parameters<
 }
 /** `sales` : avec la clé service, finance_sales() ne rend rien (elle lit les droits de la session) ; l'API donne sa propre lecture. */
 export async function financeFacts(store: FinanceStore, today: string, sales: () => Promise<Sale[]> = () => store.sales()): Promise<FinanceFacts> {
-  const [invoices, payments, expenses, signed, settings, bank, members] = await Promise.all([store.invoices(), store.payments(), store.expenses(), sales(), store.settings(), readBank(store), names(store)]), ledger = buildLedger(invoices, payments, today);
+  const [invoices, payments, expenses, signed, settings, bank, whop, members] = await Promise.all([store.invoices(), store.payments(), store.expenses(), sales(), store.settings(), readBank(store), readWhop(store), names(store)]), ledger = buildLedger(invoices, payments, today);
+  const sold = whop && whopSummary(whop, today);
   // Les mêmes noms que dans Finance : un virement de l'agence à elle-même n'attend pas de facture.
   const owners = [settings.issuer?.legal_name, store.session?.profile.display_name, ...members].flatMap((n) => n?.trim() || []);
-  return { ledger, expenses, sales: signed, prefs: settings.prefs, ...bankFacts(bank, today, (m) => looksOwn(m, { ledger, owners })) };
+  return { ledger, expenses, sales: signed, prefs: settings.prefs, ...bankFacts(bank, today, (m) => looksOwn(m, { ledger, owners, isPayout: payoutOf(whop) })), ...(sold ? { whop: sold } : {}) };
 }
 /** L'équipe, pour reconnaître un virement de l'agence à elle-même. Illisible : on s'en passe. */
 async function names(store: FinanceStore): Promise<string[]> { try { return (await store.members()).map((m) => m.display_name); } catch (e) { if (isNextSignal(e)) throw e; return []; } }

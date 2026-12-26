@@ -6,7 +6,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { SETTINGS_BUTTON, SETTINGS_FIELD, SettingsRow } from "./kit";
 
-interface Base { label: string; tip?: string; missing?: boolean; error?: string | null; disabled?: boolean }
+interface Base { label: React.ReactNode; tip?: string; missing?: boolean; error?: string | null; disabled?: boolean }
 const wrong = (error?: string | null, missing?: boolean) => (error ? "border-danger focus:border-danger focus:ring-danger/20" : missing ? "border-warning/70" : null);
 const Problem = ({ children }: { children?: string | null }) => (children ? <p role="alert" className="mt-1.5 text-[13px] leading-snug text-danger">{children}</p> : null);
 
@@ -39,7 +39,7 @@ export function SelectRow({ label, tip, missing, error, disabled, value, onChang
 export function SegmentRow<K extends string>({ label, tip, disabled, value, onChange, options }: Base & { value: K; onChange: (value: K) => void; options: readonly { value: K; label: string }[] }) {
   return (
     <SettingsRow field label={label} tip={tip}>
-      <div role="group" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-[10px] bg-surface-2 p-1">
+      <div role="group" aria-label={typeof label === "string" ? label : undefined} className="grid auto-cols-fr grid-flow-col gap-1 rounded-[10px] bg-surface-2 p-1">
         {options.map((o) => <button key={o.value} type="button" aria-pressed={value === o.value} disabled={disabled} onClick={() => onChange(o.value)}
           className={cn("inline-flex min-h-10 min-w-0 items-center justify-center rounded-[8px] px-2 text-center text-[14px] font-medium leading-tight transition disabled:opacity-60 lg:min-h-8", value === o.value ? "bg-surface text-fg shadow-[0_1px_2px_rgb(16_24_40/0.12)]" : "text-muted hover:text-fg")}>{o.label}</button>)}
       </div>

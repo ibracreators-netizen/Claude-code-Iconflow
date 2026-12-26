@@ -5,6 +5,7 @@ import { InfoTip } from "@/components/shared/info-tip";
 import { cents } from "@/lib/data/money";
 import { isShort } from "@/lib/finance/bank";
 import type { Movement, Suggestion } from "@/lib/finance/bank-types";
+import { whopRef, worded } from "@/lib/finance/whop-bank";
 import { cn } from "@/lib/utils";
 import { FilterBar, SearchFilter, ShowMore } from "../../_components/filters";
 import { DataList } from "../../_components/list";
@@ -18,31 +19,35 @@ import { ButtonLink } from "../../factures/_components/button-link";
 import { AgainButton, BackDoneButton, ForeignButton, ForeignDoneButton, MineButton, NotIncomeButton, OverpaidButton, PickButton, RefreshBankButton, SamePaymentButton, TakenButton, Transfers, UndoMatchButton, UndoReasonButton, YesButton, type Transfer } from "./transfer-actions";
 
 export interface TransfersProps {
-  view: BankView; groups: TransferGroups; propose: (m: Movement) => Suggestion;
+  /** Le compte en tête, et ce qui s'affiche quand il n'y a rien. */
+  head: React.ReactNode; nothing: React.ReactNode;
+  /** Des ventes Whop : les mots changent, et « Pas un revenu » demande le droit aux Réglages (`file`). */
+  whop?: boolean; file?: boolean;
+  groups: TransferGroups; propose: (m: Movement) => Suggestion;
   /** Toutes les factures par identifiant, et celles qui attendent un paiement. */
   byId: ReadonlyMap<string, Payable>; open: Payable[];
   today: string; q: string; shown: number;
   /** Lien d'une facture, null si le compte n'ouvre pas les factures. `create` : il peut en faire une. */
-  href: (invoice_id: string) => string | null; create: boolean; admin: boolean;
+  href: (invoice_id: string) => string | null; create: boolean;
 }
 
 /** Encaissements › Virements : le solde, ce qui attend un geste, puis ce qui est en route et ce qui est rangé. */
 export function TransfersView(p: TransfersProps) {
-  const { groups: g, view } = p, waiting = [...g.open, ...g.own, ...g.foreign], cards = waiting.slice(0, p.shown), any = g.taken.length + waiting.length + g.pending.length + g.filed.length > 0;
+  const { groups: g } = p, waiting = [...g.open, ...g.own, ...g.foreign], cards = waiting.slice(0, p.shown), any = g.taken.length + waiting.length + g.pending.length + g.filed.length > 0;
   return (
-    <Transfers invoices={p.open} today={p.today}>
+    <Transfers invoices={p.open} today={p.today} whop={p.whop}>
       <div className="flex flex-col gap-4 lg:gap-5">
-        <Balance view={view} admin={p.admin} />
-        {g.taken.length ? <ul aria-label="Virements repris ou corrigés par la banque" className="flex flex-col gap-3">{g.taken.map((m) => <li key={m.id}><Card m={m} p={p} /></li>)}</ul> : null}
+        {p.head}
+        {g.taken.length ? <ul aria-label={p.whop ? "Ventes remboursées" : "Virements repris ou corrigés par la banque"} className="flex flex-col gap-3">{g.taken.map((m) => <li key={m.id}><Card m={m} p={p} /></li>)}</ul> : null}
         {waiting.length ? (
           <section aria-labelledby="a-rattacher">
             <Heading id="a-rattacher" title={g.open.length ? "À rattacher" : "À ranger"} aside={g.open.length ? euros(sumLeft(g.open)) : undefined} />
             <ul className="flex flex-col gap-3">{cards.map((m) => <li key={m.id}><Card m={m} p={p} /></li>)}</ul>
             {waiting.length > p.shown ? <div className={cn(CARD, "mt-3 overflow-hidden [&>a]:border-t-0")}><ShowMore shown={p.shown} total={waiting.length} /></div> : null}
           </section>
-        ) : g.taken.length ? null : any ? <p className={cn(CARD, "flex items-center gap-2.5 px-4 py-4 text-[15px] font-medium text-mk-strong sm:px-5")}><CircleCheck className="size-5 shrink-0 text-mk-success" aria-hidden />Tout est rangé, rien ne t&apos;attend ici.</p> : <Nothing view={view} admin={p.admin} />}
+        ) : g.taken.length ? null : any ? <p className={cn(CARD, "flex items-center gap-2.5 px-4 py-4 text-[15px] font-medium text-mk-strong sm:px-5")}><CircleCheck className="size-5 shrink-0 text-mk-success" aria-hidden />Tout est rangé, rien ne t&apos;attend ici.</p> : p.nothing}
         {g.pending.length ? (
-          <DataList label="En attente de la banque" title={<span className="inline-flex items-center gap-2">En attente de la banque<InfoTip label="Airwallex vérifie ces virements avant de les créditer. Tu pourras les rattacher juste après." className="text-mk-sub" /></span>} rows={g.pending} rowKey={(m) => m.id} empty={{ title: "Rien" }}
+          <DataList label="En attente de la banque" title={<span className="inline-flex items-center gap-2">En attente de la banque<InfoTip label={p.whop ? "La banque du client n'a pas encore confirmé. Tu pourras les rattacher juste après." : "Airwallex vérifie ces virements avant de les créditer. Tu pourras les rattacher juste après."} className="text-mk-sub" /></span>} rows={g.pending} rowKey={(m) => m.id} empty={{ title: "Rien" }}
             columns={[{ key: "payeur", head: "Payeur", cell: payerName }, { key: "date", head: "Arrivé le", cell: (m) => dateFr(m.received_on), className: "whitespace-nowrap" }, { key: "libelle", head: "Libellé", cell: (m) => m.reference ?? NONE, className: "[overflow-wrap:anywhere]" }, { key: "montant", head: "Montant", align: "right", cell: (m) => <b className="font-semibold text-mk-strong">{money(m.amount, m.currency)}</b> }]}
             phone={(m) => ({ title: payerName(m), sub: <>{dateFr(m.received_on)}{m.reference ? <><br />{m.reference}</> : null}</>, value: money(m.amount, m.currency) })} />
         ) : null}
@@ -57,7 +62,7 @@ const Heading = ({ id, title, aside }: { id: string; title: string; aside?: stri
 );
 
 /** Le solde lu, son heure, et « Actualiser ». Une panne se dit ici, sans cacher ce qui est déjà lu. */
-function Balance({ view: { summary: s, bank, configured, keyless }, admin }: { view: BankView; admin: boolean }) {
+export function Balance({ view: { summary: s, bank, configured, keyless }, admin }: { view: BankView; admin: boolean }) {
   const unread = bank?.state?.unread ?? 0, readAt = s?.readAt ?? bank?.state?.last_sync_at ?? null, error = s?.error ?? bank?.state?.last_error ?? null, name = s?.label ?? "Airwallex";
   return (
     <section aria-label={`Compte ${name}`} className={cn(CARD, "overflow-hidden")}>
@@ -84,7 +89,7 @@ function Balance({ view: { summary: s, bank, configured, keyless }, admin }: { v
   );
 }
 
-function Nothing({ view, admin }: { view: BankView; admin: boolean }) {
+export function Nothing({ view, admin }: { view: BankView; admin: boolean }) {
   const read = !!(view.summary?.readAt ?? view.bank?.state?.last_sync_at), failed = !!(view.summary?.error ?? view.bank?.state?.last_error);
   return (
     <div className={CARD}>
@@ -98,7 +103,7 @@ function Nothing({ view, admin }: { view: BankView; admin: boolean }) {
 
 /* ─── Un virement qui attend un geste ──────────────────────────────────── */
 
-const transferOf = (m: Movement): Transfer => ({ id: m.id, left: m.left, title: `${money(m.left || m.amount, m.currency)} · ${payerName(m)} · ${dateFr(m.received_on)}`, paid_on: m.received_on, note: `Virement de ${money(m.amount, m.currency)} reçu le ${dateFr(m.received_on)}` });
+const transferOf = (m: Movement): Transfer => ({ id: m.id, left: m.left, title: `${money(m.left || m.amount, m.currency)} · ${payerName(m)} · ${dateFr(m.received_on)}`, paid_on: m.received_on, note: m.provider === "whop" ? `${whopRef(m.external_id)} : ${money(m.amount, m.currency)}` : `Virement de ${money(m.amount, m.currency)} reçu le ${dateFr(m.received_on)}` });
 /** Ce que l'application a compris : vert quand il suffit de dire oui, gris quand il faut choisir, rouge quand l'argent est reparti. */
 function Hint({ tone, title, aside, children }: { tone: "yes" | "ask" | "danger"; title?: React.ReactNode; aside?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -121,7 +126,7 @@ function Card({ m, p }: { m: Movement; p: TransfersProps }) {
           <h3 className="min-w-0 text-[15px] font-medium leading-snug text-mk-strong [overflow-wrap:anywhere]">{payerName(m)}</h3>
           <span className={cn("shrink-0 text-[20px] font-semibold leading-7 tracking-[-0.01em] tabular-nums", m.status === "annule" ? "text-mk-sub line-through" : "text-mk-strong")}>{money(m.left || m.amount, m.currency)}</span>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-mk-sub [overflow-wrap:anywhere]">{dateFr(m.received_on)}{m.reference ? ` · ${m.reference}` : ""}</p>
+        <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-mk-sub [overflow-wrap:anywhere]">{dateFr(m.received_on)}{m.reference ? ` · ${m.reference}` : ""}{m.fee ? ` · ${euros(m.fee)} de frais` : ""}{m.dispute ? <span className="font-medium text-mk-warn-strong"> · contesté</span> : null}</p>
         {used.length ? <div className="mt-1 flex items-center justify-between gap-x-2 text-[14px] leading-snug text-mk-sub"><span>Sur {money(m.amount, m.currency)}, {euros(used.reduce((a, x) => a + x.amount, 0))} déjà pour {whole(names(used.map((x) => x.invoice_id), p))}</span><UndoMatchButton matches={used} what={names(used.map((x) => x.invoice_id), p)} bare /></div> : null}
       </div>
       {hint}
@@ -133,38 +138,38 @@ const names = (ids: readonly string[], p: TransfersProps): string => ids.map((id
 
 /** Une phrase, un bouton principal, deux autres choix discrets. */
 function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: React.ReactNode; quiet?: React.ReactNode } {
-  const t = transferOf(m), income = <NotIncomeButton transfer={t} />;
+  const t = transferOf(m), income = p.whop && !p.file ? null : <NotIncomeButton transfer={t} />, w = (text: string) => worded(text, p.whop === true);
   if (m.status === "annule" && !m.matches.length) return {
-    hint: <Hint tone="danger" title="La banque a repris cet argent"><p>Tu l&apos;avais saisi en euros à la main. Retire ce paiement, puis touche « C&apos;est retiré ».</p></Hint>,
+    hint: <Hint tone="danger" title={p.whop ? "Whop a remboursé ce client" : "La banque a repris cet argent"}><p>Tu l&apos;avais saisi en euros à la main. Retire ce paiement, puis touche « C&apos;est retiré ».</p></Hint>,
     main: <ButtonLink href={`/finance/encaissements?vue=recus&p=${m.received_on.slice(0, 7)}`} className={THUMB}>Voir les paiements reçus</ButtonLink>, quiet: <BackDoneButton id={m.id} />,
   };
   if (isShort(m)) {
     const what = names(m.matches.map((x) => x.invoice_id), p), counted = m.matches.reduce((a, x) => a + cents(x.amount), 0) / 100;
-    return { hint: <Hint tone="danger" title="La banque a baissé ce montant"><p>{money(m.amount, m.currency)} reçus, mais {euros(counted)} comptés pour {whole(what)}. Défais, puis rattache-le de nouveau.</p></Hint>, main: <UndoMatchButton wide matches={m.matches} what={what} /> };
+    return { hint: <Hint tone="danger" title={p.whop ? "Une partie a été remboursée" : "La banque a baissé ce montant"}><p>{money(m.amount, m.currency)} reçus, mais {euros(counted)} comptés pour {whole(what)}. Défais, puis rattache-le de nouveau.</p></Hint>, main: <UndoMatchButton wide matches={m.matches} what={what} /> };
   }
   if (m.status === "annule") {
     const what = names(m.matches.map((x) => x.invoice_id), p), many = m.matches.length > 1;
-    return { hint: <Hint tone="danger" title="La banque a repris cet argent"><p>{what} {many ? "sont encore comptées comme payées" : "le compte encore comme reçu"}. Retire le paiement pour {many ? "les" : "la"} remettre à encaisser.</p></Hint>, main: <TakenButton payments={m.matches.map((x) => x.payment_id)} what={`${what} ${many ? "sont" : "est"}`} /> };
+    return { hint: <Hint tone="danger" title={p.whop ? "Whop a remboursé ce client" : "La banque a repris cet argent"}><p>{what} {many ? "sont encore comptées comme payées" : "le compte encore comme reçu"}. Retire le paiement pour {many ? "les" : "la"} remettre à encaisser.</p></Hint>, main: <TakenButton payments={m.matches.map((x) => x.payment_id)} what={`${what} ${many ? "sont" : "est"}`} /> };
   }
-  if (m.currency !== "EUR") return { hint: <Hint tone="ask"><p>Finance compte en euros. Saisis ce que ce virement vaut une fois converti.</p></Hint>, main: <ForeignButton transfer={t} />, quiet: <><ForeignDoneButton transfer={t} />{income}</> };
+  if (m.currency !== "EUR") return { hint: <Hint tone="ask"><p>{w("Finance compte en euros. Saisis ce que ce virement vaut une fois converti.")}</p></Hint>, main: p.whop && !p.file ? null : <ForeignButton transfer={t} />, quiet: p.whop && !p.file ? null : <><ForeignDoneButton transfer={t} />{income}</> };
   const s = p.propose(m), other = (first?: string[], label = "Autre facture") => (p.open.length ? <PickButton transfer={t} first={first}>{label}</PickButton> : null);
   if (s.kind === "certain" || s.kind === "probable") {
     const i = p.byId.get(s.invoice_id);
     if (i) return {
-      hint: <Hint tone="yes" title={i.client ?? i.number} aside={i.due > 0 ? `${euros(i.due)} dus` : undefined}><p>{whole(s.why)}</p></Hint>,
+      hint: <Hint tone="yes" title={i.client ?? i.number} aside={i.due > 0 ? `${euros(i.due)} dus` : undefined}><p>{whole(w(s.why))}</p></Hint>,
       main: <YesButton transfer={t} rows={[{ invoice_id: i.id, amount: s.amount }]}>Oui, c&apos;est {i.number}</YesButton>, quiet: <>{other()}{income}</>,
     };
   }
   if (s.kind === "deja_saisi") {
     const i = p.byId.get(s.invoice_id);
     return {
-      hint: <Hint tone={s.sure ? "yes" : "ask"} title={i?.client ?? "Déjà saisi"} aside={euros(s.amount)}><p>{whole(s.why)}</p></Hint>, main: <SamePaymentButton transfer={t} payment_id={s.payment_id} />,
+      hint: <Hint tone={s.sure ? "yes" : "ask"} title={i?.client ?? "Déjà saisi"} aside={euros(s.amount)}><p>{whole(w(s.why))}</p></Hint>, main: <SamePaymentButton transfer={t} payment_id={s.payment_id} />,
       quiet: s.sure || !s.cited ? <>{other()}{income}</> : <><AgainButton transfer={t} invoice_id={s.invoice_id} amount={i && i.due > 0 ? Math.min(i.due, m.left) : m.left} />{income}</>,
     };
   }
   if (s.kind === "trop_percu") {
     const i = p.byId.get(s.invoice_id);
-    return { hint: <Hint tone="ask" title={i?.client ?? undefined}><p>{whole(s.why)}</p></Hint>, main: <OverpaidButton transfer={t} invoice_id={s.invoice_id} amount={s.amount} />, quiet: <>{other()}{income}</> };
+    return { hint: <Hint tone="ask" title={i?.client ?? undefined}><p>{whole(w(s.why))}</p></Hint>, main: <OverpaidButton transfer={t} invoice_id={s.invoice_id} amount={s.amount} />, quiet: <>{other()}{income}</> };
   }
   if (s.kind === "choix") {
     const pair = exactPair(s, m.left, p.byId), picks = s.invoice_ids.filter((id) => p.byId.has(id));
@@ -172,14 +177,14 @@ function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: 
       hint: <Hint tone="yes" title={pair[0].client} aside={`${euros(m.left)} dus`}><p>Deux factures font exactement ce montant.</p><ul className="mt-1.5 space-y-0.5">{pair.map((i) => <li key={i.id} className="flex justify-between gap-3"><span className="font-medium text-mk-strong">{i.number}</span><span className="tabular-nums">{euros(i.due)}</span></li>)}</ul></Hint>,
       main: <YesButton transfer={t} rows={pair.map((i) => ({ invoice_id: i.id, amount: i.due }))}>Oui, les deux factures</YesButton>, quiet: <>{other(picks)}{income}</>,
     };
-    return { hint: <Hint tone="ask"><p>{whole(s.why)}</p></Hint>, main: <PickButton main transfer={t} first={picks}>Choisir la facture</PickButton>, quiet: income };
+    return { hint: <Hint tone="ask"><p>{whole(w(s.why))}</p></Hint>, main: <PickButton main transfer={t} first={picks}>Choisir la facture</PickButton>, quiet: income };
   }
-  if (s.kind === "moi") return { hint: <Hint tone="ask"><p>{whole(s.why)}</p></Hint>, main: <MineButton transfer={t} />, quiet: <>{p.open.length ? <PickButton transfer={t}>C&apos;est un client</PickButton> : null}<NotIncomeButton transfer={t}>Autre raison</NotIncomeButton></> };
+  if (s.kind === "moi") return { hint: <Hint tone="ask"><p>{whole(w(s.why))}</p></Hint>, main: <MineButton transfer={t} payout={s.payout} />, quiet: <>{p.open.length ? <PickButton transfer={t}>C&apos;est un client</PickButton> : null}<NotIncomeButton transfer={t}>Autre raison</NotIncomeButton></> };
   // Le bouton suit la phrase : créer la facture seulement s'il n'en existe aucune qui puisse être celle-là. Sans le droit d'en faire, sans ce conseil.
   const draft = s.kind === "aucune" && s.draft_id ? p.href(s.draft_id) : null, create = s.kind === "aucune" && !!s.create, advised = create || (s.kind === "aucune" && !!s.draft_id);
   const blank = `/finance/factures/nouvelle${s.kind === "aucune" && s.client_id ? `?client=${s.client_id}` : ""}`;
-  if (p.create) return { hint: <Hint tone="ask"><p>{whole(s.why)}</p></Hint>, main: draft ? <ButtonLink primary href={draft} className={THUMB}>Ouvrir le brouillon</ButtonLink> : <ButtonLink primary={create} href={blank} className={THUMB}>{create ? "Créer la facture" : "Créer une autre facture"}</ButtonLink>, quiet: <>{other(undefined, "En choisir une")}{income}</> };
-  return { hint: <Hint tone="ask"><p>{advised ? `Aucune facture de ${euros(m.left)} n'attend de paiement.` : whole(s.why)}</p></Hint>, main: p.open.length ? <PickButton main transfer={t}>Choisir une facture</PickButton> : null, quiet: income };
+  if (p.create) return { hint: <Hint tone="ask"><p>{whole(w(s.why))}</p></Hint>, main: draft ? <ButtonLink primary href={draft} className={THUMB}>Ouvrir le brouillon</ButtonLink> : <ButtonLink primary={create} href={blank} className={THUMB}>{create ? "Créer la facture" : "Créer une autre facture"}</ButtonLink>, quiet: <>{other(undefined, "En choisir une")}{income}</> };
+  return { hint: <Hint tone="ask"><p>{advised ? `Aucune facture de ${euros(m.left)} n'attend de paiement.` : whole(w(s.why))}</p></Hint>, main: p.open.length ? <PickButton main transfer={t}>Choisir une facture</PickButton> : null, quiet: income };
 }
 
 /* ─── Ce qui est rangé ─────────────────────────────────────────────────── */
@@ -189,15 +194,15 @@ function Filed({ p }: { p: TransfersProps }) {
   const where = (m: Movement) => (m.matches.length ? names(m.matches.map((x) => x.invoice_id), p) : reasonLabel(m));
   const rows = all.filter((m) => matches(p.q, payerName(m), m.reference, money(m.amount, m.currency), where(m), clients(m)));
   const pill = (m: Movement) => (m.matches.length ? <Pill tone="success" className="text-accent-2">{m.matches.some((x) => x.auto) ? "Rattaché tout seul" : "Rattaché"}</Pill> : <Pill>{reasonLabel(m)}</Pill>);
-  const undo = (m: Movement, bare = false) => (m.matches.length ? <UndoMatchButton bare={bare} matches={m.matches} what={names(m.matches.map((x) => x.invoice_id), p)} /> : m.reason ? <UndoReasonButton bare={bare} id={m.id} /> : null);
+  const undo = (m: Movement, bare = false) => (m.matches.length ? <UndoMatchButton bare={bare} matches={m.matches} what={names(m.matches.map((x) => x.invoice_id), p)} /> : m.reason && (!p.whop || p.file) ? <UndoReasonButton bare={bare} id={m.id} /> : null);
   return (
     <section aria-labelledby="ranges">
       <Heading id="ranges" title="Déjà rangés" />
       {all.length > 8 || p.q ? <FilterBar className="mb-3"><SearchFilter placeholder="Payeur, facture, montant…" /></FilterBar> : null}
-      <DataList label="Virements rangés" rows={rows} rowKey={(m) => m.id} shown={p.shown} filters={p.q ? ["q"] : []} empty={{ title: "Rien de rangé" }} href={(m) => (m.matches.length === 1 ? p.href(m.matches[0].invoice_id) : null)}
+      <DataList label={p.whop ? "Paiements rangés" : "Virements rangés"} rows={rows} rowKey={(m) => m.id} shown={p.shown} filters={p.q ? ["q"] : []} empty={{ title: "Rien de rangé" }} href={(m) => (m.matches.length === 1 ? p.href(m.matches[0].invoice_id) : null)}
         columns={[
           { key: "payeur", head: "Payeur", cell: payerName }, { key: "date", head: "Date", cell: (m) => dateFr(m.received_on), className: "whitespace-nowrap" },
-          { key: "libelle", head: "Libellé", wide: true, cell: (m) => m.reference ?? NONE, className: "[overflow-wrap:anywhere]" },
+          { key: "libelle", head: p.whop ? "Produit" : "Libellé", wide: true, cell: (m) => m.reference ?? NONE, className: "[overflow-wrap:anywhere]" },
           { key: "facture", head: "Facture", cell: (m) => (m.matches.length ? <>{names(m.matches.map((x) => x.invoice_id), p)}<span className="block text-[13px] text-mk-sub">{clients(m)}</span></> : NONE) },
           { key: "etat", head: "Rangé", cell: pill }, { key: "montant", head: "Montant", align: "right", cell: (m) => <b className={cn("font-semibold", m.status === "annule" ? "text-mk-sub line-through" : "text-mk-strong")}>{money(m.amount, m.currency)}</b> },
         ]}

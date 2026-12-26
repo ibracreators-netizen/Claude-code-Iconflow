@@ -13,8 +13,11 @@ import type { Bank, BankBalance, BankState, MovementMatch, Filed } from "./bank-
 import { cleanReceiptName, isReceiptPath, RECEIPT_BUCKET, RECEIPT_REFUSED, RECEIPT_TYPES, receiptExt, receiptPath, receiptProblem, sniffReceipt } from "./receipts";
 import { refuse } from "./errors";
 import type { FinanceStore, InvoiceGuard, MatchInput } from "./store";
+import { isWhop, refOf, whopBank, type WhopBank } from "./whop-bank";
+import { whopRead } from "./whop-server";
+import { decideWhop, matchWhop, unlinkWhop } from "./whop-store";
 import {
-  DEFAULT_PREFS, EMPTY_ISSUER, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice, type FinancePrefs,
+  DEFAULT_PREFS, EMPTY_ISSUER, readWhopPrefs, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice, type FinancePrefs,
   type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale, withCountry,
 } from "./types";
 
@@ -225,18 +228,28 @@ export class SupabaseFinance implements FinanceStore {
     for (const x of matches) if (x.finance_payments) by.set(x.movement_id, [...(by.get(x.movement_id) ?? []), { payment_id: x.payment_id, invoice_id: x.finance_payments.invoice_id, amount: num(x.finance_payments.amount), auto: x.auto === true, linked: x.linked === true }]);
     return { state: data ? { ...(data as Omit<BankState, "unread">), unread: Object.keys(data.unread ?? {}).length } : null, balances, movements: movements.map((r) => toMovement({ ...r, amount: num(r.amount) }, by.get(r.id) ?? [])) };
   }
+  /** Les ventes sont lues chez Whop (gardées en mémoire dix minutes) ; ce qui est déjà rattaché se lit dans les paiements, par leur référence. */
+  async whop(): Promise<WhopBank | null> {
+    if (!canRead(this.me, "banque")) return null;
+    const read = await whopRead(); if (!read) return null;
+    const [paid, { whop }] = await Promise.all([this.rows(() => this.sb.from("finance_payments").select("*").like("reference", "%Whop pay\\_%").order("paid_on").order("id"), toPayment), this.settings()]);
+    return whopBank(read, paid, whop);
+  }
   async matchMovement(m: MatchInput): Promise<void> {
     assertWrite(this.me, "paiements");
+    if (isWhop(m.movement_id)) return matchWhop(this, m);
     const { error } = await this.sb.rpc("finance_bank_match", { p_movement: m.movement_id, p_invoice: m.invoice_id, p_amount: m.amount, p_payment: m.payment_id, p_auto: m.auto === true, p_seen_paid: m.seen_paid ?? null });
     if (error) throw isMissing(error) ? new StoreError("bank_not_ready") : fail(error);
   }
   async unlinkMovement(paymentId: string): Promise<void> {
     assertWrite(this.me, "paiements");
+    const p = await this.payment(paymentId); if (p && refOf(p.reference)) return unlinkWhop(this, p);
     const { error } = await this.sb.rpc("finance_bank_unlink", { p_payment: paymentId });
     if (error) throw isMissing(error) ? new StoreError("bank_not_ready") : fail(error);
   }
   async decideMovement(id: string, reason: Filed | null): Promise<void> {
     assertWrite(this.me, "paiements");
+    if (isWhop(id)) return decideWhop(this, id, reason);
     const { error } = await this.sb.rpc("finance_bank_decide", { p_movement: id, p_reason: reason });
     if (error) throw isMissing(error) ? new StoreError("bank_not_ready") : fail(error);
   }
@@ -254,7 +267,7 @@ export class SupabaseFinance implements FinanceStore {
     const all = new Map((data ?? []).map((r) => [r.key as string, object(r.value)]));
     if (!all.has("schema")) throw new StoreError("forbidden_module"); // même raison que schemaVersion()
     const issuer = readIssuer(all.get("issuer"));
-    return { issuer, prefs: withCountry(readPrefs(all.get("prefs")), issuer), numbering: readNumbering(all.get("numbering")) };
+    return { issuer, prefs: withCountry(readPrefs(all.get("prefs")), issuer), numbering: readNumbering(all.get("numbering")), whop: readWhopPrefs(all.get("whop")) };
   }
   async saveSettings<K extends keyof FinanceSettings>(key: K, value: FinanceSettings[K]): Promise<void> {
     assertWrite(this.me, "reglages");

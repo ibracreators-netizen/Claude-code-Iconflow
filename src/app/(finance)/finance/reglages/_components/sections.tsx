@@ -9,12 +9,15 @@ import { canAccess, hasFullAccess } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { redirect } from "next/navigation";
 import { ReadError } from "../../_components/read-error";
+import { euros } from "../../_lib/format";
 import { loadFinance } from "../../_lib/load";
+import { readMoment } from "../../_lib/transfers";
 import { AirwallexCard } from "./airwallex-card";
 import { CompanyForm } from "./company-form";
 import { NumbersCard, type Series } from "./numbers-card";
 import { PaymentForm } from "./payment-form";
 import { VatForm } from "./vat-form";
+import { WhopCard } from "./whop-card";
 
 /* Les rubriques des Réglages de Finance. Chacune vérifie son droit et lit ce qu'il lui faut : l'IBAN et le reste ne partent au navigateur qu'ici. */
 
@@ -60,6 +63,11 @@ export async function Numbering() {
 export async function Connections() {
   const store = await requireFinance("finance_reglages");
   if (!hasFullAccess(store.session.profile)) redirect("/finance/reglages");
-  const { bank } = await loadFinance(store, { bank: true });
-  return <SettingsPage title="Connexions"><AirwallexCard part={bank} gap={store.session.demo ? null : await bankGap()} /></SettingsPage>;
+  const { bank, whop } = await loadFinance(store, { bank: true, whop: true }), w = whop.ok ? whop.data : null, read = w?.summary?.readAt ?? null;
+  return (
+    <SettingsPage title="Connexions">
+      <WhopCard configured={!!w?.configured} accounts={w?.bank?.accounts ?? []} month={w?.summary ? euros(w.summary.month.amount) : null} readAt={read ? readMoment(read) : null} />
+      <AirwallexCard part={bank} gap={store.session.demo ? null : await bankGap()} />
+    </SettingsPage>
+  );
 }

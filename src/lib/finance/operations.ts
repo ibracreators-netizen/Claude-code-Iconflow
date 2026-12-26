@@ -21,6 +21,7 @@ import { fmt } from "@/lib/utils";
 import { canRead } from "./access";
 import { certain, daysApart, isUntouched, SAME_MONEY_DAYS, typedPayments } from "./bank";
 import type { Bank, Movement } from "./bank-types";
+import { isWhop, refOf } from "./whop-bank";
 import { addDays, buildLedger, daysBetween, instalments, invoiceView, isIssued, monthInvoices, monthLabel, overRefunded, paymentCheck, recurringDue, retainerDay, retainerLineId, retainersToInvoice, saleView, type InvoiceState, type InvoiceView } from "./calc";
 import { refuse } from "./errors";
 import { checkVat } from "./identifiers";
@@ -360,8 +361,8 @@ function twinPayment(view: InvoiceView, amount: number, day: string): string | n
  */
 async function twinTransfer(store: FinanceStore, view: InvoiceView, amount: number, day: string): Promise<string | null> {
   const like = new Map(view.receipts.filter((r) => !r.implicit && cents(r.amount) === cents(amount) && r.paid_on !== day).map((r) => [r.id, r])); if (amount <= 0 || !like.size) return null;
-  const twin = (await store.bank())?.movements.filter((m) => daysApart(day, m) <= SAME_MONEY_DAYS).flatMap((m) => m.matches.flatMap((x) => like.get(x.payment_id) ?? []))[0];
-  return twin ? `Un virement de ${eur(amount)} du ${fmt.dateLong(`${twin.paid_on}T12:00:00Z`)} paie déjà cette facture. Ce paiement est-il un autre versement ?` : null;
+  const twin = (await allMovements(store)).filter((m) => daysApart(day, m) <= SAME_MONEY_DAYS).flatMap((m) => m.matches.flatMap((x) => like.get(x.payment_id) ?? []))[0];
+  return twin ? `Un ${refOf(twin.reference) ? "paiement Whop" : "virement"} de ${eur(amount)} du ${fmt.dateLong(`${twin.paid_on}T12:00:00Z`)} paie déjà cette facture. Ce paiement est-il un autre versement ?` : null;
 }
 /** Enregistre un paiement reçu (positif) ou un remboursement (négatif). Au-delà du reste dû, ou déjà saisi : seulement confirmé. */
 export async function addPayment(store: FinanceStore, v: In<typeof S.paymentSchema>, ctx: Ctx): Promise<Confirmable<{ payment_id: string; invoice: PaidState }>> {
@@ -412,8 +413,11 @@ export async function removePayment(store: FinanceStore, v: In<typeof S.idSchema
 
 /* ─── Virements de la banque ───────────────────────────────────────────── */
 
-async function movementOf(store: FinanceStore, id: string): Promise<{ bank: Bank; m: Movement }> {
-  const bank = await store.bank(); if (!bank) throw new StoreError("bank_not_ready");
+/** Virements et ventes Whop ensemble : un paiement déjà rattaché d'un côté n'est plus « saisi à la main » de l'autre. */
+async function allMovements(store: FinanceStore): Promise<Movement[]> { const [bank, whop] = await Promise.all([store.bank(), store.whop()]); return [...(bank?.movements ?? []), ...(whop?.movements ?? [])]; }
+async function movementOf(store: FinanceStore, id: string): Promise<{ bank: Pick<Bank, "movements">; m: Movement }> {
+  const one = await (isWhop(id) ? store.whop() : store.bank()); if (!one) throw new StoreError(isWhop(id) ? "whop_not_ready" : "bank_not_ready");
+  const bank = { movements: await allMovements(store) };
   const m = bank.movements.find((x) => x.id === id); if (!m) throw new StoreError("movement_not_found");
   return { bank, m };
 }
@@ -441,7 +445,7 @@ export async function matchTransfer(store: FinanceStore, v: In<typeof S.matchTra
   const check = paymentCheck(view, v.amount); if (check.error) throw refuse(check.error);
   // Le même argent déjà saisi à la main sur cette facture : le relier évite de le compter deux fois, quelle que soit la date notée. Un paiement qui vient d'un autre virement n'est pas un doublon.
   const [twin] = typedPayments(bank, view.receipts, v.amount);
-  const ask = [twin ? `Un paiement de ${eur(twin.amount)} du ${fmt.dateLong(`${twin.paid_on}T12:00:00Z`)} est déjà saisi à la main sur cette facture. Ce virement est-il un autre paiement ?` : null, check.confirm].filter((x) => x !== null);
+  const ask = [twin ? `Un paiement de ${eur(twin.amount)} du ${fmt.dateLong(`${twin.paid_on}T12:00:00Z`)} est déjà saisi à la main sur cette facture. ${isWhop(m.id) ? "C'en est un autre ?" : "Ce virement est-il un autre paiement ?"}` : null, check.confirm].filter((x) => x !== null);
   if (ask.length && !v.confirm) return { done: false, confirm: ask };
   await store.matchMovement({ movement_id: m.id, invoice_id: i.id, amount: v.amount, payment_id: v.id, seen_paid: entered(view) });
   return { done: true, ...(await settle(store, i.status, i.id, ctx)) };
@@ -449,8 +453,9 @@ export async function matchTransfer(store: FinanceStore, v: In<typeof S.matchTra
 
 /** Relie un virement à un paiement déjà saisi à la main : rien n'est compté en plus. Déjà relié à ce virement : c'est fait. */
 export async function linkTransfer(store: FinanceStore, v: In<typeof S.linkTransferSchema>): Promise<{ payment_id: string }> {
-  const [p, { m }] = await Promise.all([store.payment(v.payment_id), movementOf(store, v.movement_id)]); if (!p) throw new StoreError("payment_not_found");
+  const [p, { bank, m }] = await Promise.all([store.payment(v.payment_id), movementOf(store, v.movement_id)]); if (!p) throw new StoreError("payment_not_found");
   if (m.matches.some((x) => x.payment_id === p.id)) return { payment_id: p.id };
+  if (bank.movements.some((o) => o.matches.some((x) => x.payment_id === p.id))) throw new StoreError("payment_already_matched"); // déjà relié ailleurs : un virement et une vente Whop ne sont pas le même argent
   const error = p.amount <= 0 ? "payment_mismatch" : movementError(m, p.amount); if (error) throw new StoreError(error);
   await store.matchMovement({ movement_id: m.id, invoice_id: p.invoice_id, amount: p.amount, payment_id: p.id });
   return { payment_id: p.id };
@@ -458,8 +463,7 @@ export async function linkTransfer(store: FinanceStore, v: In<typeof S.linkTrans
 
 /** « Défaire » un rattachement. Un paiement né du virement est retiré ; un paiement que quelqu'un avait saisi avant reste, seul le lien part. Déjà défait : rien à faire. */
 export async function undoMatch(store: FinanceStore, v: In<typeof S.undoMatchSchema>, ctx: Ctx): Promise<{ kept: boolean }> {
-  const bank = await store.bank(); if (!bank) throw new StoreError("bank_not_ready");
-  const match = bank.movements.flatMap((m) => m.matches).find((x) => x.payment_id === v.payment_id); if (!match) return { kept: false };
+  const match = (await allMovements(store)).flatMap((m) => m.matches).find((x) => x.payment_id === v.payment_id); if (!match) return { kept: false };
   if (match.linked) await store.unlinkMovement(v.payment_id); else await removePayment(store, { id: v.payment_id }, ctx);
   return { kept: match.linked };
 }

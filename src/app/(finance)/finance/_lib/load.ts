@@ -10,6 +10,8 @@ import { buildLedger, dayOf, type Ledger } from "@/lib/finance/calc";
 import { FINANCE_ERRORS, financeError } from "@/lib/finance/errors";
 import type { FinanceStore } from "@/lib/finance/store";
 import type { ClientBilling, Expense, FinanceClient, FinanceSettings, Sale } from "@/lib/finance/types";
+import { payoutOf, whopSummary, type WhopBank, type WhopSummary } from "@/lib/finance/whop-bank";
+import { whopConfigured } from "@/lib/finance/whop-server";
 import type { Part } from "./part";
 
 /** Le compte bancaire relié. `shown` : il y a de quoi en parler (clé en place, ou virements déjà lus) ; sinon les pages n'en disent rien. */
@@ -22,6 +24,9 @@ export interface BankView {
   keyless: boolean;
 }
 
+/** Whop. `configured` : une clé est posée. `bank` : ses ventes, null si le compte ne peut pas les lire. */
+export interface WhopView { bank: WhopBank | null; summary: WhopSummary | null; configured: boolean }
+
 /** Ce qu'une page peut demander. `pieces` : factures, devis, avoirs et paiements, déjà calculés (buildLedger). */
 export interface FinanceParts {
   pieces: Ledger;
@@ -32,6 +37,7 @@ export interface FinanceParts {
   billing: ClientBilling[];
   members: { id: string; display_name: string }[];
   bank: BankView;
+  whop: WhopView;
 }
 
 /** Aujourd'hui à Paris, le même pour toute la page : un calcul fait à minuit ne mélange pas deux jours. */
@@ -66,20 +72,24 @@ const READ: { [K in keyof FinanceParts]: (store: FinanceStore) => Promise<Part<F
     const configured = s.session.demo || bankConfigured(); // la démo montre une banque reliée
     return { bank, configured, keyless: !s.session.demo && bankKeyless(), summary: bank && bankSummary(bank, parisToday()), shown: !!bank && (configured || bank.movements.length > 0 || bank.balances.length > 0) };
   })),
+  whop: cache((s: FinanceStore) => read(true, async () => { const bank = await s.whop(); return { bank, summary: bank && whopSummary(bank, parisToday()), configured: s.session.demo || whopConfigured() }; })),
 };
 
 type Who = { settings: Part<FinanceSettings>; members: Part<{ id: string; display_name: string }[]> };
 /** Les noms qui désignent l'agence : l'émetteur des factures et son équipe. */
 const ownersOf = ({ settings, members }: Who): string[] => [settings.ok ? settings.data.issuer.legal_name : "", ...(members.ok ? members.data.map((m) => m.display_name) : [])].filter((n) => n.trim());
 /** Les virements que l'agence s'est faits à elle-même, d'après ces noms. Sans les factures, seulement ceux qu'elle a tirés elle-même. */
-export function ownTransfers(pieces: Part<Ledger>, who: Who): (m: Movement) => boolean {
+export function ownTransfers(pieces: Part<Ledger>, who: Who, whop?: Part<WhopView>): (m: Movement) => boolean {
   if (!pieces.ok) return (m) => m.own === true;
-  const input = { ledger: pieces.data, owners: ownersOf(who) }; return (m) => looksOwn(m, input);
+  const input = { ledger: pieces.data, owners: ownersOf(who), isPayout: payoutOf(whop?.ok ? whop.data.bank : null) }; return (m) => looksOwn(m, input);
 }
-/** Ce que l'application propose pour chaque virement. */
-export function proposer(bank: Bank, ledger: Ledger, who: Who & { clients: Part<FinanceClient[]>; billing: Part<ClientBilling[]> }): (m: Movement) => Suggestion {
+/** Ce que l'application propose pour chaque virement, ou pour chaque vente Whop. Les deux sont lus ensemble : un paiement déjà rattaché d'un côté n'est plus à relier de l'autre. */
+export function proposer(bank: Bank | null, ledger: Ledger, who: Who & { clients: Part<FinanceClient[]>; billing: Part<ClientBilling[]>; whop?: Part<WhopView> }): (m: Movement) => Suggestion {
   const names = new Map(who.clients.ok ? who.clients.data.map((c) => [c.id, c.name]) : []), legal = new Map(who.billing.ok ? who.billing.data.map((b) => [b.client_id, b.legal_name]) : []);
-  const input = { bank, ledger, today: ledger.today, owners: ownersOf(who), clients: [...names.keys()], clientName: (id: string) => names.get(id) ?? null, legalName: (id: string) => legal.get(id) ?? null };
+  const whop = who.whop?.ok ? who.whop.data.bank : null, emails = new Map<string, string[]>(), mail = (id: string, e: string | null | undefined) => { const v = e?.trim().toLowerCase(); if (v) emails.set(id, [...(emails.get(id) ?? []), v]); };
+  if (who.clients.ok) for (const c of who.clients.data) mail(c.id, c.contact_email);
+  if (who.billing.ok) for (const b of who.billing.data) mail(b.client_id, b.email);
+  const input = { bank: { movements: [...(bank?.movements ?? []), ...(whop?.movements ?? [])] }, emails: (id: string) => emails.get(id) ?? [], isPayout: payoutOf(whop), ledger, today: ledger.today, owners: ownersOf(who), clients: [...names.keys()], clientName: (id: string) => names.get(id) ?? null, legalName: (id: string) => legal.get(id) ?? null };
   return (m) => suggest(m, input);
 }
 

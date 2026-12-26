@@ -4,6 +4,7 @@
  * Module pur : aucun import serveur.
  */
 import type { ClientStatus, Invoice, InvoiceLine } from "@/lib/data/types";
+import { FILED, type Filed } from "./bank-types";
 
 /** Version de la base attendue par Finance (finance_settings, clé « schema »). */
 export const FINANCE_SCHEMA = 30;
@@ -100,7 +101,15 @@ export const withCountry = (prefs: FinancePrefs, issuer: Pick<Issuer, "country">
 
 /** Prochain numéro choisi, par type de pièce puis par année : { facture: { "2026": 58 } }. */
 export type Numbering = Partial<Record<Invoice["type"], Record<string, number>>>;
-export interface FinanceSettings { issuer: Issuer; prefs: FinancePrefs; numbering: Numbering }
+/** Whop : comptes à ne pas compter (« biz_… »), et ventes rangées à la main avec leur raison. */
+export interface WhopPrefs { off: string[]; filed: Record<string, Filed> }
+export const DEFAULT_WHOP: WhopPrefs = { off: [], filed: {} };
+/** Réglage relu depuis la base : ce qui n'a pas la bonne forme est ignoré. */
+export function readWhopPrefs(v: unknown): WhopPrefs {
+  const o = (v && typeof v === "object" ? v : {}) as { off?: unknown; filed?: unknown }, filed = o.filed && typeof o.filed === "object" ? Object.entries(o.filed) : [];
+  return { off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === "string" && x.length <= 80) : [], filed: Object.fromEntries(filed.filter((e): e is [string, Filed] => typeof e[1] === "string" && e[1] in FILED)) };
+}
+export interface FinanceSettings { issuer: Issuer; prefs: FinancePrefs; numbering: Numbering; whop: WhopPrefs }
 
 /** `id` facultatif sur les créations : choisi par le formulaire ou calculé, il empêche deux envois de créer deux lignes. */
 export type InvoiceInput = Pick<Invoice, "client_id" | "type"> & Partial<Pick<FinanceInvoice, "id" | "lines" | "notes" | "issue_date" | "due_date" | "prospect_id" | "origin_id">>;

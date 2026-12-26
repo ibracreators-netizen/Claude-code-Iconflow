@@ -3,7 +3,7 @@
  * facture : c'est alors un paiement comme un autre. Aucune coordonnée bancaire n'est gardée ni affichée.
  */
 export const BANK_MIGRATION = "0032_finance_banque.sql";
-export const BANK_PROVIDERS = { airwallex: "Airwallex" } as const;
+export const BANK_PROVIDERS = { airwallex: "Airwallex", whop: "Whop" } as const;
 export type BankProvider = keyof typeof BANK_PROVIDERS;
 
 /** `en_attente` : arrivé, pas encore crédité par la banque. `annule` : refusé, ou repris par la banque après coup. */
@@ -32,6 +32,8 @@ export interface Movement {
   hands_off: boolean;
   /** Tiré par l'agence elle-même d'un autre compte à elle. */
   own?: boolean;
+  /** Whop seulement : l'e-mail du client, ce que Whop a gardé (null : inconnu), ce qui a déjà été remboursé, et si le client conteste. */
+  email?: string | null; fee?: number | null; refunded?: number; dispute?: boolean;
   matches: MovementMatch[];
   /** Ce qui reste à expliquer, en devise du virement. 0 : tout est rattaché, ou ce n'est pas un revenu. */
   left: number;
@@ -53,7 +55,8 @@ export type Suggestion =
   | { kind: "deja_saisi"; payment_id: string; invoice_id: string; amount: number; why: string; sure: boolean; cited: boolean }
   /** Le libellé cite une facture où il ne reste rien à payer : le client a sans doute payé deux fois. */
   | { kind: "trop_percu"; invoice_id: string; amount: number; why: string }
-  | { kind: "moi"; why: string }
+  /** `payout` : un versement de Whop vers la banque. */
+  | { kind: "moi"; why: string; payout?: boolean }
   /** `create` : aucune facture ne peut être celle-là, il faut la créer, pour `client_id` s'il est reconnu. `draft_id` : elle existe, en brouillon. */
   | { kind: "aucune"; why: string; create?: boolean; client_id?: string; draft_id?: string };
 

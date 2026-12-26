@@ -12,7 +12,7 @@ import { fmt } from "@/lib/utils";
 import { PeriodNav } from "./_components/period-nav";
 import { ReadError, ReadErrors } from "./_components/read-error";
 import { StatCard, StatGrid } from "./_components/stat";
-import { BankStrip } from "./_accueil/bank";
+import { BankStrip, WhopStrip } from "./_accueil/bank";
 import { YearChart } from "./_accueil/chart";
 import { Categories } from "./_accueil/categories";
 import { tasks, TodoList } from "./_accueil/todo";
@@ -28,7 +28,7 @@ export const metadata: Metadata = { title: { absolute: "Tableau de bord · IconF
 /** Accueil de Finance : l'argent de la période, ce qui attend quelqu'un, douze mois en un coup d'œil. */
 export default async function FinanceHome({ searchParams }: { searchParams: Promise<Params> }) {
   const store = await requireFinance("finance_accueil"), me = store.session.profile, can = (m: ModuleKey) => canAccess(me, m);
-  const parts = await loadFinance(store, { pieces: true, sales: true, expenses: true, clients: true, settings: true, members: true, bank: true }), { today, pieces, expenses, settings, members, bank } = parts;
+  const parts = await loadFinance(store, { pieces: true, sales: true, expenses: true, clients: true, settings: true, members: true, bank: true, whop: true }), { today, pieces, expenses, settings, members, bank, whop } = parts;
   refreshBankAfterResponse(); // cette page montre le solde : il se relit derrière, sans la faire attendre
   const p = readPeriod(await searchParams, today), before = shiftPeriod(p, -1), than = sinceName(before), to = (m: ModuleKey, href: string) => (can(m) ? href : undefined);
 
@@ -38,14 +38,17 @@ export default async function FinanceHome({ searchParams }: { searchParams: Prom
   // Une période en cours s'arrête à ce mois-ci : des mois à venir, vides, écraseraient la courbe.
   const last = p.to.slice(0, 7) < today.slice(0, 7) ? p.to.slice(0, 7) : p.from > today ? p.from.slice(0, 7) : today.slice(0, 7);
   const months = mapPart(all, ([l, list, s]) => monthlySeries(l, list, s.prefs, last, 12).map((m) => ({ key: m.key, label: fmt.date(`${m.key}-15`, { month: "short", year: "numeric" }), collected: m.collected, spent: m.spent, result: m.result })));
-  const view = bank.ok && bank.data.shown ? bank.data : null, transfers = view?.bank ? transferGroups(view.bank, ownTransfers(pieces, { settings, members })) : null;
-  const todo = tasks({ ...parts, transfers, unread: view?.bank?.state?.unread ?? 0 }, me);
+  const view = bank.ok && bank.data.shown ? bank.data : null, transfers = view?.bank ? transferGroups(view.bank, ownTransfers(pieces, { settings, members }, whop)) : null, sold = whop.ok && whop.data.summary ? whop.data : null, paid = sold?.bank ? transferGroups(sold.bank) : null;
+  const todo = tasks({ ...parts, transfers, whop: paid, unread: view?.bank?.state?.unread ?? 0 }, me);
 
   return (
     <>
       <PageHeader title="Tableau de bord" className="mk-keep-title" />
       <div className="space-y-4 lg:space-y-5">
-        {view ? <BankStrip view={view} open={transfers?.open.length ?? 0} href={to("finance_encaissements", "/finance/encaissements?vue=virements") ?? null} /> : null}
+        <div className="grid min-w-0 gap-4 empty:hidden lg:auto-cols-fr lg:grid-flow-col lg:gap-5">
+          {view ? <BankStrip view={view} open={transfers?.open.length ?? 0} href={to("finance_encaissements", "/finance/encaissements?vue=virements") ?? null} /> : null}
+          {sold ? <WhopStrip view={sold} open={paid?.open.length ?? 0} href={to("finance_encaissements", "/finance/encaissements?vue=whop") ?? null} /> : null}
+        </div>
         <PeriodNav period={p} today={today} />
         <ReadErrors parts={[pieces, parts.sales, expenses, parts.clients, settings]} />
         <StatGrid>

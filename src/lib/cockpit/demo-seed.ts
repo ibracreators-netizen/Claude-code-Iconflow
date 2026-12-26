@@ -11,6 +11,7 @@
 import { buildLedger, addDays, addMonths, dayOf, daysBetween } from "@/lib/finance/calc";
 import { round2 } from "@/lib/data/money";
 import { DEFAULT_PREFS, type Expense, type ExpenseCategory, type FinanceInvoice, type Payment, type Sale } from "@/lib/finance/types";
+import type { WhopSummary } from "@/lib/finance/whop-bank";
 import type { AdInsight, FactAppointment, FactProspect } from "@/lib/marketing/funnel";
 import { DEFAULT_STAGES } from "@/lib/marketing/crm";
 import type { Stage } from "@/lib/marketing/types";
@@ -119,9 +120,10 @@ export function cockpitSeed(now = new Date()): CockpitSeed {
   const linked: BankFacts["balances"] = [], step = (m: number) => addMonths(D(-2), m - 7);
   for (let m = LINKED; m < 8; m++) for (let d = step(m), i = 0, days = daysBetween(d, step(m + 1)); d < step(m + 1) && d <= today; d = addDays(d, 1), i++) linked.push({ day: d, amount: round2(till(m) + ((m < 7 ? till(m + 1) - till(m) : 900) * i) / days - kinds[0][2](m)) });
   const bank: BankFacts = { label: "Airwallex (exemple)", balances: linked, summary: { provider: "airwallex", label: "Airwallex (exemple)", balance: linked.at(-1)!, others: [{ currency: "USD", amount: 320 }], waiting: { count: 1, amount: 1440, oldest: D(-1) }, own: { count: 0, amount: 0 }, foreign: 0, taken: 0, changed: 0, unread: 0, readAt: new Date(now.getTime() - 4 * 60_000).toISOString(), error: null } };
+  const whop: WhopSummary = { month: { count: 3, amount: 3950, fee: 115.45, unknown: 0, net: 3834.55 }, waiting: { count: 2, amount: 2450 }, foreign: 0, taken: 0, changed: 0, dispute: 0, readAt: new Date(now.getTime() - 4 * 60_000).toISOString(), error: null };
 
   return {
-    marketing: { prospects, appointments, stages, insights }, finance: { ledger: buildLedger(invoices, payments, today), expenses, sales, prefs: DEFAULT_PREFS, bank }, measures, accounts, balances,
+    marketing: { prospects, appointments, stages, insights }, finance: { ledger: buildLedger(invoices, payments, today), expenses, sales, prefs: DEFAULT_PREFS, bank, whop }, measures, accounts, balances,
     settings: { targets: { leads: 60, encaisse: 12000, verse: 3500 }, prefs: { off: [], accounts_off: [], monthly_spend: 2200, claude_private: false } },
     connections: [{ provider: "sante", account: "pas", expires_at: null, last_sync_at: past(at(today, 6, 30)) ? at(today, 6, 30) : now.toISOString(), last_error: null, created_at: opened }],
   };

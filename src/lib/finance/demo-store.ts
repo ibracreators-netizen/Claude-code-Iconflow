@@ -11,6 +11,8 @@ import { isSigned } from "@/lib/marketing/crm";
 import type { Prospect, Stage } from "@/lib/marketing/types";
 import { assertAdmin, assertFinance, assertRead, assertWrite, canRead, canWrite } from "./access";
 import { toMovement } from "./bank";
+import { isWhop, refOf, whopBank, type WhopBank, type WhopRead } from "./whop-bank";
+import { decideWhop, matchWhop, unlinkWhop } from "./whop-store";
 import type { Bank, Filed, MovementMatch } from "./bank-types";
 import { addDays, dayOf } from "./calc";
 import { financeSeed, type DemoBank, type FinanceSeed } from "./demo-seed";
@@ -18,15 +20,15 @@ import { refuse } from "./errors";
 import { cleanReceiptName, isReceiptPath, pathExt, RECEIPT_REFUSED, RECEIPT_TYPES, receiptExt, receiptPath, receiptProblem, sniffReceipt } from "./receipts";
 import type { FinanceStore, InvoiceGuard, MatchInput } from "./store";
 import {
-  EMPTY_ISSUER, EXPENSE_CATEGORIES, FINANCE_SCHEMA, PAYMENT_METHODS, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice,
-  type FinancePrefs, type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale, withCountry,
+  DEFAULT_WHOP, EMPTY_ISSUER, EXPENSE_CATEGORIES, FINANCE_SCHEMA, PAYMENT_METHODS, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice,
+  type FinancePrefs, type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale, type WhopPrefs, withCountry,
 } from "./types";
 
 type Rows = Record<string, unknown>[];
 /** Tables de la démo de Marketing, passées par session.ts : ce module reste utilisable hors du serveur (vérifications). */
 export type DemoMarketing = () => Record<string, Rows>;
 
-interface FinanceDemo { marker: Numbering; sales: Sale[]; expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: Map<string, Uint8Array>; bank: DemoBank }
+interface FinanceDemo { marker: Numbering; sales: Sale[]; expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: Map<string, Uint8Array>; bank: DemoBank; whop: WhopRead; whopPrefs: WhopPrefs }
 const g = globalThis as unknown as { __iconflowFinanceDemo?: FinanceDemo };
 
 /** Données de Finance, posées au premier accès, puis de nouveau si la démo de Studio a été remise à zéro (repère : son objet « numbering »). */
@@ -35,7 +37,7 @@ function demo(): FinanceDemo {
   if (g.__iconflowFinanceDemo?.marker !== t.numbering) {
     const s = financeSeed(dayOf(new Date()));
     seedInvoices(s);
-    g.__iconflowFinanceDemo = { marker: t.numbering, sales: s.sales, expenses: s.expenses, billing: s.billing, issuer: s.issuer, prefs: s.prefs, receipts: new Map(s.receipts.map((r) => [r.path, r.bytes])), bank: s.bank };
+    g.__iconflowFinanceDemo = { marker: t.numbering, sales: s.sales, expenses: s.expenses, billing: s.billing, issuer: s.issuer, prefs: s.prefs, receipts: new Map(s.receipts.map((r) => [r.path, r.bytes])), bank: s.bank, whop: s.whop, whopPrefs: structuredClone(DEFAULT_WHOP) };
   }
   return g.__iconflowFinanceDemo!;
 }
@@ -265,8 +267,13 @@ export class DemoFinance implements FinanceStore {
     const b = this.bankRows, solde = canRead(this.me, "solde");
     return copy({ state: solde ? b.state : null, balances: solde ? [...b.balances].reverse() : [], movements: b.movements.map((m) => toMovement(m, this.matchesOf(m.id))).sort((x, y) => y.received_on.localeCompare(x.received_on) || x.id.localeCompare(y.id)) });
   }
+  async whop(): Promise<WhopBank | null> {
+    if (!canRead(this.me, "banque")) return null;
+    const d = demo(); return copy(whopBank(d.whop, this.t.payments, d.whopPrefs));
+  }
   async matchMovement(v: MatchInput): Promise<void> {
     assertWrite(this.me, "paiements");
+    if (isWhop(v.movement_id)) return matchWhop(this, v);
     const no = (code: string) => new StoreError(code, "P0001"), person = this.session.user.id !== "";
     if (v.auto && person) throw no("forbidden_module");
     if (!(v.amount > 0) || cents(v.amount) / 100 !== v.amount) throw no("movement_amount");
@@ -288,12 +295,14 @@ export class DemoFinance implements FinanceStore {
   }
   async unlinkMovement(paymentId: string): Promise<void> {
     assertWrite(this.me, "paiements");
+    const q = this.t.payments.find((x) => x.id === paymentId); if (q && refOf(q.reference)) return unlinkWhop(this, q);
     const b = this.bankRows, x = b.matches.find((y) => y.payment_id === paymentId); if (!x) return;
     if (!x.linked) throw new StoreError("payment_from_bank", "P0001");
     b.matches = b.matches.filter((y) => y !== x); this.movement(x.movement_id).hands_off = true;
   }
   async decideMovement(id: string, reason: Filed | null): Promise<void> {
     assertWrite(this.me, "paiements");
+    if (isWhop(id)) return decideWhop(this, id, reason);
     const m = this.movement(id);
     if (reason && this.matchesOf(id).length) throw new StoreError("movement_matched", "P0001");
     if (!reason && m.reason) m.hands_off = true;
@@ -309,12 +318,13 @@ export class DemoFinance implements FinanceStore {
     if (!b) { b = { client_id: clientId, legal_name: null, address: null, postal_code: null, city: null, country: null, siren: null, vat_number: null, email: null, default_vat_pct: null, vat_note: null, payment_terms_days: null, note: null }; list.push(b); }
     return copy(Object.assign(b, patch));
   }
-  async settings(): Promise<FinanceSettings> { assertFinance(this.me); const d = demo(), full = canRead(this.me, "factures") || canWrite(this.me, "reglages"); return copy({ issuer: full ? d.issuer : EMPTY_ISSUER, prefs: withCountry(d.prefs, d.issuer), numbering: this.t.numbering }); }
+  async settings(): Promise<FinanceSettings> { assertFinance(this.me); const d = demo(), full = canRead(this.me, "factures") || canWrite(this.me, "reglages"); return copy({ issuer: full ? d.issuer : EMPTY_ISSUER, prefs: withCountry(d.prefs, d.issuer), numbering: this.t.numbering, whop: d.whopPrefs }); }
   async saveSettings<K extends keyof FinanceSettings>(key: K, value: FinanceSettings[K]): Promise<void> {
     assertWrite(this.me, "reglages");
     const d = demo(), v = copy(value);
     if (key === "issuer") d.issuer = v as Issuer;
     else if (key === "prefs") d.prefs = v as FinancePrefs;
+    else if (key === "whop") d.whopPrefs = v as WhopPrefs;
     else { const n = this.t.numbering; for (const k of Object.keys(n)) delete n[k as keyof Numbering]; Object.assign(n, v); } // l'objet reste le même : c'est celui que lit la numérotation
   }
 }

@@ -70,7 +70,7 @@ async function once(url: string, init: { method: "GET" | "POST"; headers: Record
   } catch { return "muet"; } // l'erreur d'origine peut contenir l'adresse et ses paramètres : elle ne sort pas d'ici
 }
 /** Le texte de la réponse, ou null si elle est démesurée : la mémoire du serveur sert à toute l'application. */
-async function textOf(res: Response): Promise<string | null> {
+export async function textOf(res: Response): Promise<string | null> {
   if (!res.body) return "";
   const reader = res.body.getReader(), decoder = new TextDecoder(); let size = 0, text = "";
   for (;;) {

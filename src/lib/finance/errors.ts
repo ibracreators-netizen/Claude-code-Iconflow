@@ -21,6 +21,7 @@ export const FINANCE_ERRORS: Record<string, string> = {
   client_not_found: "Ce client n'existe plus dans Studio. Recharge la page.",
   sale_not_found: "Cette vente n'est plus signée dans Marketing, ou n'existe plus. Recharge la page.",
   bank_not_ready: `La banque n'est pas encore en place dans Finance : l'administrateur doit appliquer la migration ${BANK_MIGRATION}.`,
+  whop_not_ready: "Whop n'a pas encore répondu. Réessaie dans un instant.",
   movement_not_found: "Ce virement n'existe plus. Recharge la page.",
   movement_not_received: "Ce virement n'est pas crédité sur le compte : la banque le contrôle encore, l'a refusé ou l'a repris.",
   movement_not_income: "Ce virement est noté « pas un revenu » : annule d'abord ce choix pour le rattacher.",

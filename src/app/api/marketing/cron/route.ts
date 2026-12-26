@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { processInbox, recordBeat } from "@/lib/marketing/inbox";
 import { syncBank } from "@/lib/finance/bank-server";
+import { keepWhop } from "@/lib/finance/whop-server";
 import { runBookingSync } from "@/lib/marketing/sources/run";
 import { syncGoogleDue } from "@/lib/marketing/google/sync";
 import { syncAgencyAds } from "@/lib/marketing/ads";
@@ -51,6 +52,7 @@ async function handle(req: NextRequest) {
 
   // Banque de l'agence (Finance) : relue toutes les dix minutes, en lecture seule. Une panne se voit dans Finance, elle n'arrête rien ici.
   await syncBank({ budgetMs: 20_000 });
+  await keepWhop().catch((e) => console.error(`[whop] lecture impossible (${(e as Error | null)?.name ?? "inconnue"})`));
 
   const ok = problems.length === 0;
   await recordBeat({

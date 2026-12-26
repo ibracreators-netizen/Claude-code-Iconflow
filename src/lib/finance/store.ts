@@ -1,6 +1,7 @@
 import type { Session } from "@/lib/data/store";
 import type { Invoice } from "@/lib/data/types";
 import type { Bank, Filed } from "./bank-types";
+import type { WhopBank } from "./whop-bank";
 import type {
   ClientBilling, ClientBillingInput, Expense, ExpenseInput, FinanceClient, FinanceInvoice, FinanceSettings, InvoiceInput, InvoicePatch, Payment, PaymentInput, PaymentPatch, Sale,
 } from "./types";
@@ -80,6 +81,8 @@ export interface FinanceStore {
 
   /** La banque reliée (0032). null : migration absente, ou compte sans droit de la lire. */
   bank(): Promise<Bank | null>;
+  /** Les ventes de Whop, sous la même forme. null : Whop n'est pas relié, ou compte sans droit de les lire. */
+  whop(): Promise<WhopBank | null>;
   /** Un virement paie une facture : crée le paiement `payment_id`, ou relie celui-ci s'il est déjà saisi. La base tient les règles. */
   matchMovement(input: MatchInput): Promise<void>;
   /** Sépare un virement d'un paiement saisi à la main avant lui : le paiement reste. */

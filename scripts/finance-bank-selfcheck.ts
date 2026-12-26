@@ -41,7 +41,7 @@ const I = (rank: string, client_id: string, ttc: number, over: Partial<FinanceIn
 const P = (id: string, invoice_id: string, amount: number, day: number, method: Payment["method"] = "virement"): Payment => ({ id, invoice_id, amount, paid_on: D(day), method, reference: null, note: null, created_by: null, created_at: `${D(day)}T10:00:00Z` });
 const M = (over: Partial<Movement> = {}): Movement => toMovement({ id: "m", provider: "airwallex", external_id: "x", status: "recu", amount: 1200, currency: "EUR", received_on: today, payer: null, reference: null, reason: null, decided_at: null, hands_off: false, own: false, ...over }, over.matches ?? []);
 const names: Record<string, string> = { a: "Atelier Lune", b: "Brume", c: "Cap Vert Formation" };
-const input = (movements: Movement[], invoices: FinanceInvoice[], payments: Payment[] = []): MatchInput => ({ bank: { state: null, balances: [], movements }, ledger: buildLedger(invoices, payments, today), today, owners: ["Agence Exemple", "Jeanne Exemple"], clientName: (id) => names[id] ?? null, legalName: (id) => (id === "b" ? "Holding Marée SAS" : null) });
+const input = (movements: Movement[], invoices: FinanceInvoice[], payments: Payment[] = []): MatchInput => ({ bank: { movements }, ledger: buildLedger(invoices, payments, today), today, owners: ["Agence Exemple", "Jeanne Exemple"], clientName: (id) => names[id] ?? null, legalName: (id) => (id === "b" ? "Holding Marée SAS" : null) });
 const kind = (m: Movement, invoices: FinanceInvoice[], payments: Payment[] = []) => { const s = suggest(m, input([m], invoices, payments)); return `${s.kind}${"invoice_id" in s ? `:${s.invoice_id}:${s.amount}` : "invoice_ids" in s ? `:${s.invoice_ids.join("+")}` : ""}`; };
 
 function pure() {

@@ -42,7 +42,7 @@ export function money(amount: number, currency: string): string {
 }
 /** Nom du payeur, tel que la banque le donne. */
 export const payerName = (m: Pick<Movement, "payer">): string => m.payer?.trim() || "Payeur non précisé";
-export const reasonLabel = (m: Movement): string => (m.status === "annule" ? "Annulé par la banque" : m.reason ? FILED[m.reason] : "");
+export const reasonLabel = (m: Movement): string => (m.status === "annule" ? (m.provider === "whop" ? "Remboursé" : "Annulé par la banque") : m.reason ? FILED[m.reason] : "");
 
 const S = "\u00a0", clock = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** « aujourd'hui à 14 h 32 », « hier à 9 h 05 », « le 12 déc. 2026 à 8 h 00 », à l'heure de Paris. `short` : « à 14 h 32 » pour aujourd'hui. */

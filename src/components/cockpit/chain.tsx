@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { HandCoins, Handshake, Megaphone, UserRound, type LucideIcon } from "lucide-react";
 import { CARD } from "@/components/marketing/kit";
+import { whopHand } from "@/lib/cockpit/bank";
 import { METRIC_KEYS } from "@/lib/cockpit/catalogue";
 import { STAGES, WINDOWS, type CockpitView, type Passage, type StageKey, type WindowKey } from "@/lib/cockpit/types";
 import { cn } from "@/lib/utils";
-import { BankRow, bankInChain } from "./bank";
+import { BankRow, bankInChain, WhopRow } from "./bank";
 import { tidy, valueText } from "./format";
 import { MetricRow, MissingRows } from "./metric-row";
 
@@ -51,8 +52,12 @@ export function Chain({ view }: { view: CockpitView }) {
           {KEYS.map((stage, i) => {
             const all = METRIC_KEYS.map((k) => view.metrics[k]).filter((m) => m.stage === stage), have = all.filter((m) => m.value !== null), miss = all.filter((m) => m.value === null);
             const pass = between(view, stage), last = i === KEYS.length - 1, { icon: Icon, ask } = STAGE[stage];
-            // Le compte relié se lit juste sous « Encaissé » : ce qui est arrivé sans facture n'y est pas compté.
-            const bank = stage === "encaisser" ? bankInChain(view) : null, under = have.some((m) => m.key === "encaisse"), linked = bank ? <li key="banque" className="py-1.5"><BankRow bank={bank} className={cn("py-2.5 lg:px-3", bank.taken || bank.waiting.count ? "px-3 max-lg:-ml-3 max-lg:w-[calc(100%+12px)]" : "max-lg:px-0")} /></li> : null;
+            // Whop et le compte relié se lisent juste sous « Encaissé » : ce qui est arrivé sans facture n'y est pas compté.
+            const cash = stage === "encaisser", bank = cash ? bankInChain(view) : null, whop = cash ? view.whop : null, under = have.some((m) => m.key === "encaisse"), row = (lit: boolean) => cn("py-2.5 lg:px-3", lit ? "px-3 max-lg:-ml-3 max-lg:w-[calc(100%+12px)]" : "max-lg:px-0");
+            const linked = [
+              ...(whop ? [<li key="whop" className="py-1.5"><WhopRow whop={whop} className={row(whopHand(whop))} /></li>] : []),
+              ...(bank ? [<li key="banque" className="py-1.5"><BankRow bank={bank} className={row(bank.taken + bank.waiting.count > 0)} /></li>] : []),
+            ];
             return (
               <li key={stage} id={`etape-${stage}`} className={cn("relative scroll-mt-20 min-w-0 pl-[52px] lg:flex lg:flex-col lg:pl-0", !last && "lg:border-r lg:border-mk-line")}>
                 {/* Téléphone : le fil, d'une étape à la suivante. */}
@@ -70,7 +75,7 @@ export function Chain({ view }: { view: CockpitView }) {
                 </div>
                 <ul className="mt-2 divide-y divide-mk-line lg:mt-3 lg:flex-1 lg:px-2 lg:pb-3">
                   {under ? null : linked}
-                  {have.flatMap((m) => [<li key={m.key} data-zone={m.zone ?? undefined} className="py-1.5"><MetricRow m={m} focus={view.weak?.key === m.key} className={cn("py-2.5 lg:px-3", view.weak?.key === m.key ? "px-3 max-lg:-ml-3 max-lg:w-[calc(100%+12px)]" : "max-lg:px-0")} /></li>, ...(m.key === "encaisse" && linked ? [linked] : [])])}
+                  {have.flatMap((m) => [<li key={m.key} data-zone={m.zone ?? undefined} className="py-1.5"><MetricRow m={m} focus={view.weak?.key === m.key} className={cn("py-2.5 lg:px-3", view.weak?.key === m.key ? "px-3 max-lg:-ml-3 max-lg:w-[calc(100%+12px)]" : "max-lg:px-0")} /></li>, ...(m.key === "encaisse" ? linked : [])])}
                   {miss.length ? <li className="space-y-2 py-3 lg:px-3"><MissingRows metrics={miss} /></li> : null}
                 </ul>
                 {last ? null : (

@@ -1,8 +1,8 @@
-import { ArrowUpRight, Landmark } from "lucide-react";
+import { ArrowUpRight, CreditCard, Landmark } from "lucide-react";
 import { CARD, Pill } from "@/components/marketing/kit";
 import { SettingsCard, SettingsLink, SettingsRow } from "@/components/settings/kit";
 import { InfoTip } from "@/components/shared/info-tip";
-import { BANK_GUIDE_HREF, isStale, needsHand } from "@/lib/cockpit/bank";
+import { BANK_GUIDE_HREF, isStale, needsHand, whopHand } from "@/lib/cockpit/bank";
 import type { CockpitView } from "@/lib/cockpit/types";
 import { eur } from "@/lib/cockpit/words";
 import { cn } from "@/lib/utils";
@@ -67,6 +67,33 @@ export function BankCard({ bank, keys, stuck }: { bank: Linked | null; keys: boo
       {bank ? <SettingsRow label="Solde"><span className="font-medium text-fg tabular-nums">{balanceText(bank)}</span></SettingsRow> : null}
       {bank ? <SettingsRow label="Dernier relevé">{bank.error ? <span className="text-warning">{tidy(bank.error)}</span> : bank.readAt ? moment(bank.readAt) : "Aucun"}</SettingsRow> : null}
       <SettingsLink label="Réglages" value="Dans Finance" href={BANK_GUIDE_HREF} external />
+    </SettingsCard>
+  );
+}
+
+/* Whop : la même ligne et la même carte. Toujours montrée dans la chaîne : c'est là que les clients paient. */
+
+type Sold = NonNullable<CockpitView["whop"]>;
+const paidText = (w: Sold) => (w.readAt ? eur(w.month.amount) : NONE);
+export function WhopRow({ whop, className }: { whop: Sold; className?: string }) {
+  const fix = whop.taken + whop.changed + whop.dispute > 0, act = whopHand(whop);
+  return (
+    <AppLink href={whop.href} data-zone={fix ? "orange" : undefined} className={cn("group block rounded-xl transition hover:bg-mk-chip/70 active:bg-mk-chip", fix ? "bg-(--z-soft) hover:bg-(--z-soft)" : act && "bg-accent-soft hover:bg-accent-soft", className)}>
+      <span className="flex min-h-7 items-center justify-between gap-3">
+        <span className="inline-flex min-w-0 items-center gap-1.5 text-[14px] font-medium leading-5 text-mk-text"><CreditCard className={cn("size-4 shrink-0", fix ? "text-(--z-ink)" : "text-accent-2")} strokeWidth={2} aria-hidden /><span className="min-w-0 [overflow-wrap:anywhere]">Whop ce mois-ci</span></span>
+        <span className="whitespace-nowrap text-[18px] font-semibold leading-7 tracking-[-0.01em] text-mk-strong tabular-nums">{paidText(whop)}</span>
+      </span>
+      <span className="flex items-end justify-between gap-2 text-pretty text-[14.5px] leading-[1.45] text-mk-text"><span className={act ? "text-mk-strong" : undefined}>{tidy(whop.says)}</span>{act ? <ArrowUpRight className={cn("mb-0.5 size-4 shrink-0", fix ? "text-(--z-ink)" : "text-accent-2")} aria-hidden /> : null}</span>
+    </AppLink>
+  );
+}
+/** Connexions : relié (et ce qu'on y a payé ce mois-ci), ou le chemin vers Finance, où il se relie. */
+export function WhopCard({ whop, keys }: { whop: Sold | null; /** Une clé est posée. */ keys: boolean }) {
+  return (
+    <SettingsCard id="whop" title="Whop" status={!whop && !keys ? <Pill>À relier</Pill> : whop?.error ? <Pill tone="warn">À corriger</Pill> : whop?.readAt ? <Pill tone="success">Relié</Pill> : <Pill>Première lecture en cours</Pill>}>
+      {whop?.readAt ? <SettingsRow label="Payé ce mois-ci"><span className="font-medium text-fg tabular-nums">{paidText(whop)}</span></SettingsRow> : null}
+      {whop?.error ? <SettingsRow label="Dernière lecture"><span className="text-warning">{tidy(whop.error)}</span></SettingsRow> : whop?.readAt ? <SettingsRow label="Dernière lecture">{moment(whop.readAt)}</SettingsRow> : null}
+      <SettingsLink label="Réglages" value="Dans Finance" href={`${BANK_GUIDE_HREF}#whop`} external />
     </SettingsCard>
   );
 }

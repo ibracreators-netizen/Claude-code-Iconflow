@@ -11,12 +11,14 @@ import type { BankBalance, BankState, Movement } from "./bank-types";
 import { addDays, addMonths } from "./calc";
 import { frenchVat } from "./identifiers";
 import { DEFAULT_PREFS, EMPTY_ISSUER, type ClientBilling, type Expense, type FinancePrefs, type Issuer, type Payment, type Sale } from "./types";
+import type { WhopPayment } from "./whop";
+import type { WhopRead } from "./whop-bank";
 
 /** La banque de la démo, rangée comme en base : virements, et quel virement explique quel paiement. */
 export interface DemoBank { state: BankState; balances: BankBalance[]; movements: Omit<Movement, "matches" | "left">[]; matches: { payment_id: string; movement_id: string; auto: boolean; linked: boolean }[] }
 export interface FinanceSeed {
   sales: Sale[]; invoices: (Omit<Invoice, "created_at" | "updated_at" | "created_by" | "notes" | "paid_at"> & Partial<Pick<Invoice, "notes" | "paid_at">>)[]; payments: Omit<Payment, "created_by" | "created_at">[];
-  expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: { path: string; bytes: Uint8Array }[]; bank: DemoBank;
+  expenses: Expense[]; billing: ClientBilling[]; issuer: Issuer; prefs: FinancePrefs; receipts: { path: string; bytes: Uint8Array }[]; bank: DemoBank; whop: WhopRead;
 }
 
 export function financeSeed(today: string): FinanceSeed {
@@ -85,7 +87,7 @@ export function financeSeed(today: string): FinanceSeed {
     // En partie rempli : SIRET, IBAN et conditions de règlement restent à compléter.
     issuer: { ...EMPTY_ISSUER, legal_name: "IconFlow (exemple)", legal_form: "SASU", address: "1 place de l'Exemple", postal_code: "75000", city: "Paris", email: "facturation@iconflow.example" },
     receipts: [{ path: receipt(1, "pdf"), bytes: samplePdf("Justificatif d'essai") }, { path: receipt(7, "png"), bytes: samplePng() }],
-    bank: bankSeed(today),
+    bank: bankSeed(today), whop: whopSeed(today),
   };
 }
 
@@ -114,6 +116,20 @@ function bankSeed(today: string): DemoBank {
   }
   const read = new Date(now - 4 * 60_000).toISOString();
   return { state: { provider, last_sync_at: read, last_try_at: read, last_error: null, read_from: D(-365), unread: 0 }, balances, movements, matches: [{ payment_id: "fp-2", movement_id: "fv-10", auto: true, linked: false }, { payment_id: "fp-1", movement_id: "fv-11", auto: false, linked: false }, { payment_id: "fp-6", movement_id: "fv-9", auto: false, linked: false }] };
+}
+
+/** Un compte Whop d'exemple : une vente à rattacher, une sans facture, un abonnement, une remboursée, une en dollars, et un versement en route. */
+function whopSeed(today: string): WhopRead {
+  const D = (n: number) => addDays(today, n), now = new Date().toISOString();
+  const sale = (n: number, day: number, gross: number, payer: string, email: string, label: string, over: Partial<WhopPayment> = {}): WhopPayment =>
+    ({ id: `pay_exemple${n}`, status: "recu", gross, refunded: 0, amount: gross, currency: "EUR", fee: round2(gross * 0.029 + 0.3), paid_on: D(day), payer, email, label, dispute: false, ...over });
+  return {
+    accounts: [{ id: "biz_exemple1", name: "Agence (exemple)", slot: 1, readAt: now, error: null, cut: false, payments: [
+      sale(1, -1, 2000, "Camille D. (exemple)", "camille@lashea.fr", "Solde de facture"), sale(2, -2, 450, "Studio Voltige (exemple)", "bonjour@voltige.example", "Dépôt de sécurité"),
+      sale(3, -4, 1500, "Maison Alma (exemple)", "alma@exemple.example", "Accompagnement mensuel"), sale(4, -9, 300, "Client remboursé (exemple)", "retour@exemple.example", "Atelier", { status: "annule", refunded: 300 }),
+      sale(5, -12, 500, "Northlight LLC (exemple)", "team@northlight.example", "Consulting", { currency: "USD", fee: null }), sale(6, -34, 1500, "Maison Alma (exemple)", "alma@exemple.example", "Accompagnement mensuel"),
+    ], payouts: [{ id: "wdrl_exemple1", amounts: [{ amount: 1900, currency: "EUR" }], sent_on: D(-1), arrives_on: D(2), status: "en_route" }] }],
+  };
 }
 
 /** Un vrai PDF d'une page (il s'ouvre), fabriqué ici pour ne pas ranger de fichier d'essai dans le dépôt. */

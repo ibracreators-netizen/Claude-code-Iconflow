@@ -6,6 +6,7 @@ import { cents } from "@/lib/data/money";
 import { BANK_PROVIDERS, type BankProvider } from "@/lib/finance/bank-types";
 import { addDays, dayOf } from "@/lib/finance/calc";
 import { clock, shortDay } from "./time";
+import type { WhopSummary } from "@/lib/finance/whop-bank";
 import type { BankFacts, CockpitView } from "./types";
 import { cap, eur, inWords, s } from "./words";
 import { cash, openOn, type Books } from "./wealth";
@@ -83,3 +84,26 @@ export function bankSource(bank: BankFacts, today: string): { ok: boolean; detai
   if (!readAt) return { ok: true, detail: `${name} est relié, son premier relevé arrive.` };
   return { ok: !isStale({ readAt }, today), detail: `${isStale({ readAt }, today) ? "Dernier relevé" : "Relevé"} ${name} ${readWhen(readAt, today)}.${lost}` };
 }
+
+/* ─── Whop ─────────────────────────────────────────────────────────────── */
+
+type Sold = NonNullable<CockpitView["whop"]>;
+/** Là où un paiement Whop se rattache à sa facture. */
+export const WHOP_HREF = "/finance/encaissements?vue=whop";
+/** Un geste est attendu : un paiement remboursé à retirer, un client à qui répondre, une facture à trouver. */
+export const whopHand = (w: Pick<Sold, "taken" | "changed" | "dispute" | "waiting" | "foreign">): boolean => w.taken + w.changed + w.dispute + w.waiting.count + w.foreign > 0;
+/** Une phrase, la plus utile d'abord. */
+function whopSays(w: WhopSummary, today: string): string {
+  const { taken, changed, dispute, waiting, foreign, month, readAt, error } = w, many = (n: number, one: string, more: string) => (n === 1 ? one : `${cap(inWords(n))} ${more}`);
+  if (taken) return many(taken, "Un paiement remboursé compte encore sur une facture. Il est à retirer.", "paiements remboursés comptent encore sur des factures. Ils sont à retirer.");
+  if (changed) return many(changed, "Un paiement a été remboursé en partie. Il est à refaire.", "paiements ont été remboursés en partie. Ils sont à refaire.");
+  if (dispute) return many(dispute, "Un client conteste son paiement. Réponds-lui dans Whop.", "clients contestent leur paiement. Réponds-leur dans Whop.");
+  if (!readAt) return error ? dot(error) : "La première lecture arrive dans un instant.";
+  if (waiting.count) return waiting.count === 1 ? `${eur(waiting.amount)} ${s(waiting.amount, "attendent leur", "attend sa")} facture.` : `${eur(waiting.amount)} en ${inWords(waiting.count)} paiements attendent leurs factures.`;
+  if (foreign) return many(foreign, "Un paiement dans une autre devise est à saisir en euros.", "paiements dans une autre devise sont à saisir en euros.");
+  if (error) return dot(error);
+  if (isStale({ readAt }, today)) return `La dernière lecture date du ${shortDay(dayOf(readAt))}.`;
+  if (!month.count) return "Aucun paiement ce mois-ci pour l'instant.";
+  return month.unknown ? `${cap(inWords(month.count))} paiement${s(month.count)} ce mois-ci.` : `Il te reste ${eur(month.net)}, frais Whop déduits.`;
+}
+export const whopView = (w: WhopSummary, today: string): Sold => ({ ...w, href: WHOP_HREF, says: whopSays(w, today) });

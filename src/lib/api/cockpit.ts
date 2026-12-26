@@ -72,6 +72,8 @@ export async function cockpitView(port: CockpitPort | undefined, window?: Window
       } : {}),
       // Même règle que la trésorerie : c'est le compte de l'agence. Ni payeur ni libellé ici.
       ...(v.bank ? { compte_relie: { nom: v.bank.label, solde: v.bank.balance?.amount ?? null, le: v.bank.balance?.day ?? null, releve: v.bank.readAt, autres_devises: v.bank.others.map((o) => ({ devise: o.currency, solde: o.amount })), sans_facture: { virements: v.bank.waiting.count, montant: v.bank.waiting.amount }, repris_par_la_banque: v.bank.taken, erreur: v.bank.error, dit: v.bank.says } } : {}),
+      // Whop : des totaux, ni client ni produit.
+      ...(v.whop ? { whop: { ce_mois: v.whop.readAt ? { paiements: v.whop.month.count, paye: v.whop.month.amount, frais: v.whop.month.unknown ? null : v.whop.month.fee, reste: v.whop.month.unknown ? null : v.whop.month.net } : null, sans_facture: { paiements: v.whop.waiting.count, montant: v.whop.waiting.amount }, rembourses_a_corriger: v.whop.taken + v.whop.changed, contestes: v.whop.dispute, releve: v.whop.readAt, erreur: v.whop.error, dit: v.whop.says } } : {}),
       rendez_vous_aujourdhui: v.day.appointments,
       sources: v.sources.filter((s) => open || (s.key !== "sante" && s.key !== "argent")).map((s) => ({ nom: s.label, etat: s.state, detail: s.detail, le: s.at })),
       prive: open ? { sante: true, argent: true } : { sante: false, argent: false, message: facts.personal.ok ? WHERE_TO_ALLOW : facts.personal.message },

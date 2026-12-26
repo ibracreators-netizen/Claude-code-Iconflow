@@ -11,7 +11,7 @@
  */
 import { BANK_PROVIDERS } from "@/lib/finance/bank-types";
 import { addDays, dayOf, daysBetween } from "@/lib/finance/calc";
-import { bankSource, bankView, TRANSFERS_HREF } from "./bank";
+import { bankSource, bankView, TRANSFERS_HREF, WHOP_HREF, whopView } from "./bank";
 import { METRIC_KEYS, METRICS } from "./catalogue";
 import { grade, median, round, zoneOf } from "./grade";
 import { healthLinks } from "./links";
@@ -69,13 +69,15 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
   const mornings = [0, -1, -2].map((n) => morning(addDays(today, n))), { sommeil, energie, activite } = mornings[0], checkin = { sommeil, energie, activite };
   const read = facts.personal.ok ? facts.personal.data.read : null, fresh: DailyRead | null = read && read.body.trim() && read.day <= today && read.day >= addDays(today, -1) ? read : null;
 
+  const sold = facts.finance.ok ? facts.finance.data.whop : null;
+
   return {
     today, window: facts.window, score, pillars, read: fresh, weak, metrics, speed,
     stages: stageScores(metrics),
     says: stops(dayLine({ score, pillars, weak, appointments: ahead, done: appointments - ahead, checkin, gaps: { fortune: raw.fortune.gap, liberte: raw.liberte.gap }, nights: s.measure?.("sommeil").days(span(today, 7)).length ?? 0, old: body.length && body.every((x) => x.asOf) ? body.map((x) => x.asOf!).sort().at(-1)! : null, silent: measuredOnce && pillars.sante.value === null, recovery: s.measure?.("recuperation").days(span(today, 1)).at(-1)?.value ?? null, marketing: !!m && !!m.since, personal: !!s.measure })),
     chain: chainOf(s, facts), passages: passagesOf(s, rolling(facts.now, W), raw), links: healthLinks(s.measure, m, today),
     wealth: s.books ? wealth(s.books, today, raw.fortune.history, s.till?.replaced) : NO_WEALTH(raw.fortune.history),
-    ...(s.bank ? { bank: bankView(s.bank, today) } : {}),
+    ...(s.bank ? { bank: bankView(s.bank, today) } : {}), ...(sold ? { whop: whopView(sold, today) } : {}),
     day: { appointments, checkin, mornings, steps: !!s.measure?.("pas").since }, sources: sourcesOf(facts, s),
   };
 }
@@ -237,9 +239,11 @@ function sourcesOf(facts: CockpitFacts, s: Sources): SourceState[] {
     const b = facts.finance.data.bank_down ? { ok: false, detail: "Le compte relié ne se lit pas pour le moment. Factures et dépenses, elles, sont là." } : s.bank ? bankSource(s.bank, today) : null;
     return b ? { ...x, state: b.ok ? "ok" : "ancien", detail: b.ok ? `${x.detail} ${b.detail}` : b.detail, href: b.ok ? x.href : TRANSFERS_HREF } : x;
   };
+  // Whop en panne se dit aussi là, sans couvrir une banque déjà en panne.
+  const withWhop = (x: SourceState): SourceState => { const error = facts.finance.ok ? facts.finance.data.whop?.error : null; return error && x.state === "ok" ? { ...x, state: "ancien", detail: error, href: WHOP_HREF } : x; };
   const list: SourceState[] = [
     { key: "marketing", label: "Marketing", href: "/marketing/accueil", at: m ? facts.now : null, state: !m ? "panne" : m.since ? "ok" : "absent", detail: !m ? down(facts.marketing) : m.since ? `${pl(m.prospects.length, "prospect")} et ${some(m.appointments.length, "rendez-vous", "rendez-vous")}, lus en direct.` : "Pas encore de prospect." },
-    withBank({ key: "finance", label: "Finance", href: "/finance", at: f ? facts.now : null, state: !f ? "panne" : f.since || f.sinceExpenses ? "ok" : "absent", detail: !f ? down(facts.finance) : f.since || f.sinceExpenses ? `${cap(some(pieces, "facture", "factures", true))} et ${some(facts.finance.ok ? facts.finance.data.expenses.length : 0, "dépense", "dépenses", true)}, lues en direct.` : "Pas encore de facture ni de dépense." }),
+    withWhop(withBank({ key: "finance", label: "Finance", href: "/finance", at: f ? facts.now : null, state: !f ? "panne" : f.since || f.sinceExpenses ? "ok" : "absent", detail: !f ? down(facts.finance) : f.since || f.sinceExpenses ? `${cap(some(pieces, "facture", "factures", true))} et ${some(facts.finance.ok ? facts.finance.data.expenses.length : 0, "dépense", "dépenses", true)}, lues en direct.` : "Pas encore de facture ni de dépense." })),
     measured("instagram", "Instagram", ["ig_vues", "ig_abonnes", "ig_visites"], 7, "Pas encore relié. Claude peut l'envoyer, ou toi à la main."), pub(),
     measured("sante", "Santé", ["sommeil", "recuperation", "vfc", "fc_repos", "activite", "pas", "energie"], 3, "Rien de noté pour l'instant. Ton point du matin suffit pour commencer."), money(),
   ];

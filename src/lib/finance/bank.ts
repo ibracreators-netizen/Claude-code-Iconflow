@@ -7,13 +7,17 @@ import { PAYMENT_METHODS } from "./types";
 import { BANK_PROVIDERS, FILED, type Bank, type BankBalance, type BankSummary, type Movement, type MovementMatch, type Suggestion } from "./bank-types";
 
 export interface MatchInput {
-  bank: Bank; ledger: Ledger; today: string;
+  bank: Pick<Bank, "movements">; ledger: Ledger; today: string;
   /** Noms qui désignent l'agence ou son propriétaire (émetteur, administrateurs). */
   owners: readonly string[]; clientName: (id: string) => string | null;
   /** Raison sociale du client (coordonnées de facturation) : c'est souvent elle que la banque écrit. */
   legalName?: (id: string) => string | null;
   /** Tous les clients de Studio : celui qui paie n'a peut-être encore aucune facture. Absent : ceux qui en ont une. */
   clients?: readonly string[];
+  /** Les e-mails d'un client, en minuscules : une vente Whop donne celui du payeur. */
+  emails?: (id: string) => readonly string[];
+  /** Ce virement est un versement de Whop : ses ventes sont déjà comptées. */
+  isPayout?: (m: Movement) => boolean;
 }
 /** Un paiement saisi à la main à ce nombre de jours du virement est sans doute le même argent. */
 export const SAME_MONEY_DAYS = 10;
@@ -21,11 +25,11 @@ const MAX_CHOICES = 5;
 const euros = (n: number): string => (cents(n) % 100 === 0 ? fmt.eur(n) : fmt.eurCents(n));
 
 /** Une ligne de la base (ou de la démo) avec ses rattachements. `left` : ce qui reste à expliquer. */
-export function toMovement(r: Omit<Movement, "matches" | "left">, matches: MovementMatch[]): Movement {
+export function toMovement(r: Omit<Movement, "matches" | "left">, matches: MovementMatch[], sale: Pick<Movement, "email" | "fee" | "refunded" | "dispute"> = {}): Movement {
   const used = matches.reduce((a, x) => a + cents(x.amount), 0), closed = r.reason !== null || r.status === "annule";
   return {
     id: r.id, provider: r.provider, external_id: r.external_id, status: r.status, amount: r.amount, currency: r.currency, received_on: r.received_on, arrived_on: r.arrived_on ?? null, payer: r.payer, reference: r.reference,
-    own: r.own === true, reason: r.reason, decided_at: r.decided_at, hands_off: r.hands_off, matches, left: closed ? 0 : Math.max(0, cents(r.amount) - used) / 100,
+    ...sale, own: r.own === true, reason: r.reason, decided_at: r.decided_at, hands_off: r.hands_off, matches, left: closed ? 0 : Math.max(0, cents(r.amount) - used) / 100,
   };
 }
 /** Virement en euros, crédité, qui attend encore sa facture. */
@@ -116,7 +120,7 @@ const oldest = (a: InvoiceView, b: InvoiceView): number => a.invoice.due_date.lo
 const isOpen = (v: InvoiceView): boolean => v.invoice.type === "facture" && isIssued(v.invoice) && room(v) > 0;
 
 /** L'agence se verse de l'argent à elle-même, et aucune facture à payer n'est citée. */
-export const looksOwn = (m: Movement, { ledger, owners }: Pick<MatchInput, "ledger" | "owners">): boolean => (m.own === true || owners.some((o) => isOwner(m.payer, o))) && !cited(m.reference, ledger).views.some(isOpen);
+export const looksOwn = (m: Movement, { ledger, owners, isPayout }: Pick<MatchInput, "ledger" | "owners" | "isPayout">): boolean => (m.own === true || isPayout?.(m) === true || owners.some((o) => isOwner(m.payer, o))) && !cited(m.reference, ledger).views.some(isOpen);
 
 /** La meilleure proposition pour un virement reçu qui a encore un reste. */
 export function suggest(m: Movement, input: MatchInput): Suggestion {
@@ -130,12 +134,13 @@ export function suggest(m: Movement, input: MatchInput): Suggestion {
   const { ledger } = input, open = ledger.views.filter(isOpen).sort(oldest), read = cited(m.reference, ledger);
   // Une facture citée que ce virement vient de payer ne dit plus rien de son reste.
   const label = { ...read, views: read.views.filter((v) => !m.matches.some((x) => x.invoice_id === v.invoice.id) || room(v) > 0) }, named = label.views.filter((v) => open.includes(v));
+  if (!named.length && input.isPayout?.(m)) return { kind: "moi", payout: true, why: "C'est un versement de Whop : tes ventes y sont déjà comptées." };
   const mine = m.own === true || input.owners.some((o) => isOwner(m.payer, o));
   if (mine && !named.length) return { kind: "moi", why: "On dirait un virement de toi à toi." };
 
   // Le client qui paie, d'après le nom donné par la banque.
-  const isPayer = (id: string) => sameName(m.payer, input.clientName(id)) || sameName(m.payer, input.legalName?.(id) ?? null);
-  const payers = new Set(m.payer ? [...new Set([...(input.clients ?? []), ...ledger.views.map((v) => v.invoice.client_id)])].filter(isPayer) : []), client_id = payers.size === 1 ? [...payers][0] : undefined, who = m.payer ?? "Ce client";
+  const isPayer = (id: string) => (!!m.email && !!input.emails?.(id).includes(m.email)) || sameName(m.payer, input.clientName(id)) || sameName(m.payer, input.legalName?.(id) ?? null);
+  const payers = new Set(m.payer || m.email ? [...new Set([...(input.clients ?? []), ...ledger.views.map((v) => v.invoice.client_id)])].filter(isPayer) : []), client_id = payers.size === 1 ? [...payers][0] : undefined, who = m.payer ?? "Ce client";
 
   const same = alreadyEntered(m, input, label.views, payers); if (same) return same;
 
@@ -216,7 +221,7 @@ export function daysApart(day: string, m: Pick<Movement, "received_on" | "arrive
   return day < from ? daysBetween(day, from) : day > m.received_on ? daysBetween(m.received_on, day) : 0;
 }
 /** Paiements de ce montant saisis à la main, qu'aucun virement n'explique : ce virement peut être le même argent. Espèces et chèques n'arrivent pas par virement. */
-export function typedPayments(bank: Bank, receipts: readonly Receipt[], amount: number): Receipt[] {
+export function typedPayments(bank: Pick<Bank, "movements">, receipts: readonly Receipt[], amount: number): Receipt[] {
   const linked = new Set(bank.movements.flatMap((x) => x.matches.map((y) => y.payment_id)));
   return receipts.filter((r) => !r.implicit && cents(r.amount) === cents(amount) && !linked.has(r.id) && r.method !== "especes" && r.method !== "cheque");
 }

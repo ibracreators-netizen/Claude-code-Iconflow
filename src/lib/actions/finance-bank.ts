@@ -15,6 +15,8 @@ import * as op from "@/lib/finance/operations";
 import * as S from "@/lib/finance/schemas";
 import { getFinanceStoreFor } from "@/lib/finance/session";
 import type { FinanceStore } from "@/lib/finance/store";
+import { isWhop, worded } from "@/lib/finance/whop-bank";
+import { whopRead } from "@/lib/finance/whop-server";
 import { run, type ActionResult } from "./result";
 
 async function act<T extends z.ZodType, R>(schema: T, input: unknown, operation: (store: FinanceStore, v: z.output<T>, ctx: op.Ctx) => Promise<R>): Promise<ActionResult<R>> {
@@ -25,7 +27,10 @@ async function act<T extends z.ZodType, R>(schema: T, input: unknown, operation:
       // Une question ({ done: false }) n'a rien écrit : relire la page changerait la carte sous la question, et elle disparaîtrait.
       if ((result as { done?: boolean }).done !== false) revalidatePath("/", "layout"); // une facture payée se voit dans Finance, Studio, le Cockpit et l'espace du client
       return result;
-    } catch (e) { throw financeError(e); }
+    } catch (e) {
+      const said = financeError(e), id = (input as { movement_id?: unknown } | null)?.movement_id; if (said instanceof Error && typeof id === "string" && isWhop(id)) said.message = worded(said.message, true);
+      throw said;
+    }
   });
 }
 /** Rattache un virement à une facture (`id` : identifiant du formulaire, pour qu'un double clic ne compte pas deux fois). */
@@ -46,6 +51,30 @@ export async function refreshBank(): Promise<ActionResult<BankSync>> {
       if (r.ran) revalidatePath("/", "layout");
       if (!r.ok) throw refuse(r.message ?? "La banque n'a pas pu être lue.");
       return r;
+    } catch (e) { throw financeError(e); }
+  });
+}
+/** Relit Whop maintenant. */
+export async function refreshWhop(): Promise<ActionResult<{ message: string }>> {
+  return run(async () => {
+    try {
+      const store = await getFinanceStoreFor("finance_encaissements", "finance_accueil");
+      if (store.session.demo) return { message: "Démonstration : ces ventes sont des exemples." };
+      const read = await whopRead({ force: true }); if (!read) throw refuse("Whop n'est pas encore relié : l'administrateur suit les étapes dans Réglages › Connexions.");
+      revalidatePath("/", "layout");
+      const { whop } = await store.settings(), error = read.accounts.find((a) => a.error && !whop.off.includes(a.id))?.error; if (error) throw refuse(error);
+      return { message: "Whop est à jour" };
+    } catch (e) { throw financeError(e); }
+  });
+}
+/** Compter ou non les ventes d'un compte Whop. */
+export async function setWhopAccount(input: { account: string; on: boolean }): Promise<ActionResult<{ account: string }>> {
+  return run(async () => {
+    try {
+      const store = await getFinanceStoreFor("finance_reglages"), { account, on } = S.parse(S.whopAccountSchema, input), { whop } = await store.settings();
+      await store.saveSettings("whop", { ...whop, off: on ? whop.off.filter((x) => x !== account) : [...new Set([...whop.off, account])] });
+      revalidatePath("/", "layout");
+      return { account };
     } catch (e) { throw financeError(e); }
   });
 }

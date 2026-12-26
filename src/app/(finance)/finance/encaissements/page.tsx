@@ -9,6 +9,7 @@ import { aging, collected, outstanding, pieceTotals, shiftPeriod, type InvoiceVi
 import { bankConfigured, refreshBankAfterResponse } from "@/lib/finance/bank-server";
 import { requireFinance } from "@/lib/finance/session";
 import { PAYMENT_METHODS } from "@/lib/finance/types";
+import { whopOff } from "@/lib/finance/whop-bank";
 import { canAccess, hasFullAccess } from "@/lib/permissions";
 import { ChipFilter, FilterBar, SearchFilter, TabFilter } from "../_components/filters";
 import { DataList, type Column } from "../_components/list";
@@ -28,7 +29,8 @@ import { UndoPaidButton } from "../factures/_components/piece-actions";
 import { pieceMail } from "../factures/_lib/mail";
 import { PayFab } from "./_components/pay-fab";
 import { UndoMatchButton } from "./_components/transfer-actions";
-import { TransfersView } from "./_components/transfers";
+import { Balance, Nothing, TransfersView } from "./_components/transfers";
+import { WhopHead, WhopNothing } from "./_components/whop-head";
 
 export const metadata: Metadata = { title: "Encaissements" };
 const METHODS = [...Object.keys(PAYMENT_METHODS), "sans_detail"] as (keyof typeof PAYMENT_METHODS | "sans_detail")[];
@@ -36,22 +38,25 @@ const receiptMethod = (r: Receipt): string => (r.implicit ? "Sans détail" : r.m
 
 export default async function Page({ searchParams }: { searchParams: Promise<Params> }) {
   const store = await requireFinance("finance_encaissements"), params = await searchParams, me = store.session.profile, pay = canWrite(me, "paiements"), bill = canWrite(me, "factures");
-  const { today, pieces, clients, settings, billing, members, bank } = await loadFinance(store, { pieces: true, clients: true, settings: true, billing: true, members: true, bank: true });
+  const { today, pieces, clients, settings, billing, members, bank, whop } = await loadFinance(store, { pieces: true, clients: true, settings: true, billing: true, members: true, bank: true, whop: true });
   // La banque ne se montre que si elle est reliée ; sans elle, la page et ses onglets restent ceux d'avant.
-  const view = bank.ok && bank.data.shown ? bank.data : null, groups = view?.bank ? transferGroups(view.bank, ownTransfers(pieces, { settings, members })) : null, waiting = groups ? gestures(groups) : 0, banked = !!view || (!bank.ok && bankConfigured());
+  const view = bank.ok && bank.data.shown ? bank.data : null, groups = view?.bank ? transferGroups(view.bank, ownTransfers(pieces, { settings, members }, whop)) : null, waiting = groups ? gestures(groups) : 0, banked = !!view || (!bank.ok && bankConfigured());
+  const sales = whop.ok && whop.data.configured && !(whop.data.bank && whopOff(whop.data.bank)) ? whop.data : null, sold = sales?.bank ? transferGroups(sales.bank) : null, owed = sold ? gestures(sold) : 0;
   refreshBankAfterResponse();
   if (waiting && !["vue", "p", "q", "moyen"].some((k) => param(params, k))) redirect("/finance/encaissements?vue=virements"); // quelque chose attend : on ouvre là
-  const vue = choice(params, "vue", ["virements", "attente", "verifier"] as const) ?? "recus", q = param(params, "q");
+  if (!waiting && owed && !["vue", "p", "q", "moyen"].some((k) => param(params, k))) redirect("/finance/encaissements?vue=whop");
+  const vue = choice(params, "vue", ["virements", "whop", "attente", "verifier"] as const) ?? "recus", q = param(params, "q");
   const people = new Map(clients.ok ? clients.data.map((c) => [c.id, c]) : []), nameOf = (v: InvoiceView) => people.get(v.invoice.client_id)?.name ?? NONE;
   const found = (v: InvoiceView) => matches(q, v.invoice.number, nameOf(v), euros(v.ttc), euros(v.due)), href = (v: InvoiceView) => (canAccess(me, "finance_factures") ? `/finance/factures/${v.invoice.id}` : null);
   // Un paiement venu d'un virement se défait, il ne se corrige pas : son montant est celui de la banque.
   // Le libellé du virement se lit sur lui, avec le droit de lire la banque : le paiement ne le recopie pas.
-  const fromBank = new Map(view?.bank?.movements.flatMap((m) => m.matches.map((x) => [x.payment_id, { m, match: x }] as const))), refOf = (r: Receipt) => r.reference ?? fromBank.get(r.id)?.m.reference ?? null, methodName = (r: Receipt) => (fromBank.has(r.id) ? "Virement Airwallex" : receiptMethod(r));
+  const fromBank = new Map([...(view?.bank?.movements ?? []), ...(sales?.bank?.movements ?? [])].flatMap((m) => m.matches.map((x) => [x.payment_id, { m, match: x }] as const))), refOf = (r: Receipt) => r.reference ?? fromBank.get(r.id)?.m.reference ?? null, methodName = (r: Receipt) => (fromBank.has(r.id) ? (fromBank.get(r.id)!.m.provider === "whop" ? "Carte, sur Whop" : "Virement Airwallex") : receiptMethod(r));
   const views = pieces.ok ? pieces.data.views : [], open = awaiting(views).map((v) => payable(v, nameOf(v)));
   const vague = views.filter((v) => v.undetailed > 0).sort((a, b) => (b.lastPaidOn ?? "").localeCompare(a.lastPaidOn ?? "")), over = views.filter((v) => v.refund > 0), now = mapPart(pieces, outstanding);
 
-  const transfers = { value: "virements", label: "Virements", count: waiting || undefined }, received = { value: banked ? "recus" : "", label: "Reçus" };
-  const tabs = <TabFilter param="vue" label="Encaissements" reset={["q", "moyen", "p"]} current={banked ? "recus" : ""} options={[...(!banked ? [received] : waiting ? [transfers, received] : [received, transfers]), { value: "attente", label: "À encaisser", count: now.ok ? now.data.dueCount : undefined }, { value: "verifier", label: "À vérifier", count: pieces.ok ? vague.length + over.length : undefined }]} />;
+  // Ce qui attend un geste passe devant ; un compte où tout est rangé passe après « Reçus ».
+  const linked = banked || !!sales, received = { value: linked ? "recus" : "", label: "Reçus", count: undefined as number | undefined }, sources = [...(banked ? [{ value: "virements", label: "Virements", count: waiting || undefined }] : []), ...(sales ? [{ value: "whop", label: "Whop", count: owed || undefined }] : [])];
+  const tabs = <TabFilter param="vue" label="Encaissements" reset={["q", "moyen", "p"]} current={linked ? "recus" : ""} options={[...sources.filter((s) => s.count), received, ...sources.filter((s) => !s.count), { value: "attente", label: "À encaisser", count: now.ok ? now.data.dueCount : undefined }, { value: "verifier", label: "À vérifier", count: pieces.ok ? vague.length + over.length : undefined }]} />;
   const top = (nav?: React.ReactNode) => (
     <>
       <PageHeader title="Encaissements" className="max-lg:!mb-0" actions={pay && open.length ? <PaymentButton variant="primary" className="hidden lg:inline-flex" invoices={open} today={today}><Plus aria-hidden />Enregistrer un paiement</PaymentButton> : null} />
@@ -60,14 +65,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     </>
   );
 
+  const byId = new Map(views.map((v) => [v.invoice.id, payable(v, people.get(v.invoice.client_id)?.name)])), admin = hasFullAccess(me);
+  const shared = { byId, open: awaiting(views).filter((v) => v.due > 0 || v.undetailed > 0).map((v) => byId.get(v.invoice.id)!), today, q, shown: readShown(params), href: (id: string) => (canAccess(me, "finance_factures") ? `/finance/factures/${id}` : null), create: bill };
   if (vue === "virements" && banked) {
     if (!view || !groups) return <>{top()}<ReadError message={bank.ok ? "Tes virements n'ont pas pu être lus. Réessaie dans un instant." : bank.message} /></>;
-    const byId = new Map(views.map((v) => [v.invoice.id, payable(v, people.get(v.invoice.client_id)?.name)]));
     return (
       <>
         {top()}
-        {pieces.ok ? <TransfersView view={view} groups={groups} propose={proposer(view.bank!, pieces.data, { settings, members, clients, billing })} byId={byId} open={awaiting(views).filter((v) => v.due > 0 || v.undetailed > 0).map((v) => byId.get(v.invoice.id)!)}
-          today={today} q={q} shown={readShown(params)} href={(id) => (canAccess(me, "finance_factures") ? `/finance/factures/${id}` : null)} create={bill} admin={hasFullAccess(me)} /> : <ReadError message={pieces.message} />}
+        {pieces.ok ? <TransfersView {...shared} groups={groups} propose={proposer(view.bank!, pieces.data, { settings, members, clients, billing, whop })} head={<Balance view={view} admin={admin} />} nothing={<Nothing view={view} admin={admin} />} /> : <ReadError message={pieces.message} />}
+      </>
+    );
+  }
+  if (vue === "whop" && sales) {
+    if (!sold) return <>{top()}<ReadError message="Tes ventes Whop n'ont pas pu être lues. Réessaie dans un instant." /></>;
+    return (
+      <>
+        {top()}
+        {pieces.ok ? <TransfersView {...shared} whop file={canWrite(me, "reglages")} groups={sold} propose={proposer(view?.bank ?? null, pieces.data, { settings, members, clients, billing, whop })} head={<WhopHead view={sales} admin={admin} />} nothing={<WhopNothing view={sales} />} /> : <ReadError message={pieces.message} />}
       </>
     );
   }
