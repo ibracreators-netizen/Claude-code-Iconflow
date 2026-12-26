@@ -36,13 +36,13 @@ export interface WhopBank extends Bank { accounts: WhopLine[]; payouts: WhopPayo
 export function whopBank(read: WhopRead, payments: readonly Pick<Payment, "id" | "invoice_id" | "amount" | "reference" | "note">[], prefs: WhopPrefs): WhopBank {
   const by = new Map<string, MovementMatch[]>();
   for (const p of payments) { const id = p.amount > 0 ? refOf(p.reference) : null; if (id) by.set(id, [...(by.get(id) ?? []), { payment_id: p.id, invoice_id: p.invoice_id, amount: p.amount, auto: false, linked: p.note !== WHOP_NOTE }]); }
-  const counted = read.accounts.filter((a) => !prefs.off.includes(a.id)), error = counted.find((a) => a.error)?.error ?? null, times = counted.flatMap((a) => a.readAt ?? []).sort();
+  const counted = read.accounts.filter((a) => !prefs.off.includes(a.id)), error = counted.find((a) => a.error)?.error ?? null, times = counted.flatMap((a) => a.readAt ?? []).sort(), at = counted.some((a) => !a.readAt && !a.error) ? null : times[0] ?? null;
   const movements = counted.flatMap((a) => a.payments.map((p) => toMovement({
     id: whopId(p.id), provider: "whop", external_id: p.id, status: p.status, amount: p.amount, currency: p.currency, received_on: p.paid_on, payer: p.payer, reference: p.label,
     reason: (prefs.filed[p.id] ?? null) as Filed | null, decided_at: null, hands_off: true, own: false,
   }, by.get(p.id) ?? [], { email: p.email, fee: p.fee, refunded: p.refunded, dispute: p.dispute })));
-  // La plus ancienne des dernières lectures : la page ne dit jamais « à jour » d'un compte qui ne l'est pas.
-  return { state: { provider: "whop", last_sync_at: times[0] ?? null, last_try_at: times[0] ?? null, last_error: error, read_from: null, unread: 0 }, balances: [], movements: movements.sort((a, b) => b.received_on.localeCompare(a.received_on) || a.id.localeCompare(b.id)),
+  // La plus ancienne des dernières lectures, et rien tant qu'un compte n'a pas encore été lu : un total à moitié ne se montre pas.
+  return { state: { provider: "whop", last_sync_at: at, last_try_at: at, last_error: error, read_from: null, unread: 0 }, balances: [], movements: movements.sort((a, b) => b.received_on.localeCompare(a.received_on) || a.id.localeCompare(b.id)),
     accounts: read.accounts.map((a) => ({ id: a.id, name: a.name, slot: a.slot, error: a.error, off: prefs.off.includes(a.id), sales: a.payments.filter((p) => p.status === "recu").length, cut: a.cut })), payouts: read.accounts.flatMap((a) => a.payouts ?? []) };
 }
 

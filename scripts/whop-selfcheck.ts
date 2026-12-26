@@ -36,14 +36,15 @@ const sale = (id: string, days: number, over: Raw = {}): Raw => ({
   amount_after_fees: $("96.80"), refunded_amount: $("0.00"), presentment_total: $("100.00"), presentment_refunded_amount: $("0.00"), customer_email: "Client@Exemple.example", user: { id: "user_1", username: "client", name: "Client Exemple" },
   line_items: [{ label: "Accompagnement", product_title: "Accompagnement", variant_title: "Mensuel" }], ...over,
 });
-interface Fake { url: string; close(): void; calls: { method: string; path: string; auth: string; version: string; params: URLSearchParams }[]; keys: Map<string, { id: string; title: string; scopes: Set<string>; sales: Raw[]; payouts: Raw[] }>; next: (number | string)[]; cap: number; slow: number; sent: number }
+interface Fake { url: string; close(): void; calls: { method: string; path: string; auth: string; version: string; params: URLSearchParams }[]; keys: Map<string, { id: string; title: string; scopes: Set<string>; sales: Raw[]; payouts: Raw[] }>; next: (number | string)[]; cap: number; slow: number; late: string; sent: number }
 async function fakeWhop(): Promise<Fake> {
-  const f = { calls: [], keys: new Map(), next: [], cap: 100, slow: 0, sent: 0 } as unknown as Fake;
+  const f = { calls: [], keys: new Map(), next: [], cap: 100, slow: 0, late: "", sent: 0 } as unknown as Fake;
   const server = createServer(async (req, res) => {
     const u = new URL(req.url!, "http://x"), auth = String(req.headers.authorization ?? ""), who = f.keys.get(auth.replace(/^Bearer /, ""));
     f.calls.push({ method: req.method!, path: u.pathname, auth, version: String(req.headers["api-version-date"] ?? ""), params: u.searchParams });
     const send = (code: number, body: unknown, head: Record<string, string> = {}) => { res.writeHead(code, { "content-type": "application/json", ...head }); res.end(typeof body === "string" ? body : JSON.stringify(body)); };
     if (f.slow) await new Promise((r) => setTimeout(r, f.slow));
+    if (f.late && auth.endsWith(f.late)) await new Promise((r) => setTimeout(r, 300));
     const odd = f.next.shift();
     if (typeof odd === "number") return send(odd, { error: { type: "x", message: `secret ${auth}` } }, odd === 429 ? { "retry-after": "1" } : {});
     if (odd === "coupe") { res.writeHead(200, { "content-length": "500" }); res.write("{"); return void res.destroy(); }
@@ -127,7 +128,10 @@ async function reading({ whop, server }: Mods, f: Fake) {
   who.sales.unshift(sale("neuve", 0)); f.keys.delete("cle-deux"); const broken = await server.whopRead({ force: true });
   ok("un compte en panne n'efface rien : l'autre avance, ses ventes restent, et ça se dit", broken!.accounts[0].payments.length === 6 && !broken!.accounts[0].error && broken!.accounts[1].payments.length === 1 && /compte 2/.test(broken!.accounts[1].error ?? ""), broken!.accounts.map((a) => [a.payments.length, a.error]));
   f.keys.set("cle-deux", { ...who }); forget(); eq("deux clés du même compte : compté une seule fois", (await server.whopRead())!.accounts.map((a) => [a.slot, a.id]), [[1, "biz_un"]]);
-  forget(); f.slow = 700; const t0 = Date.now(), first = await server.whopRead({ waitMs: 200 }); ok("première lecture trop longue : la page n'attend pas", Date.now() - t0 < 600 && first!.accounts.length === 0, [Date.now() - t0, first!.accounts.length]); f.slow = 0; await server.whopRead({ force: true }); eq("puis elle arrive", (await server.whopRead())!.accounts.length, 1);
+  forget(); f.slow = 700; const t0 = Date.now(), first = await server.whopRead({ waitMs: 200 }); ok("première lecture trop longue : la page n'attend pas, et le dit", Date.now() - t0 < 600 && first!.accounts.every((a) => !a.readAt && !a.payments.length) && whopBank(first!, [], DEFAULT_WHOP).state!.last_sync_at === null, [Date.now() - t0, first!.accounts.length]); f.slow = 0; await server.whopRead({ force: true }); eq("puis elle arrive", (await server.whopRead())!.accounts.length, 1);
+  // Le premier compte a répondu, pas encore le second : une page qui arrive à ce moment attend aussi le second.
+  f.keys.set("cle-deux", { id: "biz_deux", title: "Coaching Exemple", scopes: new Set(ALL), sales: [sale("d1", -1)], payouts: [] }); forget(); f.late = "cle-deux"; const p1 = server.whopRead(); await new Promise((r) => setTimeout(r, 250)); const p2 = await server.whopRead(); f.late = ""; await p1; eq("deux comptes, l'un plus lent : jamais un total à moitié", p2!.accounts.map((a) => [a.slot, a.payments.length > 0, !!a.readAt]), [[1, true, true], [2, true, true]]);
+  forget(); f.late = "cle-deux"; const p3 = server.whopRead(), half = await server.whopRead({ waitMs: 250 }), said2 = whopSummary(whopBank(half!, [], DEFAULT_WHOP), today)!; f.late = ""; await p3; eq("… ou la page dit que la lecture est en cours", [said2.readAt, said2.error, whopView(said2, today).says], [null, null, "La première lecture arrive dans un instant."]);
   delete process.env.WHOP_API_KEY; delete process.env.WHOP_API_KEY_2; forget(); eq("aucune clé : Whop n'existe pas", [await server.whopRead({ force: true }), server.whopConfigured()], [null, false]);
 }
 

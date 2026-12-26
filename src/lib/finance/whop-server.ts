@@ -35,19 +35,21 @@ function refresh(m: Memory, budgetMs: number): Promise<void> {
 /** Ce qu'on sait de Whop, ou null s'il n'est pas relié. `force` : relire maintenant (bouton « Actualiser »). `waitMs` : le temps que la page peut attendre la toute première lecture. */
 export async function whopRead({ force = false, waitMs = 6_000 }: { force?: boolean; waitMs?: number } = {}): Promise<WhopRead | null> {
   if (!isSupabaseConfigured() || !whopConfigured()) return null;
-  const m = memory(), old = Date.now() - m.triedAt >= (failing(m) ? RETRY : EVERY);
+  const m = memory(), slots = whopSlots(), unread = () => slots.some((n) => !m.accounts.has(n)), old = Date.now() - m.triedAt >= (failing(m) ? RETRY : EVERY);
   if (force || old || m.busy) {
     const run = refresh(m, BUDGET);
-    if (force) await run; else if (!m.accounts.size) await Promise.race([run, new Promise((done) => setTimeout(done, waitMs))]);
+    // Deux comptes ne répondent pas en même temps : la page attend les deux, ou dit que la lecture est en cours. Jamais un total à moitié.
+    if (force) await run; else if (unread()) await Promise.race([run, new Promise((done) => setTimeout(done, waitMs))]);
   }
-  return snapshot(m);
+  return snapshot(m, slots);
 }
 /** Appelée par le planificateur : garde la lecture à jour même quand personne n'ouvre l'application. */
 export async function keepWhop(): Promise<void> { await whopRead({ waitMs: 20_000 }); }
 
-function snapshot(m: Memory): WhopRead {
-  const rows = [...m.accounts].sort(([a], [b]) => a - b), seen = new Set<string>();
-  const accounts = rows.flatMap(([slot, { account, readAt, error }]) => {
+function snapshot(m: Memory, slots: WhopSlot[]): WhopRead {
+  const seen = new Set<string>();
+  const accounts = slots.flatMap((slot) => {
+    const { account, readAt, error } = m.accounts.get(slot) ?? { account: null, readAt: null, error: null };
     if (account && seen.has(account.id)) return []; // les deux clés ouvrent le même compte : une seule fois
     if (account) seen.add(account.id);
     return [{ ...(account ?? { id: `cle-${slot}`, name: `Whop ${slot}`, payments: [], payouts: null, cut: false }), slot, readAt, error }];
