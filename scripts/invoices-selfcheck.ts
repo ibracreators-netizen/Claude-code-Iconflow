@@ -117,7 +117,9 @@ ok("franchise, mais une facture avec de la TVA ne porte pas la mention", !says(d
     ["Auto-liquidation : TVA due par le client", "Sans TVA : prestataire établi hors de France", "Sans TVA : prestataire établi hors de France", "Auto-liquidation : TVA due par le client", "Mention choisie"]);
   ok("hors de France : le n° de TVA du client est réclamé à l'équipe, jamais montré au client", us().incomplete && says(us(), "N° de TVA à compléter") && !says(doc(sale, { ...exempt, issuer: abroad, billing: buyer, hints: false }), "compléter"));
   ok("hors de France : l'identifiant fiscal s'imprime une fois obtenu", !says(pro, "Identifiant fiscal") && says(us({}, { tax_id: "00-0000000" }), "Identifiant fiscal : 00-0000000"));
-  eq("ce qui manque aux réglages", [issuerMissing(abroad), issuerMissing({ ...abroad, rcs: "" }), issuerMissing({ ...full, siret: "" })], [[], ["N° d'enregistrement"], ["SIRET"]]);
+  const oneLine = { legal_form: "", postal_code: "", city: "", rcs: "", address: "1 Example Street, Austin TX 73301" }, short = us({ vat_number: "FR32123456782" }, oneLine);
+  eq("ce qui manque aux réglages", [issuerMissing(abroad), issuerMissing({ ...abroad, ...oneLine }), issuerMissing({ ...abroad, address: "" }), issuerMissing({ ...full, siret: "" }), issuerMissing({ ...full, city: "" })], [[], [], ["Adresse"], ["SIRET"], ["Ville"]]);
+  ok("hors de France : une adresse sur une ligne, sans numéro, ne réclame rien", !short.incomplete && !says(short, "compléter") && says(short, "1 Example Street, Austin TX 73301"));
   eq("le pays ne compte que sans TVA", [withCountry(DEFAULT_PREFS, abroad).outside, withCountry({ ...DEFAULT_PREFS, vat_exempt: true }, abroad).outside, withCountry({ ...DEFAULT_PREFS, vat_exempt: true }, full).outside], [undefined, true, undefined]);
 }
 {

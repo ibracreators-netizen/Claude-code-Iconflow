@@ -81,8 +81,10 @@ export const ISSUER_REQUIRED: { key: keyof Issuer; label: string }[] = [
 export const isAbroad = (country: string | null | undefined): boolean => !!country?.trim() && !/^france$/i.test(country.trim());
 /** Les clients paient par un lien : pas d'IBAN à donner. */
 export const paysByLink = (i: Pick<Issuer, "pay_by"> | null | undefined): boolean => i?.pay_by === "lien";
-/** Ce qui manque à l'émetteur. Hors de France : son numéro d'enregistrement tient lieu de SIRET. Payé par lien : pas d'IBAN. */
-export const issuerMissing = (i: Issuer): string[] => ISSUER_REQUIRED.filter((f) => f.key !== "iban" || !paysByLink(i)).map((f) => (f.key === "siret" && isAbroad(i.country) ? { key: "rcs" as const, label: "N° d'enregistrement" } : f)).filter((f) => !i[f.key].trim()).map((f) => f.label);
+/** Hors de France, le nom et l'adresse suffisent : elle tient souvent sur une seule ligne, il n'y a pas de SIRET, et le numéro d'enregistrement reste au choix. */
+const FRENCH_ONLY = new Set<keyof Issuer>(["postal_code", "city", "siret"]);
+/** Ce qui manque à l'émetteur. Payé par lien : pas d'IBAN. */
+export const issuerMissing = (i: Issuer): string[] => ISSUER_REQUIRED.filter((f) => !(f.key === "iban" && paysByLink(i)) && !(isAbroad(i.country) && FRENCH_ONLY.has(f.key)) && !i[f.key].trim()).map((f) => f.label);
 
 export interface FinancePrefs {
   /** Quand la TVA des ventes est comptée : au paiement (services, cas général) ou à la facture (option pour les débits). */

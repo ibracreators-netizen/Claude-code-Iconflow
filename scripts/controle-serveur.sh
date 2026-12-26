@@ -38,9 +38,11 @@ controler() {
   dire "code construit : $(sed -nE 's#^[[:space:]]*context:[[:space:]]*(.*/)?([^/[:space:]]+)[[:space:]]*$#\2#p' docker-compose.yml | head -n3 | tr '\n' ' ')"
 
   titre "Variables écrites dans le YAML (noms seulement)"
-  jq -r --arg s "$SERVICE" --arg secret "$SECRET" '.services[$s] as $x | [($x.environment // {} | to_entries[] | {n: .key, v: (.value // "" | tostring), w: "exécution"}), ($x.build.args // {} | to_entries[] | {n: .key, v: (.value // "" | tostring), w: "construction"})] | sort_by(.n)[] | "\(.n) (\(.w)) : " + (if (.v | test("^\\$\\{?[A-Za-z_]")) then "renvoie à .env" elif .v == "" then "sans valeur" elif (.n | test("^NEXT_PUBLIC_")) then "écrite dans le YAML, publique" elif (.n | test($secret)) then "CLÉ ÉCRITE EN CLAIR DANS LE YAML" else "écrite dans le YAML" end)' <<<"$BRUT"
+  # « environment: » et « args: » s'écrivent en liste (- NOM=valeur) ou en table (NOM: valeur) : les deux se lisent.
+  local table='def table: . // {} | if type == "array" then map(select(contains("=")) | capture("^(?<key>[^=]+)=(?<value>.*)$"; "s")) | from_entries else . end; '
+  jq -r --arg s "$SERVICE" --arg secret "$SECRET" "$table"'.services[$s] as $x | [($x.environment | table | to_entries[] | {n: .key, v: (.value // "" | tostring), w: "exécution"}), ($x.build.args | table | to_entries[] | {n: .key, v: (.value // "" | tostring), w: "construction"})] | sort_by(.n)[] | "\(.n) (\(.w)) : " + (if (.v | test("^\\$\\{?[A-Za-z_]")) then "renvoie à .env" elif .v == "" then "sans valeur" elif (.n | test("^NEXT_PUBLIC_")) then "écrite dans le YAML, publique" elif (.n | test($secret)) then "CLÉ ÉCRITE EN CLAIR DANS LE YAML" else "écrite dans le YAML" end)' <<<"$BRUT"
   # Écrite aux deux endroits : celle du YAML l'emporte, changer .env n'aurait aucun effet.
-  local x; for x in $(jq -r --arg s "$SERVICE" '.services[$s].environment // {} | to_entries[] | select((.value // "" | tostring) | test("^\\$\\{?[A-Za-z_]") | not) | .key' <<<"$BRUT"); do grep -qE "^[[:space:]]*(export[[:space:]]+)?$x[[:space:]]*=" .env 2>/dev/null && dire "$x : aussi dans .env, mais c'est la valeur du YAML qui compte"; done
+  local x; for x in $(jq -r --arg s "$SERVICE" "$table"'.services[$s].environment | table | to_entries[] | select((.value // "" | tostring) | test("^\\$\\{?[A-Za-z_]") | not) | .key' <<<"$BRUT"); do grep -qE "^[[:space:]]*(export[[:space:]]+)?$x[[:space:]]*=" .env 2>/dev/null && dire "$x : aussi dans .env, mais c'est la valeur du YAML qui compte"; done
 
   titre "Variables de .env (noms seulement)"
   if [ -f .env ]; then

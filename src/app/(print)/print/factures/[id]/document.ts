@@ -68,8 +68,8 @@ export function pieceDocument({ view: v, ledger, issuer: e, prefs, billing: b, c
   const issuer = { name: e.legal_name.trim() || "icon-flow", lines: [
     ...todo("Raison sociale", e.legal_name.trim()),
     ...text(place(e.legal_form.trim(), capitalText(e.capital)), ...e.address.split("\n"), town(e.postal_code, e.city, e.country), foreign && e.country),
-    ...todo("Adresse", e.address.trim() && e.postal_code.trim() && e.city.trim()),
-    ...(foreign ? [...text(e.rcs && `N° d'enregistrement : ${e.rcs.trim()}`, e.tax_id && `Identifiant fiscal : ${e.tax_id.trim()}`), ...todo("N° d'enregistrement", e.rcs.trim())] : [...text(e.siret && `SIRET ${companyId(e.siret)}`), ...todo("SIRET", e.siret.trim())]),
+    ...todo("Adresse", e.address.trim() && (foreign || (e.postal_code.trim() && e.city.trim()))),
+    ...(foreign ? text(e.rcs && `N° d'enregistrement : ${e.rcs.trim()}`, e.tax_id && `Identifiant fiscal : ${e.tax_id.trim()}`) : [...text(e.siret && `SIRET ${companyId(e.siret)}`), ...todo("SIRET", e.siret.trim())]),
     ...text(!foreign && e.rcs && (/^r\.?c\.?s|^rm\b/i.test(e.rcs.trim()) ? e.rcs : `RCS ${e.rcs.trim()}`), e.vat_number && `N° TVA ${e.vat_number}`),
     ...(prefs.vat_exempt ? [] : todo("N° de TVA", e.vat_number.trim())),
     ...text(e.email || "contact@icon-flow.fr", e.phone),
