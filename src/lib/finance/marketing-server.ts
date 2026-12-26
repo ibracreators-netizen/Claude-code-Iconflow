@@ -4,8 +4,12 @@ import { members, systemDb } from "@/lib/marketing/crm-server";
 import { isMissingTable } from "@/lib/marketing/kpi-links";
 import type { Db } from "@/lib/marketing/db";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
+import { canAccess } from "@/lib/permissions";
+import type { Profile } from "@/lib/data/types";
+import { parseLinks, PAYMENT_LINKS_KEY } from "@/lib/marketing/payments";
 import type { Range } from "./calc";
 import { readDeclared, type DeclaredFigures } from "./declared";
+import type { SavedLink } from "./paylink";
 import { getFinanceStoreFor } from "./session";
 
 /** Les chiffres déclarés, ou la raison (à afficher telle quelle) pour laquelle on ne peut pas les montrer : jamais un 0 à la place. */
@@ -31,4 +35,11 @@ export async function declaredFigures(range: Range): Promise<Declared> {
     console.error("[finance] KPI de Marketing illisibles", e);
     return { available: false, reason: "Les chiffres déclarés dans Marketing n'ont pas pu être lus. Recharge la page." };
   }
+}
+
+/** Les liens actifs de Marketing › Paiements, proposés sur une facture à qui les voit déjà là-bas. Illisibles : on colle le sien. */
+export async function savedLinks(profile: Pick<Profile, "role" | "permissions">): Promise<SavedLink[]> {
+  if (profile.role !== "agency" || !canAccess(profile, "marketing_prospects")) return [];
+  const raw = await systemDb()?.setting<unknown>(PAYMENT_LINKS_KEY).catch(() => null);
+  return parseLinks(raw).filter((l) => l.active).map(({ name, url, price }) => ({ name, url, price }));
 }

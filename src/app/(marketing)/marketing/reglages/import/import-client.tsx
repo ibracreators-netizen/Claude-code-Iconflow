@@ -1,6 +1,7 @@
 "use client";
 import * as React from "react";
 import { CircleAlert, Download, FileUp, Play, RotateCcw } from "lucide-react";
+import { InfoTip } from "@/components/shared/info-tip";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/input";
 import { Progress } from "@/components/ui/misc";
@@ -15,7 +16,7 @@ interface Loaded { filename: string; rows: Row[]; missing: string[]; found: stri
 interface Report { total: number; created: number; merged: number; rejected: Rejected[]; done: boolean; error?: string }
 const BATCH = 100;
 
-function Importer({ kind, title, description, stages, members }: { kind: ImportKind; title: string; description: string; stages: Array<{ key: string; name: string }>; members: Array<{ id: string; name: string }> }) {
+function Importer({ kind, title, tip, stages, members }: { kind: ImportKind; title: string; /** Colonnes reconnues. */ tip: string; stages: Array<{ key: string; name: string }>; members: Array<{ id: string; name: string }> }) {
   const [file, setFile] = React.useState<Loaded | null>(null);
   const [stageMap, setStageMap] = React.useState<Record<string, string>>({});
   const [ownerMap, setOwnerMap] = React.useState<Record<string, string>>({});
@@ -76,12 +77,12 @@ function Importer({ kind, title, description, stages, members }: { kind: ImportK
   const processed = report ? report.created + report.merged + report.rejected.length : 0;
 
   return (
-    <Panel title={title} description={description}>
+    <Panel title={<>{title}<InfoTip label={tip} /></>}>
       <div className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
           <input ref={input} type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ""; }} aria-label={`Choisir le fichier : ${title}`} />
           <Button variant="outline" className={BTN_LIGHT} disabled={running} onClick={() => input.current?.click()}><FileUp />{file ? "Changer de fichier" : "Choisir le fichier CSV"}</Button>
-          {file ? <span className="text-[14px] text-mk-text"><b className="font-medium text-mk-strong">{file.filename}</b> · {file.rows.length} ligne{file.rows.length > 1 ? "s" : ""}</span> : <span className="text-[14px] text-mk-sub">Rien n&apos;est envoyé tant que tu n&apos;as pas lancé l&apos;import.</span>}
+          {file ? <span className="text-[14px] text-mk-text"><b className="font-medium text-mk-strong">{file.filename}</b> · {file.rows.length} ligne{file.rows.length > 1 ? "s" : ""}</span> : null}
         </div>
         {readError ? <Notice tone="danger" icon={CircleAlert} role="alert">{readError}</Notice> : null}
 
@@ -142,11 +143,11 @@ function Importer({ kind, title, description, stages, members }: { kind: ImportK
   );
 }
 
-export function GhlImport({ stages, members }: { stages: Array<{ key: string; name: string }>; members: Array<{ id: string; name: string }> }) {
+export function GhlImport({ stages, members, contacts, deals }: { stages: Array<{ key: string; name: string }>; members: Array<{ id: string; name: string }>; contacts: string; deals: string }) {
   return (
     <>
-      <Importer kind="ghl_contacts" title="1. Contacts" description="Dédoublonnage par email, puis par téléphone. Étiquettes, source et date de création sont conservées." stages={stages} members={members} />
-      <Importer kind="ghl_opportunites" title="2. Opportunités" description="Chaque opportunité devient une affaire, rattachée à son contact (créé s'il manque). Étape, valeur, source, responsable et date de création sont conservés." stages={stages} members={members} />
+      <Importer kind="ghl_contacts" title="1. Contacts" tip={contacts} stages={stages} members={members} />
+      <Importer kind="ghl_opportunites" title="2. Opportunités" tip={deals} stages={stages} members={members} />
     </>
   );
 }

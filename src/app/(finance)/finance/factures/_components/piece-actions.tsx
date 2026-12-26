@@ -5,6 +5,7 @@ import { acceptQuote, createCreditNote, duplicateInvoice, quoteToInvoice, refuse
 import { BTN_LIGHT } from "@/components/marketing/kit";
 import { Button } from "@/components/ui/button";
 import type { InvoiceType } from "@/lib/data/types";
+import { joinNote, linkError, splitNote, type SavedLink } from "@/lib/finance/paylink";
 import type { ClientBilling } from "@/lib/finance/types";
 import { cn } from "@/lib/utils";
 import { ActionButton } from "../../_components/action-button";
@@ -13,6 +14,7 @@ import { FormSheet } from "../../_components/sheet";
 import { useFinanceAction } from "../../_components/use-action";
 import { readAmount, UNREADABLE } from "../../_lib/amount";
 import { euros } from "../../_lib/format";
+import { PayLinkField } from "./pay-link-field";
 
 const fiche = (id: string) => `/finance/factures/${id}`;
 type Look = { className?: string };
@@ -65,17 +67,18 @@ function CreditForm({ id, number, room, credited, onClose }: { id: string; numbe
   );
 }
 
-/** Pièce émise : l'échéance et la note se modifient encore, rien d'autre. */
-export function TermsButton({ id, type, updated_at, issue_date, due_date, notes, className }: Look & { id: string; type: InvoiceType; updated_at: string; issue_date: string; due_date: string; notes: string | null }) {
-  const [open, setOpen] = React.useState(false), props = { id, type, updated_at, issue_date, due_date, notes };
-  return <><Button type="button" variant="outline" className={cn(BTN_LIGHT, className)} onClick={() => setOpen(true)}>{type === "avoir" ? "Modifier la note" : type === "devis" ? "Modifier la validité" : "Modifier l'échéance"}</Button>{open ? <TermsForm {...props} onClose={() => setOpen(false)} /> : null}</>;
+/** Pièce émise : l'échéance, le lien de paiement et la note se modifient encore, rien d'autre. `pay` : facture qui se paie par lien. */
+export function TermsButton({ id, type, updated_at, issue_date, due_date, notes, pay, className }: Look & { id: string; type: InvoiceType; updated_at: string; issue_date: string; due_date: string; notes: string | null; pay?: { links: SavedLink[]; due: number } }) {
+  const [open, setOpen] = React.useState(false), props = { id, type, updated_at, issue_date, due_date, notes, pay };
+  return <><Button type="button" variant="outline" className={cn(BTN_LIGHT, className)} onClick={() => setOpen(true)}>{type === "avoir" ? "Modifier la note" : type === "devis" ? "Modifier la validité" : pay ? "Échéance et lien" : "Modifier l'échéance"}</Button>{open ? <TermsForm {...props} onClose={() => setOpen(false)} /> : null}</>;
 }
-function TermsForm({ id, type, updated_at, issue_date, due_date, notes, onClose }: Omit<React.ComponentProps<typeof TermsButton>, "className"> & { onClose: () => void }) {
-  const a = useFinanceAction(), [due, setDue] = React.useState(due_date), [note, setNote] = React.useState(notes ?? "");
+function TermsForm({ id, type, updated_at, issue_date, due_date, notes, pay, onClose }: Omit<React.ComponentProps<typeof TermsButton>, "className"> & { onClose: () => void }) {
+  const a = useFinanceAction(), [due, setDue] = React.useState(due_date), first = pay ? splitNote(notes) : { link: null, text: notes ?? "" }, [note, setNote] = React.useState(first.text), [link, setLink] = React.useState(first.link ?? "");
+  const send = () => { const wrong = pay ? linkError(link) : null; if (wrong) return a.fail(wrong); a.run(() => saveIssued({ id, updated_at, ...(type === "avoir" ? {} : { due_date: due }), notes: pay ? joinNote(note, link) : note }), { success: "Modification enregistrée", onDone: onClose }); };
   return (
-    <FormSheet open onOpenChange={(o) => { if (!o) onClose(); }} title={type === "avoir" ? "Modifier la note" : "Modifier la date et la note"} action={a} submitLabel="Enregistrer"
-      onSubmit={() => a.run(() => saveIssued({ id, updated_at, ...(type === "avoir" ? {} : { due_date: due }), notes: note }), { success: "Modification enregistrée", onDone: onClose })}>
+    <FormSheet open onOpenChange={(o) => { if (!o) onClose(); }} title={type === "avoir" ? "Modifier la note" : pay ? "Échéance et lien de paiement" : "Modifier la date et la note"} action={a} submitLabel="Enregistrer" onSubmit={send}>
       {type === "avoir" ? null : <DateField label={type === "devis" ? "Valable jusqu'au" : "À payer avant le"} value={due} min={issue_date} onChange={setDue} />}
+      {pay ? <PayLinkField value={link} onChange={setLink} links={pay.links} due={pay.due} /> : null}
       <NoteField label="Note sur le document" value={note} onChange={setNote} rows={4} />
     </FormSheet>
   );

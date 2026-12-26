@@ -39,8 +39,8 @@ export function TargetsForm({ targets, metrics }: { targets: Targets; metrics: R
               return (
                 <li key={k} className="grid grid-cols-[minmax(0,1fr)_132px] items-center gap-x-4 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_160px] lg:px-5">
                   <div className="min-w-0">
-                    <p className="flex items-center gap-1.5 text-[15px] font-medium leading-5 text-mk-strong">{d.target}<InfoTip label={d.rule} /></p>
-                    <p className="mt-0.5 text-[13.5px] leading-snug text-mk-sub">{m.value !== null ? `En ce moment : ${valueText(m.value, m.unit)}` : "Pas encore de chiffre"}{d.reference && !text[k].trim() ? <span className="block">Repère : {d.reference.why}</span> : null}</p>
+                    <p className="flex items-center gap-1.5 text-[15px] font-medium leading-5 text-mk-strong">{d.target}<InfoTip label={d.reference ? `${d.rule} Repère : ${d.reference.why}` : d.rule} /></p>
+                    <p className="mt-0.5 text-[13.5px] leading-snug text-mk-sub">{m.value !== null ? `En ce moment : ${valueText(m.value, m.unit)}` : "Pas encore de chiffre"}</p>
                   </div>
                   <ZonePill pct={m.pct} zone={m.zone} counted={m.counted} className="hidden sm:inline-flex" />
                   <NumField label={d.target!} hideLabel value={text[k]} onChange={(v) => setText((t) => ({ ...t, [k]: v }))} suffix={UNIT_SUFFIX[d.unit]} placeholder={d.reference ? fieldText(d.reference.value) : "—"} enterKeyHint="done" />

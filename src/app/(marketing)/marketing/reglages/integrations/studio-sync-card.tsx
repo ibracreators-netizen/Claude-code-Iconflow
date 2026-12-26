@@ -2,16 +2,16 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CircleAlert, CircleCheck } from "lucide-react";
 import { toast } from "sonner";
+import { SwitchRow } from "@/components/settings/fields";
+import { SETTINGS_BUTTON, SettingsCard, SettingsRow } from "@/components/settings/kit";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
-import { Switch } from "@/components/ui/switch";
 import { useAction } from "@/lib/hooks/use-action";
 import { catchUpClientAction, dismissMissingClientsAction, saveStudioSettingAction } from "@/lib/actions/marketing-studio";
 import type { CatchUpItem } from "@/lib/marketing/studio-client";
 import { cn } from "@/lib/utils";
-import { BTN, BTN_GHOST, BTN_LIGHT, CHECKBOX, Notice, Panel, Pill, SubTitle, type Tone } from "../kit";
+import { BTN, BTN_GHOST, BTN_LIGHT, CHECKBOX, Pill, type Tone } from "../kit";
 
 export type MissingClient = CatchUpItem & { when: string | null };
 export interface StudioSyncInfo {
@@ -31,42 +31,22 @@ export function StudioSyncCard({ info }: { info: StudioSyncInfo }) {
   const { exec, pending } = useAction();
   const [on, setOn] = React.useState(info.create);
   const [open, setOpen] = React.useState(false);
-  const id = React.useId(), n = info.todo.length;
+  const n = info.todo.length, last = info.last;
   const change = (v: boolean) => {
     setOn(v);
     void exec(() => saveStudioSettingAction(v), { success: v ? "Un prospect signé arrive maintenant tout seul dans Studio." : "Chaque client sera à valider sur la fiche du prospect." }).then((r) => { if (!r.ok) setOn(!v); });
   };
   return (
-    <Panel title={<>IconFlow Studio<Pill tone={on ? "success" : "neutral"}>{on ? "automatique" : "à valider"}</Pill></>}>
-      <div className="space-y-4">
-        <div className="flex items-center gap-4 rounded-[10px] border border-mk-line px-4 py-3.5" title={on ? "Le client arrive dans Studio, à l'étape Onboarding, avec ses premières tâches." : "Le client attend ta validation sur la fiche du prospect."}>
-          <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer text-[14px] font-medium text-mk-strong">Créer le client dans Studio dès qu&apos;un prospect est signé</label>
-          <Switch id={id} checked={on} disabled={pending} onCheckedChange={change} />
-        </div>
-        {info.error ? <Notice tone="warn" icon={CircleAlert} role="alert" title="Studio ne répond pas">{info.error}</Notice> : null}
-        {info.last ? (
-          <div className="text-[14px] text-mk-text">
-            <SubTitle>Dernier envoi</SubTitle>
-            <p className="mt-1 break-words">
-              {info.last.when}{info.last.name ? <> · {info.last.href ? <Link href={info.last.href} className="font-medium text-accent-2 hover:underline">{info.last.name}</Link> : info.last.name}</> : null}
-              <span className={cn("block", !info.last.ok && "text-mk-warn")}>{info.last.text}{info.last.detail ? <> {info.last.detail}</> : null}</span>
-            </p>
-          </div>
-        ) : null}
-        {info.error ? null : (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-mk-line pt-4">
-            <div className="min-w-0">
-              <SubTitle>À rattraper</SubTitle>
-              <p className="mt-1 flex items-center gap-1.5 text-[14px] text-mk-text">
-                {n ? `${plural(n, "vente")} ${n > 1 ? "signées" : "signée"} sans client dans Studio` : <><CircleCheck className="size-[18px] shrink-0 text-mk-success" strokeWidth={1.8} aria-hidden />Chaque vente signée a son client.</>}
-              </p>
-            </div>
-            {n ? <Button className={cn(BTN, "max-sm:w-full")} onClick={() => setOpen(true)}>Créer les clients manquants</Button> : null}
-          </div>
-        )}
-      </div>
+    <SettingsCard id="studio" title="IconFlow Studio" status={info.error ? <Pill tone="warn">Ne répond pas</Pill> : <Pill tone="success">Relié</Pill>}>
+      <SwitchRow label="Créer le client à la signature" tip="Allumé : le client arrive dans Studio dès qu'un prospect est signé. Éteint : il attend ta validation sur la fiche du prospect." value={on} disabled={pending} onChange={change} />
+      {last ? (
+        <SettingsRow label="Dernier envoi">
+          <span className={last.ok ? undefined : "text-warning"} title={[last.text, last.detail].filter(Boolean).join(" ")}>{last.name ? <>{last.href ? <Link href={last.href} className="font-medium text-accent-2 hover:underline">{last.name}</Link> : last.name} · </> : null}{last.when}{last.ok ? "" : " · échec"}</span>
+        </SettingsRow>
+      ) : null}
+      {info.error ? null : <SettingsRow label="Ventes sans client">{n ? <><span className="tabular-nums">{n}</span><Button className={SETTINGS_BUTTON} onClick={() => setOpen(true)}>Créer les clients</Button></> : "Aucune"}</SettingsRow>}
       {open ? <CatchUpDialog todo={info.todo} onClose={() => setOpen(false)} /> : null}
-    </Panel>
+    </SettingsCard>
   );
 }
 

@@ -26,7 +26,7 @@ sont dans `src/app/globals.css` (`:root[data-app="marketing"]`, variante Tailwin
 | KPI | `/marketing/kpi` | **saisie des KPI** (et liens de saisie), closing, setters, closers, suivi du jour | `marketing_classement` |
 | Équipe | `/marketing/equipe` | membres, chiffres, historique | `marketing_equipe` |
 | Ressources | `/marketing/ressources` | SOPs, onboarding | `marketing_ressources` |
-| Réglages (en bas) | `/marketing/reglages` | pipeline, outils, automatisations, emails, vitesse de l'app | `marketing_reglages` |
+| Réglages (en bas) | `/marketing/reglages` | mon compte (pour tous), général, pipeline, connexions, équipe et accès, import | `marketing_reglages` |
 
 **Retirées** : *Mon espace* (`/marketing/espace` mène à Tâches, où son contenu est devenu « Éléments à faire ») et
 *Publicité* (`/marketing/publicite` mène au Tableau de bord). Les droits `marketing_espace` (affiché « Accueil ») et
@@ -35,9 +35,8 @@ inchangés en base : aucune migration.
 
 **Entrée** : `/marketing` ouvre le Tableau de bord ; sans ce droit, Tâches ; sinon la première page permise.
 
-Sous Réglages : *Inviter et gérer les accès* (`/reglages/equipe`), *Automatisations*, *Import GoHighLevel*,
-*Leads reçus (contrôle technique)* (`/reglages/reception`) et *Emails automatiques* (`/marketing/relances`).
-Quand des leads reçus sont en erreur ou suspects, un bandeau le dit en haut de Prospects.
+Réglages : une rubrique par page (`reglages/_lib/sections.tsx`), sur le modèle commun à toutes les applications (voir
+[ARCHITECTURE.md](../ARCHITECTURE.md), « Réglages »). Quand des leads reçus sont en erreur ou suspects, un bandeau le dit en haut de Prospects.
 
 ### Sur téléphone (comme l'application LeadConnector)
 
@@ -55,8 +54,7 @@ Quand des leads reçus sont en erreur ou suspects, un bandeau le dit en haut de 
   contrats) · Équipe et ressources · Réglages.
 - **Accueil** (`/marketing/accueil`) : « Bienvenue », quatre tuiles (tâches du jour, valeur du pipeline sur 30 jours,
   nouveaux prospects sur 30 jours, rendez-vous du jour), applications épinglées (modifiables) et actions rapides.
-- **Rechercher**, **Notifications**, **Paramètres** (apparence Clair / Sombre / Système, installation, déconnexion)
-  et **Mon profil**.
+- **Rechercher**, **Notifications**, **Réglages › Mon compte** (profil, thème, installation, déconnexion).
 
 ### Barre latérale (ordinateur)
 
@@ -110,9 +108,6 @@ assumée : si deux personnes enregistrent au même instant, la dernière écritu
 - Le cadre de l'espace lance ses lectures en même temps ; les compteurs sont lus une fois par page.
 - La session est vérifiée sur place (`getClaims`) au lieu d'un aller-retour au service d'authentification.
 - Les longues listes sont paginées côté serveur (Contacts), les colonnes du kanban plafonnées.
-- **Réglages › Vitesse de l'app** : mesure le temps d'un aller-retour serveur → base de données. Au-delà de
-  150 ms par requête, la base est sans doute dans une région éloignée du serveur : les rapprocher (même région)
-  est alors le seul vrai remède.
 
 ### Essais locaux
 
@@ -397,7 +392,7 @@ Pages cochées d'avance selon le rôle (`SALES_ROLE_MODULES`, `src/lib/permissio
   - Closer : ses appels du jour, les résultats à saisir (appels passés sans résultat), ses signatures.
   - Media buyer : leads, rendez-vous, dépense et coûts des 30 derniers jours.
   - Admin : il choisit le membre dont il veut voir l'espace.
-- **Publicité Meta Ads** (Réglages, carte « Publicité Meta Ads », l'ancienne page `/marketing/publicite` étant retirée) :
+- **Meta Ads** (Réglages › Connexions, l'ancienne page `/marketing/publicite` étant retirée) :
   le compte Meta Ads de l'agence. Dépense, coût par lead et par rendez-vous se lisent dans le Tableau de bord.
   - La connexion Meta existante est **réutilisée** : l'administrateur désigne, dans cette carte, lequel des comptes
     déjà connectés est celui de l'agence. Si ce compte n'est pas encore connecté : le connecter dans Studio

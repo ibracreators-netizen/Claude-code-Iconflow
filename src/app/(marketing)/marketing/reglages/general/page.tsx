@@ -1,8 +1,5 @@
 import type { Metadata } from "next";
-import { GeneralSection } from "../general-section";
+import { General } from "../general";
 
 export const metadata: Metadata = { title: "Général" };
-
-export default function GeneralPage() {
-  return <GeneralSection />;
-}
+export default function Page() { return <General />; }

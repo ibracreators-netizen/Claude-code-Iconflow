@@ -1,6 +1,7 @@
 import type { InvoiceView } from "@/lib/finance/calc";
 import { formatIban } from "@/lib/finance/identifiers";
-import type { Issuer } from "@/lib/finance/types";
+import { splitNote } from "@/lib/finance/paylink";
+import { paysByLink, type Issuer } from "@/lib/finance/types";
 import { dateFr, euros } from "../../_lib/format";
 
 export interface PieceMail { href: string; label: string; late: boolean; to: string | null }
@@ -9,9 +10,10 @@ export interface PieceMail { href: string; label: string; late: boolean; to: str
  * E-mail prérempli pour envoyer une pièce émise, ou relancer poliment si elle est en retard. C'est un lien mailto: : il s'ouvre dans la
  * messagerie de la personne, qui relit, joint le PDF et envoie. L'application n'envoie rien. `to` null : destinataire à compléter.
  */
-export function pieceMail(v: InvoiceView, client: { name: string; email: string | null }, issuer: Pick<Issuer, "legal_name" | "iban"> | null): PieceMail {
+export function pieceMail(v: InvoiceView, client: { name: string; email: string | null }, issuer: Pick<Issuer, "legal_name" | "iban" | "pay_by"> | null): PieceMail {
   const i = v.invoice, late = v.state === "en_retard", from = issuer?.legal_name || "", sign = from ? `\n${from}` : "", due = dateFr(i.due_date);
-  const pay = issuer?.iban && v.due > 0 ? `\n\nRèglement par virement : IBAN ${formatIban(issuer.iban)}, référence ${i.number}.` : "";
+  const link = i.type === "facture" && v.due > 0 ? splitNote(i.notes).link : null;
+  const pay = link ? `\n\nPour régler en ligne : ${link}` : issuer?.iban && !paysByLink(issuer) && v.due > 0 ? `\n\nRèglement par virement : IBAN ${formatIban(issuer.iban)}, référence ${i.number}.` : "";
   const part = v.due > 0 && v.due !== v.ttc ? `Il reste ${euros(v.due)} à régler sur un total de ${euros(v.ttc)} TTC` : `Son montant est de ${euros(v.ttc)} TTC`;
   const [subject, text] = i.type === "devis"
     ? [`Devis ${i.number}`, `Vous trouverez ci-joint notre devis ${i.number}, d'un montant de ${euros(v.ttc)} TTC. Il est valable jusqu'au ${due}.\n\nPour l'accepter, il vous suffit de répondre à cet e-mail. Nous restons à votre disposition pour toute question.`]

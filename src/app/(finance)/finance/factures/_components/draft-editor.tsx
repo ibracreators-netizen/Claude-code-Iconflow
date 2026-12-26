@@ -5,6 +5,7 @@ import { ArrowDown, ArrowUp, Eye, Plus, Trash2, TriangleAlert } from "lucide-rea
 import { toast } from "sonner";
 import { deleteDraft, duplicateInvoice, saveDraft } from "@/lib/actions/finance";
 import type { ActionResult } from "@/lib/actions/result";
+import { joinNote, type SavedLink } from "@/lib/finance/paylink";
 import { MkHeaderActions } from "@/components/marketing/chrome";
 import { BTN, BTN_ICON, BTN_LIGHT, CARD, INPUT, Notice } from "@/components/marketing/kit";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ import { rateText } from "../../_lib/amount";
 import { euros, NONE, rate } from "../../_lib/format";
 import { blankRow, draftOf, draftPayload, draftTotals, printOf, rowHt, type Draft, type Row, type SavedPiece } from "../_lib/draft";
 import { IssueSheet, type IssueInfo } from "./issue-sheet";
+import { PayLinkField } from "./pay-link-field";
 
 interface Saved { updated_at: string; warnings: string[] }
 const keyOf = (id: string) => `iconflow-brouillon:${id}`;
@@ -28,15 +30,17 @@ const keyOf = (id: string) => `iconflow-brouillon:${id}`;
  *  - si la fiche change ailleurs (autre onglet, autre personne), on le dit et on laisse choisir ; rien n'est écrasé en silence.
  * `base` : la dernière version enregistrée que cette saisie connaît. `rates` : taux de TVA proposé par client.
  */
-export function DraftEditor({ piece, clients, sales, rates, issue, removable }: {
+export function DraftEditor({ piece, clients, sales, rates, issue, removable, pay }: {
   piece: SavedPiece; clients: { id: string; name: string; contact_email: string | null }[] | null; sales: PickableSale[] | null;
   rates: { base: number; byClient: Record<string, number> }; issue: Omit<IssueInfo, "ttc" | "client" | "delay"> & { delay: number }; removable: boolean;
+  /** Paiement par lien : attendu sur chaque facture (`expected`), avec les liens enregistrés dans Marketing. */
+  pay: { expected: boolean; links: SavedLink[] };
 }) {
   const router = useRouter(), a = useFinanceAction(), vatFor = (client: string) => rateText(rates.byClient[client] ?? rates.base);
   const stored = () => { const d = draftOf(piece, vatFor(piece.client_id)); return { d, at: piece.updated_at, print: printOf(d) }; };
   const [draft, setDraft] = React.useState<Draft>(() => stored().d), [base, setBase] = React.useState(() => { const s = stored(); return { at: s.at, print: s.print }; });
   const [seen, setSeen] = React.useState(piece.updated_at), [conflict, setConflict] = React.useState(false), [back, setBack] = React.useState(false), [warnings, setWarnings] = React.useState<string[]>([]), [issuing, setIssuing] = React.useState(false);
-  const print = printOf(draft), dirty = print !== base.print, credit = piece.type === "avoir", totals = draftTotals(draft.rows), busy = a.pending;
+  const print = printOf(draft), dirty = print !== base.print, credit = piece.type === "avoir", bill = piece.type === "facture", totals = draftTotals(draft.rows), busy = a.pending;
 
   // La page vient d'être relue. Notre propre enregistrement, ou une saisie intacte : on suit. Sinon, quelqu'un d'autre a changé la fiche.
   if (piece.updated_at !== seen) {
@@ -58,8 +62,8 @@ export function DraftEditor({ piece, clients, sales, rates, issue, removable }: 
     opened.current = true;
     try {
       const kept = JSON.parse(sessionStorage.getItem(keyOf(piece.id)) ?? "null") as { at: string; draft: Draft } | null;
-      if (!kept?.draft?.rows || printOf(kept.draft) === base.print) return;
-      React.startTransition(() => { setDraft(kept.draft); if (kept.at === piece.updated_at) setBack(true); else setConflict(true); });
+      if (!kept?.draft?.rows || printOf({ ...kept.draft, link: kept.draft.link ?? "" }) === base.print) return;
+      React.startTransition(() => { setDraft({ ...kept.draft, link: kept.draft.link ?? "" }); if (kept.at === piece.updated_at) setBack(true); else setConflict(true); });
     } catch { /* stockage fermé (navigation privée) : on s'en passe */ }
   }, [piece.id, piece.updated_at, base.print]);
   React.useEffect(() => {
@@ -97,7 +101,7 @@ export function DraftEditor({ piece, clients, sales, rates, issue, removable }: 
     if (!dirty) return { ok: true, data: { updated_at: base.at, warnings: [] } };
     const p = draftPayload(draft);
     if (p.error !== null) return { ok: false, error: p.error };
-    const r = await saveDraft({ id: piece.id, updated_at: base.at, issue_date: draft.issue_date, due_date: credit ? draft.issue_date : draft.due_date, notes: draft.notes, lines: p.lines, ...(credit ? {} : { ...(clients ? { client_id: draft.client_id } : {}), ...(sales ? { prospect_id: draft.prospect_id } : {}) }) });
+    const r = await saveDraft({ id: piece.id, updated_at: base.at, issue_date: draft.issue_date, due_date: credit ? draft.issue_date : draft.due_date, notes: bill ? joinNote(draft.notes, draft.link) : draft.notes, lines: p.lines, ...(credit ? {} : { ...(clients ? { client_id: draft.client_id } : {}), ...(sales ? { prospect_id: draft.prospect_id } : {}) }) });
     if (!r.ok) { router.refresh(); return r; }
     setBase({ at: r.data.piece.updated_at, print }); setBack(false); setWarnings(r.data.warnings);
     return { ok: true, data: { updated_at: r.data.piece.updated_at, warnings: r.data.warnings } };
@@ -171,7 +175,10 @@ export function DraftEditor({ piece, clients, sales, rates, issue, removable }: 
           </dl>
         </section>
 
-        <section className={cn(CARD, "p-4 sm:p-5")}><NoteField label="Note sur le document" value={draft.notes} onChange={(notes) => set({ notes })} placeholder="Visible par ton client" rows={3} /></section>
+        <section className={cn(CARD, "space-y-4 p-4 sm:p-5")}>
+          {bill && (pay.expected || pay.links.length || draft.link) ? <PayLinkField value={draft.link} onChange={(link) => set({ link })} links={pay.links} due={totals?.ttc ?? null} /> : null}
+          <NoteField label="Note sur le document" value={draft.notes} onChange={(notes) => set({ notes })} placeholder="Visible par ton client" rows={3} />
+        </section>
       </fieldset>
 
       <div className="mt-4 lg:mt-5">
@@ -186,7 +193,7 @@ export function DraftEditor({ piece, clients, sales, rates, issue, removable }: 
           {removable ? <ActionButton className="flex-1 text-mk-logout sm:flex-none" danger disabled={busy} run={() => deleteDraft({ id: piece.id })} success="Brouillon supprimé" onDone={() => { forget(); router.replace("/finance/factures"); }} ask={{ title: "Supprimer ce brouillon ?", description: "Il disparaît pour de bon.", confirmLabel: "Supprimer" }}>Supprimer</ActionButton> : null}
         </div>
       </div>
-      <IssueSheet id={piece.id} open={issuing} onOpenChange={setIssuing} prepare={save} onDone={forget} info={{ ...issue, client, ttc: totals?.ttc ?? null }} />
+      <IssueSheet id={piece.id} open={issuing} onOpenChange={setIssuing} prepare={save} onDone={forget} info={{ ...issue, client, ttc: totals?.ttc ?? null, missing: bill && pay.expected && !draft.link.trim() ? [...issue.missing, "le lien de paiement"] : issue.missing }} />
     </form>
   );
 }

@@ -14,11 +14,14 @@ La comptabilité de l'agence : ventes signées, factures, paiements, dépenses, 
 | Dépenses | `/finance/depenses` | Ce que l'agence paie, avec le justificatif en photo ou en PDF. |
 | Clients | `/finance/clients` | Ce que chaque client a payé et ce qu'il doit, ses coordonnées de facturation. |
 | TVA et exports | `/finance/exports` | La TVA de la période et les fichiers à télécharger (tableaux et justificatifs). |
-| Équipe et accès | `/finance/equipe` | Inviter un comptable, choisir ses pages, couper son accès. |
-| Réglages | `/finance/reglages` | L'en-tête des factures, la banque, la TVA, la numérotation. |
+| Réglages | `/finance/reglages` | Mon compte, puis une rubrique par page : Entreprise, Paiement, TVA, Numérotation, Connexions, Équipe et accès. |
 
 **Rechercher** (`Ctrl` ou `⌘` + `K`, ou la loupe sur téléphone) trouve une page, un nom, un numéro ou un montant. « 1 200 »
 trouve aussi 1 200,50 € ; « 1200,00 » ne trouve que le montant exact. Le montant TTC, le HT et le reste dû comptent.
+
+**Paiement par lien** (Réglages › Paiement › « Par lien ») : chaque facture porte un lien (Whop, Stripe…) au lieu de l'IBAN. On le choisit
+parmi ceux de Marketing › Paiements, ou on le colle. Il s'imprime sous « Payer en ligne » et le client a un bouton dans son espace. Il ne se
+pose jamais tout seul d'après le montant : un lien peut être un abonnement. En base, il tient dans la note de la facture, sur sa propre ligne.
 
 Les calculs partent des saisies : le comptable les valide. L'application ne fait ni fichier FEC, ni facture électronique agréée.
 
@@ -64,7 +67,7 @@ partent avec lui, et sa vente revient « À facturer », sans client. Mieux vaut
 Appliquer `supabase/migrations/0030_finance.sql` (voir [SETUP](../SETUP.md#iconflow-finance)). Sans elle, Studio, Marketing et l'espace
 client marchent comme avant, sans lien ni bloc Finance, et Finance dit que la base n'est pas à jour. Aucune variable d'environnement à ajouter, sauf pour la banque (plus bas).
 
-Ensuite : remplir l'émetteur dans Finance › Réglages, puis inviter le comptable depuis Finance › Équipe et accès.
+Ensuite : remplir l'émetteur dans Finance › Réglages, puis inviter le comptable depuis Finance › Réglages › Équipe et accès.
 
 ## La banque (Airwallex)
 
@@ -97,14 +100,15 @@ ils ne sont recopiés ni dans le paiement, ni dans Studio, ni dans les exports (
 
 ### Relier Airwallex
 
-Les mêmes étapes sont dans l'application, à cocher une par une : Réglages, section **Banque** (administrateur seulement). On y voit aussi
-l'état de la liaison et, si un relevé ne passe pas, pourquoi.
+Les mêmes étapes sont dans l'application : Réglages › **Connexions** (administrateur seulement), bouton « Relier ». On y voit aussi l'état
+de la liaison et, si un relevé ne passe pas, pourquoi.
 
 1. Appliquer `supabase/migrations/0032_finance_banque.sql`.
 2. Dans Airwallex (compte Owner, Admin ou Developer) : Settings, Developer, API keys, **New scoped API key**.
 3. Cocher deux permissions, et rien d'autre : **Balances : Read** et **Deposits : Read**.
 4. Copier l'identifiant (Client ID) et la clé. La clé n'est montrée qu'une fois.
-5. Chez l'hébergeur, ajouter `AIRWALLEX_CLIENT_ID` et `AIRWALLEX_API_KEY`, puis redéployer.
+5. Dans le terminal du serveur, coller la commande donnée par l'application (`scripts/ajouter-airwallex.sh`) : elle demande les deux
+   valeurs, les vérifie, les enregistre (`AIRWALLEX_CLIENT_ID`, `AIRWALLEX_API_KEY`) et redémarre l'application.
 
 Le premier passage lit un an en arrière. Cette clé peut lire, jamais envoyer d'argent, et l'application ne sait faire que deux lectures.
 Pour couper : supprimer la clé dans Airwallex, ou retirer les deux variables. Ce qui a déjà été lu reste.

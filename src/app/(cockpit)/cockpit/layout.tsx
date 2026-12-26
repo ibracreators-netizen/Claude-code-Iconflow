@@ -39,7 +39,7 @@ export default async function CockpitLayout({ children }: { children: React.Reac
   }
   const { profile, user, demo } = session;
   return (
-    <MarketingShell app="cockpit" user={{ name: profile.display_name ?? user.email, email: user.email, avatar: profile.avatar_url }} accountHref="/cockpit/parametres"
+    <MarketingShell app="cockpit" user={{ name: profile.display_name ?? user.email, email: user.email, avatar: profile.avatar_url }} accountHref="/cockpit/compte"
       spaces={spaceLinks(profile, "cockpit")} allowedModules={allowedModules(profile)} badges={{}} alerts={null} demo={demo} roleLabel="Cockpit">
       {outdated ? (
         <p role="alert" data-zone="rouge" className="mb-4 rounded-2xl bg-(--z-soft) px-4 py-3 text-[14px] leading-relaxed text-mk-strong">

@@ -52,7 +52,7 @@ export default async function MarketingLayout({ children }: { children: React.Re
   const roleLabel = profile.role === "marketing" && profile.marketing_role ? MARKETING_ROLE[profile.marketing_role] : "Marketing";
 
   return (
-    <MarketingShell user={{ name: profile.display_name ?? user.email, email: user.email, avatar: profile.avatar_url }} accountHref="/marketing/parametres"
+    <MarketingShell user={{ name: profile.display_name ?? user.email, email: user.email, avatar: profile.avatar_url }} accountHref="/marketing/reglages/compte"
       spaces={spaceLinks(profile, "marketing")} allowedModules={allowedModules(profile)} badges={{ marketing_taches: todo ?? shell.myTasks }}
       alerts={(todo ?? shell.myTasks) + clients} demo={demo} roleLabel={roleLabel}>
       {shell.missing.length ? (

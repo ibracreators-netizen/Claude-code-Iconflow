@@ -12,7 +12,7 @@ import { cash, openOn, type Books } from "./wealth";
 
 /** Là où un virement se rattache à sa facture, et là où la banque se relie. */
 export const TRANSFERS_HREF = "/finance/encaissements?vue=virements";
-export const BANK_GUIDE_HREF = "/finance/reglages#banque";
+export const BANK_GUIDE_HREF = "/finance/reglages/connexions";
 
 /** « AIRWALLEX », « Air Wallex » et « Airwalex » : le même compte, écrit vite. */
 const bare = (t: string) => t.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "").replace(/(.)\1+/g, "$1");

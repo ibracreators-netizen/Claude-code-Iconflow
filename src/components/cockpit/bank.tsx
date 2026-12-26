@@ -1,14 +1,15 @@
-import { ArrowUpRight, Landmark, TriangleAlert } from "lucide-react";
-import { CARD } from "@/components/marketing/kit";
+import { ArrowUpRight, Landmark } from "lucide-react";
+import { CARD, Pill } from "@/components/marketing/kit";
+import { SettingsCard, SettingsLink, SettingsRow } from "@/components/settings/kit";
 import { InfoTip } from "@/components/shared/info-tip";
 import { BANK_GUIDE_HREF, isStale, needsHand } from "@/lib/cockpit/bank";
 import type { CockpitView } from "@/lib/cockpit/types";
 import { eur } from "@/lib/cockpit/words";
 import { cn } from "@/lib/utils";
-import { AppLink, GoLink } from "./bits";
+import { AppLink } from "./bits";
 import { moment, NONE, tidy } from "./format";
 
-/* Le compte de l'agence relié (Airwallex) : une ligne dans la chaîne, une ligne dans Mon argent, un bloc dans Connexions. */
+/* Le compte de l'agence relié (Airwallex) : une ligne dans la chaîne, une ligne dans Mon argent, une carte dans Connexions. */
 
 type Linked = NonNullable<CockpitView["bank"]>;
 export const AGENCY_NOTE = "Il sert à la trésorerie. Il n'entre pas dans ta fortune.";
@@ -58,17 +59,14 @@ export function BankOnly({ bank }: { bank: Linked }) {
   return <section><h2 className="mb-2 flex items-center gap-2 text-[16px] font-semibold text-mk-strong">Compte de l&apos;agence<InfoTip label={AGENCY_NOTE} /></h2><div className={cn(CARD, "overflow-hidden")}><BankAccount bank={bank} /></div></section>;
 }
 
-/** Connexions : relié (et depuis quand), ou le chemin vers le guide. `keys` : les clés sont posées, même si rien n'est encore arrivé. `stuck` : elles ne peuvent pas encore servir. */
-export function BankLink({ bank, keys, stuck }: { bank: Linked | null; keys: boolean; stuck: boolean }) {
-  if (stuck) return <><p data-zone="orange" className="flex gap-2.5 rounded-xl bg-(--z-soft) px-3.5 py-2.5 text-mk-strong"><TriangleAlert className="mt-1 size-4 shrink-0 text-(--z-ink)" aria-hidden /><span className="min-w-0"><b className="font-semibold">Il reste une étape.</b> Tes clés sont en place, mais rien ne peut encore être lu. Finance te dit ce qui manque.</span></p><GoLink href={BANK_GUIDE_HREF} className="!mt-1">Voir l&apos;étape</GoLink></>;
-  if (!bank && !keys) return <><p>Le solde de l&apos;agence et les virements de tes clients arriveront ici tout seuls. Le guide est dans Finance, étape par étape.</p><GoLink href={BANK_GUIDE_HREF} className="!mt-1">Relier Airwallex</GoLink></>;
+/** Connexions : relié (et depuis quand), ou le chemin vers Finance, où il se relie. `keys` : les clés sont posées, même si rien n'est encore arrivé. `stuck` : elles ne peuvent pas encore servir. */
+export function BankCard({ bank, keys, stuck }: { bank: Linked | null; keys: boolean; stuck: boolean }) {
+  const on = !!bank || keys, bad = stuck || !!bank?.error;
   return (
-    <>
-      <div className="space-y-1.5">
-        {bank?.error ? <p data-zone="rouge" className="flex gap-2.5 rounded-xl bg-(--z-soft) px-3.5 py-2.5 text-mk-strong"><TriangleAlert className="mt-1 size-4 shrink-0 text-(--z-ink)" aria-hidden /><span className="min-w-0">{tidy(bank.error)}</span></p> : null}
-        {bank?.readAt ? <p><b className="font-semibold text-mk-strong">Dernier relevé</b> {moment(bank.readAt)}. Solde&nbsp;: {balanceText(bank)}.</p> : <p><b className="font-semibold text-mk-strong">C&apos;est relié.</b> {bank?.error ? "Je réessaie tout seul." : "Son relevé arrive en général en quelques minutes."}</p>}
-      </div>
-      <div className="!mt-1 flex flex-wrap gap-x-6">{bank ? <GoLink href={bank.href}>Voir les virements</GoLink> : null}<GoLink href={BANK_GUIDE_HREF}>Voir les réglages</GoLink></div>
-    </>
+    <SettingsCard id="airwallex" title="Airwallex" status={!on ? <Pill>À relier</Pill> : bad ? <Pill tone="warn">À corriger</Pill> : bank?.readAt ? <Pill tone="success">Relié</Pill> : <Pill>Premier relevé en cours</Pill>}>
+      {bank ? <SettingsRow label="Solde"><span className="font-medium text-fg tabular-nums">{balanceText(bank)}</span></SettingsRow> : null}
+      {bank ? <SettingsRow label="Dernier relevé">{bank.error ? <span className="text-warning">{tidy(bank.error)}</span> : bank.readAt ? moment(bank.readAt) : "Aucun"}</SettingsRow> : null}
+      <SettingsLink label="Réglages" value="Dans Finance" href={BANK_GUIDE_HREF} external />
+    </SettingsCard>
   );
 }

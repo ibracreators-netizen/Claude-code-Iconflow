@@ -54,7 +54,7 @@ function PaymentForm({ open, onOpenChange, invoice, invoices = [], payment, pres
   const [chosenId, setChosenId] = React.useState<string | null>(invoice?.id ?? null);
   const target = invoice ?? invoices.find((i) => i.id === chosenId) ?? null, start = payment ? { refund: payment.amount < 0, amount: amountText(Math.abs(payment.amount)) } : proposed(target);
   const [refund, setRefund] = React.useState(start.refund), [amount, setAmount] = React.useState(start.amount);
-  const [day, setDay] = React.useState(payment?.paid_on ?? preset?.paid_on ?? today), [method, setMethod] = React.useState<PaymentMethod | "">(payment ? payment.method ?? "" : "virement");
+  const [day, setDay] = React.useState(payment?.paid_on ?? preset?.paid_on ?? today), [method, setMethod] = React.useState<PaymentMethod | "">(payment ? payment.method ?? "" : target?.online ? "carte" : "virement");
   const [reference, setReference] = React.useState(payment?.reference ?? ""), [note, setNote] = React.useState(payment?.note ?? preset?.note ?? "");
 
   const typed = readAmount(amount), signed = typed === null ? null : refund ? -Math.abs(typed) : typed;

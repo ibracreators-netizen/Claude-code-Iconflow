@@ -1,5 +1,6 @@
 import Image from "next/image";
 import { notFound } from "next/navigation";
+import { shortLink } from "@/lib/finance/paylink";
 import { printable } from "@/lib/finance/print-server";
 import { cn } from "@/lib/utils";
 import { pieceDocument, type DocLine, type DocRow } from "./document";
@@ -76,6 +77,13 @@ export default async function InvoicePrintPage(props: Props) {
                 <Title>Règlement par virement</Title>
                 <dl className="mt-1.5 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5">{doc.bank.rows.map((r) => <div key={r.label} className="contents"><dt className="text-black/55">{r.label}</dt><dd className="font-medium tabular">{r.value}</dd></div>)}</dl>
                 <Lines lines={doc.bank.todo} />
+              </div>
+            ) : null}
+            {doc.online ? (
+              <div className={doc.online.url ? undefined : "no-print"}>
+                <Title>Payer en ligne</Title>
+                {doc.online.url ? <a href={doc.online.url} target="_blank" rel="noopener noreferrer" className="mt-1.5 inline-block font-medium text-[#0a5c4a] underline underline-offset-4 [overflow-wrap:anywhere]">{shortLink(doc.online.url)}</a> : null}
+                <Lines lines={doc.online.todo} />
               </div>
             ) : null}
           </div>

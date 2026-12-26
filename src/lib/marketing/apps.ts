@@ -44,7 +44,7 @@ export const MK_APPS: MkApp[] = [
   { key: "inviter", label: "Inviter", href: "/marketing/reglages/equipe", icon: "inviter", group: "equipe", module: "marketing_reglages", admin: true, words: "rôle accès setter closer" },
   { key: "ressources", label: "Ressources", href: "/marketing/ressources", icon: "ressources", group: "equipe", module: "marketing_ressources", words: "sop onboarding documents formation" },
 
-  { key: "parametres", label: "Paramètres", href: "/marketing/parametres", icon: "parametres", group: "reglages", words: "profil apparence thème déconnexion" },
+  { key: "parametres", label: "Mon compte", href: "/marketing/reglages/compte", icon: "parametres", group: "reglages", words: "profil photo mot de passe apparence thème sombre clair installer déconnexion" },
   { key: "reglages", label: "Réglages", href: "/marketing/reglages", icon: "reglages", group: "reglages", module: "marketing_reglages", words: "général fuseau horaire pipeline étapes rendez-vous réservation vitesse intégrations google agenda meta ads iclosed" },
   { key: "import", label: "Import GHL", href: "/marketing/reglages/import", icon: "import", group: "reglages", module: "marketing_reglages", admin: true, words: "gohighlevel csv reprise" },
 ];

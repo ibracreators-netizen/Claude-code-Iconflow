@@ -3,12 +3,15 @@
  * Studio a le droit d'écrire, document imprimé, et le magasin de démonstration de bout en bout (Studio, portail client, comptable).
  * Lancer : pnpm dlx tsx scripts/invoices-selfcheck.ts
  */
-import { DEFAULT_TERMS, companyId, ibanText, pieceDocument, type DocInput } from "../src/app/(print)/print/factures/[id]/document";
+import { payable } from "../src/app/(finance)/finance/_lib/payable";
+import { pieceMail } from "../src/app/(finance)/finance/factures/_lib/mail";
+import { DEFAULT_TERMS, LINK_TERMS, companyId, ibanText, pieceDocument, type DocInput } from "../src/app/(print)/print/factures/[id]/document";
 import { invoiceChange, invoiceLedger, lateInvoices, leavesIssued, pieceActions, pieceLinks, pieceName, pieceState, statusEvent, statusLabel, studioFields } from "../src/lib/data/invoices";
 import { DemoStore, demoFinanceTables, demoPatchInvoice, demoSession, demoSyncInvoice } from "../src/lib/data/demo-store";
 import { humanError, StoreError } from "../src/lib/data/store";
 import type { Invoice, InvoicePayment } from "../src/lib/data/types";
 import { addDays, buildLedger, dayOf, outstanding } from "../src/lib/finance/calc";
+import { joinNote, linkError, shortLink, splitNote } from "../src/lib/finance/paylink";
 import { INVOICE_ERRORS, changedFields, displayNumber, patchError, statusError } from "../src/lib/finance/rules";
 import { DEFAULT_PREFS, EMPTY_ISSUER, issuerMissing, withCountry, type ClientBilling, type Issuer } from "../src/lib/finance/types";
 import type { Profile } from "../src/lib/data/types";
@@ -116,6 +119,26 @@ ok("franchise, mais une facture avec de la TVA ne porte pas la mention", !says(d
   ok("hors de France : l'identifiant fiscal s'imprime une fois obtenu", !says(pro, "Identifiant fiscal") && says(us({}, { tax_id: "00-0000000" }), "Identifiant fiscal : 00-0000000"));
   eq("ce qui manque aux réglages", [issuerMissing(abroad), issuerMissing({ ...abroad, rcs: "" }), issuerMissing({ ...full, siret: "" })], [[], ["N° d'enregistrement"], ["SIRET"]]);
   eq("le pays ne compte que sans TVA", [withCountry(DEFAULT_PREFS, abroad).outside, withCountry({ ...DEFAULT_PREFS, vat_exempt: true }, abroad).outside, withCountry({ ...DEFAULT_PREFS, vat_exempt: true }, full).outside], [undefined, true, undefined]);
+}
+{
+  // Paiement par lien (adresses inventées) : le lien remplace l'IBAN partout, et ne s'invente jamais.
+  const url = "https://pay.exemple.fr/checkout/abc", note = joinNote("Merci.", url), byLink: Issuer = { ...full, pay_by: "lien", terms: "" }, linked = I({ notes: note });
+  eq("le lien tient dans la note, sur sa ligne", [note, joinNote("", url), joinNote("Merci.", null)], [`Merci.\n\nPayer en ligne : ${url}`, `Payer en ligne : ${url}`, "Merci."]);
+  eq("lien et note se séparent", [splitNote(note), splitNote(`Avant\nPayer en ligne : ${url}\nAprès`), splitNote("Merci."), splitNote(null)], [{ link: url, text: "Merci." }, { link: url, text: "Avant\n\nAprès" }, { link: null, text: "Merci." }, { link: null, text: "" }]);
+  ok("relu puis réécrit : la note ne bouge pas", joinNote(splitNote(note).text, splitNote(note).link) === note);
+  ok("lien douteux : refusé à la saisie, jamais rendu cliquable", ["http://pay.exemple.fr/a", "javascript:alert(1)", "https://localhost/x", "https://a:b@exemple.fr/x", "pay.exemple.fr"].every((v) => !!linkError(v) && splitNote(`Payer en ligne : ${v}`).link === null && joinNote("", v) === ""));
+  ok("vide ou bon : rien à corriger ; affiché sans https", !linkError("") && !linkError(url) && shortLink("https://www.exemple.fr/a/") === "exemple.fr/a");
+  const d = doc(linked, { issuer: byLink });
+  ok("facture : « Payer en ligne », pas d'IBAN, conditions adaptées, rien à compléter", d.online?.url === url && !d.bank && d.notes === "Merci." && d.terms[0].text === LINK_TERMS && !says(d, "virement") && !says(d, "IBAN") && !d.incomplete);
+  const none = doc(I(), { issuer: byLink });
+  ok("lien oublié : signalé à l'équipe, jamais au client", none.incomplete && says(none, "Lien de paiement à compléter") && !says(doc(I(), { issuer: byLink, hints: false }), "compléter") && !none.bank);
+  ok("réglée, annulée, devis : plus rien à payer en ligne", [doc(linked, { issuer: byLink }, [], [paid(1200)]), doc(I({ notes: note, status: "annulee" }), { issuer: byLink }), doc(I({ type: "devis", number: "D-2026-0001" }), { issuer: byLink })].every((x) => !x.online && !x.bank));
+  ok("brouillon : le lien se voit déjà", doc(draft({ notes: note }), { issuer: byLink }).online?.url === url);
+  ok("payé par virement d'habitude : une facture avec un lien se paie par son lien, les autres gardent l'IBAN", !!doc(linked).online && !doc(linked).bank && !doc(I()).online && !!doc(I()).bank);
+  eq("payé par lien : l'IBAN ne manque pas", [issuerMissing({ ...byLink, iban: "" }), issuerMissing({ ...full, iban: "" })], [[], ["IBAN"]]);
+  const mail = (i: Invoice, e: Issuer, payments: InvoicePayment[] = []) => decodeURIComponent(JSON.stringify(pieceMail(ledgerOf(i, [], payments).byId.get(i.id)! as Parameters<typeof pieceMail>[0], { name: "Client", email: "c@exemple.fr" }, e)));
+  ok("e-mail : le lien, jamais l'IBAN à côté", mail(linked, byLink).includes(url) && !mail(linked, full).includes("IBAN") && mail(I(), full).includes("IBAN") && !mail(I(), byLink).includes("IBAN") && !mail(linked, byLink, [paid(1200)]).includes(url));
+  eq("encaissement : la carte se propose quand la facture a un lien", [linked, I()].map((i) => payable(ledgerOf(i, [], []).byId.get(i.id)! as Parameters<typeof payable>[0], "Client").online), [true, false]);
 }
 const debits = { prefs: { vat_exempt: false, vat_basis: "debits" as const } };
 eq("option sur les débits : factures et avoirs avec TVA, jamais un devis", [doc(I(), debits), doc(avoir("envoyee"), debits), doc(devis("envoyee"), debits), doc(I({ lines: [free] }), debits), doc(I())].map((x) => says(x, "d'après les débits")), [true, true, false, false, false]);

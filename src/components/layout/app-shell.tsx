@@ -89,7 +89,7 @@ export function AppShell({ variant, user, children, workspaceLabel, badges = {},
   const activeTab = tabs.slice(0, -1).find(onTab)?.href ?? appsHref;
   // Bouton + flottant (téléphone) : le geste de création le plus fréquent de l'espace.
   const can = (m: string) => !allowedModules || allowedModules.includes(m);
-  const fab = variant === "studio" && can("clients") ? { href: "/studio/clients?new=1", label: "Nouveau client" } : null;
+  const fab = variant === "studio" && can("clients") && !pathname.startsWith("/studio/parametres") ? { href: "/studio/clients?new=1", label: "Nouveau client" } : null;
 
   const title = current?.label ?? (pathname === appsHref ? "Applications" : "Studio");
   // Téléphone : le même volet « changer d'espace » que dans Marketing et Finance, quand le compte a plusieurs applications.

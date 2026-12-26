@@ -4,9 +4,9 @@ import { Ban, Calculator, Link2, MoreHorizontal, RotateCcw, RotateCw, SquarePen,
 import { MkFab } from "@/components/marketing/chrome";
 import { MkConfirm } from "@/components/marketing/confirm";
 import { BTN, BTN_ICON, BTN_LIGHT, EmptyBlock, MemberAvatar, Panel, Pill, TABLE, TableScroll, TD, TH, THEAD, TR } from "@/components/marketing/kit";
+import { SettingsPage } from "@/components/settings/kit";
 import { Button } from "@/components/ui/button";
 import { Dropdown, DropdownContent, DropdownItem, DropdownSeparator, DropdownTrigger } from "@/components/ui/dropdown";
-import { PageHeader } from "@/components/ui/misc";
 import { deleteFinanceMemberAction, updateFinanceMemberAction } from "@/lib/actions/finance-team";
 import type { FinanceAdmin } from "@/lib/finance/team";
 import { pagesSummary } from "@/lib/finance/team-errors";
@@ -53,19 +53,17 @@ export function TeamView({ members, admins, me, demo }: { members: TeamRow[]; ad
   );
 
   return (
-    <>
-      {/* Téléphone : le titre est dans l'en-tête du cadre, et le bouton + invite. */}
-      <PageHeader title="Équipe et accès" className="max-lg:!mb-0" actions={<Button className={cn(BTN, "max-lg:hidden")} onClick={invite}><UserPlus />Inviter un comptable</Button>} />
+    <SettingsPage wide fab title="Équipe et accès" action={<Button className={BTN} onClick={invite}><UserPlus />Inviter un comptable</Button>}>
       <MkFab onClick={invite} label="Inviter un comptable" />
 
       <div className="space-y-4 max-lg:pb-20 lg:space-y-6">
         <Panel flush={members.length > 0} title="Comptables">
           {members.length === 0 ? (
-            <EmptyBlock icon={Calculator} title="Aucun comptable pour l'instant" className="py-8" description="Invite ton comptable : il choisit son mot de passe et n'ouvre que Finance, avec les pages que tu coches."
+            <EmptyBlock icon={Calculator} title="Aucun comptable pour l'instant" className="py-8"
               action={<Button className={BTN} onClick={invite}><UserPlus />Inviter un comptable</Button>} />
           ) : (
             <>
-              <TableScroll className="hidden lg:block">
+              <TableScroll className="hidden xl:block">
                 <table className={cn(TABLE, "min-w-[820px]")}>
                   <thead className={THEAD}><tr><th scope="col" className={TH}>Nom</th><th scope="col" className={TH}>Pages</th><th scope="col" className={TH}>Dernière connexion</th><th scope="col" className={TH}>État</th><th scope="col" className={TH}><span className="sr-only">Actions</span></th></tr></thead>
                   <tbody>
@@ -81,7 +79,7 @@ export function TeamView({ members, admins, me, demo }: { members: TeamRow[]; ad
                   </tbody>
                 </table>
               </TableScroll>
-              <ul className="lg:hidden">
+              <ul className="xl:hidden">
                 {members.map((m) => (
                   <li key={m.id} className="space-y-3 border-b border-mk-line p-4 last:border-b-0">
                     {who(m)}
@@ -98,7 +96,7 @@ export function TeamView({ members, admins, me, demo }: { members: TeamRow[]; ad
           )}
         </Panel>
 
-        <Panel flush title={admins.length > 1 ? "Administrateurs" : "Administrateur"} description={admins.length > 1 ? "Ils ouvrent aussi Finance, avec leur compte Studio." : "Ouvre aussi Finance, avec son compte Studio."}>
+        <Panel flush title={admins.length > 1 ? "Administrateurs" : "Administrateur"}>
           <ul>{admins.map((a) => <li key={a.id} className="border-b border-mk-line px-4 py-3 last:border-b-0 sm:px-5">{who(a)}</li>)}</ul>
         </Panel>
       </div>
@@ -112,7 +110,7 @@ export function TeamView({ members, admins, me, demo }: { members: TeamRow[]; ad
       <MkConfirm open={!!gone} onOpenChange={(o) => !o && close()} danger loading={pending} title={`Supprimer le compte de ${gone?.name ?? ""} ?`}
         description="Cette personne n'ouvrira plus Finance et son adresse e-mail sera libérée. Les factures, les paiements et les dépenses qu'elle a saisis restent. C'est définitif."
         confirmLabel="Supprimer" onConfirm={() => { if (gone) void exec(() => deleteFinanceMemberAction(gone.id), { success: "Compte supprimé.", onSuccess: close }); }} />
-    </>
+    </SettingsPage>
   );
 }
 

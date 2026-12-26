@@ -48,7 +48,7 @@ export interface ShellConfig {
 const marketing: ShellConfig = {
   name: "Marketing", logo: "/brand/marketing-logo-96.png", home: "/marketing", start: "/marketing/accueil",
   nav: marketingNav, tabs: marketingTabs,
-  appsHref: MARKETING_APPS_HREF, searchHref: "/marketing/rechercher", settingsHref: "/marketing/parametres", notificationsHref: "/marketing/notifications",
+  appsHref: MARKETING_APPS_HREF, searchHref: "/marketing/rechercher", settingsHref: "/marketing/reglages", notificationsHref: "/marketing/notifications",
   phoneSearch: false, fluidTabs: false,
   subPages: [
     { prefix: "/marketing/crm/nouveau", title: "Ajouter un prospect", back: "/marketing/crm" },
@@ -63,12 +63,11 @@ const marketing: ShellConfig = {
     { prefix: "/marketing/reglages/general", title: "Général", back: "/marketing/reglages" },
     { prefix: "/marketing/reglages/equipe", title: "Équipe et accès", back: "/marketing/reglages" },
     { prefix: "/marketing/reglages/pipeline", title: "Pipeline", back: "/marketing/reglages" },
-    { prefix: "/marketing/reglages/integrations", title: "Intégrations", back: "/marketing/reglages" },
+    { prefix: "/marketing/reglages/integrations", title: "Connexions", back: "/marketing/reglages" },
     { prefix: "/marketing/reglages/import", title: "Import GoHighLevel", back: "/marketing/reglages" },
-    { prefix: "/marketing/reglages", title: "Réglages", back: "/marketing/parametres" },
+    { prefix: "/marketing/reglages/compte", title: "Mon compte", back: "/marketing/reglages" },
+    { prefix: "/marketing/reglages", title: "Réglages", back: "/marketing/accueil" },
     { prefix: "/marketing/notifications", title: "Notifications", back: "/marketing/accueil" },
-    { prefix: "/marketing/parametres", title: "Paramètres", back: "/marketing/accueil" },
-    { prefix: "/marketing/compte", title: "Mon profil", back: "/marketing/parametres" },
     { prefix: "/marketing/taches", title: "Tâches", back: MARKETING_APPS_HREF },
     { prefix: "/marketing/kpi", title: "KPI", back: MARKETING_APPS_HREF },
     { prefix: "/marketing/acquisition", title: "Tableau de bord", back: MARKETING_APPS_HREF },
@@ -87,7 +86,7 @@ const marketing: ShellConfig = {
 const finance: ShellConfig = {
   name: "Finance", logo: "/brand/finance-logo-96.png", home: "/finance", start: "/finance",
   nav: financeNav, tabs: financeTabs,
-  appsHref: FINANCE_APPS_HREF, searchHref: "/finance/rechercher", settingsHref: "/finance/parametres",
+  appsHref: FINANCE_APPS_HREF, searchHref: "/finance/rechercher", settingsHref: "/finance/reglages",
   // Rien à compter pour l'instant : pas de cloche. Le jour où la page d'accueil compte ce qui reste à faire, mettre ici
   // « /finance » et donner ce nombre à la coque (`alerts`) : la cloche apparaît d'elle-même.
   notificationsHref: null,
@@ -107,11 +106,15 @@ const finance: ShellConfig = {
     { prefix: "/finance/depenses", title: "Dépenses", back: FINANCE_APPS_HREF },
     { prefix: "/finance/clients", title: "Clients", back: FINANCE_APPS_HREF },
     { prefix: "/finance/exports", title: "TVA et exports", back: FINANCE_APPS_HREF },
-    { prefix: "/finance/equipe", title: "Équipe et accès", back: FINANCE_APPS_HREF },
-    { prefix: "/finance/reglages", title: "Réglages", back: FINANCE_APPS_HREF },
+    { prefix: "/finance/reglages/compte", title: "Mon compte", back: "/finance/reglages" },
+    { prefix: "/finance/reglages/entreprise", title: "Entreprise", back: "/finance/reglages" },
+    { prefix: "/finance/reglages/paiement", title: "Paiement", back: "/finance/reglages" },
+    { prefix: "/finance/reglages/tva", title: "TVA", back: "/finance/reglages" },
+    { prefix: "/finance/reglages/numerotation", title: "Numérotation", back: "/finance/reglages" },
+    { prefix: "/finance/reglages/connexions", title: "Connexions", back: "/finance/reglages" },
+    { prefix: "/finance/reglages/equipe", title: "Équipe et accès", back: "/finance/reglages" },
+    { prefix: "/finance/reglages", title: "Réglages", back: "/finance" },
     { prefix: "/finance/rechercher", title: "Rechercher", back: FINANCE_APPS_HREF },
-    { prefix: "/finance/parametres", title: "Paramètres", back: "/finance" },
-    { prefix: "/finance/compte", title: "Mon profil", back: "/finance/parametres" },
   ],
   titledTabs: {
     "/finance/ventes": { title: "Ventes signées" },
@@ -129,11 +132,10 @@ const cockpit: ShellConfig = {
   name: "Cockpit", logo: "/brand/cockpit-logo-96.png", home: "/cockpit", start: "/cockpit",
   nav: cockpitNav, tabs: cockpitTabs,
   // Quatre pages, quatre onglets : ni « Applications », ni recherche, ni cloche (la page dit elle-même quoi regarder).
-  appsHref: null, searchHref: null, settingsHref: "/cockpit/parametres", notificationsHref: null,
+  appsHref: null, searchHref: null, settingsHref: "/cockpit/compte", notificationsHref: null,
   phoneSearch: false, fluidTabs: false,
   subPages: [
-    { prefix: "/cockpit/parametres", title: "Paramètres", back: "/cockpit" },
-    { prefix: "/cockpit/compte", title: "Mon profil", back: "/cockpit/parametres" },
+    { prefix: "/cockpit/compte", title: "Mon compte", back: "/cockpit" },
   ],
   titledTabs: {
     "/cockpit/argent": { title: "Mon argent" },

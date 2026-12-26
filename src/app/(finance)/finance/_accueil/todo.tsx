@@ -5,7 +5,7 @@ import { canAccess, type ModuleKey } from "@/lib/permissions";
 import type { Profile } from "@/lib/data/types";
 import { draftsToIssue, monthLabel, recurringDue, retainersToInvoice, salesToInvoice, saleView, tally, type Ledger } from "@/lib/finance/calc";
 import { displayNumber } from "@/lib/finance/rules";
-import { ISSUER_REQUIRED, type Expense, type FinanceClient, type FinanceSettings, type Sale } from "@/lib/finance/types";
+import { issuerMissing, type Expense, type FinanceClient, type FinanceSettings, type Sale } from "@/lib/finance/types";
 import { euros, plural } from "../_lib/format";
 import { together, type Part } from "../_lib/part";
 import { sumLeft, type TransferGroups } from "../_lib/transfers";
@@ -50,8 +50,8 @@ export function tasks({ today, pieces, sales, expenses, clients, settings, trans
     if (again.count) out.push({ key: "again", icon: RefreshCw, title: plural(again.count, "dépense régulière à ressaisir", "dépenses régulières à ressaisir"), detail: `${euros(again.amount)} TTC`, href: "/finance/depenses", module: "finance_depenses" });
   }
   if (settings.ok) {
-    const missing = ISSUER_REQUIRED.filter((f) => !settings.data.issuer[f.key]);
-    if (missing.length) out.push({ key: "issuer", icon: Building2, title: "Émetteur des factures incomplet", detail: `Il manque : ${missing.map((f) => f.label).join(", ")}`, href: "/finance/reglages", module: "finance_reglages" });
+    const missing = issuerMissing(settings.data.issuer);
+    if (missing.length) out.push({ key: "issuer", icon: Building2, title: "Réglages à compléter", detail: missing.join(", "), href: missing.join() === "IBAN" ? "/finance/reglages/paiement" : "/finance/reglages/entreprise", module: "finance_reglages" });
   }
   return out.filter((t) => canAccess(me, t.module)).sort((a, b) => Number(!!b.late) - Number(!!a.late));
 }

@@ -21,8 +21,7 @@ export function InvoicePreview({ issuer, prefs, today, number, className }: { is
     return pieceDocument({ view: ledger.byId.get("apercu")!, ledger, issuer, prefs, billing: null, client: { name: "Nom de ton client", city: "", email: "" }, hints: false });
   }, [issuer, prefs, today, number]);
   return (
-    <section aria-labelledby="apercu-titre" className={className}>
-      <h2 id="apercu-titre" className="mb-2.5 text-[16px] font-semibold leading-6 text-mk-strong">Ce que verra ton client</h2>
+    <section aria-label="Aperçu d'une facture" className={className}>
       {/* Une feuille de papier : blanche en clair comme en sombre. */}
       <div className={cn(CARD, "relative overflow-hidden bg-white px-5 py-5 text-[12px] leading-normal text-[#111814]")}>
         <p className="mb-3 inline-flex rounded-full bg-black/[0.06] px-2.5 py-1 text-[12px] font-medium text-black/65">Exemple, avec des montants inventés</p>
@@ -35,6 +34,7 @@ export function InvoicePreview({ issuer, prefs, today, number, className }: { is
         <div className="mt-3 border-y border-black/10 py-2">{doc.rows.map((r) => <p key={r.id} className="flex justify-between gap-3"><span>{r.label}{doc.exempt ? null : <span className="text-black/60"> · TVA {r.vat}</span>}</span><span className="whitespace-nowrap font-medium tabular-nums">{r.ht}</span></p>)}</div>
         <dl className="mt-2 ml-auto w-3/5 space-y-0.5">{[...doc.totals, doc.total].map((r, i, all) => <div key={r.label} className={cn("flex justify-between gap-3", i === all.length - 1 && "border-t border-black/15 pt-1 text-[14px] font-semibold")}><dt>{r.label}</dt><dd className="whitespace-nowrap tabular-nums">{r.value}</dd></div>)}</dl>
         {doc.bank?.rows.length ? <div className="mt-3"><p className="font-semibold">Règlement par virement</p><dl className="mt-0.5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3">{doc.bank.rows.map((r) => <div key={r.label} className="contents"><dt className="text-black/60">{r.label}</dt><dd className="font-medium tabular-nums [overflow-wrap:anywhere]">{r.value}</dd></div>)}</dl></div> : null}
+        {doc.online ? <div className="mt-3"><p className="font-semibold">Payer en ligne</p><p className="mt-0.5 text-black/60">Le lien choisi sur la facture</p></div> : null}
         <footer className="mt-3 space-y-0.5 border-t border-black/10 pt-2 text-black/65 [overflow-wrap:anywhere]"><p>{doc.mentions.join(" · ")}</p><Lines lines={doc.terms} /></footer>
       </div>
     </section>

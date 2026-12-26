@@ -33,7 +33,7 @@ const GROUPS: Array<{ title: string; tone: AppTone; apps: Entry[] }> = [
     { label: "Facturation", href: "/studio/factures", icon: "factures", module: "factures", words: "factures devis avoirs" },
     { label: "Revenus", href: "/studio/factures/revenus", icon: "revenus", module: "factures", words: "récurrents retainers fin de contrat" },
     { label: "Équipe", href: "/studio/equipe", icon: "equipe", module: "equipe", words: "membres accès" },
-    { label: "Paramètres", href: "/studio/parametres", icon: "reglages", module: "parametres", words: "compte réglages" },
+    { label: "Réglages", href: "/studio/parametres", icon: "reglages", module: "parametres", words: "compte réglages" },
   ] },
 ];
 

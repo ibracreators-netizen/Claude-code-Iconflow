@@ -10,10 +10,12 @@ import { lineHt } from "@/lib/data/money";
 import { canRead, canWrite } from "@/lib/finance/access";
 import { daysBetween } from "@/lib/finance/calc";
 import { formatCompany } from "@/lib/finance/identifiers";
+import { savedLinks } from "@/lib/finance/marketing-server";
 import { invoiceDefaults } from "@/lib/finance/operations";
+import { shortLink, splitNote } from "@/lib/finance/paylink";
 import { creditRoom, deleteError, holeError, isProvisional } from "@/lib/finance/rules";
 import { requireFinance } from "@/lib/finance/session";
-import { issuerMissing, type ClientBilling } from "@/lib/finance/types";
+import { issuerMissing, paysByLink, type ClientBilling } from "@/lib/finance/types";
 import { canAccess } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { DataList } from "../../_components/list";
@@ -49,6 +51,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const billed = links.billed.find((b) => b.invoice.status !== "annulee"), pending = links.credits.find((c) => c.invoice.status === "brouillon"), issuedCredits = links.credits.filter((c) => c.invoice.status !== "brouillon" && c.invoice.status !== "annulee").map((c) => c.invoice);
   const room = creditRoom(i, issuedCredits), live = !draft && i.status !== "annulee", credit = live && i.type === "facture" && room.ht > 0;
   const mail = live || (i.type === "devis" && !draft) ? pieceMail(v, { name: clientName, email }, issuer) : null, reopen = acts.reopen && !billed;
+  // Paiement par lien : attendu si c'est le choix des réglages, ou si cette facture en a déjà un.
+  const note = i.type === "facture" ? splitNote(i.notes) : { link: null, text: i.notes ?? "" }, byLink = i.type === "facture" && (paysByLink(issuer) || !!note.link);
+  const payLinks = write && i.type === "facture" && (draft || v.due > 0) ? await savedLinks(me) : [];
   const numbered = isProvisional(i.number) ? null : i.number, W = "flex-1 basis-[calc(50%-4px)] max-sm:px-2.5 max-sm:[&_svg]:hidden sm:flex-none sm:basis-auto";
 
   const header = (
@@ -65,7 +70,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       {missingIssuer.length && open ? (
         <Notice tone="warn" icon={TriangleAlert} className="mb-4" title="Tes informations d&apos;émetteur sont incomplètes">
           <p className="text-mk-text">À compléter : {missingIssuer.join(", ")}.</p>
-          {canWrite(me, "reglages") ? <Link href="/finance/reglages" className="mt-1 inline-flex min-h-10 items-center font-medium text-accent-2 underline-offset-4 hover:underline lg:min-h-0">Compléter dans Réglages</Link> : <p className="mt-0.5 text-mk-text">Un administrateur peut les compléter dans Réglages.</p>}
+          {canWrite(me, "reglages") ? <Link href="/finance/reglages/entreprise" className="mt-1 inline-flex min-h-10 items-center font-medium text-accent-2 underline-offset-4 hover:underline lg:min-h-0">Compléter dans Réglages</Link> : <p className="mt-0.5 text-mk-text">Un administrateur peut les compléter dans Réglages.</p>}
         </Notice>
       ) : null}
     </>
@@ -98,7 +103,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
             sales={sales.ok ? sales.data.map(({ prospect_id, contact_name, company, email, client_name, client_id, amount_ht, signed_at }) => ({ prospect_id, contact_name, company, email, client_name, client_id, amount_ht, signed_at })) : null}
             rates={{ base, byClient: Object.fromEntries((billing.ok && prefs ? billing.data : []).map((b) => [b.client_id, invoiceDefaults(prefs!, b).vat_pct])) }}
             issue={{ type: i.type, day: numbered ? i.issue_date : today, delay: Math.max(0, daysBetween(i.issue_date, i.due_date)), number: numbered, missing: [...missingIssuer.length ? [`dans tes réglages : ${missingIssuer.join(", ").toLowerCase().replace("siret", "SIRET").replace("iban", "IBAN")}`] : [], ...missingBuyer.length ? [`pour ce client : ${missingBuyer.join(", ")}`] : []] }}
-            removable={!deleteError(i, acts.payments) && !holeError(i, numbers)} />
+            pay={{ expected: byLink, links: payLinks }} removable={!deleteError(i, acts.payments) && !holeError(i, numbers)} />
           <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2 lg:gap-5 2xl:grid-cols-1">{contact}{history}</div>
         </div>
       </>
@@ -125,7 +130,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               <ButtonLink external target="_blank" href={`/print/factures/${i.id}`} className={W}><FileText aria-hidden />PDF</ButtonLink>
               {write && credit ? (pending ? <ButtonLink href={`/finance/factures/${pending.invoice.id}`} className={W}>Voir l&apos;avoir en préparation</ButtonLink> : <CreditButton id={i.id} number={name} room={room} credited={issuedCredits.length > 0} className={W} />) : null}
               {write && i.type === "devis" && !billed && (i.status === "payee" || i.status === "annulee") && !isProvisional(i.number) ? <QuoteAnswer id={i.id} number={name} waiting={false} className={W} /> : null}
-              {write && live && (i.type !== "facture" || v.due > 0) ? <TermsButton id={i.id} type={i.type} updated_at={i.updated_at} issue_date={i.issue_date} due_date={i.due_date} notes={i.notes} className={W} /> : null}
+              {write && live && (i.type !== "facture" || v.due > 0) ? <TermsButton id={i.id} type={i.type} updated_at={i.updated_at} issue_date={i.issue_date} due_date={i.due_date} notes={i.notes} pay={byLink || payLinks.length ? { links: payLinks, due: v.due } : undefined} className={W} /> : null}
               {write && v.undetailed > 0 && !acts.payments ? <UndoPaidButton id={i.id} number={name} className={W} /> : null}
               {write && reopen ? <ReopenButton id={i.id} number={name} className={W} /> : null}
               {write && i.type !== "avoir" ? <DuplicateButton id={i.id} className={W} /> : null}
@@ -140,7 +145,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
               {v.groups.map((g) => <div key={g.pct} className="contents"><dt className="text-mk-sub">TVA {rate(g.pct)}{v.groups.length > 1 ? ` sur ${euros(g.ht)}` : ""}</dt><dd className="text-right font-medium text-mk-strong">{euros(g.tva)}</dd></div>)}
               <dt className="text-[16px] font-semibold text-mk-strong">Total TTC</dt><dd className="text-right text-[18px] font-semibold text-mk-strong">{euros(v.ttc)}</dd>
             </dl>
-            {i.notes ? <p className="mt-4 whitespace-pre-line border-t border-mk-line pt-4 text-[14px] leading-relaxed text-mk-text [overflow-wrap:anywhere]">{i.notes}</p> : null}
+            {note.link ? <p className="mt-4 border-t border-mk-line pt-4 text-[14px] leading-relaxed text-mk-sub">Lien de paiement<br /><a href={note.link} target="_blank" rel="noopener noreferrer" className="font-medium text-accent-2 underline-offset-4 [overflow-wrap:anywhere] hover:underline">{shortLink(note.link)}</a></p>
+              : byLink && live && v.due > 0 ? <p className="mt-4 flex items-start gap-2 border-t border-mk-line pt-4 text-[14px] leading-relaxed text-mk-warn-strong"><TriangleAlert className="mt-1 size-4 shrink-0" aria-hidden />Il manque le lien de paiement.</p> : null}
+            {note.text ? <p className="mt-4 whitespace-pre-line border-t border-mk-line pt-4 text-[14px] leading-relaxed text-mk-text [overflow-wrap:anywhere]">{note.text}</p> : null}
             {live && write ? <p className="mt-4 flex items-start gap-2 border-t border-mk-line pt-4 text-[14px] leading-relaxed text-mk-sub"><Lock className="mt-1 size-4 shrink-0" aria-hidden />{i.type === "devis" ? "Ce devis est envoyé : son contenu ne change plus." : i.type === "avoir" ? "Cet avoir est émis : son contenu ne change plus." : "Cette facture est émise : son contenu ne change plus."}{fix ? ` Pour corriger : ${fix}.` : ""}</p> : null}
           </Panel>
         </div>

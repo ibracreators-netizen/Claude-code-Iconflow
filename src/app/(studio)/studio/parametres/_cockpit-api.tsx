@@ -1,21 +1,21 @@
 "use client";
 import * as React from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Check, Copy, Eye, EyeOff, KeySquare, Lock, Plug, RefreshCw, ShieldAlert } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, RefreshCw } from "lucide-react";
+import { SETTINGS_BUTTON, SETTINGS_FIELD, SettingsCard, SettingsRow } from "@/components/settings/kit";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { useAction } from "@/lib/hooks/use-action";
 import { issueCockpitTokenAction, revealCockpitTokenAction, setCockpitAccessAction } from "@/lib/actions/cockpit-api";
 import type { CockpitCard } from "@/lib/api/auth-server";
-import { fmt } from "@/lib/utils";
+import { cn, fmt } from "@/lib/utils";
 
 /** Origine du site (sans adresse publique configurée) ; vide pendant le rendu serveur, sans écart d'hydratation. */
 const noop = () => () => {};
 const useOrigin = () => React.useSyncExternalStore(noop, () => window.location.origin, () => "");
-const FIELD = "flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2";
+const VALUE = cn(SETTINGS_FIELD, "h-12 min-w-0 flex-1 bg-surface-2 font-mono !text-[13px] lg:h-10");
 
 /** Copie dans le presse-papiers ; une valeur qui arrive plus tard (jeton demandé au serveur) passe par ClipboardItem (Safari). */
 async function copyText(value: string | Promise<string>): Promise<boolean> {
@@ -30,31 +30,25 @@ async function copyText(value: string | Promise<string>): Promise<boolean> {
   } catch { return false; }
 }
 
-function CopyRow({ label, value, hint }: { label: string; value: string; hint: string }) {
+function CopyRow({ label, tip, value }: { label: string; tip?: string; value: string }) {
   const [copied, setCopied] = React.useState(false);
   return (
-    <div className="space-y-1.5">
-      <p className="text-[12.5px] font-medium text-fg-2">{label} <span className="font-normal text-muted">· {hint}</span></p>
+    <SettingsRow field label={label} tip={tip}>
       <div className="flex items-center gap-2">
-        <div className={FIELD}>
-          <input readOnly value={value} onFocus={(e) => e.currentTarget.select()} aria-label={label} className="min-w-0 flex-1 bg-transparent font-mono text-[12.5px] text-fg outline-none" />
-        </div>
-        <Button type="button" variant="secondary" size="sm" disabled={!value} aria-label={`Copier l'adresse ${label}`}
-          onClick={async () => { if (await copyText(value)) { setCopied(true); setTimeout(() => setCopied(false), 1600); } }}>
-          {copied ? <Check /> : <Copy />}<span className="hidden sm:inline">{copied ? "Copié" : "Copier"}</span>
-        </Button>
+        <input readOnly value={value} onFocus={(e) => e.currentTarget.select()} aria-label={label} className={VALUE} />
+        <Button type="button" variant="outline" className={SETTINGS_BUTTON} disabled={!value} aria-label={`Copier l'adresse ${label}`} onClick={async () => { if (await copyText(value)) { setCopied(true); setTimeout(() => setCopied(false), 1600); } }}>{copied ? <Check /> : <Copy />}<span className="hidden sm:inline">{copied ? "Copié" : "Copier"}</span></Button>
       </div>
-    </div>
+    </SettingsRow>
   );
 }
 
 /**
- * Carte « Accès API · cockpit fondateur » (Studio › Paramètres), pour un administrateur à accès complet : les adresses de
+ * Accès API (Studio › Réglages), pour un administrateur à accès complet : les adresses de
  * l'API et de MCP, le jeton (créé, masqué, affiché ou copié à la demande, remplacé) et l'interrupteur d'accès.
  * Seul l'administrateur qui a créé le jeton peut l'afficher, le copier, ou rallumer un accès coupé ; les autres peuvent
  * seulement couper l'accès ou remplacer le jeton (qui passe alors à leur nom).
  */
-export function CockpitApiCard({ card, appUrl, demo }: { card: CockpitCard; appUrl: string | null; demo: boolean }) {
+export function CockpitApiCard({ card, appUrl }: { card: CockpitCard; appUrl: string | null }) {
   const { exec, pending } = useAction();
   const origin = useOrigin();
   const base = appUrl ?? origin;
@@ -73,11 +67,11 @@ export function CockpitApiCard({ card, appUrl, demo }: { card: CockpitCard; appU
   const reveal = async () => { if (shown) { setShown(false); return; } if (!token) await fetchToken().catch(() => null); setShown(true); };
   const copyToken = async () => {
     const ok = await copyText(token ?? fetchToken());
-    if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1600); toast.success("Jeton copié. Colle-le dans la configuration serveur de ton cockpit."); }
-    else toast.error("Copie impossible : clique sur « Afficher », puis sélectionne le jeton.");
+    if (ok) { setCopied(true); setTimeout(() => setCopied(false), 1600); toast.success("Jeton copié"); }
+    else toast.error("Copie impossible : affiche le jeton, puis sélectionne-le.");
   };
   const issue = (first: boolean) => exec(() => issueCockpitTokenAction(), {
-    success: first ? "Jeton créé. Copie-le dans ton cockpit." : "Nouveau jeton prêt : l'ancien ne marche plus.",
+    success: first ? "Jeton créé" : "Nouveau jeton prêt : l'ancien ne marche plus.",
     onSuccess: (r) => { setToken(r.token); setShown(true); setConfirm(false); },
   });
 
@@ -86,70 +80,40 @@ export function CockpitApiCard({ card, appUrl, demo }: { card: CockpitCard; appU
   const value = shown && token ? token : masked ?? "";
 
   return (
-    <Card id="acces-api">
-      <CardHeader
-        title={<span className="flex items-center gap-2"><Plug className="size-4 text-accent-2" />Accès API · cockpit fondateur</span>}
-        description="Relie ton cockpit à Studio : il lit tes données, les crée et les met à jour comme toi, par l'API ou par MCP."
-        action={status ?? (demo ? <Badge tone="warning" dot>Mode démo</Badge> : null)}
-      />
-      <CardBody className="space-y-4 text-[13.5px] text-fg-2">
-        <div className="grid gap-3">
-          <CopyRow label="API" hint="REST, JSON" value={base ? `${base}/api/v1` : ""} />
-          <CopyRow label="MCP" hint="pour un cockpit piloté par Claude" value={base ? `${base}/api/mcp` : ""} />
-        </div>
-
-        {card.state === "unavailable" ? (
-          <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3" role="status"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" /><p className="min-w-0 break-words">{card.message}</p></div>
-        ) : card.state === "none" ? (
-          <div className="flex flex-col gap-3 rounded-lg border border-border p-3 sm:flex-row sm:items-center sm:justify-between">
-            <p>Aucun jeton pour l&apos;instant. Crée-le, puis colle-le dans la configuration de ton cockpit.</p>
-            <Button type="button" onClick={() => issue(true)} loading={pending} className="w-full sm:w-auto"><KeySquare />Créer le jeton</Button>
-          </div>
-        ) : (
-          <div className="space-y-3 rounded-lg border border-border p-3">
-            <div className="space-y-1.5">
-              <p className="text-[12.5px] font-medium text-fg-2">Jeton <span className="font-normal text-muted">· en-tête Authorization: Bearer</span></p>
+    <>
+      <SettingsCard title="Jeton" status={status} action={card.state === "none" ? <Button type="button" className={SETTINGS_BUTTON} onClick={() => issue(true)} loading={pending}>Créer le jeton</Button> : undefined}>
+        {card.state === "unavailable" ? <p role="status" className="px-4 py-4 text-[14px] text-warning sm:px-5">{card.message}</p> : null}
+        {card.state === "ok" ? (
+          <>
+            <SettingsRow field label="Valeur" tip="Il donne les mêmes droits que toi : garde-le secret.">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                <div className={FIELD}>
-                  <input readOnly value={value} onFocus={(e) => { if (shown) e.currentTarget.select(); }} aria-label="Jeton du cockpit"
-                    className={`min-w-0 flex-1 bg-transparent font-mono text-[12.5px] outline-none ${card.enabled ? "text-fg" : "text-muted line-through"}`} />
-                </div>
+                <input readOnly value={value} onFocus={(e) => { if (shown) e.currentTarget.select(); }} aria-label="Jeton" className={cn(VALUE, !card.enabled && "text-muted line-through")} />
                 {mine ? (
                   <div className="grid grid-cols-2 gap-2 sm:flex">
-                    <Button type="button" variant="secondary" size="sm" onClick={() => { void reveal(); }} disabled={pending && !token}>{shown ? <><EyeOff />Masquer</> : <><Eye />Afficher</>}</Button>
-                    <Button type="button" variant={copied ? "secondary" : "primary"} size="sm" onClick={() => { void copyToken(); }}>{copied ? <><Check />Copié</> : <><Copy />Copier</>}</Button>
+                    <Button type="button" variant="outline" className={SETTINGS_BUTTON} onClick={() => { void reveal(); }} disabled={pending && !token}>{shown ? <><EyeOff />Masquer</> : <><Eye />Afficher</>}</Button>
+                    <Button type="button" variant="outline" className={SETTINGS_BUTTON} onClick={() => { void copyToken(); }}>{copied ? <><Check />Copié</> : <><Copy />Copier</>}</Button>
                   </div>
                 ) : null}
               </div>
-              <p className="text-[12.5px] text-muted">{card.createdAt ? `Créé le ${fmt.date(card.createdAt, { day: "numeric", month: "long", year: "numeric" })}` : "Créé"}{card.createdBy ? ` par ${card.createdBy}` : ""}. Les actions faites avec ce jeton sont à son nom, marquées «&nbsp;via le cockpit (API)&nbsp;» dans le journal d&apos;activité et la chronologie des prospects.</p>
-            </div>
-            {!mine && card.ownerOk ? (
-              <div className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 p-3" role="note"><Lock className="mt-0.5 size-4 shrink-0 text-muted" /><p>Jeton créé par {card.createdBy ?? "un autre administrateur"} : seul son créateur peut {card.enabled ? "l'afficher ou le copier" : "l'afficher, le copier ou rallumer l'accès"}. {card.enabled ? "Tu peux couper l'accès, ou remplacer le jeton" : "Tu peux remplacer le jeton"} : le nouveau sera à ton nom.</p></div>
-            ) : null}
-            {!card.ownerOk ? (
-              <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3" role="status"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-warning" /><p>Le compte qui a créé ce jeton n&apos;a plus l&apos;accès complet : le jeton ne marche plus. Remplace-le pour qu&apos;il passe à ton nom.</p></div>
-            ) : null}
-            <div className="flex flex-col gap-3 border-t border-border pt-3 sm:flex-row sm:items-center sm:justify-between">
-              <label className="flex min-h-9 items-center justify-between gap-3 sm:justify-start">
-                <span className="text-[13.5px] font-medium text-fg">Accès actif</span>
-                <Switch checked={card.enabled} disabled={pending || (!mine && !card.enabled)} aria-label="Accès actif"
-                  onCheckedChange={(on) => exec(() => setCockpitAccessAction(on), { success: on ? "Accès rallumé : le même jeton remarche." : "Accès coupé : aucune requête ne passe." })} />
-              </label>
-              <Button type="button" variant="secondary" size="sm" onClick={() => setConfirm(true)} className="w-full sm:w-auto"><RefreshCw />Remplacer le jeton</Button>
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 p-3"><ShieldAlert className="mt-0.5 size-4 shrink-0 text-warning" /><p>Ce jeton donne les mêmes droits que toi : garde-le côté serveur de ton cockpit, jamais dans une page web publique.</p></div>
-        <p className="text-[12.5px] text-muted">
-          Mode d&apos;emploi (ressources, exemples, erreurs, MCP)&nbsp;: <code className="font-mono text-[12px]">docs/API.md</code>. Aucune suppression ni aucun envoi au client ne passe par l&apos;API.
-          {demo ? " En démo, les écritures vont dans la base de démonstration en mémoire." : ""}
-        </p>
-      </CardBody>
+            </SettingsRow>
+            <SettingsRow label="Créé" tip={!card.ownerOk ? "Ce compte n'a plus l'accès complet : le jeton ne marche plus. Remplace-le." : !mine ? "Seul son créateur peut l'afficher, le copier ou rallumer l'accès. Tu peux couper l'accès, ou remplacer le jeton : le nouveau sera à ton nom." : undefined}>
+              {[card.createdAt ? `le ${fmt.date(card.createdAt, { day: "numeric", month: "long", year: "numeric" })}` : null, card.createdBy ? `par ${card.createdBy}` : null].filter(Boolean).join(" ") || "—"}
+            </SettingsRow>
+            <SettingsRow label="Accès actif">
+              <Switch checked={card.enabled} disabled={pending || (!mine && !card.enabled)} aria-label="Accès actif" onCheckedChange={(on) => exec(() => setCockpitAccessAction(on), { success: on ? "Accès rallumé" : "Accès coupé" })} />
+            </SettingsRow>
+            <SettingsRow label="Nouveau jeton"><Button type="button" variant="outline" className={SETTINGS_BUTTON} onClick={() => setConfirm(true)}><RefreshCw />Remplacer</Button></SettingsRow>
+          </>
+        ) : null}
+      </SettingsCard>
+      <SettingsCard title="Adresses">
+        <CopyRow label="API" value={base ? `${base}/api/v1` : ""} />
+        <CopyRow label="MCP" tip="Pour Claude." value={base ? `${base}/api/mcp` : ""} />
+      </SettingsCard>
 
       <ConfirmDialog open={confirm} onOpenChange={setConfirm} loading={pending} confirmLabel="Remplacer le jeton"
-        title="Remplacer le jeton ?" description={mine ? "L'ancien jeton cessera aussitôt de marcher : ton cockpit sera coupé jusqu'à ce que tu y colles le nouveau." : "L'ancien jeton cessera aussitôt de marcher : le cockpit qui l'utilise sera coupé. Le nouveau jeton sera à ton nom."}
+        title="Remplacer le jeton ?" description={mine ? "L'ancien ne marchera plus aussitôt." : "L'ancien ne marchera plus aussitôt. Le nouveau sera à ton nom."}
         onConfirm={() => { void issue(false); }} />
-    </Card>
+    </>
   );
 }

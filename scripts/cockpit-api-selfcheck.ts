@@ -571,7 +571,7 @@ async function main() {
       theirs.created_by === OTHER && tk.revealToken(key, theirs, OTHER) === tk.tokenFor(key, theirs) && /^Seul Léa peut afficher ce jeton/.test(seeOld) && tk.tokenSubject(key, theirs, tMine) === null);
     ok("#3 jeton masqué : ses 4 derniers caractères pour le créateur, rien du jeton pour un autre administrateur",
       tk.maskedFor(key, theirs, OTHER).endsWith(tk.tokenFor(key, theirs).slice(-4)) && tk.maskedFor(key, theirs, ADMIN) === `ifc_${"•".repeat(12)}` && /masked: tk\.maskedFor\(key, setting, viewerId\)/.test(authSrc));
-    ok("#3 carte : le dit clairement, et l'interrupteur ne rallume pas le jeton d'un autre", /seul son créateur peut \{card\.enabled \? "l'afficher ou le copier" : "l'afficher, le copier ou rallumer l'accès"\}/.test(cardSrc) && /Tu peux couper l'accès, ou remplacer le jeton/.test(cardSrc) && /le nouveau sera à ton nom/.test(cardSrc)
+    ok("#3 carte : le dit clairement, et l'interrupteur ne rallume pas le jeton d'un autre", /Seul son créateur peut l'afficher, le copier ou rallumer l'accès/.test(cardSrc) && /Tu peux couper l'accès, ou remplacer le jeton/.test(cardSrc) && /le nouveau sera à ton nom/.test(cardSrc)
       && /disabled=\{pending \|\| \(!mine && !card\.enabled\)\}/.test(cardSrc) && /tk\.toggleSetting\(p\.src, enabled === true, viewerId, ownerName\)/.test(authSrc));
   }
 

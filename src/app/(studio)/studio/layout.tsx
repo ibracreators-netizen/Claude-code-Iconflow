@@ -38,7 +38,7 @@ export default async function StudioLayout({ children }: { children: React.React
   const inbox = can("inbox") ? badges.briefs + badges.livrables + badges.taches + badges.factures : 0;
   const previewing = demo && (await cookies()).has(DEMO_RETURN_COOKIE);
   return (
-    <AppShell variant="studio" workspaceLabel="Espace agence" demo={demo} badges={{ ...badges, inbox }} accountHref="/studio/parametres" allowedModules={allowed}
+    <AppShell variant="studio" workspaceLabel="Espace agence" demo={demo} badges={{ ...badges, inbox }} accountHref="/studio/parametres/compte" allowedModules={allowed}
       spaces={spaceLinks(profile, "studio")}
       user={{ name: profile.display_name ?? user.email, email: user.email, title: profile.title, avatar: profile.avatar_url }}
       quickCreate={<QuickCreate allowed={allowed} />}>

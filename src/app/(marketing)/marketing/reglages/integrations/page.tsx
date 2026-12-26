@@ -3,17 +3,17 @@ import { crmPage, isAdmin, systemDb } from "@/lib/marketing/crm-server";
 import { adAccountChoices, adsState } from "@/lib/marketing/ads";
 import { bookingSource, sourceState } from "@/lib/marketing/sources/run";
 import { googleEnv, googleReady, myGoogleAccount } from "@/lib/marketing/google/sync";
-import { GOOGLE_CALLS_SETTING, GOOGLE_SOURCE, readGoogleCallsSetting } from "@/lib/marketing/google/calls-to-prospects";
+import { GOOGLE_CALLS_HELP, GOOGLE_CALLS_SETTING, GOOGLE_SOURCE, readGoogleCallsSetting } from "@/lib/marketing/google/calls-to-prospects";
 import { googleRunSummary, type GoogleRunLike } from "@/lib/marketing/google/display";
 import { studioSettings } from "@/lib/marketing/studio-client-server";
 import { canAccess } from "@/lib/permissions";
-import { PageHeader } from "@/components/ui/misc";
+import { SettingsPage } from "@/components/settings/kit";
 import { AdsCard, type AdsInfo } from "../ads-card";
 import { SourcesCard, type SourceInfo } from "../sources-card";
 import { GoogleCard } from "./google-card";
 import { StudioSyncCard, type StudioSyncInfo } from "./studio-sync-card";
 
-export const metadata: Metadata = { title: "Intégrations" };
+export const metadata: Metadata = { title: "Connexions" };
 
 type RunRow = { id: string; mode: string; ok: boolean; stats: (GoogleRunLike["stats"] & { leads?: number; tasks?: number }) | null; error: string | null; started_at: string };
 
@@ -48,34 +48,29 @@ export default async function IntegrationsPage() {
 
   const [ads, adChoices] = adsPair ?? [null, []];
   const adsInfo: AdsInfo | null = ads ? {
-    demo: crm.demo, current: ads.integration_id, account: ads.account_id ? ads.account_name ?? ads.account_id : null,
-    lastSync: when(ads.last_sync_at), lastError: ads.last_error,
+    demo: crm.demo, current: ads.integration_id, lastSync: when(ads.last_sync_at), lastError: ads.last_error,
     choices: adChoices.map((c) => ({ integration_id: c.integration_id, label: `${c.account_name ?? c.account_id}${c.client_name ? ` (fiche ${c.client_name})` : ""}` })),
   } : null;
 
   const base = (process.env.NEXT_PUBLIC_APP_URL ?? "").trim().replace(/\/$/, "");
+  const useful = runs[0], n = (k: number | undefined, one: string, many: string) => (k ? `${k} ${k > 1 ? many : one}` : null);
   const source: SourceInfo | null = iclosed ? {
-    label: adapter.label, keyRead: true, webhookRead: !!(process.env.ICLOSED_WEBHOOK_SECRET ?? "").trim(), webhookUrl: base ? `${base}/api/marketing/sources/webhook?cle=` : null,
+    label: adapter.label, webhookUrl: (process.env.ICLOSED_WEBHOOK_SECRET ?? "").trim() && base ? `${base}/api/marketing/sources/webhook?cle=` : null,
     lastRun: when(src?.last_run_at), lastOk: src?.last_ok ?? null, lastError: src?.last_error ?? null, loading: !!src?.more,
-    runs: runs.map((r) => ({ id: r.id, when: when(r.started_at) ?? "", mode: r.mode === "webhook" ? "notification" : r.mode === "manuel" ? "à la main" : "planifié", ok: r.ok,
-      summary: r.ok ? [`${r.stats?.created ?? 0} rendez-vous créés`, `${r.stats?.updated ?? 0} mis à jour`, `${r.stats?.leads ?? 0} contacts sans rendez-vous`, `${r.stats?.tasks ?? 0} tâches`].join(" · ") : r.error ?? "échec" })),
+    summary: useful?.ok ? [n(useful.stats?.created, "rendez-vous créé", "rendez-vous créés"), n(useful.stats?.updated, "mis à jour", "mis à jour"), n(useful.stats?.leads, "contact", "contacts"), when(useful.started_at)].filter(Boolean).join(" · ") : null,
   } : null;
 
   const account = google ?? { connected: false, email: null, status: null, calendars: [], lastSync: null, lastError: null };
   // Dernier import des appels Google qui a changé quelque chose (ou échoué), pour l'administrateur : toujours les
   // compteurs, puis le nombre d'erreurs (le texte brut reste dans le journal).
   const last = callsRun[0];
-  const lastRun = last ? `Dernier import, ${when(last.started_at)} : ${googleRunSummary(last)}.` : null;
   return (
-    <>
-      <PageHeader title="Intégrations" description="Les outils reliés à l'espace Marketing." />
-      <div className="space-y-4 lg:space-y-6">
-        {sync ? <div id="studio" className="scroll-mt-20"><StudioSyncCard key={String(sync.create)} info={sync} /></div> : null}
-        <GoogleCard info={{ ready: googleReady(), demo: crm.demo, account, lastSync: when(account.lastSync), env: admin ? googleEnv() : null, canOpen: canAccess(profile, "marketing_calendrier"),
-          calls: { enabled: readGoogleCallsSetting(callsRaw), canEdit: admin, lastRun } }} />
-        {adsInfo ? <div id="publicite" className="scroll-mt-20"><AdsCard info={adsInfo} /></div> : null}
-        {source ? <SourcesCard info={source} /> : null}
-      </div>
-    </>
+    <SettingsPage title="Connexions">
+      {sync ? <StudioSyncCard key={`studio-${sync.create}`} info={sync} /> : null}
+      <GoogleCard key={`google-${readGoogleCallsSetting(callsRaw)}`} info={{ ready: googleReady(), account, lastSync: when(account.lastSync), missing: admin && !crm.demo && !googleReady() ? googleEnv().filter((v) => !v.read).map((v) => v.name) : [], canOpen: canAccess(profile, "marketing_calendrier"),
+        calls: { enabled: readGoogleCallsSetting(callsRaw), canEdit: admin, help: GOOGLE_CALLS_HELP, lastRun: last ? `${when(last.started_at)} · ${googleRunSummary(last)}` : null } }} />
+      {adsInfo ? <AdsCard info={adsInfo} /> : null}
+      {source ? <SourcesCard info={source} /> : null}
+    </SettingsPage>
   );
 }

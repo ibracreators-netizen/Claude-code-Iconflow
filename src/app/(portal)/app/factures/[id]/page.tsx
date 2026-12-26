@@ -7,6 +7,7 @@ import { invoiceLedger, pieceLinks, pieceName, pieceState, type PieceView } from
 import { lineHt } from "@/lib/data/money";
 import { INVOICE_TYPE } from "@/lib/data/types";
 import { isIssued } from "@/lib/finance/calc";
+import { splitNote } from "@/lib/finance/paylink";
 import { displayNumber } from "@/lib/finance/rules";
 import { fmt } from "@/lib/utils";
 import { PageHeader } from "@/components/ui/misc";
@@ -37,6 +38,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   if (!view) notFound(); // repassée en brouillon entre les deux lectures
   const { invoice: inv, groups } = view, state = pieceState(view, ledger, true), { origin, credits } = pieceLinks(view, ledger);
   const bill = inv.type === "facture" && isIssued(inv), now = bill ? situation(view) : null, name = `${INVOICE_TYPE[inv.type]} ${displayNumber(inv)}`;
+  const note = inv.type === "facture" ? splitNote(inv.notes) : { link: null, text: inv.notes ?? "" }, pay = bill && view.due > 0 ? note.link : null;
   const minus = [
     ...credits.filter((c) => isIssued(c.invoice)).map((c) => ({ id: c.invoice.id, label: `Avoir ${displayNumber(c.invoice)}`, value: -c.ttc, href: `/app/factures/${c.invoice.id}` })),
     ...view.receipts.map((r) => ({ id: r.id, label: `${r.amount < 0 ? "Remboursé" : "Payé"} le ${fmt.dateLong(r.paid_on)}`, value: -r.amount, href: null })),
@@ -58,7 +60,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         <div className="grid gap-6 py-6 sm:grid-cols-2">
           <div className="min-w-0"><Title>{inv.type === "facture" ? "Facturé à" : "Destinataire"}</Title><p className="mt-1 text-[14px] font-medium">{client?.name}</p>{client?.city ? <p className="text-[13px] text-muted">{client.city}</p> : null}{client?.contact_email ? <p className="break-words text-[13px] text-muted">{client.contact_email}</p> : null}</div>
           {bill && view.state !== "creditee" ? (
-            <div className="sm:text-right"><Title>Reste à régler</Title><p className="mt-1 text-[24px] font-semibold tracking-tight tabular">{fmt.eurCents(view.due)}</p>{now ? <p className={now.late ? "text-[13px] text-danger" : "text-[13px] text-muted"}>{now.text}</p> : null}</div>
+            <div className="sm:text-right"><Title>Reste à régler</Title><p className="mt-1 text-[24px] font-semibold tracking-tight tabular">{fmt.eurCents(view.due)}</p>{now ? <p className={now.late ? "text-[13px] text-danger" : "text-[13px] text-muted"}>{now.text}</p> : null}{pay ? <a href={pay} target="_blank" rel="noopener noreferrer" className="mt-3 inline-flex h-11 items-center rounded-md bg-accent px-5 text-[14px] font-semibold text-accent-fg transition hover:brightness-110">Payer en ligne</a> : null}</div>
           ) : <div className="sm:text-right"><Title>État</Title><p className="mt-1.5"><InvoiceState state={state} /></p>{now ? <p className="mt-1 text-[13px] text-muted">{now.text}</p> : null}</div>}
         </div>
         <table className="w-full text-[13.5px]">
@@ -77,7 +79,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <Row label="Total TTC" value={view.ttc} strong />
           {bill && minus.length ? <>{minus.map((m) => <Row key={m.id} label={m.href ? <Link href={m.href} className="underline-offset-4 hover:underline">{m.label}</Link> : m.label} value={m.value} />)}<Row label={view.refund ? "À vous rembourser" : "Reste à régler"} value={view.refund || view.due} strong /></> : null}
         </dl>
-        {inv.notes ? <p className="mt-8 whitespace-pre-line rounded-lg bg-surface-2 px-4 py-3 text-[13px] text-fg-2">{inv.notes}</p> : null}
+        {note.text ? <p className="mt-8 whitespace-pre-line rounded-lg bg-surface-2 px-4 py-3 text-[13px] text-fg-2">{note.text}</p> : null}
         <p className="mt-8 text-[12px] text-muted">Merci pour votre confiance. Une question ? Écrivez-nous dans la messagerie de votre espace.</p>
       </article>
     </div>

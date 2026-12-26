@@ -44,7 +44,7 @@ export const studioNav: NavGroup[] = [
   { label: "Gestion", items: [
     { href: "/studio/factures", label: "Facturation", icon: Receipt, badgeKey: "factures", module: "factures" },
     { href: "/studio/equipe", label: "Équipe", icon: UsersRound, module: "equipe" },
-    { href: "/studio/parametres", label: "Paramètres", icon: Settings, module: "parametres", pinned: true },
+    { href: "/studio/parametres", label: "Réglages", icon: Settings, module: "parametres", pinned: true },
   ] },
 ];
 
@@ -117,7 +117,6 @@ export const financeNav: NavGroup[] = [
     { href: "/finance/exports", label: "TVA et exports", icon: FileSpreadsheet, module: "finance_exports" },
   ] },
   { items: [
-    { href: "/finance/equipe", label: "Équipe et accès", icon: UsersRound, module: "finance_equipe", pinned: true },
     { href: "/finance/reglages", label: "Réglages", icon: Settings, module: "finance_reglages", pinned: true },
   ] },
 ];

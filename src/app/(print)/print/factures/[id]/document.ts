@@ -7,8 +7,9 @@ import { pieceLinks, pieceName, type InvoiceLedger, type PieceView } from "@/lib
 import { lineHt } from "@/lib/data/money";
 import { INVOICE_TYPE } from "@/lib/data/types";
 import { isIssued } from "@/lib/finance/calc";
+import { splitNote } from "@/lib/finance/paylink";
 import { displayNumber, isProvisional } from "@/lib/finance/rules";
-import { isAbroad, type ClientBilling, type FinancePrefs, type Issuer } from "@/lib/finance/types";
+import { isAbroad, paysByLink, type ClientBilling, type FinancePrefs, type Issuer } from "@/lib/finance/types";
 import { fmt } from "@/lib/utils";
 
 export interface DocInput {
@@ -32,6 +33,8 @@ export interface PieceDoc {
   /** Avoirs et paiements, puis ce qu'il reste ; vide tant que rien n'a été payé ni déduit. */
   settled: DocRow[]; rest: DocRow | null;
   bank: { rows: DocRow[]; todo: DocLine[] } | null;
+  /** Paiement par lien, tant qu'il reste quelque chose à payer. */
+  online: { url: string | null; todo: DocLine[] } | null;
   notes: string | null; mentions: string[]; terms: DocLine[];
   /** Il reste quelque chose à compléter (toujours faux pour un client). */
   incomplete: boolean;
@@ -39,6 +42,9 @@ export interface PieceDoc {
 
 /** Conditions imprimées tant que Finance › Réglages n'en donne pas d'autres (texte d'origine de la page). */
 export const DEFAULT_TERMS = "Paiement par virement bancaire. En cas de retard de paiement, pénalités au taux légal en vigueur et indemnité forfaitaire de recouvrement de 40 €. Pas d'escompte pour paiement anticipé.";
+/** Les mêmes, pour des clients qui paient par lien. */
+export const LINK_TERMS = DEFAULT_TERMS.replace("Paiement par virement bancaire.", "Paiement en ligne, par le lien indiqué sur la facture.");
+export const defaultTerms = (e: Pick<Issuer, "pay_by">): string => (paysByLink(e) ? LINK_TERMS : DEFAULT_TERMS);
 
 /** N° de TVA d'un pays de l'Union européenne : son titulaire déclare lui-même la TVA d'un prestataire étranger. */
 const EU_VAT = /^(AT|BE|BG|CY|CZ|DE|DK|EE|EL|ES|FI|FR|HR|HU|IE|IT|LT|LU|LV|MT|NL|PL|PT|RO|SE|SI|SK)\s*[0-9A-Z]/i;
@@ -92,11 +98,13 @@ export function pieceDocument({ view: v, ledger, issuer: e, prefs, billing: b, c
     ...credits.filter((c) => isIssued(c.invoice)).map((c) => ({ label: `Avoir ${displayNumber(c.invoice)}`, value: euros(-c.ttc) })),
     ...v.receipts.map((r) => ({ label: `${r.amount < 0 ? "Remboursé" : "Payé"} le ${day(r.paid_on)}`, value: euros(-r.amount) })),
   ] : [];
-  const bank = invoice && !off ? {
+  const note = invoice ? splitNote(i.notes) : { link: null, text: i.notes?.trim() ?? "" }, byLink = !!note.link || paysByLink(e);
+  const online = invoice && !off && byLink && (draft || v.due > 0) ? { url: note.link, todo: todo("Lien de paiement", note.link) } : null;
+  const bank = invoice && !off && !byLink ? {
     rows: [{ label: "IBAN", value: ibanText(e.iban) }, { label: "BIC", value: e.bic.trim() }, { label: "Banque", value: e.bank.trim() }, { label: "Référence", value: isProvisional(i.number) || !e.iban.trim() ? "" : i.number }].filter((r) => r.value),
     todo: todo("IBAN", e.iban.trim()),
   } : null;
-  const terms = i.type === "avoir" ? [] : [...text(...(e.terms.trim() || DEFAULT_TERMS).split("\n")), ...todo("Conditions de règlement", e.terms.trim())];
+  const terms = i.type === "avoir" ? [] : text(...(e.terms.trim() || defaultTerms(e)).split("\n"));
 
   const doc = {
     name: isProvisional(i.number) ? pieceName(i) : `${INVOICE_TYPE[i.type]} ${i.number}`, kind: INVOICE_TYPE[i.type], number: displayNumber(i), subtitle, facts, issuer, client: buyer, exempt,
@@ -106,12 +114,12 @@ export function pieceDocument({ view: v, ledger, issuer: e, prefs, billing: b, c
     totals: exempt ? [] : [{ label: "Total HT", value: euros(v.ht) }, ...v.groups.map((g) => ({ label: `TVA ${fmt.num(g.pct)} %${v.groups.length > 1 ? ` sur ${euros(g.ht)}` : ""}`, value: euros(g.tva) }))],
     total: { label: exempt ? "Total" : "Total TTC", value: euros(v.ttc) },
     settled, rest: settled.length ? (v.refund ? { label: "À rembourser", value: euros(v.refund) } : { label: "Reste dû", value: euros(v.due) }) : null,
-    bank, notes: i.notes?.trim() || null,
+    bank, online, notes: note.text || null,
     mentions: text("Prestation de services", exempt && !foreign && "TVA non applicable, article 293 B du CGI",
       // Hors de France, l'article 293 B ne s'applique pas. La mention choisie sur la fiche du client passe avant celle-ci.
       exempt && foreign && !b?.vat_note?.trim() && (EU_VAT.test((b?.vat_number ?? "").trim()) ? "Auto-liquidation : TVA due par le client" : "Sans TVA : prestataire établi hors de France"),
       prefs.vat_basis === "debits" && !prefs.vat_exempt && i.type !== "devis" && v.tva !== 0 && "Option pour le paiement de la taxe d'après les débits", b?.vat_note).map((l) => l.text),
     terms,
   };
-  return { ...doc, incomplete: [...subtitle, ...issuer.lines, ...buyer.lines, ...(bank?.todo ?? []), ...terms].some((l) => l.todo) };
+  return { ...doc, incomplete: [...subtitle, ...issuer.lines, ...buyer.lines, ...(bank?.todo ?? []), ...(online?.todo ?? []), ...terms].some((l) => l.todo) };
 }

@@ -75,7 +75,7 @@ export function MarketingShell({ app = "marketing", user, accountHref, spaces, a
       {alerts ? <span className="absolute right-[7px] top-[6px] size-2.5 rounded-full bg-mk-danger ring-2 ring-surface" /> : null}
     </Link>
   ));
-  const gear = (size: string, href = c.settingsHref, label = "Paramètres") => (
+  const gear = (size: string, href = c.settingsHref, label = "Réglages") => (
     <Link href={href} aria-label={label} className={cn("inline-flex items-center justify-center rounded-full text-mk-text transition hover:bg-mk-chip", size)}>
       <Settings className="size-6" strokeWidth={1.7} />
     </Link>

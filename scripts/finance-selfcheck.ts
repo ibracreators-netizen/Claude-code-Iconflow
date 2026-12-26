@@ -410,7 +410,7 @@ async function exportChecks() {
 
 /* Un compte limité à une page n'est jamais renvoyé en boucle */
 const oneProfile = (...m: string[]) => ({ role: "finance" as const, permissions: m });
-eq("page refusée : première page permise", [nextFinancePage(oneProfile("finance_ventes"), "finance_accueil"), nextFinancePage(oneProfile("finance_exports"), "finance_factures"), nextFinancePage(oneProfile("finance_ventes"), "finance_ventes")], ["/finance/ventes", "/finance/exports", "/finance/compte"]);
+eq("page refusée : première page permise", [nextFinancePage(oneProfile("finance_ventes"), "finance_accueil"), nextFinancePage(oneProfile("finance_exports"), "finance_factures"), nextFinancePage(oneProfile("finance_ventes"), "finance_ventes")], ["/finance/ventes", "/finance/exports", "/finance/reglages/compte"]);
 ok("aucune page refusée ne renvoie vers elle-même, ni vers une page refusée", FINANCE_ASSIGNABLE_MODULES.every((mine) => FINANCE_ASSIGNABLE_MODULES.filter((m) => m !== mine).every((asked) => nextFinancePage(oneProfile(mine), asked) === financeHome(mine))));
 
 /* ─── Parcours complets sur la démo ─── */

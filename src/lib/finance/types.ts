@@ -67,18 +67,22 @@ export const saleName = (s: Pick<Sale, "company" | "contact_name" | "client_name
 export interface Issuer {
   legal_name: string; legal_form: string; capital: string; address: string; postal_code: string; city: string; country: string;
   siret: string; /** RCS, ou numéro d'enregistrement d'une société hors de France. */ rcs: string; /** Identifiant fiscal d'une société hors de France (EIN aux États-Unis). */ tax_id: string; vat_number: string; email: string; phone: string; iban: string; bic: string; bank: string;
+  /** Comment les clients paient : « lien » (un lien sur chaque facture) ; « virement » ou vide : l'IBAN. */
+  pay_by: string;
   /** Conditions de règlement et pénalités, imprimées en bas des factures. */
   terms: string;
 }
-export const EMPTY_ISSUER: Issuer = { legal_name: "", legal_form: "", capital: "", address: "", postal_code: "", city: "", country: "France", siret: "", rcs: "", tax_id: "", vat_number: "", email: "", phone: "", iban: "", bic: "", bank: "", terms: "" };
+export const EMPTY_ISSUER: Issuer = { legal_name: "", legal_form: "", capital: "", address: "", postal_code: "", city: "", country: "France", siret: "", rcs: "", tax_id: "", vat_number: "", email: "", phone: "", iban: "", bic: "", bank: "", pay_by: "", terms: "" };
 /** Ce qu'il faut remplir avant d'envoyer une facture propre (affiché seulement à l'équipe, jamais au client). */
 export const ISSUER_REQUIRED: { key: keyof Issuer; label: string }[] = [
   { key: "legal_name", label: "Raison sociale" }, { key: "address", label: "Adresse" }, { key: "postal_code", label: "Code postal" }, { key: "city", label: "Ville" },
-  { key: "siret", label: "SIRET" }, { key: "iban", label: "IBAN" }, { key: "terms", label: "Conditions de règlement" },
+  { key: "siret", label: "SIRET" }, { key: "iban", label: "IBAN" },
 ];
 export const isAbroad = (country: string | null | undefined): boolean => !!country?.trim() && !/^france$/i.test(country.trim());
-/** Ce qui manque à l'émetteur. Hors de France : son numéro d'enregistrement tient lieu de SIRET. */
-export const issuerMissing = (i: Issuer): string[] => ISSUER_REQUIRED.map((f) => (f.key === "siret" && isAbroad(i.country) ? { key: "rcs" as const, label: "N° d'enregistrement" } : f)).filter((f) => !i[f.key].trim()).map((f) => f.label);
+/** Les clients paient par un lien : pas d'IBAN à donner. */
+export const paysByLink = (i: Pick<Issuer, "pay_by"> | null | undefined): boolean => i?.pay_by === "lien";
+/** Ce qui manque à l'émetteur. Hors de France : son numéro d'enregistrement tient lieu de SIRET. Payé par lien : pas d'IBAN. */
+export const issuerMissing = (i: Issuer): string[] => ISSUER_REQUIRED.filter((f) => f.key !== "iban" || !paysByLink(i)).map((f) => (f.key === "siret" && isAbroad(i.country) ? { key: "rcs" as const, label: "N° d'enregistrement" } : f)).filter((f) => !i[f.key].trim()).map((f) => f.label);
 
 export interface FinancePrefs {
   /** Quand la TVA des ventes est comptée : au paiement (services, cas général) ou à la facture (option pour les débits). */

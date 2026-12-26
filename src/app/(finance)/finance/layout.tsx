@@ -37,7 +37,7 @@ export default async function FinanceLayout({ children }: { children: React.Reac
   const accountant = profile.role === "finance";
 
   return (
-    <MarketingShell app="finance" user={{ name: profile.display_name ?? user.email, email: user.email, avatar: profile.avatar_url }} accountHref="/finance/parametres"
+    <MarketingShell app="finance" user={{ name: profile.display_name ?? user.email, email: user.email, avatar: profile.avatar_url }} accountHref="/finance/reglages/compte"
       spaces={spaceLinks(profile, "finance")} allowedModules={allowedModules(profile)} badges={{}} alerts={null} demo={demo} roleLabel={accountant ? "Finance · Comptable" : "Finance"}>
       {outdated ? (
         <p role="alert" className="mb-4 rounded-xl border border-mk-danger/30 bg-mk-danger/10 px-3.5 py-2.5 text-[13px] text-mk-danger">

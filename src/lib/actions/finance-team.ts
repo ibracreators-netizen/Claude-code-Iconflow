@@ -14,7 +14,7 @@ import { canAccess } from "@/lib/permissions";
  */
 async function adminSession(): Promise<Session> {
   const session = await getSession();
-  if (!session) redirect("/login?next=/finance/equipe");
+  if (!session) redirect("/login?next=/finance/reglages/equipe");
   if (!canAccess(session.profile, "finance_equipe")) throw new Error("L'équipe de Finance est réservée à l'administrateur.");
   return session;
 }

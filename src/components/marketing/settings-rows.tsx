@@ -2,10 +2,9 @@
 import * as React from "react";
 import Image from "next/image";
 import * as D from "@radix-ui/react-dialog";
-import { Check, ChevronRight, EllipsisVertical, MonitorSmartphone, Moon, Palette, Share, Smartphone, Sun, X, type LucideIcon } from "lucide-react";
-import { MkSettingsRow } from "./ui";
-import { useThemeMode, type ThemeMode } from "@/lib/hooks/use-local-pref";
-import { cn } from "@/lib/utils";
+import { EllipsisVertical, Share, X } from "lucide-react";
+import { SETTINGS_BUTTON, SettingsRow } from "@/components/settings/kit";
+import { Button } from "@/components/ui/button";
 
 /**
  * Feuille du bas (téléphone) ou fenêtre centrée (ordinateur), aux couleurs LeadConnector :
@@ -44,47 +43,6 @@ export function SettingsBackdrop() {
   return <style ref={toggleSheet}>{"@media not all and (min-width: 64rem) { #main { background-color: var(--mk-settings); } }"}</style>;
 }
 
-/** Valeur courante à droite d'une ligne de réglage, avant le chevron. */
-function Value({ children }: { children: React.ReactNode }) {
-  return <span className="flex shrink-0 items-center gap-1 text-[15px] text-mk-sub">{children}<ChevronRight className="size-5 text-mk-icon" aria-hidden /></span>;
-}
-
-const MODES: Array<{ key: ThemeMode; label: string; hint?: string; icon: LucideIcon }> = [
-  { key: "light", label: "Clair", icon: Sun },
-  { key: "dark", label: "Sombre", icon: Moon },
-  { key: "system", label: "Système", hint: "Suit le réglage de ton téléphone ou de ton ordinateur", icon: MonitorSmartphone },
-];
-
-/** « Apparence » : Clair, Sombre ou Système (gardé dans ce navigateur). */
-export function AppearanceRow() {
-  const [mode, setMode] = useThemeMode();
-  const [open, setOpen] = React.useState(false);
-  const current = MODES.find((m) => m.key === mode) ?? MODES[0];
-  return (
-    <>
-      <MkSettingsRow icon={Palette} label="Apparence" onClick={() => setOpen(true)} right={<Value>{current.label}</Value>} />
-      <Sheet open={open} onOpenChange={setOpen} title="Apparence" description="Le choix vaut pour cet appareil.">
-        <div role="radiogroup" aria-label="Apparence" className="pb-1">
-          {MODES.map((m) => {
-            const on = m.key === mode;
-            return (
-              <button key={m.key} type="button" role="radio" aria-checked={on} onClick={() => { setMode(m.key); setOpen(false); }}
-                className="flex min-h-14 w-full items-center gap-4 px-5 py-2.5 text-left transition hover:bg-mk-chip/60 active:bg-mk-chip">
-                <m.icon className="size-[22px] shrink-0 text-mk-icon" strokeWidth={1.8} aria-hidden />
-                <span className="min-w-0 flex-1">
-                  <span className={cn("block text-[16px]", on ? "font-semibold text-mk-strong" : "font-medium text-mk-text")}>{m.label}</span>
-                  {m.hint ? <span className="block text-[13px] text-mk-sub">{m.hint}</span> : null}
-                </span>
-                <Check className={cn("size-5 shrink-0 text-accent-2", !on && "invisible")} strokeWidth={2.4} aria-hidden />
-              </button>
-            );
-          })}
-        </div>
-      </Sheet>
-    </>
-  );
-}
-
 const noSubscribe = () => () => {};
 const isStandalone = () => window.matchMedia?.("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
@@ -99,12 +57,12 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
 const Key = ({ children }: { children: React.ReactNode }) => <span className="inline-flex items-center gap-1 rounded-md border border-mk-line bg-mk-chip px-1.5 py-px align-middle text-[14px] font-medium text-mk-strong [&_svg]:size-4">{children}</span>;
 
 /** « Installer l'application » : comment la mettre sur l'écran d'accueil (iPhone, Android, ordinateur). `app` et `icon` : ceux de l'application ouverte. */
-export function InstallRow({ app = "IconFlow Marketing", icon = "/brand/marketing-icon-192.png" }: { app?: string; icon?: string }) {
+export function InstallRow({ app, icon }: { app: string; icon: string }) {
   const [open, setOpen] = React.useState(false);
   const installed = React.useSyncExternalStore(noSubscribe, isStandalone, () => false);
   return (
     <>
-      <MkSettingsRow icon={Smartphone} label="Installer l'application" sub={installed ? "Déjà installée sur cet appareil" : "Sur ton écran d'accueil"} onClick={() => setOpen(true)} />
+      <SettingsRow label="Application">{installed ? "Installée" : <Button type="button" variant="outline" className={SETTINGS_BUTTON} onClick={() => setOpen(true)}>Installer</Button>}</SettingsRow>
       <Sheet open={open} onOpenChange={setOpen} title="Installer l'application">
         <div className="space-y-5 px-5 pb-3 pt-2">
           <div className="flex items-center gap-3 rounded-xl bg-mk-chip p-3">

@@ -49,9 +49,9 @@ export function assertAdmin(p: Rights): void { if (!hasFullAccess(p)) throw new 
  */
 export const SERVER: Session = { user: { id: "", email: "" }, profile: { id: "", role: "agency", client_id: null, display_name: null, email: null, avatar_url: null, title: null, permissions: null, disabled_at: null, invited_by: null, created_at: "" }, demo: false };
 /** Page d'un module : « finance_accueil » → /finance, « finance_ventes » → /finance/ventes. */
-export const financeHome = (module: ModuleKey): string => (module === "finance_accueil" ? "/finance" : `/finance/${module.replace(/^finance_/, "")}`);
-/** Première page permise, jamais celle qui vient d'être refusée (pas de boucle) ; « Mon profil », toujours ouvert, à défaut. */
+export const financeHome = (module: ModuleKey): string => (module === "finance_accueil" ? "/finance" : module === "finance_equipe" ? "/finance/reglages/equipe" : `/finance/${module.replace(/^finance_/, "")}`);
+/** Première page permise, jamais celle qui vient d'être refusée (pas de boucle) ; « Mon compte », toujours ouvert, à défaut. */
 export function nextFinancePage(profile: Rights, refusedModule: ModuleKey): string {
   const here = financeHome(refusedModule);
-  return allowedModulesIn(profile, "finance").map(financeHome).find((page) => page !== here) ?? "/finance/compte";
+  return allowedModulesIn(profile, "finance").map(financeHome).find((page) => page !== here) ?? "/finance/reglages/compte";
 }

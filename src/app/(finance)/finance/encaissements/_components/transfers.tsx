@@ -73,7 +73,7 @@ function Balance({ view: { summary: s, bank, configured, keyless }, admin }: { v
       {error ? (
         <div role="status" className="flex items-start gap-2.5 border-t border-mk-line bg-mk-warn-soft/60 px-4 py-3 text-[14px] leading-relaxed text-mk-warn-strong sm:px-5">
           <TriangleAlert className="mt-[3px] size-4 shrink-0" aria-hidden />
-          <p className="min-w-0">Le dernier relevé n&apos;est pas passé. {admin ? <Link href="/finance/reglages#banque" className="font-semibold underline underline-offset-4">Voir pourquoi</Link> : "Préviens l'administrateur si ça dure."}</p>
+          <p className="min-w-0">Le dernier relevé n&apos;est pas passé. {admin ? <Link href="/finance/reglages/connexions" className="font-semibold underline underline-offset-4">Voir pourquoi</Link> : "Préviens l'administrateur si ça dure."}</p>
         </div>
       ) : null}
       {unread ? (
@@ -88,7 +88,7 @@ function Nothing({ view, admin }: { view: BankView; admin: boolean }) {
   const read = !!(view.summary?.readAt ?? view.bank?.state?.last_sync_at), failed = !!(view.summary?.error ?? view.bank?.state?.last_error);
   return (
     <div className={CARD}>
-      {view.keyless ? <EmptyBlock icon={Landmark} title="Il reste une étape" description={`Tes clés Airwallex sont en place, mais rien ne peut encore être lu. ${admin ? "Réglages te dit ce qui manque." : "Préviens l'administrateur : Réglages lui dit ce qui manque."}`} action={admin ? <ButtonLink href="/finance/reglages#banque">Voir l&apos;étape</ButtonLink> : undefined} />
+      {view.keyless ? <EmptyBlock icon={Landmark} title="Il reste une étape" description={`Tes clés Airwallex sont en place, mais rien ne peut encore être lu. ${admin ? "Réglages te dit ce qui manque." : "Préviens l'administrateur : Réglages lui dit ce qui manque."}`} action={admin ? <ButtonLink href="/finance/reglages/connexions">Voir l&apos;étape</ButtonLink> : undefined} />
         : read ? <EmptyBlock icon={Landmark} title="Aucun virement pour l'instant" description="Dès qu'un client te paie sur Airwallex, son virement arrive ici. S'il met le numéro de la facture dans le libellé, elle passe à « Payée » toute seule." />
         : failed ? <EmptyBlock icon={Landmark} title="Rien n'est encore lu" description="Tes virements arriveront ici dès qu'un relevé passera." />
         : <EmptyBlock icon={Landmark} title="Premier relevé à venir" description="Airwallex est relié. Tes virements arrivent d'ici quelques minutes : touche « Actualiser » pour les lire tout de suite." />}

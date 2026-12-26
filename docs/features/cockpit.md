@@ -55,7 +55,7 @@ Les chiffres d'agence viennent de Marketing et de Finance, avec les mêmes calcu
 
 ## Le compte de l'agence relié (Airwallex)
 
-Relié dans Finance › Réglages › Banque, il se lit tout seul. Sans lui, rien ne change dans le Cockpit.
+Relié dans Finance › Réglages › Connexions, il se lit tout seul. Sans lui, rien ne change dans le Cockpit.
 
 - **La trésorerie** : le solde relié du jour (le dernier lu) plus les comptes « Compte de l'agence » saisis à la main. Un compte saisi dont le nom dit Airwallex (« Airwalex », « Air Wallex »…) est le même argent : il n'est plus compté dès le premier relevé, et Mon argent le dit. Avant ce premier relevé, c'est lui qui sert ; sans lui, le passé reste « — » et **rien n'est comparé** à une période qui n'était pas relevée.
 - **Pas de dépense notée dans Finance** : le nombre de mois reste inconnu, le solde se voit.
@@ -89,7 +89,7 @@ Relié dans Finance › Réglages › Banque, il se lit tout seul. Sans lui, rie
 | Marketing, Finance, publicité reliée à Marketing | lues en direct | en place |
 | Apple Santé (iPhone, montre et apps qui y écrivent) | lien santé, ci-dessous | en place |
 | Instagram, publicité, soldes | Claude les lit chez eux et les note ici ([API.md](../API.md)), ou à la main | en place |
-| Airwallex | clé en lecture seule, guide dans Finance › Réglages › Banque | en place |
+| Airwallex | clé en lecture seule, guide dans Finance › Réglages › Connexions | en place |
 | Meta en direct | demande une application à créer chez Meta | pas encore |
 
 ### Lien santé

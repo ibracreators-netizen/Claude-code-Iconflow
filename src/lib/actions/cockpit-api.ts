@@ -17,7 +17,7 @@ async function admin() {
   if (!hasFullAccess(store.session.profile)) throw new StoreError("admin_only");
   return store.session;
 }
-const rev = () => revalidatePath("/studio/parametres");
+const rev = () => revalidatePath("/studio/parametres", "layout");
 
 /** « Créer le jeton » (première fois) ou « Remplacer le jeton » : l'ancien cesse aussitôt de marcher. */
 export async function issueCockpitTokenAction() {

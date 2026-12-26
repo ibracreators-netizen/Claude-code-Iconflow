@@ -1,18 +1,20 @@
 import { amounts, round2, type Amounts } from "@/lib/data/money";
 import type { InvoiceLine } from "@/lib/data/types";
+import { joinNote, linkError, splitNote } from "@/lib/finance/paylink";
 import { amountText, rateText, readAmount, readQuantity, readRate } from "../../_lib/amount";
 
 /** Une ligne pendant la saisie : du texte, tel que tapé. `minus` : une remise, saisie en positif (le clavier d'un téléphone n'a pas de signe moins). */
 export interface Row { id: string; label: string; qty: string; price: string; vat: string; minus: boolean }
-export interface Draft { client_id: string; prospect_id: string | null; issue_date: string; due_date: string; notes: string; rows: Row[] }
+export interface Draft { client_id: string; prospect_id: string | null; issue_date: string; due_date: string; notes: string; /** Lien où le client paie (facture seulement). */ link: string; rows: Row[] }
 /** Ce que l'éditeur sait de la pièce enregistrée. */
 export interface SavedPiece { id: string; type: "facture" | "devis" | "avoir"; updated_at: string; client_id: string; prospect_id: string | null; issue_date: string; due_date: string; notes: string | null; lines: InvoiceLine[] }
 
 export const blankRow = (id: string, vat: string, minus = false): Row => ({ id, label: minus ? "Remise" : "", qty: "1", price: "", vat, minus });
 const toRow = (l: InvoiceLine): Row => ({ id: l.id, label: l.label, qty: rateText(l.qty), price: amountText(Math.abs(l.unit_price)), vat: rateText(l.vat_pct), minus: l.unit_price < 0 });
-export const draftOf = (i: SavedPiece, vat: string): Draft => ({
-  client_id: i.client_id, prospect_id: i.prospect_id, issue_date: i.issue_date, due_date: i.due_date, notes: i.notes ?? "", rows: i.lines.length ? i.lines.map(toRow) : [blankRow("premiere", vat)],
-});
+export function draftOf(i: SavedPiece, vat: string): Draft {
+  const note = i.type === "facture" ? splitNote(i.notes) : { link: null, text: i.notes ?? "" };
+  return { client_id: i.client_id, prospect_id: i.prospect_id, issue_date: i.issue_date, due_date: i.due_date, notes: note.text, link: note.link ?? "", rows: i.lines.length ? i.lines.map(toRow) : [blankRow("premiere", vat)] };
+}
 
 /** Une ligne sans désignation ni prix n'est pas encore une ligne : elle ne s'enregistre pas. */
 const empty = (r: Row): boolean => !r.label.trim() && !r.price.trim();
@@ -41,7 +43,8 @@ export function draftPayload(d: Draft): { error: string } | { error: null; lines
     if (!l) return { error: `${at}un nombre n'est pas lisible. Écris par exemple 1 500,50.` };
     lines.push({ id: r.id === "premiere" ? "" : r.id, label: r.label, ...l });
   }
-  return { error: null, lines };
+  const link = linkError(d.link);
+  return link ? { error: link } : { error: null, lines };
 }
 /** Empreinte de la saisie : deux écritures du même contenu (« 1500 » et « 1 500,00 ») donnent la même. */
-export const printOf = (d: Draft): string => JSON.stringify([d.client_id, d.prospect_id, d.issue_date, d.due_date, d.notes.trim(), d.rows.filter((r) => !empty(r)).map((r) => { const l = readRow(r); return [r.label.trim(), ...(l && r.price.trim() && r.qty.trim() ? [l.qty, l.unit_price, l.vat_pct] : [r.qty, r.price, r.vat])]; })]);
+export const printOf = (d: Draft): string => JSON.stringify([d.client_id, d.prospect_id, d.issue_date, d.due_date, joinNote(d.notes, d.link), d.link.trim(), d.rows.filter((r) => !empty(r)).map((r) => { const l = readRow(r); return [r.label.trim(), ...(l && r.price.trim() && r.qty.trim() ? [l.qty, l.unit_price, l.vat_pct] : [r.qty, r.price, r.vat])]; })]);
