@@ -142,6 +142,10 @@ function ev(acc: Account, id: string, startMs: number, guests: Array<{ email: st
   res = await sync(ACC.closer, [e1, e2moved, e3, e4]);
   ok("heures du rendez-vous mises à jour", apptOf("evt-paul")[0]?.starts_at === e2moved.starts_at && apptOf("evt-paul")[0]?.ends_at === e2moved.ends_at && res.stats.updated === 1);
   ok("le résultat déjà saisi reste", apptOf("evt-paul")[0]?.result === "present" && apptOf("evt-paul")[0]?.status === "confirme");
+  await db.update("marketing_appointments", a2.id, { result: "reporte" });
+  await sync(ACC.closer, [e1, ev(ACC.closer, "evt-paul", 4 * DAY, [{ email: "paul@client.fr" }]), e3, e4]);
+  ok("noté « reporté » puis déplacé : de nouveau à tenir", apptOf("evt-paul")[0]?.result === "a_venir");
+  await db.update("marketing_appointments", a2.id, { result: "present" }); await sync(ACC.closer, [e1, e2moved, e3, e4]);
   ok("chronologie : rendez-vous déplacé", timeline(a2.prospect_id, "rdv_pris").some((e) => (e.data as { origine?: string }).origine === "déplacé dans Google Agenda"));
   ok("même heure écrite autrement : pas un déplacement", apptOf("evt-nina")[0]?.starts_at.endsWith("+00:00"));
 

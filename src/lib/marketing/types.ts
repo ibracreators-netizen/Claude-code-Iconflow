@@ -46,6 +46,10 @@ export interface Prospect {
 /** Résultat d'appel et issue : saisis par le closer, ou reçus de l'outil de réservation. */
 export type CallResult = "a_venir" | "present" | "absent" | "annule" | "reporte";
 export const CALL_RESULT: Record<CallResult, string> = { a_venir: "À venir", present: "Présent", absent: "Absent", annule: "Annulé", reporte: "Reporté" };
+/** Ce qu'on note après un appel, dans l'ordre des boutons. */
+export const CALL_NOTES = ["present", "absent", "reporte", "annule"] as const satisfies readonly CallResult[];
+export type CallNote = (typeof CALL_NOTES)[number];
+export const isNoted = (r: string | null | undefined): r is CallNote => (CALL_NOTES as readonly string[]).includes(r ?? "");
 export type Outcome = "signe" | "non_signe" | "en_reflexion";
 export const OUTCOME: Record<Outcome, string> = { signe: "Signé", non_signe: "Non signé", en_reflexion: "En réflexion" };
 

@@ -3,13 +3,14 @@ import { revalidatePath } from "next/cache";
 import { run } from "@/lib/actions/result";
 import { crmAction, isAdmin, memberNames, members, salesRole, systemDb, taskAssignee, type Crm } from "@/lib/marketing/crm-server";
 import * as crm from "@/lib/marketing/crm";
-import { afterContactChange, afterProspectChange, afterProspectCreated, type AutomationContext } from "@/lib/marketing/automations";
+import { afterContactChange, afterProspectChange, afterProspectCreated, undoNoShow, type AutomationContext } from "@/lib/marketing/automations";
 import { automationContext } from "@/lib/marketing/automations-server";
+import { followCard, noteCall, settleCall, undoCall, type CallUndo } from "@/lib/marketing/calls";
 import type { Db } from "@/lib/marketing/db";
 import { isLinked, studioNotice, type StudioNotice, type StudioResult } from "@/lib/marketing/studio-client";
 import { sendLeadEmail } from "@/lib/marketing/lead-email";
 import { googleCallsOfProspect, ignoreGoogleCalls } from "@/lib/marketing/google/calls-to-prospects";
-import { KPI_FIELDS, kpiValueError, mergeKpiMetrics, type Contact, type EmailTemplate, type KpiEntry, type Member, type Prospect, type StageKind, type TaskKind } from "@/lib/marketing/types";
+import { KPI_FIELDS, kpiValueError, mergeKpiMetrics, type Appointment, type CallNote, type Contact, type EmailTemplate, type KpiEntry, type Member, type Prospect, type StageKind, type TaskKind } from "@/lib/marketing/types";
 
 const rev = () => { revalidatePath("/marketing", "layout"); };
 const namesOf = (team: Member[]): Record<string, string> => Object.fromEntries(team.map((m) => [m.id, m.name]));
@@ -76,6 +77,8 @@ async function saveProspect(c: Crm, id: string, patch: crm.ProspectPatch): Promi
   // la base ne bloque pas encore un commercial qui change setter_id ou closer_id sur ses propres prospects.
   if (salesRole(c.session)) { delete patch.setter_id; delete patch.closer_id; }
   const team = await members(), { before, after } = await crm.updateProspect(c.db, id, patch, namesOf(team));
+  // Un résultat d'appel noté sur la fiche va aussi sur le rendez-vous, et la tâche qui le demandait part.
+  if (before.call_result !== after.call_result) await followCard(systemDb(c.session.user.id) ?? c.db, { before, after }).catch((e) => console.error("[appels]", e instanceof Error ? e.message : e));
   const studio = await automate(c, (sys, ctx) => afterProspectChange(sys, before, after, ctx), team);
   rev(); return { id: after.id, studio };
 }
@@ -230,6 +233,32 @@ export async function updateTaskAction(id: string, patch: { title?: string; note
 }
 export async function closeTaskAction(id: string, status: "faite" | "annulee" | "ouverte") {
   return run(async () => { const c = await crmAction("marketing_taches"); const t = await crm.closeTask(c.db, id, status); rev(); return t; });
+}
+
+/* ─── Résultat d'un appel (Tâches, onglet Rendez-vous de la fiche) ─── */
+/** Le rendez-vous se lit avec les droits du membre, puis s'écrit en son nom : la fiche, la tâche et le rendez-vous changent ensemble. */
+async function callOf(id: string): Promise<{ c: Crm; db: Db; call: Appointment }> {
+  const c = await crmAction("marketing_taches").catch(() => crmAction("marketing_calendrier")), call = id ? await c.db.get<Appointment>("marketing_appointments", String(id)) : null;
+  if (!call) throw new Error("Rendez-vous introuvable.");
+  return { c, call, db: systemDb(c.session.user.id) ?? c.db };
+}
+export async function noteCallAction(id: string, result: CallNote) {
+  return run(async (): Promise<CallUndo> => {
+    const { c, db, call } = await callOf(id), team = await members(), { undo, card } = await noteCall(db, call.id, result, namesOf(team));
+    if (card) await automate(c, (sys, ctx) => afterProspectChange(sys, card.before, card.after, ctx), team);
+    rev(); return undo;
+  });
+}
+/** « Fait » : l'appel n'est plus demandé, même sans résultat. */
+export async function settleCallAction(id: string) {
+  return run(async (): Promise<CallUndo> => { const { db, call } = await callOf(id), undo = await settleCall(db, call.id); rev(); return undo; });
+}
+export async function undoCallAction(undo: CallUndo) {
+  return run(async () => {
+    const { db, call } = await callOf(undo?.call), card = await undoCall(db, undo, namesOf(await members())), sys = systemDb();
+    if (sys && card?.before.call_result === "absent") await undoNoShow(sys, call.prospect_id);
+    rev();
+  });
 }
 
 /* ─── Étapes du pipeline (Réglages) ─── */

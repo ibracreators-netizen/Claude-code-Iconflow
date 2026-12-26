@@ -7,7 +7,8 @@
  * fois pour un même prospect ou un même rendez-vous, même si le planificateur repasse dix fois.
  */
 import type { Db } from "./db";
-import { closeOpenTasks, ensureTask, isSigned, listStages, logEvent, moveToStage, updateProspect, type LeadResult } from "./crm";
+import { alignCalls, waitingCalls } from "./calls";
+import { closeOpenTasks, closeTask, ensureTask, isSigned, listStages, logEvent, moveToStage, updateProspect, type LeadResult } from "./crm";
 import { proposalOf, propose, studioResult, studioRuns, type StudioResult } from "./studio-client";
 import type { Appointment, Contact, MarketingTask, Member, Prospect, ProspectEvent, Stage } from "./types";
 
@@ -156,6 +157,12 @@ export async function afterProspectChange(db: Db, before: Prospect, after: Prosp
   }
   return c.settings.signed.enabled ? signedRule(db, before, after, c) : null;
 }
+/** « Absent » annulé aussitôt : la relance que l'application venait de créer s'annule aussi, et pourra être recréée. */
+export async function undoNoShow(db: Db, prospectId: string, now = new Date()): Promise<void> {
+  const since = new Date(now.getTime() - 10 * 60_000).toISOString();
+  for (const t of await db.list<MarketingTask>("marketing_tasks", { where: [["eq", "prospect_id", prospectId], ["eq", "kind", "relance"], ["eq", "status", "ouverte"], ["eq", "origin", "automatisation"], ["gte", "created_at", since]], limit: 5 })) await closeTask(db, t.id, "annulee");
+  await db.removeWhere("marketing_automation_runs", [["eq", "dedupe_key", `no_show:${prospectId}:${now.toISOString().slice(0, 10)}`]]);
+}
 /** Affaire créée directement (formulaire, API). Déjà à l'étape « Gagné », elle est signée comme les autres. */
 export const afterProspectCreated = (db: Db, prospect: Prospect, ctx?: AutomationContext) => afterProspectChange(db, { ...prospect, stage_id: null, outcome: null }, prospect, ctx);
 
@@ -252,11 +259,16 @@ export async function runTimedRules(db: Db, ctx: AutomationContext): Promise<Tim
     }
   }
 
+  // Un résultat noté sur la fiche arrive sur le rendez-vous, avant de rappeler qu'il manque.
+  await alignCalls(db, now).catch((e) => console.error("[automatisations] résultats d'appel", e instanceof Error ? e.message : e));
+
   // 4. Rendez-vous passé sans résultat saisi : rappel au closer.
   if (ctx.settings.no_result.enabled) {
     const before = new Date(now - ctx.settings.no_result.delay_hours * 3_600_000).toISOString(), floor = new Date(now - 14 * 86_400_000).toISOString();
     const appts = await db.list<Appointment>("marketing_appointments", { where: [["eq", "status", "confirme"], ["eq", "result", "a_venir"], ["lte", "ends_at", before], ["gte", "ends_at", floor]], limit: 200 });
-    for (const a of appts) {
+    // Déjà coché dans Tâches : on ne le redemande pas.
+    const ids = [...new Set(appts.map((a) => a.prospect_id))], asks = ids.length ? await db.list<MarketingTask>("marketing_tasks", { where: [["in", "prospect_id", ids], ["eq", "kind", "resultat"], ["neq", "status", "ouverte"]], limit: 1000 }) : [];
+    for (const { call: a } of waitingCalls(appts, asks, now)) {
       const done = await once(db, "no_result", a.id, a.prospect_id, async () => {
         const p = await db.get<Prospect>("marketing_prospects", a.prospect_id);
         const closerId = a.closer_id ?? p?.closer_id ?? null, closer = ctx.members.find((m) => m.id === closerId) ?? null;

@@ -9,8 +9,9 @@
  */
 import type { Db } from "../db";
 import { ensureTask, isLost, listStages, logEvent, moveToStage, normalizeEmail, updateProspect, upsertLead, type LeadResult } from "../crm";
+import { closeAsked } from "../calls";
 import { afterBooking, afterLeadReceived, afterProspectChange, automationSettings, type AutomationContext } from "../automations";
-import type { Appointment, Member, Prospect, ProspectEvent, Stage } from "../types";
+import { isNoted, type Appointment, type Member, type Prospect, type ProspectEvent, type Stage } from "../types";
 import type { SourceBooking, SourceContact, SourceLead } from "./types";
 
 interface Ref { id: string; entity_id: string }
@@ -64,12 +65,15 @@ export async function applyBooking(db: Db, ctx: IngestContext, b: SourceBooking,
     const patch: Record<string, unknown> = {};
     if (moved) { patch.starts_at = b.starts_at; patch.ends_at = b.ends_at; }
     if (existing.status !== status) patch.status = status;
-    if ((existing.result ?? "a_venir") !== result) patch.result = result;
+    // « À venir » dans l'outil n'efface pas un résultat noté ici, sauf si l'appel est déplacé ou confirmé de nouveau : il reste alors à tenir.
+    const heard = result !== "a_venir" || moved || existing.status !== status;
+    if ((existing.result ?? "a_venir") !== result && heard) patch.result = result;
     if (closerId && existing.closer_id !== closerId) patch.closer_id = closerId;
     if (setterId && existing.setter_id !== setterId) patch.setter_id = setterId;
     if (b.title && existing.title !== b.title) patch.title = b.title;
     if (b.meeting_url && existing.meeting_url !== b.meeting_url) patch.meeting_url = b.meeting_url;
     if (Object.keys(patch).length) {
+      if (isNoted(patch.result as string)) await closeAsked(db, existing);
       await db.update("marketing_appointments", existing.id, patch);
       stats.updated++;
       if (patch.status === "annule") { stats.cancelled++; await logEvent(db, prospectId, "rdv_annule", { origine: ctx.label, appointment_id: existing.id }); }

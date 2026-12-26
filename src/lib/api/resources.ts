@@ -34,6 +34,7 @@ import { collected, inRange, outstanding, period } from "@/lib/finance/calc";
 import { INVOICE_ERRORS, displayNumber } from "@/lib/finance/rules";
 import type { Db, Filter } from "@/lib/marketing/db";
 import * as crm from "@/lib/marketing/crm";
+import { followCard } from "@/lib/marketing/calls";
 import { afterContactChange, afterProspectChange, afterProspectCreated, automationSettings, type AutomationContext } from "@/lib/marketing/automations";
 import { ensureStudioClient, proposalOf, viaMarketing } from "@/lib/marketing/studio-client";
 import { studioClientNow, studioPort } from "@/lib/marketing/studio-port";
@@ -1033,7 +1034,10 @@ async function automate(ctx: ApiContext, fn: (a: AutomationContext) => Promise<u
     });
   } catch { /* au mieux, comme dans l'app */ }
 }
-const automations = (ctx: ApiContext, before: Prospect, after: Prospect) => automate(ctx, (a) => afterProspectChange(ctx.systemDb, before, after, a));
+const automations = async (ctx: ApiContext, before: Prospect, after: Prospect) => {
+  await followCard(ctx.db, { before, after }, ctx.now().getTime()).catch(() => undefined); // au mieux, comme dans l'app
+  await automate(ctx, (a) => afterProspectChange(ctx.systemDb, before, after, a));
+};
 /** Client de Studio relié à ce prospect, avec sa clé d'étape actuelle (comme `etape` dans `clients`). null : aucun, ou supprimé depuis. */
 async function studioClientOf(ctx: ApiContext, pid: string): Promise<{ id: string; nom: string; etape: string | null } | null> {
   const link = await proposalOf(ctx.systemDb, pid);

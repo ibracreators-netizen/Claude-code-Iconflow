@@ -1,9 +1,10 @@
 import "server-only";
+import { waitingCalls } from "./calls";
 import { ensureStages, listStages } from "./crm";
 import type { Crm } from "./crm-server";
 import type { Filter } from "./db";
 import { partsInZone, zonedTimeToUtc } from "./slots";
-import { TASK_KIND, type Appointment, type Contact, type MarketingRole, type MarketingTask, type Prospect, type TaskKind, type TaskStatus } from "./types";
+import { TASK_KIND, isNoted, type Appointment, type Contact, type MarketingRole, type MarketingTask, type Prospect, type TaskKind, type TaskStatus } from "./types";
 
 /**
  * Page Tâches : ce que la journée demande à un membre (« Éléments à faire »), et les listes de tâches.
@@ -40,6 +41,8 @@ export interface TodoItem {
   /** Prochaine action d'un prospect : valeurs d'origine, pour pouvoir annuler. */
   nextAt: string | null;
   nextNote: string | null;
+  /** Rendez-vous dont on attend le résultat : il se note depuis la ligne. */
+  callId: string | null;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -88,7 +91,7 @@ type Cal = ReturnType<typeof calendar>;
 const blank = (cal: Cal, key: string, kind: TodoKind, due: string | null): TodoItem => ({
   key, kind, taskId: null, taskKind: null, status: "ouverte", title: "", label: "", note: null, prospectId: null, prospectName: null, phone: null, assigneeId: null,
   origin: null, meetingUrl: null, due, day: due ? cal.at(due).day : null, when: cal.when(due), date: due ? cal.at(due).day : null, time: due ? cal.at(due).time : null,
-  doneWhen: null, nextAt: null, nextNote: null,
+  doneWhen: null, nextAt: null, nextNote: null, callId: null,
 });
 function fromTask(cal: Cal, t: MarketingTask): TodoItem {
   const done = t.status === "faite" ? "Terminée" : t.status === "annulee" ? "Annulée" : null, at = t.done_at ?? t.updated_at;
@@ -109,24 +112,24 @@ interface TodoOpts { who: string; role: MarketingRole | null; tz: string }
 /**
  * Ce qui attend un membre, hors tâches : les prochaines actions de ses prospects, ses rendez-vous du jour à tenir et
  * les résultats d'appel à saisir (30 derniers jours, comme l'ancien « Mon espace »). `tasks` : ses tâches ouvertes,
- * pour ne pas doubler un résultat qui a déjà sa tâche « Résultat à saisir ».
+ * pour ne pas doubler un résultat qui a déjà sa tâche « Résultat à saisir » (`calls` dit alors de quel appel elle parle).
  * Qui voit quoi : un setter, ses prochaines actions ; un closer, aussi ses rendez-vous et leurs résultats ; un membre
  * de l'agence (`role` null) gère : ses rendez-vous et ceux sans closer, et les résultats à saisir de toute l'équipe.
  */
-async function otherItems(crm: Crm, opts: TodoOpts, tasks: MarketingTask[], now: Date): Promise<TodoItem[]> {
+async function otherItems(crm: Crm, opts: TodoOpts, tasks: MarketingTask[], now: Date): Promise<{ items: TodoItem[]; calls: Map<string, Appointment> }> {
   const { who, role } = opts, cal = calendar(opts.tz, now), agency = role === null, closing = agency || role === "closer";
-  if (role === "media_buyer") return [];
+  if (role === "media_buyer") return { items: [], calls: new Map() };
   const owners = role === "setter" ? ["setter_id"] : role === "closer" ? ["closer_id"] : ["setter_id", "closer_id"];
   const since = new Date(now.getTime() - 30 * 86_400_000).toISOString(), until = new Date(now.getTime() + 36 * 3_600_000).toISOString();
-  const [stages, nexts, appts, closerOf] = await Promise.all([
+  const [stages, nexts, appts, closerOf, ticked] = await Promise.all([
     crm.demo ? ensureStages(crm.db).then(() => listStages(crm.db, { includeInactive: true })) : listStages(crm.db, { includeInactive: true }),
     Promise.all(owners.map((col) => crm.db.list<Prospect>("marketing_prospects", { where: [["eq", col, who], ["notnull", "next_action_at"]], limit: 500 }).catch(() => [] as Prospect[]))),
     closing ? crm.db.list<Appointment>("marketing_appointments", { where: [["eq", "status", "confirme"], ["gte", "starts_at", since], ["lte", "starts_at", until]], order: ["starts_at", "asc"], limit: 2000 }).catch(() => [] as Appointment[]) : Promise.resolve([] as Appointment[]),
     closing ? crm.db.list<Prospect>("marketing_prospects", { where: [["eq", "closer_id", who]], columns: "id", limit: 5000 }).catch(() => [] as Prospect[]) : Promise.resolve([] as Prospect[]),
+    // Résultats déjà cochés « fait », par n'importe qui : ils ne se redemandent pas.
+    closing ? crm.db.list<MarketingTask>("marketing_tasks", { where: [["eq", "kind", "resultat"], ["neq", "status", "ouverte"], ["gte", "done_at", since]], columns: ASK, limit: 2000 }).catch(() => [] as MarketingTask[]) : Promise.resolve([] as MarketingTask[]),
   ]);
   const closed = new Set(stages.filter((s) => s.kind !== "ouvert").map((s) => s.id)), mine = new Set(closerOf.map((p) => p.id));
-  // Une tâche « Résultat à saisir » existe déjà (automatisation) : on ne la double pas.
-  const resultTask = new Set(tasks.filter((t) => t.kind === "resultat" && t.prospect_id).map((t) => t.prospect_id));
   const isMine = (a: Appointment) => a.closer_id === who || mine.has(a.prospect_id);
   const toHold = (a: Appointment) => Date.parse(a.ends_at) > now.getTime() && cal.at(a.starts_at).day === cal.today;
   // Agence : un rendez-vous du jour sans closer (ni sur le rendez-vous, ni sur le prospect) n'attend personne d'autre.
@@ -147,15 +150,22 @@ async function otherItems(crm: Crm, opts: TodoOpts, tasks: MarketingTask[], now:
       title: p.next_action_note?.trim() || "Prochaine action", label: "Prochaine action", prospectId: p.id, assigneeId: who, nextAt: p.next_action_at, nextNote: p.next_action_note ?? null });
   }
   for (const a of appts) {
-    if (Date.parse(a.ends_at) > now.getTime()) {
+    if (!isNoted(a.result)) {
       if (toHold(a) && (isMine(a) || (agency && !a.closer_id && !withCloser.has(a.prospect_id))))
         items.push({ ...blank(cal, `r:${a.id}`, "rdv", a.starts_at), title: a.title?.trim() || "Rendez-vous", label: "Rendez-vous à tenir", prospectId: a.prospect_id, assigneeId: who, meetingUrl: a.meeting_url });
-    } else if ((a.result ?? "a_venir") === "a_venir" && !resultTask.has(a.prospect_id) && (agency || isMine(a))) {
-      items.push({ ...blank(cal, `s:${a.id}`, "resultat", a.starts_at), title: "Saisir le résultat de l'appel", label: "Résultat à saisir", note: a.title?.trim() || null, prospectId: a.prospect_id, assigneeId: who });
     }
   }
-  return items;
+  const calls = new Map<string, Appointment>();
+  for (const { call: a, task } of waitingCalls(appts, [...tasks.filter((t) => t.kind === "resultat"), ...ticked], now.getTime())) {
+    if (task) calls.set(task, a);
+    else if (agency || isMine(a)) items.push({ ...blank(cal, `s:${a.id}`, "resultat", a.starts_at), title: "Résultat de l'appel", label: "Résultat à saisir", note: a.title?.trim() || null, prospectId: a.prospect_id, assigneeId: who, callId: a.id });
+  }
+  return { items, calls };
 }
+/** Ce qu'il faut d'une tâche pour savoir de quel appel elle parle. */
+const ASK = "id,kind,prospect_id,due_at,status,done_at,created_at";
+/** Une tâche « Résultat à saisir » dont on connaît l'appel : son résultat se note depuis sa ligne. */
+const withCall = (i: TodoItem, a: Appointment | undefined): TodoItem => (a ? { ...i, title: "Résultat de l'appel", note: a.title?.trim() || i.note, callId: a.id } : i);
 
 /**
  * Éléments à faire d'un membre : ses tâches ouvertes, puis ce que décrit `otherItems`.
@@ -164,7 +174,7 @@ async function otherItems(crm: Crm, opts: TodoOpts, tasks: MarketingTask[], now:
 export async function todoItems(crm: Crm, opts: TodoOpts): Promise<TodoItem[]> {
   const now = new Date(), cal = calendar(opts.tz, now);
   const tasks = opts.role === "media_buyer" ? [] : await crm.db.list<MarketingTask>("marketing_tasks", { where: [["eq", "status", "ouverte"], ["eq", "assignee_id", opts.who]], order: ["due_at", "asc"], limit: 500 });
-  const items = [...tasks.map((t) => fromTask(cal, t)), ...(await otherItems(crm, opts, tasks, now))];
+  const others = await otherItems(crm, opts, tasks, now), items = [...tasks.map((t) => withCall(fromTask(cal, t), others.calls.get(t.id))), ...others.items];
   return (await withNames(crm, items)).sort(byDue);
 }
 
@@ -198,9 +208,9 @@ export async function todoSummary(crm: Crm, opts: TodoOpts): Promise<TodoSummary
     crm.db.count("marketing_tasks", [...mine, ["lt", "due_at", end]]),
     crm.db.count("marketing_tasks", [...mine, ["null", "due_at"]]),
     crm.db.count("marketing_tasks", [...mine, ["lt", "due_at", start]]),
-    crm.db.list<MarketingTask>("marketing_tasks", { where: [...mine, ["eq", "kind", "resultat"]], columns: "id,kind,prospect_id", limit: 2000 }),
+    crm.db.list<MarketingTask>("marketing_tasks", { where: [...mine, ["eq", "kind", "resultat"]], columns: ASK, limit: 2000 }),
   ]);
-  const others = await otherItems(crm, opts, resultTasks, now);
+  const { items: others } = await otherItems(crm, opts, resultTasks, now);
   const actions = others.filter((i) => i.kind === "action").sort(byDue);
   const results = others.filter((i) => i.kind === "resultat").sort((a, b) => (b.due ?? "").localeCompare(a.due ?? ""));
   const rdv = others.filter((i) => i.kind === "rdv");
@@ -226,8 +236,23 @@ export async function taskList(crm: Crm, opts: { closed: boolean; tz: string }):
   const rows = await crm.db.list<MarketingTask>("marketing_tasks", opts.closed
     ? { where: [["in", "status", ["faite", "annulee"]]], order: ["updated_at", "desc"], limit }
     : { where: [["eq", "status", "ouverte"]], order: ["due_at", "asc"], limit });
-  const items = await withNames(crm, rows.map((t) => fromTask(cal, t)));
+  const calls = opts.closed ? new Map<string, Appointment>() : await callsFor(crm, rows);
+  const items = await withNames(crm, rows.map((t) => withCall(fromTask(cal, t), calls.get(t.id))));
   return { items: opts.closed ? items : items.sort(byDue), capped: !opts.closed && rows.length >= limit };
+}
+
+/** L'appel de chaque tâche « Résultat à saisir » ouverte, pour la noter depuis « Toutes les tâches ». */
+async function callsFor(crm: Crm, tasks: MarketingTask[]): Promise<Map<string, Appointment>> {
+  const asks = tasks.filter((t) => t.kind === "resultat" && t.prospect_id), ids = [...new Set(asks.map((t) => t.prospect_id as string))], calls: Appointment[] = [], ticked: MarketingTask[] = [];
+  for (let i = 0; i < ids.length; i += 100) {
+    const of: Filter = ["in", "prospect_id", ids.slice(i, i + 100)];
+    const [a, t] = await Promise.all([
+      crm.db.list<Appointment>("marketing_appointments", { where: [of, ["eq", "status", "confirme"]], limit: 1000 }).catch(() => [] as Appointment[]),
+      crm.db.list<MarketingTask>("marketing_tasks", { where: [of, ["eq", "kind", "resultat"], ["neq", "status", "ouverte"]], columns: ASK, limit: 1000 }).catch(() => [] as MarketingTask[]),
+    ]);
+    calls.push(...a); ticked.push(...t);
+  }
+  return new Map(waitingCalls(calls, [...asks, ...ticked], Date.now()).flatMap(({ call, task }) => (task ? [[task, call] as const] : [])));
 }
 
 /** Prospect choisi d'avance dans la fenêtre « Ajouter une tâche » (lien depuis une fiche). */

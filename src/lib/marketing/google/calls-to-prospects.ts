@@ -30,6 +30,7 @@
  */
 import type { Db } from "../db";
 import { ensureStages, listStages, logEvent, normalizeEmail, openProspect, updateProspect, upsertContact, upsertLead, type ProspectPatch } from "../crm";
+import { closeAsked } from "../calls";
 import { afterBooking, automationSettings, type AutomationContext } from "../automations";
 import type { Appointment, Contact, Member, Prospect, Stage } from "../types";
 import { matchAppointment, matchContact, type CalendarEvent, type EventCheck, type KnownAppointment } from "./core";
@@ -231,6 +232,7 @@ async function fillProspectRole(db: Db, prospect: Prospect, owner: GoogleCallsIn
 /** Annule un rendez-vous importé : le résultat ne passe à « annulé » que s'il était encore « à venir ». */
 async function cancel(db: Db, a: Appt, motif: string, stats: GoogleCallStats): Promise<void> {
   const still = (a.result ?? "a_venir") === "a_venir";
+  if (still) await closeAsked(db, a);
   await db.update(T.appts, a.id, still ? { status: "annule", result: "annule" } : { status: "annule" });
   stats.cancelled++;
   await logEvent(db, a.prospect_id, "rdv_annule", { origine: GOOGLE_LABEL, motif, appointment_id: a.id });
@@ -244,6 +246,8 @@ async function follow(db: Db, a: Appt, e: CalendarEvent, input: GoogleCallsInput
   const patch: Record<string, unknown> = {};
   const moved = !e.all_day && (!sameTime(a.starts_at, e.starts_at) || !sameTime(a.ends_at, e.ends_at));
   if (moved) { patch.starts_at = e.starts_at; patch.ends_at = e.ends_at; }
+  // Noté « reporté », puis déplacé à sa nouvelle date : il est de nouveau à tenir. Tout autre résultat déjà saisi reste.
+  if (moved && a.result === "reporte" && Date.parse(e.starts_at) > Date.now()) patch.result = "a_venir";
   if (e.title && a.title !== e.title) patch.title = e.title;
   if (e.meeting_url && !a.meeting_url) patch.meeting_url = e.meeting_url;
   // Un membre sans accès, ou qui a refusé l'invitation, ne devient pas closer ou setter de l'appel.

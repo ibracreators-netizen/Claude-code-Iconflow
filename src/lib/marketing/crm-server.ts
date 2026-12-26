@@ -40,11 +40,11 @@ export async function crmAction(module: ModuleKey): Promise<Crm> {
   const store = await getMarketingStoreFor(module);
   return { db: await dbFor(store), session: store.session, store, demo: store.demo };
 }
-/** Accès « système » (planificateur, sources externes, réception) : clé service, hors RLS, sans auteur. */
-export function systemDb(): Db | null {
-  if (!isSupabaseConfigured()) return new MemoryDb(demoTables(), null, demoBag());
+/** Accès « système » (planificateur, sources externes, réception) : clé service, hors RLS, sans auteur. `actor` : au nom de ce membre, une fois ses droits vérifiés. */
+export function systemDb(actor: string | null = null): Db | null {
+  if (!isSupabaseConfigured()) return new MemoryDb(demoTables(), actor, demoBag());
   const admin = createAdminClient();
-  return admin ? new SupabaseDb(admin, null) : null;
+  return admin ? new SupabaseDb(admin, actor) : null;
 }
 
 /** Emails types partagés par l'équipe : lus avec la clé service (ce ne sont pas des données de prospect). */

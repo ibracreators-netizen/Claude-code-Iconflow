@@ -1,15 +1,16 @@
 "use client";
 import * as React from "react";
 import Link from "next/link";
-import { CalendarClock, CalendarDays, Check, ExternalLink, Loader2, Pencil, Pin, Plus, RotateCcw, Video, X } from "lucide-react";
+import { CalendarClock, CalendarDays, ExternalLink, Loader2, Pencil, Pin, Plus, Video, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { Avatar } from "@/components/ui/avatar";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
+import { CallNotes, MkCheck } from "@/components/marketing/check";
 import { MkEmpty } from "@/components/marketing/ui";
 import { useAction } from "@/lib/hooks/use-action";
 import { bookAppointment, cancelAppointment } from "@/lib/actions/marketing";
-import { addNoteAction, closeTaskAction, updateProspectAction } from "@/lib/actions/marketing-crm";
-import { APPOINTMENT_STATUS, CALL_RESULT, TASK_KIND, type Appointment, type MarketingTask, type Member, type ProspectEvent } from "@/lib/marketing/types";
+import { addNoteAction, closeTaskAction, noteCallAction, updateProspectAction } from "@/lib/actions/marketing-crm";
+import { APPOINTMENT_STATUS, CALL_RESULT, TASK_KIND, type Appointment, type CallNote, type MarketingTask, type Member, type ProspectEvent } from "@/lib/marketing/types";
 import { formatDateTimeInZone, formatSlot, zonedTimeToUtc } from "@/lib/marketing/slots";
 import { cn } from "@/lib/utils";
 import { BTN_LINK, BTN_PRIMARY, BTN_SECONDARY, INPUT, Select, TabHeading, TEXTAREA, dayKey, safeUrl } from "./fiche-ui";
@@ -39,11 +40,8 @@ export function TasksTab({ tasks, members, timezone, today, onAdd }: { tasks: Ma
             {open.map((t) => {
               const due = t.due_at ? dayKey(t.due_at, timezone) : null, late = !!due && due < today, isToday = due === today;
               return (
-                <li key={t.id} className="flex items-start gap-3 py-3.5">
-                  <button type="button" onClick={() => toggle(t)} disabled={pending} aria-label={`Marquer « ${t.title} » comme faite`}
-                    className="group mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full border-2 border-mk-input bg-surface transition hover:border-accent disabled:opacity-60">
-                    {busy === t.id ? <Loader2 className="size-3.5 animate-spin text-mk-sub" /> : <Check className="size-3.5 text-transparent transition group-hover:text-accent-2" strokeWidth={3} />}
-                  </button>
+                <li key={t.id} className="flex items-start gap-1 py-3.5">
+                  <MkCheck checked={false} busy={busy === t.id} disabled={pending} label={`Terminer « ${t.title} »`} title="Fait" onClick={() => toggle(t)} className="-my-3.5 -ml-2.5" />
                   <div className="min-w-0 flex-1">
                     <p className="break-words text-[15px] font-medium leading-snug text-mk-strong">{t.title}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px] text-mk-sub">
@@ -66,11 +64,8 @@ export function TasksTab({ tasks, members, timezone, today, onAdd }: { tasks: Ma
           <TabHeading title="Terminées" count={closed.length} />
           <ul className="divide-y divide-mk-line">
             {closed.map((t) => (
-              <li key={t.id} className="flex items-start gap-3 py-3">
-                <button type="button" onClick={() => toggle(t)} disabled={pending} aria-label={`Rouvrir « ${t.title} »`} title="Rouvrir la tâche"
-                  className={cn("group mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full transition disabled:opacity-60", t.status === "faite" ? "bg-accent text-accent-fg" : "bg-mk-strip text-mk-sub")}>
-                  {busy === t.id ? <Loader2 className="size-3.5 animate-spin" /> : <><Check className="size-3.5 group-hover:hidden" strokeWidth={3} /><RotateCcw className="hidden size-3.5 group-hover:block" strokeWidth={2.4} /></>}
-                </button>
+              <li key={t.id} className="flex items-start gap-1 py-3">
+                <MkCheck checked cancelled={t.status === "annulee"} busy={busy === t.id} label={`Rouvrir « ${t.title} »`} title="Rouvrir" onClick={() => { if (!pending) toggle(t); }} className="-my-3 -ml-2.5" />
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-[15px] text-mk-sub line-through">{t.title}</p>
                   <p className="mt-0.5 text-[13px] text-mk-sub">{t.status === "faite" ? ["Faite", t.done_at ? `le ${when.format(new Date(t.done_at))}` : null, who(t.done_by) ? `par ${who(t.done_by)}` : null].filter(Boolean).join(" ") : "Annulée"}</p>
@@ -163,6 +158,8 @@ export function AppointmentsTab({ prospectId, appointments, slots, slotMinutes, 
   const upcoming = appointments.filter((a) => Date.parse(a.ends_at) >= nowMs).sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at));
   const past = appointments.filter((a) => Date.parse(a.ends_at) < nowMs).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at));
   const external = safeUrl(bookingUrl);
+  /** Le résultat se note sur chaque appel commencé : deux appels d'un même prospect ne se confondent pas. */
+  const note = (a: Appointment) => (a.status === "confirme" ? (r: CallNote) => void exec(() => noteCallAction(a.id, r), { success: `${CALL_RESULT[r]} : c'est noté.` }) : undefined);
   const action = canBook
     ? <button type="button" onClick={() => setOpen(true)} className={BTN_LINK}><Plus />Prendre un rendez-vous</button>
     : <Link href="/marketing/calendrier" className={BTN_LINK}><CalendarDays />Ouvrir le calendrier</Link>;
@@ -170,20 +167,15 @@ export function AppointmentsTab({ prospectId, appointments, slots, slotMinutes, 
     <div className="space-y-6">
       <section className="space-y-2">
         <TabHeading title="À venir" count={upcoming.length} action={action} />
-        {!canBook ? (
-          <p className="text-[13px] text-mk-sub">
-            Les rendez-vous se prennent dans ton outil de réservation et arrivent ici tout seuls.
-            {external ? <> <a href={external} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium text-mk-link hover:underline">Ouvrir la page de réservation<ExternalLink className="size-3.5" /></a></> : null}
-          </p>
-        ) : null}
+        {!canBook && external ? <a href={external} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center gap-1 text-[13px] font-medium text-mk-link hover:underline">Ouvrir la page de réservation<ExternalLink className="size-3.5" /></a> : null}
         {upcoming.length === 0 ? <MkEmpty>Aucun rendez-vous à venir.</MkEmpty> : (
-          <ul className="divide-y divide-mk-line">{upcoming.map((a) => <AppointmentRow key={a.id} a={a} timezone={timezone} today={today} onCancel={canBook && a.status === "confirme" ? () => setCancelId(a.id) : undefined} />)}</ul>
+          <ul className="divide-y divide-mk-line">{upcoming.map((a) => <AppointmentRow key={a.id} a={a} timezone={timezone} today={today} onNote={Date.parse(a.starts_at) <= nowMs ? note(a) : undefined} pending={pending} onCancel={canBook && a.status === "confirme" ? () => setCancelId(a.id) : undefined} />)}</ul>
         )}
       </section>
       {past.length ? (
         <section className="space-y-1">
           <TabHeading title="Passés" count={past.length} />
-          <ul className="divide-y divide-mk-line">{past.map((a) => <AppointmentRow key={a.id} a={a} timezone={timezone} today={today} />)}</ul>
+          <ul className="divide-y divide-mk-line">{past.map((a) => <AppointmentRow key={a.id} a={a} timezone={timezone} today={today} onNote={note(a)} pending={pending} />)}</ul>
         </section>
       ) : null}
 
@@ -194,7 +186,7 @@ export function AppointmentsTab({ prospectId, appointments, slots, slotMinutes, 
   );
 }
 
-function AppointmentRow({ a, timezone, today, onCancel }: { a: Appointment; timezone: string; today: string; onCancel?: () => void }) {
+function AppointmentRow({ a, timezone, today, onNote, pending, onCancel }: { a: Appointment; timezone: string; today: string; onNote?: (r: CallNote) => void; pending?: boolean; onCancel?: () => void }) {
   const start = new Date(a.starts_at), end = new Date(a.ends_at);
   const part = (o: Intl.DateTimeFormatOptions, d: Date) => new Intl.DateTimeFormat("fr-FR", { timeZone: timezone, ...o }).format(d);
   const hour = (d: Date) => part({ hour: "2-digit", minute: "2-digit" }, d);
@@ -212,10 +204,11 @@ function AppointmentRow({ a, timezone, today, onCancel }: { a: Appointment; time
         <p className="mt-0.5 text-[13px] text-mk-sub first-letter:uppercase">{isToday ? "Aujourd'hui" : part({ weekday: "long" }, start)} · {hour(start)} – {hour(end)}</p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className={cn(CHIP, STATUS_CHIP[a.status] ?? "bg-mk-chip text-mk-text")}>{APPOINTMENT_STATUS[a.status] ?? a.status}</span>
-          {a.result && a.result !== "a_venir" ? <span className={cn(CHIP, "bg-mk-chip text-mk-text")}>{CALL_RESULT[a.result]}</span> : null}
+          {!onNote && a.result && a.result !== "a_venir" ? <span className={cn(CHIP, "bg-mk-chip text-mk-text")}>{CALL_RESULT[a.result]}</span> : null}
           {source ? <span className="text-[12px] text-mk-sub">{source}</span> : null}
           {link ? <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[13px] font-medium text-mk-link hover:underline"><Video className="size-3.5" />Rejoindre</a> : null}
         </div>
+        {onNote ? <CallNotes value={a.result} disabled={pending} onPick={onNote} className="mt-2.5" /> : null}
       </div>
       {onCancel ? <button type="button" onClick={onCancel} aria-label="Annuler ce rendez-vous" title="Annuler ce rendez-vous" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-mk-sub transition hover:bg-mk-chip hover:text-mk-danger"><X className="size-[18px]" /></button> : null}
     </li>

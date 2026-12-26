@@ -11,12 +11,13 @@ import { Avatar } from "@/components/ui/avatar";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { PageHeader } from "@/components/ui/misc";
 import { MkFab } from "@/components/marketing/chrome";
+import { CallNotes, MkCheck } from "@/components/marketing/check";
 import { MkInitials, MkPrimaryButton, MkSearchField } from "@/components/marketing/ui";
 import { useAction } from "@/lib/hooks/use-action";
-import { closeTaskAction, updateProspectAction } from "@/lib/actions/marketing-crm";
+import { closeTaskAction, noteCallAction, settleCallAction, undoCallAction, updateProspectAction } from "@/lib/actions/marketing-crm";
 import { addTaskAction, editTaskAction, searchTaskProspectsAction, type TaskProspectHit } from "@/lib/actions/marketing-tasks";
 import { zonedTimeToUtc } from "@/lib/marketing/slots";
-import { TASK_KIND, type MarketingRole, type TaskKind } from "@/lib/marketing/types";
+import { CALL_RESULT, TASK_KIND, type CallNote, type MarketingRole, type TaskKind } from "@/lib/marketing/types";
 import type { TodoItem } from "@/lib/marketing/todo-server";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +39,7 @@ const SECTIONS: Array<{ key: string; title: string; has: (day: string | null, to
   { key: "sans", title: "Sans date", has: (d) => !d },
 ];
 /** Colonnes du tableau (ordinateur) : rond · tâche · prospect · échéance · responsable · actions. */
-const GRID = "lg:grid lg:grid-cols-[40px_minmax(0,2fr)_minmax(0,1.2fr)_168px_minmax(0,1fr)_84px] lg:gap-4";
+const GRID = "lg:grid lg:grid-cols-[48px_minmax(0,2fr)_minmax(0,1.2fr)_168px_minmax(0,1fr)_84px] lg:gap-4";
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 const tabHref = (t: TasksTab, who: string, me: string) => (t !== "a-faire" ? `/marketing/taches?onglet=${t}` : who !== me ? `/marketing/taches?membre=${who}` : "/marketing/taches");
@@ -46,7 +47,8 @@ const tabHref = (t: TasksTab, who: string, me: string) => (t !== "a-faire" ? `/m
 export function TasksView(p: Props) {
   const router = useRouter();
   const [dialog, setDialog] = React.useState<{ n: number; item: TodoItem | null } | null>(p.openNew ? { n: 0, item: null } : null);
-  const [done, setDone] = React.useState<Set<string>>(() => new Set());
+  /** Lignes cochées, le temps que la liste se relise ; avec le résultat choisi pour un appel. */
+  const [done, setDone] = React.useState<Map<string, CallNote | null>>(() => new Map());
   const [q, setQ] = React.useState(p.filters.q);
   // Filtre « responsable » lu dans l'adresse : « moi », « aucun » ou un membre connu (sinon, tous).
   const [resp, setResp] = React.useState(() => {
@@ -83,7 +85,7 @@ export function TasksView(p: Props) {
     ? [{ key: "tout", title: null as string | null, items: rows }]
     : SECTIONS.map((s) => ({ key: s.key, title: s.title as string | null, items: rows.filter((it) => s.has(it.day, p.today)) })).filter((g) => g.items.length);
 
-  const mark = (key: string, on: boolean) => setDone((s) => { const n = new Set(s); if (on) n.add(key); else n.delete(key); return n; });
+  const mark = (key: string, on: boolean, note: CallNote | null = null) => setDone((s) => { const n = new Map(s); if (on) n.set(key, note); else n.delete(key); return n; });
   /** Cocher : la tâche est terminée tout de suite, avec quelques secondes pour annuler. Dans « Terminées », cocher rouvre. */
   const toggle = async (it: TodoItem) => {
     const reopen = it.status !== "ouverte";
@@ -108,18 +110,26 @@ export function TasksView(p: Props) {
       },
     });
   };
+  /** Un appel passé : noté, ou seulement coché. La ligne part pour de bon dans les deux cas, avec quelques secondes pour annuler. */
+  const settle = async (it: TodoItem, note: CallNote | null) => {
+    const call = it.callId;
+    if (!call) return;
+    mark(it.key, true, note);
+    const res = note ? await noteCallAction(call, note) : await settleCallAction(call);
+    if (!res.ok) { mark(it.key, false); toast.error(res.error); return; }
+    router.refresh();
+    toast.success(note ? `${CALL_RESULT[note]} : c'est noté.` : "C'est fait.", {
+      duration: 6000,
+      action: { label: "Annuler", onClick: async () => { const back = await undoCallAction(res.data); if (!back.ok) { toast.error(back.error); return; } mark(it.key, false); router.refresh(); } },
+    });
+  };
   const openNew = () => setDialog((d) => ({ n: (d?.n ?? 0) + 1, item: null }));
 
-  const description = p.tab === "toutes" ? "Toutes les tâches ouvertes de l'équipe, par échéance." : p.tab === "terminees" ? "Les 100 dernières tâches terminées ou annulées."
-    : whoName ? `Ce qui attend ${whoName} : tâches, relances, rendez-vous et résultats d'appel à saisir.`
-    : p.role === "setter" ? "Tes leads à appeler, tes relances et tes tâches, par échéance."
-    : p.role === "closer" ? "Tes rendez-vous du jour, les résultats d'appel à saisir et tes tâches."
-    : "Ce qui t'attend : tes tâches et relances, tes rendez-vous du jour et ceux sans closer, et les résultats d'appel à saisir de toute l'équipe.";
   const picker = p.canPickMember && p.tab === "a-faire" ? <MemberPicker members={p.members} value={p.who} me={p.me} /> : null;
 
   return (
     <>
-      <PageHeader title="Tâches" description={description} className="hidden lg:flex"
+      <PageHeader title="Tâches" className="hidden lg:flex"
         actions={<>{picker}<button type="button" onClick={openNew} className="inline-flex h-10 items-center gap-2 rounded-lg bg-accent px-4 text-[14px] font-medium text-accent-fg shadow-soft transition hover:brightness-110"><Plus className="size-4" strokeWidth={2.2} />Ajouter une tâche</button></>} />
 
       {/* Onglets : pastilles qui défilent sur téléphone, soulignés sur ordinateur. */}
@@ -171,7 +181,7 @@ export function TasksView(p: Props) {
       <div className="max-lg:-mx-4 max-lg:border-t max-lg:border-mk-line lg:overflow-hidden lg:rounded-xl lg:border lg:border-mk-line lg:bg-surface lg:shadow-soft">
         {rows.length ? (
           <>
-            <div aria-hidden className={cn("hidden h-11 items-center border-b border-mk-line bg-bg pl-3 pr-5 text-[12px] font-medium text-mk-icon", GRID)}>
+            <div aria-hidden className={cn("hidden h-11 items-center border-b border-mk-line bg-bg pl-2 pr-5 text-[12px] font-medium text-mk-icon", GRID)}>
               <span /><span>Tâche</span><span>Prospect</span><span>{p.tab === "terminees" ? "État" : "Échéance"}</span><span>Responsable</span><span />
             </div>
             {groups.map((g) => (
@@ -185,8 +195,8 @@ export function TasksView(p: Props) {
                 ) : null}
                 <ul>
                   {g.items.map((it) => (
-                    <TaskRow key={it.key} it={it} today={p.today} pending={done.has(it.key)} assignee={name(it.assigneeId)} showAssignee={p.tab !== "a-faire"}
-                      onToggle={() => toggle(it)} onEdit={() => setDialog((d) => ({ n: (d?.n ?? 0) + 1, item: it }))} />
+                    <TaskRow key={it.key} it={it} today={p.today} pending={done.has(it.key)} note={done.get(it.key) ?? null} assignee={name(it.assigneeId)} showAssignee={p.tab !== "a-faire"}
+                      onToggle={() => (it.callId ? settle(it, null) : toggle(it))} onNote={(r) => settle(it, r)} onEdit={() => setDialog((d) => ({ n: (d?.n ?? 0) + 1, item: it }))} />
                   ))}
                 </ul>
               </section>
@@ -224,14 +234,14 @@ function focusForm() {
 
 /* ─────────────── Une ligne ─────────────── */
 
-function TaskRow({ it, today, pending, assignee, showAssignee, onToggle, onEdit }: { it: TodoItem; today: string; pending: boolean; assignee: string | null; showAssignee: boolean; onToggle: () => void; onEdit: () => void }) {
+function TaskRow({ it, today, pending, note, assignee, showAssignee, onToggle, onNote, onEdit }: { it: TodoItem; today: string; pending: boolean; note: CallNote | null; assignee: string | null; showAssignee: boolean; onToggle: () => void; onNote: (r: CallNote) => void; onEdit: () => void }) {
   const late = it.status === "ouverte" && !!it.day && it.day < today;
   const KindIcon = KIND_ICON[it.kind === "tache" ? it.taskKind ?? "autre" : it.kind] ?? ListTodo;
   const prospect = it.prospectId ? `/marketing/crm/${it.prospectId}` : null;
   const titleCls = cn("block max-w-full truncate text-left text-[15px] font-medium text-mk-strong hover:underline", pending && it.status === "ouverte" && "text-mk-sub line-through");
   const roundBtn = "inline-flex size-10 shrink-0 items-center justify-center rounded-full border border-mk-input bg-surface text-mk-icon transition hover:border-accent hover:text-accent-2 lg:size-9 [&_svg]:size-[18px] lg:[&_svg]:size-4";
   return (
-    <li className={cn("flex items-center gap-1.5 border-b border-mk-line pl-2 pr-3 transition-opacity last:border-b-0 lg:min-h-[60px] lg:items-center lg:pl-3 lg:pr-5", GRID, pending && "opacity-60")}>
+    <li className={cn("flex items-center gap-1 border-b border-mk-line pl-1 pr-3 transition-opacity last:border-b-0 lg:min-h-[64px] lg:items-center lg:pl-2 lg:pr-5", GRID, pending && "opacity-60")}>
       <Lead it={it} pending={pending} onToggle={onToggle} />
       <div className="min-w-0 flex-1 py-3 lg:py-2.5">
         {it.kind === "tache" ? <button type="button" onClick={onEdit} className={titleCls} title="Modifier la tâche">{it.title}</button>
@@ -241,13 +251,14 @@ function TaskRow({ it, today, pending, assignee, showAssignee, onToggle, onEdit 
           <Due it={it} late={late} today={today} compact />
           <span className="min-w-0 truncate text-[13px] text-mk-sub">
             {it.prospectName && prospect ? <Link href={prospect} className="font-medium text-mk-text">{it.prospectName}</Link> : null}
-            {(it.prospectName ? " · " : "") + [it.label, showAssignee ? assignee ?? "sans responsable" : null].filter(Boolean).join(" · ")}
+            {(it.prospectName ? " · " : "") + [it.callId ? it.note : it.label, showAssignee ? assignee ?? "sans responsable" : null].filter(Boolean).join(" · ")}
           </span>
         </div>
         {/* Ordinateur : type et note sous le titre. */}
         <p className="mt-0.5 hidden min-w-0 items-center gap-1.5 text-[13px] text-mk-sub lg:flex">
-          <KindIcon className="size-3.5 shrink-0" strokeWidth={2} aria-hidden /><span className="truncate">{[it.label, it.note, it.origin === "automatisation" ? "créée par une automatisation" : it.origin === "source" ? "créée par l'outil de réservation" : null].filter(Boolean).join(" · ")}</span>
+          <KindIcon className="size-3.5 shrink-0" strokeWidth={2} aria-hidden /><span className="truncate">{it.callId ? it.note ?? it.label : [it.label, it.note, it.origin === "automatisation" ? "créée par une automatisation" : it.origin === "source" ? "créée par l'outil de réservation" : null].filter(Boolean).join(" · ")}</span>
         </p>
+        {it.callId && it.status === "ouverte" ? <CallNotes value={note} disabled={pending} onPick={onNote} className="mt-2.5" /> : null}
       </div>
       <div className="hidden min-w-0 lg:block">
         {it.prospectName && prospect ? <Link href={prospect} className="block truncate text-[14px] font-medium text-mk-link hover:underline">{it.prospectName}</Link> : <span className="text-[14px] text-mk-sub">—</span>}
@@ -267,23 +278,11 @@ function TaskRow({ it, today, pending, assignee, showAssignee, onToggle, onEdit 
   );
 }
 
-/** Rond à cocher (tâche, prochaine action) ou pastille (rendez-vous, résultat à saisir : ils se règlent sur la fiche du prospect). */
+/** Case à cocher de la ligne. Un rendez-vous du jour n'en a pas : il se tient, puis demande son résultat. */
 function Lead({ it, pending, onToggle }: { it: TodoItem; pending: boolean; onToggle: () => void }) {
-  if (it.kind === "rdv" || it.kind === "resultat") {
-    const Icon = it.kind === "rdv" ? CalendarClock : ClipboardPen;
-    return <span className="flex size-10 shrink-0 items-center justify-center" aria-hidden><span className="flex size-[24px] items-center justify-center rounded-full bg-mk-chip text-mk-icon"><Icon className="size-3.5" strokeWidth={2} /></span></span>;
-  }
-  const cancelled = it.status === "annulee", checked = pending ? it.status === "ouverte" : it.status !== "ouverte";
-  const label = it.status === "ouverte" ? `Terminer « ${it.title} »` : `Rouvrir « ${it.title} »`;
-  return (
-    <button type="button" role="checkbox" aria-checked={checked} aria-label={label} title={it.status === "ouverte" ? "Terminer" : "Rouvrir"} disabled={pending} onClick={onToggle}
-      className="group/check flex size-10 shrink-0 items-center justify-center rounded-full disabled:cursor-default">
-      <span className={cn("flex size-[22px] items-center justify-center rounded-full border-[1.5px] transition",
-        checked && cancelled ? "border-mk-strip bg-mk-strip text-mk-sub" : checked ? "border-accent bg-accent text-accent-fg" : "border-mk-input text-transparent group-hover/check:border-accent group-hover/check:text-accent-2")}>
-        {checked && cancelled ? <X className="size-3.5" strokeWidth={3} /> : <Check className="size-3.5" strokeWidth={3} />}
-      </span>
-    </button>
-  );
+  if (it.kind === "rdv") return <span className="flex w-12 shrink-0 items-center justify-center" aria-hidden><span className="flex size-7 items-center justify-center rounded-full bg-mk-chip text-mk-icon"><CalendarClock className="size-4" strokeWidth={2} /></span></span>;
+  const open = it.status === "ouverte", what = [it.title, it.callId || it.kind === "action" ? it.prospectName : null].filter(Boolean).join(", ");
+  return <MkCheck checked={pending ? open : !open} cancelled={it.status === "annulee"} disabled={pending} label={`${open ? "Terminer" : "Rouvrir"} « ${what} »`} title={open ? "Fait" : "Rouvrir"} onClick={onToggle} />;
 }
 
 /** Pastille d'échéance : rouge en retard. `compact` (téléphone) : dans « Aujourd'hui », l'heure seule (la section dit le jour). */
@@ -347,7 +346,7 @@ const FIELD = "h-12 w-full rounded-lg border border-mk-input bg-surface px-3 tex
 /** Titre proposé quand on laisse le champ vide : « Appeler Karim », « Relancer Karim »… */
 const autoTitle = (kind: TaskKind, prospect: string | null) => {
   const first = prospect?.trim().split(/\s+/)[0] ?? "";
-  return kind === "a_appeler" ? `Appeler ${first}`.trim() : kind === "relance" ? `Relancer ${first}`.trim() : kind === "resultat" ? "Saisir le résultat de l'appel" : "Tâche";
+  return kind === "a_appeler" ? `Appeler ${first}`.trim() : kind === "relance" ? `Relancer ${first}`.trim() : kind === "resultat" ? "Résultat de l'appel" : "Tâche";
 };
 const toUtc = (date: string, time: string, tz: string) => {
   const [y, mo, d] = date.split("-").map(Number), [h, mi] = (time || "09:00").split(":").map(Number);

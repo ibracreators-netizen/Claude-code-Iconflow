@@ -49,7 +49,7 @@ export function sampleMarketingData(now = new Date()) {
           assignee_id: null, due_at: ago(k % 2 ? 0 : -1, 11 + (k % 5)), status: "ouverte", done_at: null, done_by: null, origin: "manuel", created_by: null, created_at: created, updated_at: created });
       }
       if (stage.key === "audit_reserve") {
-        const start = new Date(now); start.setDate(start.getDate() + (j % 5)); start.setHours(10 + j, 0, 0, 0);
+        const start = new Date(now); start.setDate(start.getDate() + (j % 5) - 2); start.setHours(10 + j, 0, 0, 0); // des appels passés à noter, puis à venir
         const end = new Date(start.getTime() + 45 * 60_000);
         appointments.push({ id: id("rdv"), prospect_id: p.id, starts_at: start.toISOString(), ends_at: end.toISOString(), status: "confirme", meeting_url: null, created_by: null,
           created_at: created, updated_at: created, source: "manuel", contact_id: contact.id, setter_id: null, closer_id: null, result: "a_venir", title: `Audit — ${name}` });
