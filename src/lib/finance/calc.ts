@@ -241,8 +241,8 @@ export const REVERSE_PCT = 20;
 /** TVA que l'agence calcule elle-même sur un achat autoliquidé ; 0 pour les autres. */
 export const reverseVat = (e: Pick<Expense, "amount_ht"> & Partial<Pick<Expense, "reverse_charge">>): number => (e.reverse_charge ? share(cents(e.amount_ht), REVERSE_PCT, 100) / 100 : 0);
 /** Coût d'une dépense pour l'agence : HT quand la TVA se récupère ; en franchise, TTC, plus la TVA autoliquidée, qui reste à payer. */
-export const expenseCost = (e: Pick<Expense, "amount_ht" | "amount_ttc"> & Partial<Pick<Expense, "reverse_charge">>, prefs: Pick<FinancePrefs, "vat_exempt">): number => (prefs.vat_exempt ? (cents(e.amount_ttc) + cents(reverseVat(e))) / 100 : e.amount_ht);
-export function spent(expenses: readonly Expense[], r: Range, prefs: Pick<FinancePrefs, "vat_exempt">): { cost: number; ttc: number; paidCost: number; toPay: number; byCategory: { category: string; cost: number }[] } {
+export const expenseCost = (e: Pick<Expense, "amount_ht" | "amount_ttc"> & Partial<Pick<Expense, "reverse_charge">>, prefs: Pick<FinancePrefs, "vat_exempt" | "outside">): number => (prefs.vat_exempt ? (cents(e.amount_ttc) + (prefs.outside ? 0 : cents(reverseVat(e)))) / 100 : e.amount_ht);
+export function spent(expenses: readonly Expense[], r: Range, prefs: Pick<FinancePrefs, "vat_exempt" | "outside">): { cost: number; ttc: number; paidCost: number; toPay: number; byCategory: { category: string; cost: number }[] } {
   const list = expenses.filter((e) => inRange(e.expense_date, r)), cat = new Map<string, number>();
   for (const e of list) cat.set(e.category, (cat.get(e.category) ?? 0) + cents(expenseCost(e, prefs)));
   return {
@@ -260,14 +260,14 @@ export function expensesDue(expenses: readonly Expense[], today: string): { due:
 }
 
 /** Encaissé HT, dépenses payées et résultat, mois par mois (le plus ancien d'abord). */
-export function monthlySeries(ledger: Ledger, expenses: readonly Expense[], prefs: Pick<FinancePrefs, "vat_exempt">, lastMonth: string, count: number): { key: string; label: string; collected: number; invoiced: number; spent: number; result: number }[] {
+export function monthlySeries(ledger: Ledger, expenses: readonly Expense[], prefs: Pick<FinancePrefs, "vat_exempt" | "outside">, lastMonth: string, count: number): { key: string; label: string; collected: number; invoiced: number; spent: number; result: number }[] {
   return Array.from({ length: count }, (_, i) => {
     const key = addMonths(`${lastMonth}-01`, i - count + 1).slice(0, 7), p = period(key)!, c = collected(ledger, p).ht, s = spent(expenses, p, prefs).paidCost;
     return { key, label: p.label, collected: c, invoiced: invoiced(ledger, p).ht, spent: s, result: (cents(c) - cents(s)) / 100 };
   });
 }
 /** Résultat d'une période : encaissé HT moins dépenses payées, comme une colonne de `monthlySeries`. */
-export function cashResult(ledger: Ledger, expenses: readonly Expense[], r: Range, prefs: Pick<FinancePrefs, "vat_exempt">): { collectedHt: number; paidCost: number; result: number } {
+export function cashResult(ledger: Ledger, expenses: readonly Expense[], r: Range, prefs: Pick<FinancePrefs, "vat_exempt" | "outside">): { collectedHt: number; paidCost: number; result: number } {
   const collectedHt = collected(ledger, r).ht, { paidCost } = spent(expenses, r, prefs);
   return { collectedHt, paidCost, result: (cents(collectedHt) - cents(paidCost)) / 100 };
 }
@@ -275,7 +275,7 @@ export function cashResult(ledger: Ledger, expenses: readonly Expense[], r: Rang
 /* ─── TVA ──────────────────────────────────────────────────────────────── */
 
 export interface VatReport {
-  basis: FinancePrefs["vat_basis"]; exempt: boolean;
+  basis: FinancePrefs["vat_basis"]; exempt: boolean; /** Établie hors de France : pas de TVA à déclarer ici. */ outside: boolean;
   /** TVA des ventes, par taux. */
   sales: VatGroup[]; salesVat: number;
   /** TVA récupérable sur les dépenses payées dans la période. */
@@ -291,9 +291,9 @@ export interface VatReport {
  */
 export function vatReport(ledger: Ledger, expenses: readonly Expense[], r: Range, prefs: FinancePrefs): VatReport {
   const sales = prefs.vat_basis === "debits" ? invoiced(ledger, r).groups : collected(ledger, r).groups;
-  const paid = expenses.filter((e) => inRange(e.paid_on, r)), local = paid.filter((e) => !e.reverse_charge), abroad = paid.filter((e) => e.reverse_charge);
+  const paid = expenses.filter((e) => inRange(e.paid_on, r)), local = paid.filter((e) => !e.reverse_charge), abroad = prefs.outside ? [] : paid.filter((e) => e.reverse_charge);
   const salesVat = sum(sales.map((g) => g.tva)), purchasesVat = prefs.vat_exempt ? 0 : sum(local.map((e) => e.vat_amount)), reverseHt = sum(abroad.map((e) => e.amount_ht)), selfVat = sum(abroad.map(reverseVat));
-  return { basis: prefs.vat_basis, exempt: prefs.vat_exempt, sales, salesVat, purchasesHt: sum(local.map((e) => e.amount_ht)), purchasesVat, reverseHt, reverseVat: selfVat, net: (cents(salesVat) - cents(purchasesVat) + (prefs.vat_exempt ? cents(selfVat) : 0)) / 100 };
+  return { basis: prefs.vat_basis, exempt: prefs.vat_exempt, outside: prefs.outside === true, sales, salesVat, purchasesHt: sum(local.map((e) => e.amount_ht)), purchasesVat, reverseHt, reverseVat: selfVat, net: (cents(salesVat) - cents(purchasesVat) + (prefs.vat_exempt ? cents(selfVat) : 0)) / 100 };
 }
 
 /* ─── Ventes signées dans Marketing ────────────────────────────────────── */

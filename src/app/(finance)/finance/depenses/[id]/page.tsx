@@ -37,7 +37,7 @@ export default async function ExpensePage({ params }: { params: Promise<{ id: st
       {back}
       <PageHeader className="mk-keep-title" title={<span className="[overflow-wrap:anywhere]">{e.supplier}</span>} actions={<>
         {e.status === "a_payer" ? <PayExpense primary expense={{ id: e.id, method: e.method }} what={`${e.supplier} · ${euros(e.amount_ttc)}`} today={today} /> : null}
-        <EditExpense expense={e} today={today} habits={habitsOf(expenses.data)} clients={clients.ok ? clients.data.map(({ id, name, contact_email }) => ({ id, name, contact_email })) : []} exempt={settings.ok && settings.data.prefs.vat_exempt} />
+        <EditExpense expense={e} today={today} habits={habitsOf(expenses.data)} clients={clients.ok ? clients.data.map(({ id, name, contact_email }) => ({ id, name, contact_email })) : []} exempt={settings.ok && settings.data.prefs.vat_exempt} outside={settings.ok && settings.data.prefs.outside} />
         <DeleteExpense id={e.id} receipt={!!e.receipt_path} />
       </>} />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-5">

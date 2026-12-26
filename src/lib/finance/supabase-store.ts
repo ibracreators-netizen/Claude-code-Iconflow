@@ -15,7 +15,7 @@ import { refuse } from "./errors";
 import type { FinanceStore, InvoiceGuard, MatchInput } from "./store";
 import {
   DEFAULT_PREFS, EMPTY_ISSUER, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice, type FinancePrefs,
-  type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale,
+  type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale, withCountry,
 } from "./types";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -253,7 +253,8 @@ export class SupabaseFinance implements FinanceStore {
     if (error) throw fail(error);
     const all = new Map((data ?? []).map((r) => [r.key as string, object(r.value)]));
     if (!all.has("schema")) throw new StoreError("forbidden_module"); // même raison que schemaVersion()
-    return { issuer: readIssuer(all.get("issuer")), prefs: readPrefs(all.get("prefs")), numbering: readNumbering(all.get("numbering")) };
+    const issuer = readIssuer(all.get("issuer"));
+    return { issuer, prefs: withCountry(readPrefs(all.get("prefs")), issuer), numbering: readNumbering(all.get("numbering")) };
   }
   async saveSettings<K extends keyof FinanceSettings>(key: K, value: FinanceSettings[K]): Promise<void> {
     assertWrite(this.me, "reglages");

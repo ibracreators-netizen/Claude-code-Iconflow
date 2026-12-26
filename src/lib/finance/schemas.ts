@@ -131,7 +131,7 @@ export const billingSchema = z.object({
 /** Un champ absent garde sa valeur, un champ vide l'efface. La cohérence TVA et SIREN se vérifie sur la fiche complète (operations.ts). */
 export const issuerSchema = z.object({
   legal_name: text(200, "Raison sociale"), legal_form: text(80, "Forme juridique"), capital: text(80, "Capital"), address: text(400, "Adresse", true), postal_code: text(20, "Code postal"), city: text(120, "Ville"), country: text(80, "Pays"),
-  siret: checked(checkSiret), rcs: text(120, "RCS"), vat_number: checked((v) => checkVat(v)), email, phone: text(40, "Téléphone"), iban: checked(checkIban), bic: checked(checkBic), bank: text(120, "Banque"), terms: text(2000, "Conditions de règlement", true),
+  siret: checked(checkSiret), rcs: text(120, "RCS"), tax_id: text(40, "Identifiant fiscal"), vat_number: checked((v) => checkVat(v)), email, phone: text(40, "Téléphone"), iban: checked(checkIban), bic: checked(checkBic), bank: text(120, "Banque"), terms: text(2000, "Conditions de règlement", true),
 });
 export const prefsSchema = z.object({ vat_basis: z.enum(["encaissements", "debits"], { error: "Choisis quand la TVA est comptée." }), vat_exempt: z.boolean(), default_vat_pct: pct, payment_terms_days: terms });
 /** `next` null : la numérotation reprend simplement à la suite. */

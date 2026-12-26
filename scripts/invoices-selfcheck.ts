@@ -10,7 +10,7 @@ import { humanError, StoreError } from "../src/lib/data/store";
 import type { Invoice, InvoicePayment } from "../src/lib/data/types";
 import { addDays, buildLedger, dayOf, outstanding } from "../src/lib/finance/calc";
 import { INVOICE_ERRORS, changedFields, displayNumber, patchError, statusError } from "../src/lib/finance/rules";
-import { DEFAULT_PREFS, EMPTY_ISSUER, type ClientBilling, type Issuer } from "../src/lib/finance/types";
+import { DEFAULT_PREFS, EMPTY_ISSUER, issuerMissing, withCountry, type ClientBilling, type Issuer } from "../src/lib/finance/types";
 import type { Profile } from "../src/lib/data/types";
 
 let pass = 0, fail = 0;
@@ -104,6 +104,19 @@ ok("annulée : filigrane, pas de RIB", doc(I({ status: "annulee" })).watermark =
 const free = { ...line(500), vat_pct: 0 }, exempt = { prefs: { vat_exempt: true, vat_basis: "debits" as const } }, noVat = doc(I({ lines: [free] }), { ...exempt, issuer: { ...full, vat_number: "" } });
 ok("franchise : mention légale, un seul total, pas de n° de TVA réclamé", noVat.mentions.join().includes("article 293 B du CGI") && !noVat.totals.length && noVat.total.label === "Total" && !noVat.incomplete && !says(noVat, "débits"));
 ok("franchise, mais une facture avec de la TVA ne porte pas la mention", !says(doc(I(), exempt), "293 B") && doc(I(), exempt).totals.length === 2);
+{
+  // Société établie hors de France (exemple inventé) : ni SIRET, ni article 293 B, et la bonne mention selon le client.
+  const abroad: Issuer = { ...EMPTY_ISSUER, legal_name: "Exemple LLC", legal_form: "Limited Liability Company", address: "1 Example Street", postal_code: "TX 73301", city: "Austin", country: "États-Unis", rcs: "Texas 123", iban: full.iban, terms: "30 jours" };
+  const sale = I({ lines: [free] }), us = (billing: Partial<ClientBilling> = {}, over: Partial<Issuer> = {}) => doc(sale, { ...exempt, issuer: { ...abroad, ...over }, billing: { ...buyer, ...billing } }), pro = us({ vat_number: "FR32123456782" });
+  eq("hors de France : l'émetteur, dans l'ordre", pro.issuer.lines.map((l) => l.text).slice(0, 5), ["Limited Liability Company", "1 Example Street", "Austin, TX 73301", "États-Unis", "N° d'enregistrement : Texas 123"]);
+  ok("hors de France : ni SIRET, ni RCS, ni 293 B, ni ligne de TVA, et rien à compléter", !pro.incomplete && !["SIRET", "RCS", "293 B", "Total HT", "TTC"].some((w) => says(pro, w)) && !pro.totals.length);
+  eq("hors de France : la mention suit le client", [pro, us(), us({ country: "Suisse", vat_number: "CHE-123" }), us({ country: "Belgique", vat_number: "BE0123456789" }), us({ vat_note: "Mention choisie" })].map((d) => d.mentions[1]),
+    ["Auto-liquidation : TVA due par le client", "Sans TVA : prestataire établi hors de France", "Sans TVA : prestataire établi hors de France", "Auto-liquidation : TVA due par le client", "Mention choisie"]);
+  ok("hors de France : le n° de TVA du client est réclamé à l'équipe, jamais montré au client", us().incomplete && says(us(), "N° de TVA à compléter") && !says(doc(sale, { ...exempt, issuer: abroad, billing: buyer, hints: false }), "compléter"));
+  ok("hors de France : l'identifiant fiscal s'imprime une fois obtenu", !says(pro, "Identifiant fiscal") && says(us({}, { tax_id: "00-0000000" }), "Identifiant fiscal : 00-0000000"));
+  eq("ce qui manque aux réglages", [issuerMissing(abroad), issuerMissing({ ...abroad, rcs: "" }), issuerMissing({ ...full, siret: "" })], [[], ["N° d'enregistrement"], ["SIRET"]]);
+  eq("le pays ne compte que sans TVA", [withCountry(DEFAULT_PREFS, abroad).outside, withCountry({ ...DEFAULT_PREFS, vat_exempt: true }, abroad).outside, withCountry({ ...DEFAULT_PREFS, vat_exempt: true }, full).outside], [undefined, true, undefined]);
+}
 const debits = { prefs: { vat_exempt: false, vat_basis: "debits" as const } };
 eq("option sur les débits : factures et avoirs avec TVA, jamais un devis", [doc(I(), debits), doc(avoir("envoyee"), debits), doc(devis("envoyee"), debits), doc(I({ lines: [free] }), debits), doc(I())].map((x) => says(x, "d'après les débits")), [true, true, false, false, false]);
 eq("deux taux : la base de chacun est donnée", doc(I({ lines: [line(100), { ...line(50), vat_pct: 10 }] })).totals.map((t) => t.label.replace(/\s/g, " ")), ["Total HT", "TVA 20 % sur 100,00 €", "TVA 10 % sur 50,00 €"]);

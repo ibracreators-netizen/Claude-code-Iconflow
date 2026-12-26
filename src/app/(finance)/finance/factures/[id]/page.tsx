@@ -13,7 +13,7 @@ import { formatCompany } from "@/lib/finance/identifiers";
 import { invoiceDefaults } from "@/lib/finance/operations";
 import { creditRoom, deleteError, holeError, isProvisional } from "@/lib/finance/rules";
 import { requireFinance } from "@/lib/finance/session";
-import { ISSUER_REQUIRED, type ClientBilling } from "@/lib/finance/types";
+import { issuerMissing, type ClientBilling } from "@/lib/finance/types";
 import { canAccess } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import { DataList } from "../../_components/list";
@@ -44,7 +44,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const i = v.invoice, draft = i.status === "brouillon", name = pieceName(i), state = pieceState(v, ledger), acts = pieceActions(v, ledger), links = pieceLinks(v, ledger);
   const client = clients.ok ? clients.data.find((c) => c.id === i.client_id) ?? null : null, clientName = client?.name ?? NONE, buyer = billing.ok ? billing.data.find((b) => b.client_id === i.client_id) ?? null : null;
   const issuer = settings.ok ? settings.data.issuer : null, prefs = settings.ok ? settings.data.prefs : null, sale = (i.prospect_id && sales.ok && sales.data.find((s) => s.prospect_id === i.prospect_id)) || null;
-  const missingIssuer = issuer ? ISSUER_REQUIRED.filter((f) => !issuer[f.key]).map((f) => f.label) : [], missingBuyer = billing.ok ? BUYER.filter((f) => !buyer?.[f.key]).map((f) => f.label) : [];
+  const missingIssuer = issuer ? issuerMissing(issuer) : [], missingBuyer = billing.ok ? [...BUYER, ...(prefs?.outside ? [{ key: "vat_number" as const, label: "n° de TVA" }] : [])].filter((f) => !buyer?.[f.key]).map((f) => f.label) : [];
   const email = buyer?.email || client?.contact_email || null, open = draft || v.due > 0 || (i.type === "devis" && i.status !== "annulee");
   const billed = links.billed.find((b) => b.invoice.status !== "annulee"), pending = links.credits.find((c) => c.invoice.status === "brouillon"), issuedCredits = links.credits.filter((c) => c.invoice.status !== "brouillon" && c.invoice.status !== "annulee").map((c) => c.invoice);
   const room = creditRoom(i, issuedCredits), live = !draft && i.status !== "annulee", credit = live && i.type === "facture" && room.ht > 0;

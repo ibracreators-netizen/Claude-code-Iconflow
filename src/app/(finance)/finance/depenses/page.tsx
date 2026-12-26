@@ -43,7 +43,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
       <div className="space-y-4 lg:space-y-5">
         <PeriodNav period={p} today={today} all />
         <StatGrid cols={3}>
-          <StatCard label={exempt ? "Dépenses" : "Dépenses HT"} info={exempt ? "Dépenses datées de la période, payées ou non. En franchise de TVA, elles comptent pour leur montant TTC." : "Dépenses datées de la période, payées ou non, hors TVA."}
+          <StatCard label={exempt ? "Dépenses" : "Dépenses HT"} info={exempt ? "Dépenses datées de la période, payées ou non. Sans TVA à récupérer, elles comptent pour leur montant TTC." : "Dépenses datées de la période, payées ou non, hors TVA."}
             {...figure(books, ([l, s]) => spent(l, p ?? ALWAYS, s.prefs).cost)} change={before && expenses.ok && settings.ok ? { before: spent(list, before, settings.data.prefs).cost, than: sinceName(before), good: "down" } : undefined} />
           <StatCard label="À payer" info="Tout ce qui reste à payer aujourd'hui, TTC, quelle que soit la date de la dépense." href="/finance/depenses?p=tout&etat=a_payer" {...figure(expenses, (l) => expensesDue(l, today).due)}
             detail={expenses.ok && expensesDue(list, today).late > 0 ? `dont ${euros(expensesDue(list, today).late)} en retard` : undefined} />

@@ -42,6 +42,7 @@ const CHECK = "Calcul fait à partir de tes saisies : ton comptable valide.";
 function Vat({ vat }: { vat: VatReport }) {
   const abroad = vat.reverseHt !== 0;
   // En franchise, une colonne de zéros ferait croire à un calcul. S'il reste de la TVA sur d'anciennes factures, elle se montre.
+  if (vat.outside && vat.salesVat === 0) return <p className="text-[15px] leading-relaxed text-mk-text lg:text-[14px]"><strong className="font-semibold text-mk-strong">Ta société est établie hors de France.</strong> Tu ne factures pas de TVA et tu n&apos;en récupères pas : il n&apos;y a rien à calculer ici.</p>;
   if (vat.exempt && vat.salesVat === 0) return (
     <div className="space-y-3 text-[15px] leading-relaxed text-mk-text lg:text-[14px]">
       <p><strong className="font-semibold text-mk-strong">Ton agence est en franchise de TVA.</strong> Tu n&apos;en factures pas et tu n&apos;en récupères pas{abroad ? "." : " : il n'y a rien à calculer ici."}</p>
@@ -55,7 +56,7 @@ function Vat({ vat }: { vat: VatReport }) {
         <p className="flex items-center gap-1.5 text-[14px] font-medium text-mk-sub">{credit ? "Crédit de TVA" : "TVA à prévoir"}<InfoTip label={credit ? "Tu as payé plus de TVA à tes fournisseurs que tu n'en as reçu de tes clients : la différence est en ta faveur." : "La TVA reçue de tes clients, moins celle payée à tes fournisseurs."} /></p>
         <p className="mt-0.5 text-[28px] font-semibold leading-9 text-mk-strong tabular-nums">{euros(Math.abs(vat.net))}</p>
       </div>
-      {vat.exempt ? <Notice tone="warn" icon={Info} className="mt-3 text-mk-warn-strong">Ton agence est réglée en franchise de TVA, mais des factures de cette période portent de la TVA : vois avec ton comptable.</Notice> : null}
+      {vat.exempt ? <Notice tone="warn" icon={Info} className="mt-3 text-mk-warn-strong">Ton agence est réglée sans TVA, mais des factures de cette période portent de la TVA : vois avec ton comptable.</Notice> : null}
 
       <Block title="TVA collectée" tip={vat.basis === "debits" ? "La TVA de tes factures, comptée à la date de la facture (option pour les débits, dans Réglages)." : "La TVA de tes factures, comptée à la date où tes clients te paient."} total={vat.salesVat}>
         {vat.sales.map((g) => <Line key={g.pct} label={rate(g.pct)} base={g.ht} vat={g.tva} />)}

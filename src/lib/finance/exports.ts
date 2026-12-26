@@ -133,7 +133,7 @@ export function vatTable(ledger: Ledger, expenses: readonly Expense[], names: Pi
     ? ledger.views.filter((v) => v.invoice.type !== "devis" && isIssued(v.invoice) && inRange(v.invoice.issue_date, r)).map((v) => ({ day: v.invoice.issue_date, i: v.invoice, s: v.invoice.type === "avoir" ? -1 : 1, groups: v.groups }))
     : ledger.receipts.filter((x) => inRange(x.paid_on, r)).map((x) => ({ day: x.paid_on, i: ledger.byId.get(x.invoice_id)!.invoice, s: 1, groups: x.groups }))
       .concat(vatShifts(ledger, r).map((x) => ({ day: x.day, i: ledger.byId.get(x.credit_id)!.invoice, s: 1, groups: x.groups.filter((g) => g.ht !== 0 || g.tva !== 0) })));
-  const buys = expenses.filter((e) => inRange(e.paid_on, r) && (e.reverse_charge || !prefs.vat_exempt)).sort((a, b) => a.paid_on!.localeCompare(b.paid_on!) || a.id.localeCompare(b.id));
+  const buys = expenses.filter((e) => inRange(e.paid_on, r) && (e.reverse_charge ? !prefs.outside : !prefs.vat_exempt)).sort((a, b) => a.paid_on!.localeCompare(b.paid_on!) || a.id.localeCompare(b.id));
   return [
     ["Sens", "Date", "Pièce", "Client ou fournisseur", "Taux", "Base HT", "TVA"],
     ...sales.sort((a, b) => a.day.localeCompare(b.day) || a.i.number.localeCompare(b.i.number, "fr", { numeric: true })).flatMap(({ day, i, s, groups }) => groups.map((g) => ["Collectée", fr(day), i.number, client.get(i.client_id) ?? null, pct(g.pct), s * g.ht, s * g.tva])),

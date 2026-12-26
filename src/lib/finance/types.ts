@@ -66,25 +66,31 @@ export const saleName = (s: Pick<Sale, "company" | "contact_name" | "client_name
 /** Émetteur des factures : ce qui s'imprime en haut et en bas de chaque pièce. Vide = à compléter. */
 export interface Issuer {
   legal_name: string; legal_form: string; capital: string; address: string; postal_code: string; city: string; country: string;
-  siret: string; rcs: string; vat_number: string; email: string; phone: string; iban: string; bic: string; bank: string;
+  siret: string; /** RCS, ou numéro d'enregistrement d'une société hors de France. */ rcs: string; /** Identifiant fiscal d'une société hors de France (EIN aux États-Unis). */ tax_id: string; vat_number: string; email: string; phone: string; iban: string; bic: string; bank: string;
   /** Conditions de règlement et pénalités, imprimées en bas des factures. */
   terms: string;
 }
-export const EMPTY_ISSUER: Issuer = { legal_name: "", legal_form: "", capital: "", address: "", postal_code: "", city: "", country: "France", siret: "", rcs: "", vat_number: "", email: "", phone: "", iban: "", bic: "", bank: "", terms: "" };
+export const EMPTY_ISSUER: Issuer = { legal_name: "", legal_form: "", capital: "", address: "", postal_code: "", city: "", country: "France", siret: "", rcs: "", tax_id: "", vat_number: "", email: "", phone: "", iban: "", bic: "", bank: "", terms: "" };
 /** Ce qu'il faut remplir avant d'envoyer une facture propre (affiché seulement à l'équipe, jamais au client). */
 export const ISSUER_REQUIRED: { key: keyof Issuer; label: string }[] = [
   { key: "legal_name", label: "Raison sociale" }, { key: "address", label: "Adresse" }, { key: "postal_code", label: "Code postal" }, { key: "city", label: "Ville" },
   { key: "siret", label: "SIRET" }, { key: "iban", label: "IBAN" }, { key: "terms", label: "Conditions de règlement" },
 ];
+export const isAbroad = (country: string | null | undefined): boolean => !!country?.trim() && !/^france$/i.test(country.trim());
+/** Ce qui manque à l'émetteur. Hors de France : son numéro d'enregistrement tient lieu de SIRET. */
+export const issuerMissing = (i: Issuer): string[] => ISSUER_REQUIRED.map((f) => (f.key === "siret" && isAbroad(i.country) ? { key: "rcs" as const, label: "N° d'enregistrement" } : f)).filter((f) => !i[f.key].trim()).map((f) => f.label);
 
 export interface FinancePrefs {
   /** Quand la TVA des ventes est comptée : au paiement (services, cas général) ou à la facture (option pour les débits). */
   vat_basis: "encaissements" | "debits";
   /** Franchise en base : factures sans TVA, dépenses comptées TTC. */
   vat_exempt: boolean;
+  /** Société établie hors de France, sans TVA : rien à déclarer ici, même sur ses achats à l'étranger. Déduit du pays de l'émetteur, jamais enregistré. */
+  outside?: boolean;
   default_vat_pct: number; payment_terms_days: number;
 }
 export const DEFAULT_PREFS: FinancePrefs = { vat_basis: "encaissements", vat_exempt: false, default_vat_pct: 20, payment_terms_days: 30 };
+export const withCountry = (prefs: FinancePrefs, issuer: Pick<Issuer, "country">): FinancePrefs => (prefs.vat_exempt && isAbroad(issuer.country) ? { ...prefs, outside: true } : prefs);
 
 /** Prochain numéro choisi, par type de pièce puis par année : { facture: { "2026": 58 } }. */
 export type Numbering = Partial<Record<Invoice["type"], Record<string, number>>>;

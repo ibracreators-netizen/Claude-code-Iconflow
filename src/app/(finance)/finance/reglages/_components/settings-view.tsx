@@ -6,7 +6,7 @@ import { BTN_LIGHT, Notice, Panel } from "@/components/marketing/kit";
 import { Button } from "@/components/ui/button";
 import { saveIssuer, saveNumbering, savePrefs } from "@/lib/actions/finance";
 import { checkBic, checkIban, checkSiret, checkVat, formatCompany, formatIban, frenchVat, type Check } from "@/lib/finance/identifiers";
-import { ISSUER_REQUIRED, type FinancePrefs, type FinanceSettings, type Issuer } from "@/lib/finance/types";
+import { isAbroad, issuerMissing, type FinancePrefs, type FinanceSettings, type Issuer } from "@/lib/finance/types";
 import { rateText, readRate } from "../../_lib/amount";
 import { plural } from "../../_lib/format";
 import { ActionForm } from "../../_components/action-form";
@@ -19,14 +19,14 @@ export interface Series { type: "facture" | "devis" | "avoir"; label: string; la
 type PrefsText = { vat_basis: FinancePrefs["vat_basis"]; vat_exempt: boolean; pct: string; terms: string };
 const shown = (i: Issuer): Issuer => ({ ...i, siret: formatCompany(i.siret), iban: formatIban(i.iban) });
 const daysOf = (t: string): number | null => (/^\d{1,3}$/.test(t.trim()) && Number(t) <= 365 ? Number(t) : null);
-const WHO = ["legal_name", "legal_form", "capital", "address", "postal_code", "city", "country", "siret", "rcs", "vat_number", "email", "phone"] as const, BANK = ["iban", "bic", "bank", "terms"] as const;
+const WHO = ["legal_name", "legal_form", "capital", "address", "postal_code", "city", "country", "siret", "rcs", "tax_id", "vat_number", "email", "phone"] as const, BANK = ["iban", "bic", "bank", "terms"] as const;
 
 /** Les réglages, section par section ; chacune s'enregistre seule. L'aperçu suit la saisie. */
 export function SettingsView({ settings, series, year, today, bank }: { settings: FinanceSettings; series: Series[] | null; year: string; today: string; /** La section Banque, pour un administrateur. */ bank?: React.ReactNode }) {
   const [issuer, setIssuer] = React.useState(() => shown(settings.issuer));
   const [prefs, setPrefs] = React.useState<PrefsText>(() => ({ vat_basis: settings.prefs.vat_basis, vat_exempt: settings.prefs.vat_exempt, pct: rateText(settings.prefs.default_vat_pct), terms: String(settings.prefs.payment_terms_days) }));
   const set = (k: keyof Issuer) => (value: string) => setIssuer((i) => ({ ...i, [k]: value }));
-  const saved = settings.issuer, missing = [...ISSUER_REQUIRED.filter((f) => !saved[f.key].trim()).map((f) => f.label), ...(!settings.prefs.vat_exempt && !saved.vat_number.trim() ? ["N° de TVA"] : [])];
+  const saved = settings.issuer, missing = [...issuerMissing(saved), ...(!settings.prefs.vat_exempt && !saved.vat_number.trim() ? ["N° de TVA"] : [])];
   const live: FinancePrefs = { vat_basis: prefs.vat_basis, vat_exempt: prefs.vat_exempt, default_vat_pct: readRate(prefs.pct) ?? settings.prefs.default_vat_pct, payment_terms_days: daysOf(prefs.terms) ?? settings.prefs.payment_terms_days };
   return (
     <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-6">
@@ -35,7 +35,7 @@ export function SettingsView({ settings, series, year, today, bank }: { settings
         {bank}
         <IssuerForm issuer={issuer} saved={saved} exempt={prefs.vat_exempt} set={set} />
         <BankForm issuer={issuer} saved={saved} set={set} />
-        <PrefsForm prefs={prefs} saved={settings.prefs} set={(patch) => setPrefs((p) => ({ ...p, ...patch }))} />
+        <PrefsForm abroad={isAbroad(issuer.country)} prefs={prefs} saved={settings.prefs} set={(patch) => setPrefs((p) => ({ ...p, ...patch }))} />
         {series ? <Numbers series={series} year={year} /> : null}
       </div>
       <InvoicePreview className="lg:sticky lg:top-[84px]" issuer={issuer} prefs={live} today={today} number={series?.find((s) => s.type === "facture")?.next ?? `F-${year}-0001`} />
@@ -55,8 +55,8 @@ function useChecked() {
 }
 
 function IssuerForm({ issuer: i, saved, exempt, set }: Part & { exempt: boolean }) {
-  const a = useFinanceAction(), c = useChecked(), siret = checkSiret(i.siret), vat = checkVat(i.vat_number, siret.ok ? siret.value : null);
-  const guess = siret.ok && siret.value && !i.vat_number.trim() ? frenchVat(siret.value) : null;
+  const a = useFinanceAction(), c = useChecked(), siret = checkSiret(i.siret), vat = checkVat(i.vat_number, siret.ok ? siret.value : null), abroad = isAbroad(i.country);
+  const guess = !abroad && siret.ok && siret.value && !i.vat_number.trim() ? frenchVat(siret.value) : null;
   const send = () => {
     c.all("siret", "vat"); if (!siret.ok) return a.fail(siret.error); if (!vat.ok) return a.fail(vat.error);
     a.run(() => saveIssuer(fields(i, WHO)), { success: "Émetteur enregistré" });
@@ -76,8 +76,8 @@ function IssuerForm({ issuer: i, saved, exempt, set }: Part & { exempt: boolean 
         </div>
         <TextField label="Pays" value={i.country} onChange={set("country")} maxLength={80} autoComplete="off" />
         <div className="grid gap-4 sm:grid-cols-2 sm:items-start sm:gap-3">
-          <div onBlur={c.leave("siret")}><TextField label="SIRET" inputMode="numeric" value={i.siret} onChange={(v) => { set("siret")(v); c.typing("siret"); }} placeholder="14 chiffres" autoComplete="off" error={c.error("siret", siret)} /></div>
-          <TextField label="RCS" optional value={i.rcs} onChange={set("rcs")} maxLength={120} placeholder="Paris B 123 456 782" autoComplete="off" />
+          {abroad ? <><TextField label="N° d'enregistrement" value={i.rcs} onChange={set("rcs")} maxLength={120} autoComplete="off" /><TextField label="Identifiant fiscal (EIN)" optional value={i.tax_id} onChange={set("tax_id")} maxLength={40} autoComplete="off" /></> : <><div onBlur={c.leave("siret")}><TextField label="SIRET" inputMode="numeric" value={i.siret} onChange={(v) => { set("siret")(v); c.typing("siret"); }} placeholder="14 chiffres" autoComplete="off" error={c.error("siret", siret)} /></div>
+          <TextField label="RCS" optional value={i.rcs} onChange={set("rcs")} maxLength={120} placeholder="Paris B 123 456 782" autoComplete="off" /></>}
         </div>
         <div onBlur={c.leave("vat")}>
           <TextField label="N° de TVA" optional={exempt} value={i.vat_number} onChange={(v) => { set("vat_number")(v); c.typing("vat"); }} autoCapitalize="characters" placeholder="FR + 11 chiffres" autoComplete="off" error={c.error("vat", vat)} />
@@ -112,7 +112,7 @@ function BankForm({ issuer: i, saved, set }: Part) {
   );
 }
 
-function PrefsForm({ prefs: p, saved, set }: { prefs: PrefsText; saved: FinancePrefs; set: (patch: Partial<PrefsText>) => void }) {
+function PrefsForm({ abroad, prefs: p, saved, set }: { abroad: boolean; prefs: PrefsText; saved: FinancePrefs; set: (patch: Partial<PrefsText>) => void }) {
   const a = useFinanceAction(), pct = readRate(p.pct), terms = daysOf(p.terms);
   const still = p.vat_basis === saved.vat_basis && p.vat_exempt === saved.vat_exempt && pct === saved.default_vat_pct && terms === saved.payment_terms_days;
   const send = () => {
@@ -122,7 +122,7 @@ function PrefsForm({ prefs: p, saved, set }: { prefs: PrefsText; saved: FinanceP
   return (
     <Panel title="TVA et conditions" description="Proposées pour chaque nouvelle facture. Celles déjà émises ne changent pas.">
       <ActionForm action={a} submitLabel="Enregistrer" disabled={still} onSubmit={send}>
-        <SwitchField label="Franchise de TVA" hint="Ton agence ne facture pas de TVA et n'en récupère pas." value={p.vat_exempt} onChange={(vat_exempt) => set({ vat_exempt })} />
+        <SwitchField label={abroad ? "Factures sans TVA" : "Franchise de TVA"} hint={abroad ? "Société hors de France : ni TVA facturée, ni TVA récupérée." : "Ton agence ne facture pas de TVA et n'en récupère pas."} value={p.vat_exempt} onChange={(vat_exempt) => set({ vat_exempt })} />
         {p.vat_exempt ? null : <SegmentField label="La TVA de tes ventes compte" value={p.vat_basis} onChange={(vat_basis) => set({ vat_basis })} options={[{ value: "encaissements", label: "Quand le client paie" }, { value: "debits", label: "Dès la facture" }]}
           hint={p.vat_basis === "debits" ? "C'est l'option pour les débits : elle se demande aux impôts, vois avec ton comptable." : "C'est le cas général pour des prestations de services."} />}
         <div className="grid grid-cols-2 items-start gap-3">

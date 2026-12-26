@@ -17,7 +17,7 @@ export default async function NewExpensePage() {
     <>
       <BackLink href="/finance/depenses" label="Dépenses" title="Revenir aux dépenses" />
       <PageHeader title="Ajouter une dépense" />
-      <NewExpenseForm today={today} rate={20} habits={expenses.ok ? habitsOf(expenses.data) : []} clients={clients.ok ? clients.data.map(({ id, name, contact_email }) => ({ id, name, contact_email })) : []} exempt={prefs.vat_exempt} />
+      <NewExpenseForm today={today} rate={20} habits={expenses.ok ? habitsOf(expenses.data) : []} clients={clients.ok ? clients.data.map(({ id, name, contact_email }) => ({ id, name, contact_email })) : []} exempt={prefs.vat_exempt} outside={prefs.outside} />
     </>
   );
 }

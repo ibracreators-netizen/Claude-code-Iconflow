@@ -49,8 +49,8 @@ function SupplierField({ value, habits, onChange, onPick }: { value: string; hab
 }
 
 /** Tous les champs d'une dépense, dans l'ordre du ticket. Le rare (objet, fréquence, client, note, avoir) est replié. */
-export function ExpenseFields({ draft: d, set, habits, clients, today, exempt, open }: {
-  draft: ExpenseDraft; set: (patch: Partial<ExpenseDraft>) => void; habits: readonly Habit[]; clients: readonly { id: string; name: string; contact_email: string | null }[]; today: string; exempt: boolean;
+export function ExpenseFields({ draft: d, set, habits, clients, today, exempt, outside, open }: {
+  draft: ExpenseDraft; set: (patch: Partial<ExpenseDraft>) => void; habits: readonly Habit[]; clients: readonly { id: string; name: string; contact_email: string | null }[]; today: string; exempt: boolean; /** Société hors de France : pas d'autoliquidation à noter. */ outside?: boolean;
   /** Le repli est ouvert d'office quand il contient déjà quelque chose. */
   open?: boolean;
 }) {
@@ -77,8 +77,8 @@ export function ExpenseFields({ draft: d, set, habits, clients, today, exempt, o
             {d.reverse ? null : <button type="button" onClick={() => setByHand(true)} className="inline-flex h-10 items-center rounded-[8px] px-2.5 font-medium text-accent-2 underline-offset-4 hover:underline lg:h-9">Corriger</button>}
           </div>
         ) : null}
-        {exempt && !noVat ? <p className="mt-2 text-[13px] leading-snug text-mk-sub">Ton agence est en franchise de TVA : cette TVA ne se récupère pas, la dépense compte pour son montant TTC.</p> : null}
-        {noVat ? (
+        {exempt && !noVat ? <p className="mt-2 text-[13px] leading-snug text-mk-sub">Cette TVA ne se récupère pas : la dépense compte pour son montant TTC.</p> : null}
+        {noVat && !(outside && !d.reverse) ? (
           <SwitchField className="mt-3" label="Achat à l'étranger, facturé sans TVA" value={d.reverse} onChange={(reverse) => set({ reverse, rate: "0", known: null })}
             hint={exempt ? "C'est l'autoliquidation (Meta, Google…) : même en franchise, cette TVA peut être à déclarer, demande à ton comptable." : "C'est l'autoliquidation (Meta, Google…) : tu déclares la TVA toi-même et tu la récupères en même temps, elle ne te coûte rien."} />
         ) : null}

@@ -13,12 +13,12 @@ import { draftOf, emptyDraft, valuesOf, type ExpenseDraft, type Habit } from "..
 import { ExpenseFields } from "./expense-fields";
 import { ReceiptPicker, useReceiptFile } from "./receipt";
 
-interface Shared { today: string; habits: readonly Habit[]; clients: readonly { id: string; name: string; contact_email: string | null }[]; exempt: boolean }
+interface Shared { today: string; habits: readonly Habit[]; clients: readonly { id: string; name: string; contact_email: string | null }[]; exempt: boolean; outside?: boolean }
 /** Enregistré quand même, mais étonnant : on le dit, sans bloquer. */
 const warn = (warnings: string[]) => warnings.forEach((w) => toast.warning(w, { duration: 10000 }));
 
 /** Saisie d'une dépense, sur sa propre page : la photo d'abord si on veut, puis de haut en bas comme sur le ticket. */
-export function NewExpenseForm({ today, habits, clients, exempt, rate }: Shared & { rate: number }) {
+export function NewExpenseForm({ today, habits, clients, exempt, outside, rate }: Shared & { rate: number }) {
   const router = useRouter(), a = useFinanceAction(), file = useReceiptFile(), [draft, setDraft] = React.useState(() => emptyDraft(today, rate));
   const set = (patch: Partial<ExpenseDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const send = () => {
@@ -32,7 +32,7 @@ export function NewExpenseForm({ today, habits, clients, exempt, rate }: Shared 
     <Panel className="max-w-[680px]">
       <ActionForm action={a} submitLabel="Enregistrer la dépense" onSubmit={send}>
         <ReceiptPicker file={file} />
-        <ExpenseFields draft={draft} set={set} habits={habits} clients={clients} today={today} exempt={exempt} />
+        <ExpenseFields draft={draft} set={set} habits={habits} clients={clients} today={today} exempt={exempt} outside={outside} />
       </ActionForm>
     </Panel>
   );
@@ -43,7 +43,7 @@ export function EditExpense({ expense, ...shared }: Shared & { expense: Expense 
   const [open, setOpen] = React.useState(false);
   return <><Button type="button" variant="outline" className={BTN_LIGHT} onClick={() => setOpen(true)}>Modifier</Button>{open ? <EditForm expense={expense} {...shared} onClose={() => setOpen(false)} /> : null}</>;
 }
-function EditForm({ expense: first, today, habits, clients, exempt, onClose }: Shared & { expense: Expense; onClose: () => void }) {
+function EditForm({ expense: first, today, habits, clients, exempt, outside, onClose }: Shared & { expense: Expense; onClose: () => void }) {
   const a = useFinanceAction(), [expense] = React.useState(first), [draft, setDraft] = React.useState(() => draftOf(expense));
   const send = () => {
     const v = valuesOf(draft, today); if ("error" in v) return a.fail(v.error!);
@@ -51,7 +51,7 @@ function EditForm({ expense: first, today, habits, clients, exempt, onClose }: S
   };
   return (
     <FormSheet open onOpenChange={(o) => { if (!o) onClose(); }} wide title="Modifier la dépense" action={a} submitLabel="Enregistrer" onSubmit={send}>
-      <ExpenseFields draft={draft} set={(patch) => setDraft((d) => ({ ...d, ...patch }))} habits={habits} clients={clients} today={today} exempt={exempt} open={!!(expense.label || expense.client_id || expense.note || expense.recurrence !== "aucune" || expense.amount_ttc < 0)} />
+      <ExpenseFields draft={draft} set={(patch) => setDraft((d) => ({ ...d, ...patch }))} habits={habits} clients={clients} today={today} exempt={exempt} outside={outside} open={!!(expense.label || expense.client_id || expense.note || expense.recurrence !== "aucune" || expense.amount_ttc < 0)} />
     </FormSheet>
   );
 }

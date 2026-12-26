@@ -153,6 +153,8 @@ eq("à payer, dont en retard", expensesDue([...costs.filter((e) => e.status === 
 ok("toutes les dates : rien n'est laissé de côté", spent(costs, ALWAYS, DEFAULT_PREFS).ttc === round2(costs.reduce((t, e) => t + e.amount_ttc, 0)));
 {
   const abroad = [E("c", { reverse_charge: true, vat_amount: 0, amount_ttc: 1000, amount_ht: 1000 }), E("a")], free = { ...DEFAULT_PREFS, vat_exempt: true }, empty = buildLedger([], [], today), x = vatReport(empty, abroad, dec, free), t = vatTable(empty, abroad, { clients: [] }, dec, free);
+  const away = { ...free, outside: true }, y = vatReport(empty, abroad, dec, away);
+  ok("société hors de France : aucune TVA à payer sur ses achats à l'étranger, coût sans TVA ajoutée", y.outside && y.net === 0 && y.reverseVat === 0 && y.reverseHt === 0 && spent(abroad, dec, away).cost === 1120 && vatTable(empty, abroad, { clients: [] }, dec, away).length === 1);
   eq("en franchise, la TVA autoliquidée est à payer et entre dans le coût", [x.reverseVat, x.net, spent(abroad, dec, free).cost, spent(abroad, dec, DEFAULT_PREFS).cost, vatReport(empty, abroad, dec, DEFAULT_PREFS).net], [200, 200, 1320, 1100, -20]);
   eq("en franchise, l'export la montre à payer", t.slice(1).map((r) => [r[0], r[4], r[5], r[6]]), [["Autoliquidée : à payer", "20 %", 1000, 200]]);
 }

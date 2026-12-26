@@ -19,7 +19,7 @@ import { cleanReceiptName, isReceiptPath, pathExt, RECEIPT_REFUSED, RECEIPT_TYPE
 import type { FinanceStore, InvoiceGuard, MatchInput } from "./store";
 import {
   EMPTY_ISSUER, EXPENSE_CATEGORIES, FINANCE_SCHEMA, PAYMENT_METHODS, type ClientBilling, type ClientBillingInput, type Expense, type ExpenseInput, type FinanceClient, type FinanceInvoice,
-  type FinancePrefs, type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale,
+  type FinancePrefs, type FinanceSettings, type InvoiceInput, type InvoicePatch, type Issuer, type Numbering, type Payment, type PaymentInput, type PaymentPatch, type Sale, withCountry,
 } from "./types";
 
 type Rows = Record<string, unknown>[];
@@ -309,7 +309,7 @@ export class DemoFinance implements FinanceStore {
     if (!b) { b = { client_id: clientId, legal_name: null, address: null, postal_code: null, city: null, country: null, siren: null, vat_number: null, email: null, default_vat_pct: null, vat_note: null, payment_terms_days: null, note: null }; list.push(b); }
     return copy(Object.assign(b, patch));
   }
-  async settings(): Promise<FinanceSettings> { assertFinance(this.me); const d = demo(), full = canRead(this.me, "factures") || canWrite(this.me, "reglages"); return copy({ issuer: full ? d.issuer : EMPTY_ISSUER, prefs: d.prefs, numbering: this.t.numbering }); }
+  async settings(): Promise<FinanceSettings> { assertFinance(this.me); const d = demo(), full = canRead(this.me, "factures") || canWrite(this.me, "reglages"); return copy({ issuer: full ? d.issuer : EMPTY_ISSUER, prefs: withCountry(d.prefs, d.issuer), numbering: this.t.numbering }); }
   async saveSettings<K extends keyof FinanceSettings>(key: K, value: FinanceSettings[K]): Promise<void> {
     assertWrite(this.me, "reglages");
     const d = demo(), v = copy(value);
