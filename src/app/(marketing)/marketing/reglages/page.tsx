@@ -1,17 +1,14 @@
 import type { Metadata } from "next";
-import { requireMarketing } from "@/lib/marketing/session";
-import { PageHeader } from "@/components/ui/misc";
-import { ReglagesForm } from "./reglages-form";
+import { SettingsIndex } from "@/components/settings/frame";
+import { Account } from "./account";
+import { General } from "./general";
+import { HashRedirect } from "./hash-redirect";
+import { marketingSettings } from "./_lib/sections";
 
-export const metadata: Metadata = { title: "Réglages marketing" };
+export const metadata: Metadata = { title: "Réglages" };
 
+/** Téléphone : la liste des rubriques. Ordinateur : la première, à côté du menu. */
 export default async function ReglagesPage() {
-  const store = await requireMarketing("marketing_reglages");
-  const settings = await store.settings();
-  return (
-    <>
-      <PageHeader eyebrow="IconFlow Marketing" title="Réglages" description="Disponibilités, réservation en ligne, rappels et relances. Aucune valeur n'est active tant que tu ne l'as pas réglée." />
-      <ReglagesForm initial={settings} />
-    </>
-  );
+  const { groups, user, manage } = await marketingSettings();
+  return <><HashRedirect /><SettingsIndex groups={groups} user={user} desktop={manage ? <General /> : <Account />} /></>;
 }

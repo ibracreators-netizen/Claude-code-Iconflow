@@ -1,27 +1,37 @@
-# Deploiement Hostinger VPS (prepare, NON active)
+# Mise en ligne sur le VPS Hostinger
 
-Etat: preparation seulement. Aucun workflow dans `.github/workflows`, aucun secret, aucune cle API. Rien ne se declenche.
+L'application est construite sur le serveur par Docker Compose (`/docker/studio-test`). L'éditeur de YAML de hPanel ne sert pas : il refuse
+les constructions locales (`build:` avec un dossier du serveur et `dockerfile_inline`). Rien ne s'y enregistre, et ce n'est pas nécessaire.
 
-Fichiers: `docker-compose.template.yml` (modele sans valeurs) et `deploy-hostinger.workflow.yml.example` (exemple manuel, extension .example).
+Modèle sans valeurs : [docker-compose.template.yml](docker-compose.template.yml). L'exemple de mise en ligne par GitHub
+(`deploy-hostinger.workflow.yml.example`) n'est pas utilisé : il remplacerait le YAML du serveur et perdrait `.env`.
 
-## Methode officielle
-Action `hostinger/deploy-action@v1` (doc: https://www.hostinger.com/support/deploy-to-hostinger-vps-using-github-actions/, depot: https://github.com/hostinger/deploy-on-vps). Elle utilise l'API Hostinger (secret `HOSTINGER_API_KEY`, variable `HOSTINGER_VM_ID` = 2119389), envoie le compose du depot au projet Docker Manager, et lui passe les variables d'environnement. Elle remplace le compose du projet: le projet existant doit s'appeler `studio-test`.
+## Les scripts
 
-## Variables
-- Publiques `NEXT_PUBLIC_*` (Supabase URL, anon key, APP_URL): lues par Next.js AU BUILD. Elles sont passees en build args et en environment.
-- Privee `SUPABASE_SERVICE_ROLE_KEY`: runtime uniquement, jamais en build arg ni dans le depot.
-- Sur le serveur actuel les valeurs sont dans le fichier env root-only. Avec l'action, elles viendraient des secrets GitHub (a creer, decision du proprietaire).
+Ils se lancent sur le serveur, en root, dans une version précise (l'adresse contient le commit). Aucun n'affiche une clé.
 
-## Reseau et HTTPS
-Traefik Hostinger en mode host: ne pas declarer de reseau `traefik-proxy`. Garder les labels (Host studio.iconflow.fr, entrypoint websecure, certresolver letsencrypt, port 3000). Le certificat Let's Encrypt est conserve tant que ces labels et le domaine ne changent pas. DNS: ne rien toucher.
+| Script | Ce qu'il fait | Si ça se passe mal |
+|---|---|---|
+| `scripts/mise-en-ligne.sh` | Télécharge un commit, construit à côté, bascule, vérifie que le site répond. | L'ancienne version revient toute seule. |
+| `scripts/controle-serveur.sh` | Lecture seule : syntaxe, healthcheck, variables publiques, place des clés. Des noms, jamais une valeur. | Il ne modifie rien. |
+| `scripts/ranger-serveur.sh` | Sort les clés du YAML vers `.env`, ajoute le healthcheck. | Refuse si l'application devait recevoir autre chose qu'avant. |
+| `scripts/changer-cles.sh` | Demande les nouvelles clés, les essaie, les range dans `.env`, redémarre. | Les clés d'avant reviennent toutes seules. |
+| `scripts/ajouter-airwallex.sh`, `scripts/ajouter-whop.sh` | Relient Airwallex et Whop, en lecture seule. | Les réglages d'avant reviennent tout seuls. |
 
-## Rollback
-1. Relancer le deploiement avec `STUDIO_REF` = ancien commit (version actuelle en prod: 7cb9cf9 + correctifs, soit 05d8bc2 equivalent).
-2. Sinon restaurer les sauvegardes de compose serveur (/root/compose.bak, /root/compose.bak2) puis `docker compose up -d --build`.
-3. Snapshot VPS du 2 nov 2026 (expire le 3 nov) en dernier recours. Ne jamais toucher a la base Supabase de prod.
+## Où sont les variables
 
-## Limites connues
-Le build se fait sur le VPS depuis le depot public (contexte git). Le compose du depot doit rester sans valeurs. Premier deploiement a faire avec accord, sur un batch de test pour valider la suppression reelle en base.
+- **Publiques** (`NEXT_PUBLIC_*`) : dans le YAML, en `args` (la construction les lit) et en `environment`.
+- **Clés** : dans `.env` seulement. Jamais dans le YAML, dans le dépôt, dans un message ou sur une capture d'écran.
 
-## Activation (etapes requises, non faites)
-1. Creer la cle API Hostinger. 2. Creer le secret et la variable dans GitHub (reglages du depot). 3. Copier le workflow vers `.github/workflows/`. 4. Lancer manuellement avec le commit voulu.
+## Changer une clé qui a été vue
+
+1. Créer la nouvelle clé chez le service, sans supprimer l'ancienne.
+2. `scripts/changer-cles.sh`, dans le terminal du serveur.
+3. Si la clé publique Supabase a changé : reconstruire le site (`mise-en-ligne.sh`, même version), puis `controle-serveur.sh`.
+4. Alors seulement, couper l'ancienne. Pour Supabase, deux gestes : Settings › API Keys, désactiver les clés « legacy » ; puis Settings ›
+   JWT Keys, « Migrate JWT secret », « Rotate keys », et révoquer l'ancien secret une heure et quart plus tard. Sans ce second geste,
+   l'ancienne clé service, signée par ce secret, pourrait encore être acceptée.
+
+Changer la clé service change aussi ce qui en découle : le jeton de Claude (Studio › Réglages › Accès API) et le lien d'onboarding
+(Marketing › Ressources). Les deux sont à recopier. `CRON_SECRET` a sa jumelle dans le coffre de Supabase (`iconflow_cron_secret`) : elles
+changent ensemble. `MARKETING_ENCRYPTION_KEY` chiffre les accès Google en base : la changer oblige chacun à relier son agenda.

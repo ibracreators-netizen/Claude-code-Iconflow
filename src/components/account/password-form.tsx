@@ -7,7 +7,7 @@ import { Field, Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
 
 /** Choix ou changement de mot de passe (Supabase uniquement) ; la session courante reste ouverte. */
-export function PasswordForm({ redirectTo, submitLabel = "Enregistrer le mot de passe" }: { redirectTo?: string; submitLabel?: string }) {
+export function PasswordForm({ redirectTo, submitLabel = "Enregistrer le mot de passe", onDone }: { redirectTo?: string; submitLabel?: string; onDone?: () => void }) {
   const [password, setPassword] = React.useState("");
   const [confirm, setConfirm] = React.useState("");
   const [pending, setPending] = React.useState(false);
@@ -24,13 +24,13 @@ export function PasswordForm({ redirectTo, submitLabel = "Enregistrer le mot de 
     if (error) { toast.error(/weak|short|password/i.test(error.message) ? "Mot de passe trop faible : 8 caractères minimum." : "Impossible d'enregistrer le mot de passe pour le moment."); return; }
     toast.success("Mot de passe enregistré.");
     setPassword(""); setConfirm("");
-    if (redirectTo) window.location.assign(redirectTo);
+    if (redirectTo) window.location.assign(redirectTo); else onDone?.();
   }
 
   return (
     <form onSubmit={submit} className="grid gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Nouveau mot de passe" hint={tooShort ? "8 caractères minimum." : "8 caractères minimum."} required>
+        <Field label="Nouveau mot de passe" hint="8 caractères minimum" required>
           <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={8} required aria-invalid={tooShort || undefined} />
         </Field>
         <Field label="Confirmation" hint={mismatch ? "Les deux saisies diffèrent." : undefined} required>

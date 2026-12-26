@@ -1,0 +1,47 @@
+/*
+ * IconFlow Cockpit. Le thème est celui de Marketing (mk-*) ; ce fichier n'ajoute que :
+ *  - les trois couleurs de zone : --ck-* (trait, anneau) et --ck-*-ink (texte, lisible à 4,5:1), en clair, en sombre et sur le panneau sombre ;
+ *  - des gris tirant sur le vert à la place des gris ardoise du thème : aucun bleu, même discret, dans les textes, les fonds et les ombres ;
+ *  - un accent franchement vert : celui du thème tire sur le turquoise, surtout en sombre ;
+ *  - l'anneau qui se remplit une fois.
+ * Un élément porte data-zone="vert|orange|rouge" ; ses enfants lisent --z, --z-ink et --z-soft.
+ */
+html:root[data-app="marketing"] {
+  --ck-vert: #17a05c; --ck-vert-ink: #08703f;
+  --ck-orange: #e07407; --ck-orange-ink: #a64408;
+  --ck-rouge: #d92d20; --ck-rouge-ink: #b42318;
+  --ck-track: #e3e9e3; --ck-thread: #b9c8bb; --ck-soft: 10%;
+  --mk-line: #e5eae5; --mk-chip: #f0f4f0; --mk-strip: #e3e9e3; --mk-settings: #eff4ef; --mk-icon-bg: #e2e9e2; --mk-input: #cfd8d0;
+  --mk-strong: #0d140f; --mk-text: #39443b; --mk-sub: #647067; --mk-icon: #4b574e; --mk-agenda: #f7f9f7;
+  --fg: #0d140f; --fg-2: #39443b; --muted: #647067; --muted-2: #8b968e; --color-info: #08703f;
+  --accent: #0a6b42; --accent-2: #0a6b42; --accent-soft: #dcefe1; --mk-link: #0a6b42; --mk-fab: #0a5636; --mk-ink: #06391f; --mk-pill: #d3ead9; --mk-teal: #0a5636; --mk-teal-soft: #dcefe1;
+  --bg: #f7f9f7; --surface-2: #f0f4f0; --surface-3: #e3e9e3; --border: #e5eae5; --border-strong: #cfd8d0;
+  --sh-soft: 0 1px 2px rgb(12 24 14 / 0.05), 0 1px 3px rgb(12 24 14 / 0.05);
+}
+html:root[data-app="marketing"][data-theme="dark"] {
+  --ck-vert: #5be683; --ck-vert-ink: #6fe992;
+  --ck-orange: #fdb022; --ck-orange-ink: #fdbb45;
+  --ck-rouge: #f97066; --ck-rouge-ink: #fb8a82;
+  --ck-track: #222a24; --ck-thread: #37463a; --ck-soft: 13%;
+  --mk-line: #212923; --mk-chip: #151b17; --mk-strip: #212923; --mk-icon-bg: #212923; --mk-input: #3b473e;
+  --mk-text: #d1d9d2; --mk-sub: #97a39a; --mk-icon: #97a39a;
+  --fg: #f7faf7; --fg-2: #d1d9d2; --muted: #97a39a; --muted-2: #6d796f; --color-info: #6fe992;
+  --accent: #5be683; --accent-2: #6fe992; --accent-fg: #06140a; --accent-soft: #14291a; --mk-link: #6fe992; --mk-ink: #a9f1bd; --mk-pill: #173a22; --mk-teal: #8fe9aa; --mk-teal-soft: #14291a;
+  --surface: #0b0e0c; --surface-2: #151b17; --surface-3: #212923; --border: #212923; --border-strong: #3b473e;
+  --sh-soft: 0 0 0 1px var(--border);
+}
+/* Le panneau du score reste sombre dans les deux thèmes, noir → gris-vert comme la barre latérale. */
+html:root[data-app="marketing"] .ck-panel {
+  --ck-vert: #5be683; --ck-vert-ink: #6fe992; --ck-orange: #fdb022; --ck-orange-ink: #fdbb45; --ck-rouge: #ff7a70; --ck-rouge-ink: #ff948c;
+  --ck-track: rgb(255 255 255 / 0.11); --ck-thread: rgb(255 255 255 / 0.2); --ck-soft: 16%;
+  background: #1a1f1b linear-gradient(168deg, #0b0d0b 0%, #191e1a 48%, #313a32 100%);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  color: #fff;
+}
+[data-zone="vert"] { --z: var(--ck-vert); --z-ink: var(--ck-vert-ink); --z-soft: color-mix(in oklab, var(--ck-vert) var(--ck-soft), transparent); }
+[data-zone="orange"] { --z: var(--ck-orange); --z-ink: var(--ck-orange-ink); --z-soft: color-mix(in oklab, var(--ck-orange) var(--ck-soft), transparent); }
+[data-zone="rouge"] { --z: var(--ck-rouge); --z-ink: var(--ck-rouge-ink); --z-soft: color-mix(in oklab, var(--ck-rouge) var(--ck-soft), transparent); }
+
+@keyframes ck-ring { from { stroke-dasharray: 0 100; } }
+.ck-arc { animation: ck-ring 0.9s cubic-bezier(0.22, 0.8, 0.24, 1) both; animation-delay: var(--delay, 0ms); }
+@media (prefers-reduced-motion: reduce) { .ck-arc { animation: none; } }

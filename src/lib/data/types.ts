@@ -6,10 +6,16 @@
  * avatars, brand_dossiers, brain_entries, agency_client_management…) and extended
  * additively by /supabase/migrations/0002_studio_v2.sql (new columns + new tables).
  */
+import type { Payment } from "@/lib/finance/types";
+import { amounts } from "./money";
 
 /* ─── Auth & people ────────────────────────────────────────────────────── */
 
-export type Role = "agency" | "client";
+/**
+ * « marketing » : commercial de l'espace Marketing (setter, closer, media buyer). Aucun accès à Studio ni au portail.
+ * « finance » : comptable. N'ouvre qu'IconFlow Finance, et seulement les pages cochées par l'administrateur (migration 0030).
+ */
+export type Role = "agency" | "client" | "marketing" | "finance";
 
 export interface Profile {
   id: string;
@@ -22,6 +28,7 @@ export interface Profile {
   permissions: string[] | null;  // v2 — modules du studio autorisés ; null = accès complet
   disabled_at: string | null;    // v2 — accès retiré
   invited_by: string | null;     // v2
+  marketing_role?: "setter" | "closer" | "media_buyer" | null;  // rôle commercial (migration 0022)
   created_at: string;
 }
 
@@ -69,6 +76,8 @@ export interface Client {
   archived_at: string | null;
   updated_at: string;
   dashboard_url: string | null;  // v2 — tableau de bord externe (Looker Studio, Meta…) intégrable
+  /** Fin de l'engagement en cours (migration 0027). Absent tant que la migration n'est pas appliquée. */
+  contract_end?: string | null;
 }
 
 export interface ClientManagement {
@@ -475,7 +484,15 @@ export interface Invoice {
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Vente signée dans Marketing que cette pièce facture (migration 0030). */
+  prospect_id?: string | null;
+  /** Avoir : la facture corrigée. Facture : le devis d'origine (migration 0030). */
+  origin_id?: string | null;
+  /** Vrai : « payée » vient des paiements saisis dans Finance. Faux ou absent : marquée payée à la main (migration 0030). */
+  paid_from_payments?: boolean;
 }
+/** Paiement reçu sur une facture, saisi dans Finance (migration 0030). Un compte client n'en reçoit que le montant et la date. */
+export type InvoicePayment = Pick<Payment, "invoice_id" | "amount" | "paid_on"> & Partial<Payment>;
 
 /* ─── Messagerie, activité, planning, métriques (v2) ───────────────────── */
 
@@ -497,6 +514,15 @@ export type ActivityKind =
 // (le brief naît « en rédaction », masqué au client) et le dépôt de fichier (le fichier n'est pas partagé par défaut).
 export const AGENCY_ONLY_ACTIVITY: readonly ActivityKind[] = ["client.stage", "task.done", "note", "brief.created", "file.uploaded"];
 export const isClientVisibleActivity = (a: { kind: ActivityKind }) => !AGENCY_ONLY_ACTIVITY.includes(a.kind);
+/**
+ * Mention que l'API du cockpit fondateur ajoute à ses lignes du journal (« … · via le cockpit (API) ») : une information
+ * interne à l'agence. Elle est retirée de ce que voit un compte client (son espace, et l'aperçu « comme le client »).
+ */
+export const COCKPIT_VIA = "via le cockpit (API)";
+const VIA_SUFFIX = ` · ${COCKPIT_VIA}`;
+/** Journal tel qu'un compte client le voit : sans les événements internes, sans la mention du cockpit. */
+export const clientActivity = <T extends { kind: ActivityKind; summary: string }>(rows: T[]): T[] =>
+  rows.filter(isClientVisibleActivity).map((a) => (a.summary.endsWith(VIA_SUFFIX) ? { ...a, summary: a.summary.slice(0, -VIA_SUFFIX.length) } : a));
 
 export interface Activity {
   id: string;
@@ -661,10 +687,9 @@ export function computeKpis(rows: Metric[]): Kpis {
   };
 }
 
+/** Totaux d'une pièce, au centime : chaque ligne arrondie, TVA calculée par taux (même calcul que la base, invoice_ttc). */
 export function invoiceTotals(inv: Pick<Invoice, "lines">) {
-  const ht = inv.lines.reduce((a, l) => a + l.qty * l.unit_price, 0);
-  const tva = inv.lines.reduce((a, l) => a + l.qty * l.unit_price * (l.vat_pct / 100), 0);
-  return { ht, tva, ttc: ht + tva };
+  return amounts(inv.lines);
 }
 
 export function monthKey(d: string | Date = new Date()) {
