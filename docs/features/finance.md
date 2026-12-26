@@ -116,6 +116,31 @@ Pour couper : supprimer la clé dans Airwallex, ou retirer les deux variables. C
 Si la lecture échoue, Finance garde ce qu'il a et dit pourquoi : clé refusée ou mal recopiée, permission manquante, Airwallex qui ne
 répond pas. S'il manque la migration ou `SUPABASE_SERVICE_ROLE_KEY`, Réglages le dit aussi.
 
+## Whop
+
+Quand un client paie par un lien Whop, son paiement arrive dans Finance › Encaissements › **Whop** : qui, combien, pour quel produit, et ce
+que Whop a gardé. L'application relit Whop toutes les dix minutes, et tout de suite avec « Actualiser ».
+
+- **Rien ne se rattache tout seul.** Finance propose la facture (e-mail du client, sinon son nom, sinon le montant) et une personne touche
+  « Oui ». La vente devient un paiement par carte, dont la référence est son numéro Whop : c'est ce numéro qui empêche de la compter deux fois.
+- **Déjà saisi à la main** : Finance propose de relier. Le numéro Whop s'ajoute à la référence, rien n'est compté en plus.
+- **Remboursé** chez Whop après avoir payé une facture : Finance le signale, une personne retire le paiement. Un remboursement partiel baisse
+  le montant. **Contesté** : dit sur la vente, à traiter dans Whop.
+- **Payé ce mois-ci, frais, ce qui te reste** : remboursements déduits. Des frais comptés dans une autre devise restent « — ».
+- **Un versement de Whop qui arrive sur Airwallex** est reconnu (le nom, ou le même montant dans les deux semaines) : il est « à ranger »,
+  jamais à facturer, puisque ses ventes sont déjà là.
+- **Une autre devise que l'euro** se saisit en euros à la main, comme pour un virement. Payée en euros mais gardée en dollars par Whop : c'est
+  le montant en euros qui compte, celui de la facture.
+
+Mêmes droits que la banque. « Pas un revenu » et l'interrupteur de chaque compte (Réglages › Connexions) demandent le droit Réglages.
+
+### Relier Whop
+
+Les étapes sont dans l'application : Réglages › **Connexions**, « Relier ». Une clé par compte, deux au plus (`WHOP_API_KEY`, `WHOP_API_KEY_2`),
+avec trois droits de lecture : `payment:basic:read`, `member:email:read` (reconnaître le client) et `payout:withdrawal:read` (reconnaître les
+versements). Les deux derniers sont facultatifs : sans eux, les ventes restent justes. Aucune migration. Un compte qui ne sert pas à
+l'agence s'éteint dans Connexions : ses ventes sortent de Finance et du Cockpit.
+
 ## Pour les développeurs
 
 - Calculs : `src/lib/finance/calc.ts`. Règles : `rules.ts`. Aucun calcul d'argent dans une page.
@@ -128,4 +153,8 @@ répond pas. S'il manque la migration ou `SUPABASE_SERVICE_ROLE_KEY`, Réglages 
   n'est écrit dans un journal.
 - `pnpm dlx tsx scripts/finance-bank-selfcheck.ts` : un faux Airwallex et les gestes sur la démo ; avec `BANK_DB_REST`, la même chose
   et la lecture de bout en bout sur une base locale.
+- Whop : `whop.ts` lit (trois adresses, `GET` seulement), `whop-server.ts` garde la dernière lecture en mémoire (dix minutes, un compte en panne
+  n'efface pas l'autre), `whop-bank.ts` donne aux ventes la forme des virements (fonctions pures), `whop-store.ts` rattache. Rien de Whop n'est
+  en base : les paiements portent « Whop pay_… » en référence, les choix sont dans `finance_settings`, clé `whop`.
+  `pnpm dlx tsx scripts/whop-selfcheck.ts` : un faux Whop, ses pannes, et les gestes sur la démo.
 - Base : `supabase/tests/finance.sql` et `supabase/tests/finance-banque.sql`.

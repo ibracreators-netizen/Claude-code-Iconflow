@@ -66,6 +66,14 @@ Relié dans Finance › Réglages › Connexions, il se lit tout seul. Sans lui,
 - **Une panne du relevé** se lit dans la ligne « Finance » des sources et dans Connexions. Le dernier solde connu reste. Si la base de la banque ne se lit pas du tout, la trésorerie reste « — » : jamais un total à moitié.
 - À l'ouverture du Cockpit, la banque se relit en arrière-plan si son relevé a plus de dix minutes.
 
+## Whop
+
+Relié dans Finance › Réglages › Connexions. Une ligne « Whop ce mois-ci » reste sous « Encaissé » : ce que les clients ont payé, remboursements déduits, et une phrase (ce qui attend sa facture, un remboursement à corriger, un client qui conteste, sinon ce qui te reste une fois les frais déduits). Elle mène à Finance › Encaissements › Whop.
+
+- **Un paiement sans facture n'est pas du chiffre d'affaires** : comme pour un virement, « Encaissé » ne compte que ce qui est rattaché.
+- **Des totaux seulement** : ni nom de client, ni e-mail, ni produit, dans la page comme dans l'API.
+- **Une panne de Whop** se lit dans la ligne « Finance » des sources et dans Connexions. Les derniers chiffres lus restent.
+
 ## Qui voit quoi
 
 - Seul un **administrateur à accès complet** entre dans le Cockpit, et chacun a **le sien**. Un autre administrateur ne voit ni ta santé ni ton argent : c'est la base qui le garantit, pas seulement l'écran.
@@ -90,6 +98,7 @@ Relié dans Finance › Réglages › Connexions, il se lit tout seul. Sans lui,
 | Apple Santé (iPhone, montre et apps qui y écrivent) | lien santé, ci-dessous | en place |
 | Instagram, publicité, soldes | Claude les lit chez eux et les note ici ([API.md](../API.md)), ou à la main | en place |
 | Airwallex | clé en lecture seule, guide dans Finance › Réglages › Connexions | en place |
+| Whop | clé en lecture seule, guide dans Finance › Réglages › Connexions | en place |
 | Meta en direct | demande une application à créer chez Meta | pas encore |
 
 ### Lien santé
