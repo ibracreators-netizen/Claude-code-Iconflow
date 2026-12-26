@@ -50,7 +50,7 @@ export const ibanText = (v: string): string => v.replace(/\s/g, "").toUpperCase(
 const capitalText = (v: string) => (v.trim() ? `au capital de ${/€|eur/i.test(v) ? v.trim() : `${v.trim()} €`}` : "");
 const place = (...parts: Raw[]) => parts.filter(Boolean).join(" ");
 const abroad = (country: Raw) => isAbroad(country || null);
-/** États-Unis, Canada, Royaume-Uni : la ville avant le code postal (« Sheridan, WY 82801 »). */
+/** États-Unis, Canada, Royaume-Uni : la ville avant le code postal (« Austin, TX 73301 »). */
 const town = (code: Raw, city: Raw, country: Raw) => (/^([ée]tats[- ]unis|usa|united states|canada|royaume[- ]uni|united kingdom)/i.test((country || "").trim()) ? [city, code].filter(Boolean).join(", ") : place(code, city));
 
 export function pieceDocument({ view: v, ledger, issuer: e, prefs, billing: b, client, hints }: DocInput): PieceDoc {
