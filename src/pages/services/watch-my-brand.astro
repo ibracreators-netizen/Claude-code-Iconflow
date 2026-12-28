@@ -2,8 +2,10 @@
 // Service « Watch my Brand ». Textes et prix : src/config/site.ts → watch.
 import Base from '../../layouts/Base.astro';
 import { site } from '../../config/site';
+import { faqWatch } from '../../config/faq';
 import Bouton from '../../components/Bouton.astro';
 import Etiquette from '../../components/Etiquette.astro';
+import SectionFaq from '../../components/SectionFaq.astro';
 
 const { watch } = site;
 const prix = `${watch.prix} €`;
@@ -214,7 +216,10 @@ const stories = ['/creas/abd-beauty/creme', '/creas/silkhair/peignoir', '/creas/
     </div>
   </section>
 
-  <!-- 8. Le tarif -->
+  <!-- 8. FAQ du service -->
+  <SectionFaq elements={faqWatch} titre="Vos questions sur <em>Watch my Brand</em>." toutes={false} />
+
+  <!-- 9. Le tarif -->
   <section class="section sans-haut" aria-labelledby="tarif-titre">
     <div class="conteneur">
       <div class="tarif bloc-nuit" data-apparait>

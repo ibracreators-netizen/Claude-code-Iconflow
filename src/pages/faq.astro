@@ -1,6 +1,6 @@
 ---
 import Base from '../layouts/Base.astro';
-import { faq } from '../config/faq';
+import { faq, faqWatch } from '../config/faq';
 import Accordeon from '../components/Accordeon.astro';
 import Appel from '../components/Appel.astro';
 import Etiquette from '../components/Etiquette.astro';
@@ -9,19 +9,17 @@ import Etiquette from '../components/Etiquette.astro';
 const donnees = {
   '@context': 'https://schema.org',
   '@type': 'FAQPage',
-  mainEntity: faq
-    .filter((q) => q.reponse)
-    .map((q) => ({
-      '@type': 'Question',
-      name: q.question,
-      acceptedAnswer: { '@type': 'Answer', text: q.reponse },
-    })),
+  mainEntity: [...faq, ...faqWatch].map((q) => ({
+    '@type': 'Question',
+    name: q.question,
+    acceptedAnswer: { '@type': 'Answer', text: q.reponse },
+  })),
 };
 ---
 
 <Base
   titre="FAQ — Vos questions sur IconFlow"
-  description="Accès au compte Meta, gestion des campagnes, garantie de livraison, changement de palier, droits sur les créas : les réponses aux questions les plus fréquentes sur IconFlow."
+  description="Fresh Batch et Watch my Brand : contenu, accès au compte Meta, retards, changement de palier, droits sur les créas. Des réponses courtes à vos questions."
   donnees={[donnees]}
 >
   <section class="page-tete">
@@ -31,7 +29,16 @@ const donnees = {
         <h1>Vos questions, <em>nos réponses</em>.</h1>
         <p class="chapo">Des réponses courtes. Pour le reste, on en parle pendant l’appel de 15 minutes.</p>
       </div>
-      <Accordeon elements={faq} nom="faq-page" />
+      <div class="groupes">
+        <section aria-labelledby="faq-fresh">
+          <h2 id="faq-fresh" class="t-h3">Fresh Batch</h2>
+          <Accordeon elements={faq} nom="faq-page" />
+        </section>
+        <section aria-labelledby="faq-watch">
+          <h2 id="faq-watch" class="t-h3">Watch my Brand</h2>
+          <Accordeon elements={faqWatch} nom="faq-page" />
+        </section>
+      </div>
     </div>
   </section>
 
@@ -47,6 +54,13 @@ const donnees = {
     grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
     gap: clamp(32px, 6vw, 96px);
     align-items: start;
+  }
+  .groupes {
+    display: grid;
+    gap: clamp(40px, 5vw, 64px);
+  }
+  .groupes h2 {
+    margin-bottom: var(--e-4);
   }
   .grille-faq .entete {
     margin-bottom: 0;

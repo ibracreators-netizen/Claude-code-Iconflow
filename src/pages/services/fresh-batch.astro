@@ -1,6 +1,7 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { site, prix } from '../../config/site';
+import { faq } from '../../config/faq';
 import Appel from '../../components/Appel.astro';
 import Bouton from '../../components/Bouton.astro';
 import Calculateur from '../../components/Calculateur.astro';
@@ -8,6 +9,7 @@ import Comparatif from '../../components/Comparatif.astro';
 import Etiquette from '../../components/Etiquette.astro';
 import LienLab from '../../components/LienLab.astro';
 import Paliers from '../../components/Paliers.astro';
+import SectionFaq from '../../components/SectionFaq.astro';
 import Studio from '../../components/Studio.astro';
 import Volets from '../../components/Volets.astro';
 
@@ -134,6 +136,8 @@ const { offre } = site;
       </div>
     </div>
   </section>
+
+  <SectionFaq elements={faq} titre="Vos questions sur <em>Fresh Batch</em>." toutes={false} />
 
   <Appel />
 </Base>

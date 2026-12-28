@@ -1,0 +1,53 @@
+---
+// Section FAQ : titre à gauche, questions à droite. Les textes sont dans src/config/faq.ts.
+import type { Question } from '../config/faq';
+import Accordeon from './Accordeon.astro';
+import Etiquette from './Etiquette.astro';
+interface Props {
+  elements: Question[];
+  id?: string;
+  etiquette?: string;
+  titre?: string; // peut contenir <em>
+  texte?: string;
+  toutes?: boolean; // lien vers la page FAQ
+}
+const {
+  elements,
+  id = 'faq',
+  etiquette = 'FAQ',
+  titre = 'Vos questions, <em>nos réponses</em>.',
+  texte,
+  toutes = true,
+} = Astro.props;
+---
+
+<section class="section sans-haut" aria-labelledby={`${id}-titre`}>
+  <div class="conteneur grille-faq">
+    <div class="entete" data-apparait>
+      <Etiquette>{etiquette}</Etiquette>
+      <h2 id={`${id}-titre`} set:html={titre} />
+      {texte && <p class="chapo">{texte}</p>}
+      {toutes && <p><a class="lien-fleche" href="/faq/">Toutes les questions</a></p>}
+    </div>
+    <div data-apparait>
+      <Accordeon elements={elements} nom={id} />
+    </div>
+  </div>
+</section>
+
+<style>
+  .grille-faq {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(32px, 6vw, 96px);
+    align-items: start;
+  }
+  .entete {
+    margin-bottom: 0;
+  }
+  @media (max-width: 900px) {
+    .grille-faq {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

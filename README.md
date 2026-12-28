@@ -73,7 +73,7 @@ cache des fichiers.
 | Envoi du formulaire (webhook, script PHP, destinataire) | `src/config/site.ts` → `formulaire` |
 | Identité légale | `src/config/site.ts` → `legal` |
 | Logos des marques clientes, équipe | `src/config/site.ts` + `public/logos-clientes/`, `public/equipe/` |
-| Questions fréquentes | `src/config/faq.ts` |
+| Questions fréquentes (page FAQ, accueil, pages de service) | `src/config/faq.ts` ; `accueil: true` montre la question sur l'accueil |
 | Un cas client | un fichier dans `src/content/cas/` |
 | Un témoignage | un fichier dans `src/content/temoignages/` |
 | Couleurs, polices, espacements | `src/styles/tokens.css` |

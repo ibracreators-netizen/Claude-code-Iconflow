@@ -52,7 +52,7 @@ Ces points sont déjà en place sur le site, mais reposent sur une hypothèse.
   Watch my Brand reprend votre plaquette (800 € par mois). Son bouton « Écrivez-nous » ouvre un e-mail.
   À confirmer : prix hors taxes ou non, avec ou sans engagement (la plaquette ne le dit pas).
 - **Accueil allégé** : à votre demande (« un vrai site web, pas une landing page »), le détail est passé sur
-  les pages. La FAQ courte et le calculateur ne sont plus sur l'accueil.
+  les pages. Le calculateur n'est plus sur l'accueil. La FAQ courte y est revenue à votre demande.
 - **Durée de conservation des données** : 3 ans après le dernier contact (`legal.dureeConservation`).
 - **Expéditeur des e-mails du formulaire** : `no-reply@iconflow.fr` (`formulaire.expediteur`). Cette
   adresse doit exister sur votre domaine chez Hostinger, sinon les messages risquent d'arriver en spam.

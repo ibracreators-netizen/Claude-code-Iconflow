@@ -6,12 +6,14 @@ import { getCollection } from 'astro:content';
 import Base from '../layouts/Base.astro';
 import CarteCas from '../components/CarteCas.astro';
 import { site, prix } from '../config/site';
+import { faqAccueil } from '../config/faq';
 
 import Appel from '../components/Appel.astro';
 import ARemplir from '../components/ARemplir.astro';
 import Bouton from '../components/Bouton.astro';
 import Etiquette from '../components/Etiquette.astro';
 import GaleriePubs from '../components/GaleriePubs.astro';
+import SectionFaq from '../components/SectionFaq.astro';
 import Studio from '../components/Studio.astro';
 import Temoignages from '../components/Temoignages.astro';
 
@@ -248,7 +250,10 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     </div>
   </section>
 
-  <!-- 9. Dernier appel -->
+  <!-- 9. FAQ courte -->
+  <SectionFaq elements={faqAccueil} />
+
+  <!-- 10. Dernier appel -->
   <Appel />
 </Base>
 

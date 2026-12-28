@@ -5,6 +5,8 @@ interface Props {
   nom?: string;
 }
 const { elements, nom = 'faq' } = Astro.props;
+// Espace insécable avant ? ! : ; et € : le signe ne passe jamais seul à la ligne
+const lier = (t: string) => t.replace(/ (?=[?!:;€»])/g, '\u00a0');
 ---
 
 <div class="accordeon">
@@ -12,11 +14,11 @@ const { elements, nom = 'faq' } = Astro.props;
     elements.map((e) => (
       <details name={nom}>
         <summary>
-          <span>{e.question}</span>
+          <span>{lier(e.question)}</span>
           <span class="signe" aria-hidden="true" />
         </summary>
         <div class="reponse">
-          <p>{e.reponse}</p>
+          <p>{lier(e.reponse)}</p>
         </div>
       </details>
     ))
