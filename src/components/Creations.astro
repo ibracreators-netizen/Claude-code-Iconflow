@@ -4,7 +4,7 @@
  * 1. Statics : défilé, une pub au centre à la fois.
  * 2. Vidéos : deux colonnes qui glissent en sens inverse, les vidéos se lisent sans le son.
  * 3. Posts Instagram : éventail qui tourne.
- * Rien ne bouge hors de l'écran, ni si le visiteur a demandé moins d'animations. Un bouton met en pause.
+ * Rien ne bouge hors de l'écran, ni si le visiteur a demandé moins d'animations.
  */
 import Etiquette from './Etiquette.astro';
 
@@ -127,12 +127,7 @@ const eventail = Array.from({ length: N + 6 }, (_, k) => ({ rang: k - 3, src: po
       </li>
     </ul>
 
-    <div class="suite">
-      <a class="lien-fleche" href="/realisations/">Toutes les réalisations</a>
-      <button type="button" class="pause" aria-pressed="false" data-pause hidden>
-        <i aria-hidden="true"></i><span>Mettre en pause</span>
-      </button>
-    </div>
+    <p class="suite"><a class="lien-fleche" href="/realisations/">Toutes les réalisations</a></p>
   </div>
 </section>
 
@@ -140,12 +135,10 @@ const eventail = Array.from({ length: N + 6 }, (_, k) => ({ rang: k - 3, src: po
   const section = document.querySelector<HTMLElement>('[data-creations]');
   if (section) {
     const calme = matchMedia('(prefers-reduced-motion: reduce)');
-    const bouton = section.querySelector<HTMLButtonElement>('[data-pause]');
-    let pause = false;
     const visibles = new Set<Element>();
     const regler = () => {
       section.querySelectorAll('.case').forEach((c) => {
-        const actif = !pause && !calme.matches && !document.hidden && visibles.has(c);
+        const actif = !calme.matches && !document.hidden && visibles.has(c);
         c.classList.toggle('actif', actif);
         c.querySelectorAll('video').forEach((v) => {
           v.muted = true;
@@ -153,7 +146,6 @@ const eventail = Array.from({ length: N + 6 }, (_, k) => ({ rang: k - 3, src: po
           else v.pause();
         });
       });
-      if (bouton) bouton.hidden = calme.matches;
     };
     const guetteur = new IntersectionObserver(
       (entrees) => {
@@ -172,12 +164,6 @@ const eventail = Array.from({ length: N + 6 }, (_, k) => ({ rang: k - 3, src: po
       },
       { rootMargin: '700px' },
     ).observe(section);
-    bouton?.addEventListener('click', () => {
-      pause = !pause;
-      bouton.setAttribute('aria-pressed', String(pause));
-      bouton.querySelector('span')!.textContent = pause ? 'Relancer' : 'Mettre en pause';
-      regler();
-    });
     calme.addEventListener('change', regler);
     document.addEventListener('visibilitychange', regler);
     regler();
@@ -426,43 +412,7 @@ const eventail = Array.from({ length: N + 6 }, (_, k) => ({ rang: k - 3, src: po
   }
 
   .suite {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--e-3) var(--e-6);
     margin-top: var(--e-6);
-  }
-  .pause {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    min-height: 44px;
-    padding: 0 6px;
-    border: 0;
-    background: none;
-    color: var(--gris);
-    font: inherit;
-    font-size: var(--t-petit);
-    cursor: pointer;
-  }
-  .pause[hidden] {
-    display: none;
-  }
-  .pause:hover {
-    color: var(--encre);
-  }
-  .pause i {
-    width: 10px;
-    height: 12px;
-    border-inline: 3.5px solid currentColor;
-  }
-  .pause[aria-pressed='true'] i {
-    border-block: 6px solid transparent;
-    border-right: 0;
-    border-left: 10px solid currentColor;
-    height: 0;
-    width: 0;
   }
 
   @media (hover: hover) {
