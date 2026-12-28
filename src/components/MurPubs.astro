@@ -1,7 +1,8 @@
 ---
 /*
  * Accueil : mur de pubs qui défile, avec un bandeau en verre par-dessus.
- * - Quatre colonnes (deux sur téléphone), en sens inverse l'une de l'autre.
+ * - Quatre colonnes (deux sur téléphone) : 1 et 3 montent, 2 et 4 descendent, décalées l'une de l'autre.
+ * - Toutes les pubs ont le même format à l'écran ; le mur s'efface en fondu en haut et en bas.
  * - video : true = un .mp4 du même nom est à côté de l'image. Une vidéo n'est chargée et lue
  *   que lorsqu'elle passe dans le cadre du mur.
  * - Rien ne bouge hors de l'écran, ni si le visiteur a demandé moins d'animations.
@@ -32,7 +33,7 @@ const colonnes: Tuile[][] = [
   ],
   [
     { src: `${i}video-duo`, h: 960 },
-    { src: `${i}static-avant-apres`, h: 675 },
+    { src: `${i}static-rituel`, h: 960 },
     { src: `${i}video-serum`, h: 960, video: true },
     { src: `${m}abd-story`, h: 960, video: true },
   ],
@@ -59,8 +60,8 @@ const colonnes: Tuile[][] = [
     <div class="cadre">
       <div class="colonnes" aria-hidden="true" data-mur-cadre>
         {
-          colonnes.map((c, n) => (
-            <div class="colonne" style={`--n:${n}`}>
+          colonnes.map((c) => (
+            <div class="colonne">
               {[0, 1].flatMap(() =>
                 c.map((t) =>
                   t.video ? (
@@ -75,7 +76,7 @@ const colonnes: Tuile[][] = [
         }
       </div>
       <div class="bandeau">
-        <p>On s’occupe de vos <em>prochaines pubs</em> ?</p>
+        <p>On s’occupe de vos<br /><em>prochaines pubs</em>&nbsp;?</p>
         <Bouton href="/eligibilite/" class="bouton-vert">{site.boutons.menu}</Bouton>
       </div>
     </div>
@@ -133,6 +134,10 @@ const colonnes: Tuile[][] = [
 </script>
 
 <style>
+  /* Plus large que les autres sections, comme un mur */
+  .conteneur {
+    width: min(100% - 2 * var(--marge), 1400px);
+  }
   .tete {
     display: grid;
     grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
@@ -150,26 +155,28 @@ const colonnes: Tuile[][] = [
     color: var(--gris);
   }
   .cadre {
+    --ecart: clamp(10px, 1.45vw, 22px);
     position: relative;
   }
   .colonnes {
-    --ecart: clamp(10px, 1.7vw, 24px);
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--ecart);
     align-items: start;
-    height: clamp(560px, 58vw, 820px);
+    height: clamp(620px, 66vw, 980px);
     overflow: hidden;
-    /* Les pubs apparaissent en fondu en haut, et s'effacent en bas */
-    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26%, #000 86%, transparent 100%);
-    mask-image: linear-gradient(to bottom, transparent 0, #000 26%, #000 86%, transparent 100%);
+    /* Long fondu, en haut comme en bas */
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 40%, #000 66%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 40%, #000 66%, transparent 100%);
   }
   .colonne {
     display: grid;
-    animation: mur-monte calc(46s + var(--n) * 3s) linear infinite paused;
+    --duree: 48s;
+    animation: mur-monte var(--duree) linear infinite paused;
   }
   .colonne:nth-child(even) {
     animation-direction: reverse;
+    animation-delay: calc(var(--duree) / -40);
   }
   .actif .colonne {
     animation-play-state: running;
@@ -181,15 +188,10 @@ const colonnes: Tuile[][] = [
     height: auto;
     /* marge comprise dans la boucle : le raccord tombe juste */
     margin-bottom: var(--ecart);
-    border-radius: clamp(14px, 1.6vw, 22px);
+    aspect-ratio: 5 / 8;
+    border-radius: clamp(12px, 1.1vw, 16px);
     object-fit: cover;
     background: var(--ivoire-fonce);
-  }
-  .colonne [height='960'] {
-    aspect-ratio: 9 / 16;
-  }
-  .colonne [height='675'] {
-    aspect-ratio: 4 / 5;
   }
   @keyframes mur-monte {
     to {
@@ -197,34 +199,39 @@ const colonnes: Tuile[][] = [
     }
   }
 
-  /* Bandeau en verre, posé sur le mur */
+  /* Bandeau en verre, au centre du mur, calé sur les deux colonnes du milieu */
   .bandeau {
     position: absolute;
     left: 50%;
-    bottom: 15%;
-    translate: -50% 0;
+    top: 51%;
+    translate: -50% -50%;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 20px clamp(24px, 4vw, 64px);
-    width: min(92%, 760px);
-    padding: clamp(20px, 2.4vw, 32px) clamp(20px, 2.8vw, 36px);
-    border: 1.5px solid rgba(255, 255, 255, 0.62);
-    border-radius: clamp(20px, 2vw, 28px);
-    background: rgba(18, 32, 23, 0.56);
-    -webkit-backdrop-filter: blur(22px) saturate(1.5);
-    backdrop-filter: blur(22px) saturate(1.5);
+    width: max(calc(50% - var(--ecart) / 2), min(92%, 600px));
+    padding: clamp(18px, 1.7vw, 24px) clamp(20px, 2vw, 28px);
+    border: 1.5px solid rgba(255, 255, 255, 0.75);
+    border-radius: clamp(12px, 1.1vw, 16px);
+    /* Verre clair : les couleurs des pubs passent. L'assombrissement garde le texte blanc lisible. */
+    background: rgba(20, 28, 23, 0.2);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6) brightness(0.68);
+    backdrop-filter: blur(22px) saturate(1.6) brightness(0.68);
     box-shadow: 0 30px 60px -30px rgba(14, 15, 12, 0.6);
     color: #fff;
   }
+  @supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
+    .bandeau {
+      background: rgba(20, 28, 23, 0.78);
+    }
+  }
   .bandeau p {
-    max-width: 12em;
     font-family: var(--titres);
-    font-size: clamp(1.6rem, 1.05rem + 1.7vw, 2.5rem);
+    font-size: clamp(1.55rem, 1.1rem + 1.3vw, 2.3rem);
     font-weight: 600;
     letter-spacing: -0.035em;
-    line-height: 1.05;
-    text-wrap: balance;
+    line-height: 1.02;
+    white-space: nowrap;
   }
   .bandeau em {
     font-family: var(--serif);
@@ -249,7 +256,7 @@ const colonnes: Tuile[][] = [
   @media (max-width: 760px) {
     .colonnes {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      height: 620px;
+      height: 680px;
     }
     /* Deux colonnes suffisent : les autres ne sont pas chargées */
     .colonne:nth-child(n + 3) {
@@ -258,7 +265,6 @@ const colonnes: Tuile[][] = [
   }
   @media (max-width: 620px) {
     .bandeau {
-      bottom: 12%;
       flex-direction: column;
       align-items: flex-start;
     }
