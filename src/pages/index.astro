@@ -13,6 +13,7 @@ import ARemplir from '../components/ARemplir.astro';
 import Bouton from '../components/Bouton.astro';
 import Etiquette from '../components/Etiquette.astro';
 import Creations from '../components/Creations.astro';
+import MurPubs from '../components/MurPubs.astro';
 import SectionFaq from '../components/SectionFaq.astro';
 import Studio from '../components/Studio.astro';
 import Temoignages from '../components/Temoignages.astro';
@@ -194,7 +195,10 @@ const conceptsMax = Math.max(...conceptsParSemaine);
   <!-- 5. IconFlow Studio : l'espace client -->
   <Studio class="sans-haut" />
 
-  <!-- 6. Cas clients -->
+  <!-- 6. Mur de pubs qui défile, avant les cas clients -->
+  <MurPubs />
+
+  <!-- 7. Cas clients -->
   <section class="section sans-haut" aria-labelledby="cas-titre">
     <div class="conteneur">
       <div class="entete" data-apparait>
@@ -213,7 +217,7 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     </div>
   </section>
 
-  <!-- 7. Le studio : liens vers les autres pages -->
+  <!-- 8. Le studio : liens vers les autres pages -->
   <section class="section sans-haut" aria-labelledby="metier-titre">
     <div class="conteneur studio-grille">
       <div class="entete" data-apparait>
@@ -239,7 +243,7 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     </div>
   </section>
 
-  <!-- 8. Témoignages -->
+  <!-- 9. Témoignages -->
   <section class="section sans-haut" aria-labelledby="temoignages-titre">
     <div class="conteneur">
       <div class="entete" data-apparait>
@@ -250,10 +254,10 @@ const conceptsMax = Math.max(...conceptsParSemaine);
     </div>
   </section>
 
-  <!-- 9. FAQ courte -->
+  <!-- 10. FAQ courte -->
   <SectionFaq elements={faqAccueil} />
 
-  <!-- 10. Dernier appel -->
+  <!-- 11. Dernier appel -->
   <Appel />
 </Base>
 

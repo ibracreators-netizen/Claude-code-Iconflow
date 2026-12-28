@@ -1,0 +1,271 @@
+---
+/*
+ * Accueil : mur de pubs qui défile, avec un bandeau en verre par-dessus.
+ * - Quatre colonnes (deux sur téléphone), en sens inverse l'une de l'autre.
+ * - video : true = un .mp4 du même nom est à côté de l'image. Une vidéo n'est chargée et lue
+ *   que lorsqu'elle passe dans le cadre du mur.
+ * - Rien ne bouge hors de l'écran, ni si le visiteur a demandé moins d'animations.
+ */
+import { site } from '../config/site';
+import Bouton from './Bouton.astro';
+import Etiquette from './Etiquette.astro';
+
+const i = '/creas/iconflow/';
+const m = '/creas/mur/'; // boucles légères, sans le son
+interface Tuile {
+  src: string;
+  h: number; // hauteur pour une largeur de 540
+  video?: boolean;
+}
+const colonnes: Tuile[][] = [
+  [
+    { src: `${i}video-fini`, h: 960 },
+    { src: `${m}bazik-texte`, h: 675, video: true },
+    { src: `${i}static-chute`, h: 960 },
+    { src: `${i}video-hydrate`, h: 960 },
+  ],
+  [
+    { src: `${i}video-masque`, h: 960, video: true },
+    { src: `${m}silkhair-ingredients`, h: 675, video: true },
+    { src: `${i}video-creme`, h: 960 },
+    { src: `${i}video-boucles`, h: 960 },
+  ],
+  [
+    { src: `${i}video-duo`, h: 960 },
+    { src: `${i}static-avant-apres`, h: 675 },
+    { src: `${i}video-serum`, h: 960, video: true },
+    { src: `${m}abd-story`, h: 960, video: true },
+  ],
+  [
+    { src: `${i}video-eclat`, h: 960, video: true },
+    { src: `${m}silkhair-montage`, h: 675, video: true },
+    { src: `${i}video-collagene`, h: 960 },
+    { src: `${i}video-rougeurs`, h: 960 },
+  ],
+];
+---
+
+<section class="section sans-haut mur" aria-labelledby="mur-titre" data-mur>
+  <div class="conteneur">
+    <div class="tete" data-apparait>
+      <Etiquette>Notre façon de créer</Etiquette>
+      <h2 id="mur-titre">Une idée par pub.<br /><em>On garde ce qui marche.</em></h2>
+      <p>
+        Vous testez les pubs sur votre compte. On lit les résultats, on repère vos gagnantes et on les décline
+        la semaine suivante.
+      </p>
+    </div>
+
+    <div class="cadre">
+      <div class="colonnes" aria-hidden="true" data-mur-cadre>
+        {
+          colonnes.map((c, n) => (
+            <div class="colonne" style={`--n:${n}`}>
+              {[0, 1].flatMap(() =>
+                c.map((t) =>
+                  t.video ? (
+                    <video poster={`${t.src}.webp`} src={`${t.src}.mp4`} width="540" height={t.h} muted loop playsinline preload="none" tabindex="-1" />
+                  ) : (
+                    <img src={`${t.src}.webp`} alt="" width="540" height={t.h} loading="lazy" decoding="async" />
+                  ),
+                ),
+              )}
+            </div>
+          ))
+        }
+      </div>
+      <div class="bandeau">
+        <p>On s’occupe de vos <em>prochaines pubs</em> ?</p>
+        <Bouton href="/eligibilite/" class="bouton-vert">{site.boutons.menu}</Bouton>
+      </div>
+    </div>
+    <p class="legende">Créations IconFlow, dont des visuels test</p>
+  </div>
+</section>
+
+<script>
+  const mur = document.querySelector<HTMLElement>('[data-mur]');
+  const cadre = mur?.querySelector<HTMLElement>('[data-mur-cadre]');
+  if (mur && cadre) {
+    const calme = matchMedia('(prefers-reduced-motion: reduce)');
+    let present = false;
+    const dedans = new Set<HTMLVideoElement>();
+    const videos = [...cadre.querySelectorAll('video')];
+    const regler = () => {
+      const actif = present && !calme.matches && !document.hidden;
+      mur.classList.toggle('actif', actif);
+      videos.forEach((v) => {
+        v.muted = true;
+        if (actif && dedans.has(v)) {
+          if (v.paused) v.play().catch(() => {});
+        } else if (!v.paused) v.pause();
+      });
+    };
+    new IntersectionObserver((e) => {
+      present = e[e.length - 1].isIntersecting;
+      regler();
+    }).observe(cadre);
+    // Les vidéos : seulement celles qui passent dans le cadre
+    const guetteur = new IntersectionObserver(
+      (entrees) => {
+        entrees.forEach((e) => {
+          const v = e.target as HTMLVideoElement;
+          if (e.isIntersecting) dedans.add(v);
+          else dedans.delete(v);
+        });
+        regler();
+      },
+      { root: cadre },
+    );
+    videos.forEach((v) => guetteur.observe(v));
+    // Les images hors du cadre sont chargées un peu avant l'arrivée de la section
+    new IntersectionObserver(
+      (e, o) => {
+        if (!e.some((x) => x.isIntersecting)) return;
+        cadre.querySelectorAll('img').forEach((im) => (im.loading = 'eager'));
+        o.disconnect();
+      },
+      { rootMargin: '600px' },
+    ).observe(mur);
+    calme.addEventListener('change', regler);
+    document.addEventListener('visibilitychange', regler);
+  }
+</script>
+
+<style>
+  .tete {
+    display: grid;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    gap: var(--e-5) clamp(28px, 5vw, 80px);
+    align-items: end;
+    margin-bottom: clamp(12px, 2vw, 28px);
+  }
+  .tete > :global(.etiquette) {
+    grid-column: 1 / -1;
+  }
+  .tete > p:last-child {
+    padding-bottom: 0.3em;
+    font-size: var(--t-chapo);
+    line-height: 1.45;
+    color: var(--gris);
+  }
+  .cadre {
+    position: relative;
+  }
+  .colonnes {
+    --ecart: clamp(10px, 1.7vw, 24px);
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--ecart);
+    align-items: start;
+    height: clamp(560px, 58vw, 820px);
+    overflow: hidden;
+    /* Les pubs apparaissent en fondu en haut, et s'effacent en bas */
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 26%, #000 86%, transparent 100%);
+    mask-image: linear-gradient(to bottom, transparent 0, #000 26%, #000 86%, transparent 100%);
+  }
+  .colonne {
+    display: grid;
+    animation: mur-monte calc(46s + var(--n) * 3s) linear infinite paused;
+  }
+  .colonne:nth-child(even) {
+    animation-direction: reverse;
+  }
+  .actif .colonne {
+    animation-play-state: running;
+  }
+  .colonne img,
+  .colonne video {
+    display: block;
+    width: 100%;
+    height: auto;
+    /* marge comprise dans la boucle : le raccord tombe juste */
+    margin-bottom: var(--ecart);
+    border-radius: clamp(14px, 1.6vw, 22px);
+    object-fit: cover;
+    background: var(--ivoire-fonce);
+  }
+  .colonne [height='960'] {
+    aspect-ratio: 9 / 16;
+  }
+  .colonne [height='675'] {
+    aspect-ratio: 4 / 5;
+  }
+  @keyframes mur-monte {
+    to {
+      translate: 0 -50%;
+    }
+  }
+
+  /* Bandeau en verre, posé sur le mur */
+  .bandeau {
+    position: absolute;
+    left: 50%;
+    bottom: 15%;
+    translate: -50% 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px clamp(24px, 4vw, 64px);
+    width: min(92%, 760px);
+    padding: clamp(20px, 2.4vw, 32px) clamp(20px, 2.8vw, 36px);
+    border: 1.5px solid rgba(255, 255, 255, 0.62);
+    border-radius: clamp(20px, 2vw, 28px);
+    background: rgba(18, 32, 23, 0.56);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    backdrop-filter: blur(22px) saturate(1.5);
+    box-shadow: 0 30px 60px -30px rgba(14, 15, 12, 0.6);
+    color: #fff;
+  }
+  .bandeau p {
+    max-width: 12em;
+    font-family: var(--titres);
+    font-size: clamp(1.6rem, 1.05rem + 1.7vw, 2.5rem);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+  .bandeau em {
+    font-family: var(--serif);
+    font-size: 1.08em;
+    font-weight: 400;
+    letter-spacing: -0.015em;
+  }
+  .bandeau :global(.bouton) {
+    flex: none;
+  }
+  .legende {
+    margin-top: var(--e-4);
+    font-size: var(--t-mini);
+    color: var(--gris);
+  }
+
+  @media (max-width: 900px) {
+    .tete {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    .colonnes {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      height: 620px;
+    }
+    /* Deux colonnes suffisent : les autres ne sont pas chargées */
+    .colonne:nth-child(n + 3) {
+      display: none;
+    }
+  }
+  @media (max-width: 620px) {
+    .bandeau {
+      bottom: 12%;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .colonne {
+      animation: none;
+    }
+  }
+</style>

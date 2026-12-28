@@ -74,6 +74,7 @@ cache des fichiers.
 | Identité légale | `src/config/site.ts` → `legal` |
 | Logos des marques clientes, équipe | `src/config/site.ts` + `public/logos-clientes/`, `public/equipe/` |
 | « Ce qu'on crée pour votre marque » (accueil : trois cartes animées, visuels et vitesses) | `src/components/Creations.astro` |
+| Mur de pubs qui défile et son bandeau (accueil, avant les cas clients) | `src/components/MurPubs.astro`, boucles vidéo dans `public/creas/mur/` |
 | Questions fréquentes (page FAQ, accueil, pages de service) | `src/config/faq.ts` ; `accueil: true` montre la question sur l'accueil |
 | Un cas client | un fichier dans `src/content/cas/` |
 | Un témoignage | un fichier dans `src/content/temoignages/` |
