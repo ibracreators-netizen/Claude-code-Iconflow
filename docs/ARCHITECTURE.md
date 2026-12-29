@@ -67,7 +67,20 @@ Gestion des comptes (`profiles_agency_manage` + trigger `protect_last_admin`) : 
 
 ## Design system
 
-Tokens dans `src/app/globals.css` (Tailwind v4 `@theme`) : vert Iconflow `#5BE683`, surfaces sombres/claires, rayons 8–22 px, ombres douces, police Geist. Les graphiques utilisent une palette catégorielle validée (contraste + daltonisme) par surface.
+Tokens dans `src/app/globals.css` (Tailwind v4 `@theme`) : vert Iconflow `#5BE683`, surfaces sombres/claires, rayons 8–22 px, ombres douces, police Inter, une seule famille dans toute l'app (Studio, Marketing, portail) — seules la taille et la graisse varient. Marketing a son thème (`:root[data-app="marketing"]`, style LeadConnector). Les graphiques utilisent une palette catégorielle validée (contraste + daltonisme) par surface.
+
+## Réglages
+
+Un seul modèle pour toutes les applications et l'espace client : `src/components/settings`.
+
+- Une entrée « Réglages » par application, une rubrique par page. Ordinateur : le menu des rubriques reste à gauche (`frame.tsx`,
+  `menu.tsx`). Téléphone : la liste, avec la valeur actuelle de chaque rubrique, ou « À compléter ».
+- Des cartes de lignes « nom · réglage » (`kit.tsx`, `fields.tsx`). Aucune phrase d'explication sous un titre ou un champ ; une info-bulle
+  (`tip`) seulement pour ce qui ne se devine pas. Une marche à suivre s'ouvre dans une fenêtre (`connect.tsx`).
+- « Enregistrer » n'apparaît que si quelque chose a changé (`SaveBar`). Un interrupteur s'enregistre tout de suite.
+- « Mon compte » (`account.tsx`) est le même partout : photo, nom, mot de passe, thème, installation, déconnexion.
+
+`scripts/reglages-selfcheck.ts` veille à tout cela, aux anciennes adresses et aux liens.
 
 ## Montée en charge
 

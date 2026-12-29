@@ -1,20 +1,16 @@
-# MODELE SANS VALEURS du compose utilise sur le VPS Hostinger (projet "studio-test").
-# Les vraies valeurs sont dans le fichier env root-only du serveur ou dans les secrets GitHub: jamais dans ce depot.
-# Variables attendues:
-#   STUDIO_REF                   commit a deployer (ex. 05d8bc2...), jamais une branche mouvante en prod
-#   NEXT_PUBLIC_SUPABASE_URL     public, injectee AU BUILD (build args)
-#   NEXT_PUBLIC_SUPABASE_ANON_KEY public, injectee AU BUILD
-#   NEXT_PUBLIC_APP_URL          https://studio.iconflow.fr, injectee AU BUILD
-#   SUPABASE_SERVICE_ROLE_KEY    privee, injectee uniquement AU RUNTIME (jamais en build arg)
-# Traefik Hostinger (mode host): pas de reseau "traefik-proxy"; labels + certresolver letsencrypt + websecure.
+# Modèle SANS VALEURS du docker-compose.yml du serveur (projet « studio-test », dossier /docker/studio-test).
+# - Aucune clé ici : elles sont dans .env, à côté, lisible par root seulement (chmod 600).
+# - Les trois NEXT_PUBLIC_* sont publiques (elles partent dans le navigateur) et lues À LA CONSTRUCTION : sans elles dans « args », le site
+#   se construirait sans sa base. Elles sont répétées dans « environment » avec la même valeur.
+# - « context: » est la seule ligne que scripts/mise-en-ligne.sh change.
 services:
   studio:
     build:
-      context: https://github.com/ibracreators-netizen/Claude-code-Iconflow.git#${STUDIO_REF:?commit a deployer}
+      context: /docker/studio-test/src-clean-<7 premiers caractères du commit>
       args:
-        NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?}
-        NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?}
-        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?}
+        NEXT_PUBLIC_SUPABASE_URL: <adresse publique du projet Supabase>
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: <clé publique Supabase>
+        NEXT_PUBLIC_APP_URL: https://studio.iconflow.fr
       dockerfile_inline: |
         FROM node:22-alpine
         RUN corepack enable
@@ -30,11 +26,20 @@ services:
         USER node
         CMD ["node", ".next/standalone/server.js"]
     restart: unless-stopped
+    # start_interval : Traefik n'envoie personne vers une application pas encore « healthy ». Sans lui, chaque redémarrage couperait le site
+    # trente secondes, le temps du premier contrôle ; avec, deux ou trois.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/login',{redirect:'manual',signal:AbortSignal.timeout(4000)}).then(r=>process.exit(r.status===200?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 1s
+    env_file: .env
     environment:
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:?}
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:?}
-      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:?}
-      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:?}
+      NEXT_PUBLIC_SUPABASE_URL: <adresse publique du projet Supabase>
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: <clé publique Supabase>
+      NEXT_PUBLIC_APP_URL: https://studio.iconflow.fr
     labels:
       - traefik.enable=true
       - traefik.http.routers.studio-test.rule=Host(`studio-test.srv2119389.hstgr.cloud`) || Host(`studio.iconflow.fr`)

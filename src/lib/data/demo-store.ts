@@ -2,17 +2,23 @@
  * DemoStore — implémentation en mémoire du DataStore.
  * Persisté dans globalThis le temps du processus (dev/preview). Reset au redémarrage.
  */
-import { uid } from "@/lib/utils";
+import { FINANCE_DEFAULT_MODULES, isMarketingModule, SALES_ROLE_MODULES, type ModuleKey } from "@/lib/permissions";
+import { accountApp, ONE_APP, takenIn } from "@/lib/marketing/invite-errors";
+import { slugify, uid } from "@/lib/utils";
 import { isStoredImagePath } from "@/lib/avatar-image";
 import * as seed from "./demo-data";
+import { buildLedger, dayOf } from "@/lib/finance/calc";
+import { deleteError, holeError, issueError, numberFor, numberParts, paidPatch } from "@/lib/finance/rules";
+import type { Numbering, Payment } from "@/lib/finance/types";
+import { invoiceChange, lateInvoices, readsAllPieces, statusEvent, studioFields } from "./invoices";
 import { StoreError, type DataStore, type Patch, type Session, type ShellCounts } from "./store";
 import type {
   Activity, Avatar, BrainEntry, BrainImport, BrandDossier, BrandDossierData, Brief, BriefConcept, BriefStatus, CalendarEvent, Client, ClientManagement, Contact,
-  Document, DocumentFolder, FileAsset, Integration, Invoice, Knowledge, Livrable, LivrableComment, LivrableStatus, ManagementStage, Message, Metric, PipelineStage, Profile,
+  Document, DocumentFolder, FileAsset, Integration, Invoice, InvoicePayment, Knowledge, Livrable, LivrableComment, LivrableStatus, ManagementStage, Message, Metric, PipelineStage, Profile,
   IaPlan, IaPlanData, ShareLink, Task, TaskStatus, Validation,
 } from "./types";
 import {
-  briefTransition, allowedLivrableTransition, AVATAR_ARCHIVE_DAYS, BRIEF_STATUS, LIVRABLE_STATUS, DEFAULT_STAGES, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel, stageLabel, isClientVisibleActivity,
+  briefTransition, allowedLivrableTransition, AVATAR_ARCHIVE_DAYS, BRIEF_STATUS, LIVRABLE_STATUS, DEFAULT_STAGES, emptyBriefContent, emptyIaPlanData, stageKeyFromLabel, stageLabel, clientActivity,
 } from "./types";
 
 type StoredIntegration = Integration & { access_token: string };
@@ -24,7 +30,7 @@ interface DB {
   profiles: Profile[]; clients: Client[]; management: ClientManagement[]; contacts: Contact[]; briefs: Brief[];
   livrables: Livrable[]; comments: LivrableComment[]; validations: Validation[]; avatars: Avatar[]; dossiers: BrandDossier[];
   brainEntries: BrainEntry[]; knowledge: Knowledge[]; tasks: Task[]; documents: Document[]; files: FileAsset[];
-  invoices: Invoice[]; messages: Message[]; activity: Activity[]; events: CalendarEvent[]; metrics: Metric[]; invoiceSeq: number;
+  invoices: Invoice[]; messages: Message[]; activity: Activity[]; events: CalendarEvent[]; metrics: Metric[]; payments: Payment[]; numbering: Numbering;
   stages: PipelineStage[]; concepts: BriefConcept[]; folders: DocumentFolder[]; integrations: StoredIntegration[]; brainImports: BrainImport[]; shareLinks: ShareLink[]; iaPlans: IaPlan[];
 }
 
@@ -38,17 +44,27 @@ const DEMO_FOLDERS: DocumentFolder[] = [
 ];
 const FOLDER_BY_KIND: Record<string, string> = { strategie: "fo-strat", compte_rendu: "fo-cr", brief: "fo-prod-briefs", sop: "fo-sop", template: "fo-sop" };
 
+/**
+ * Compte Comptable d'essai (persona « finance » de la page de connexion). Il vit dans la base démo comme les autres :
+ * Finance › Équipe et accès peut changer ses pages ou couper son accès, et on le voit aussitôt en se connectant avec lui.
+ */
+const DEMO_ACCOUNTANT_ID = "00000000-0000-4000-8000-0000000000f1";
+const demoAccountant = (): Profile => ({
+  id: DEMO_ACCOUNTANT_ID, role: "finance", client_id: null, display_name: "Comptable (essai)", email: "comptable@demo.invalid", avatar_url: null, title: null,
+  permissions: [...FINANCE_DEFAULT_MODULES], disabled_at: null, invited_by: seed.DEMO_IDS.ibra, created_at: new Date(Date.now() - 20 * 86_400_000).toISOString(),
+});
+
 const g = globalThis as unknown as { __iconflowDemoDb?: DB };
 function db(): DB {
   if (!g.__iconflowDemoDb) {
     g.__iconflowDemoDb = {
-      profiles: structuredClone(seed.demoProfiles), clients: structuredClone(seed.demoClients), management: structuredClone(seed.demoManagement),
+      profiles: [...structuredClone(seed.demoProfiles), demoAccountant()], clients: structuredClone(seed.demoClients), management: structuredClone(seed.demoManagement),
       contacts: structuredClone(seed.demoContacts), briefs: structuredClone(seed.demoBriefs), livrables: structuredClone(seed.demoLivrables),
       comments: structuredClone(seed.demoComments), validations: structuredClone(seed.demoValidations), avatars: structuredClone(seed.demoAvatars),
       dossiers: structuredClone(seed.demoDossiers), brainEntries: structuredClone(seed.demoBrainEntries), knowledge: structuredClone(seed.demoKnowledge),
       tasks: structuredClone(seed.demoTasks), documents: structuredClone(seed.demoDocuments), files: structuredClone(seed.demoFiles),
       invoices: structuredClone(seed.demoInvoices), messages: structuredClone(seed.demoMessages), activity: structuredClone(seed.demoActivity),
-      events: structuredClone(seed.demoEvents), metrics: structuredClone(seed.demoMetrics), invoiceSeq: 45,
+      events: structuredClone(seed.demoEvents), metrics: structuredClone(seed.demoMetrics), payments: [], numbering: {},
       stages: structuredClone(DEFAULT_STAGES), folders: structuredClone(DEMO_FOLDERS), integrations: [], brainImports: [], shareLinks: [], iaPlans: [],
       // Un concept par brief existant (son contenu), plus un second sur le premier brief pour montrer le volet.
       concepts: seed.demoBriefs.flatMap((b) => {
@@ -67,13 +83,48 @@ function db(): DB {
 
 export function resetDemoDb() { g.__iconflowDemoDb = undefined; }
 
+/** Profil de la base démo vivante (lecture seule), pour les vérifications de l'espace Marketing sans base. */
+export function demoProfileById(id: string): Readonly<Profile> | null { return db().profiles.find((p) => p.id === id) ?? null; }
+/**
+ * Rôle d'appel d'un compte agence, en démo : posé sur le profil vivant, que la session et les écrans relisent.
+ * Ne touche ni au rôle, ni aux droits. Les règles (qui peut, pour qui) sont vérifiées par l'appelant.
+ */
+export function setDemoCallerRole(id: string, role: "setter" | "closer" | null): void {
+  const p = db().profiles.find((x) => x.id === id);
+  if (!p || p.role !== "agency") throw new StoreError("target_not_found");
+  p.marketing_role = role;
+}
+
+/** Accès d'IconFlow Finance à la base démo vivante : mêmes factures, mêmes clients et mêmes comptes que Studio. À relire à chaque appel. */
+export function demoFinanceTables() { const d = db(); return { invoices: d.invoices, clients: d.clients, profiles: d.profiles, payments: d.payments, numbering: d.numbering, activity: d.activity }; }
+/** Même effet que les déclencheurs de la base (0030) : numéro définitif à l'émission, « payée » tenue par les paiements et les avoirs. */
+export function demoPatchInvoice(i: Invoice, patch: Patch<Invoice>): Invoice {
+  const status = patch.status ?? i.status;
+  Object.assign(i, patch, { updated_at: now() });
+  if (status !== "payee") { i.paid_from_payments = false; i.paid_at = null; }
+  i.number = numberFor(i, status, db().invoices.map((x) => x.number), db().numbering);
+  if (i.type === "avoir" && i.origin_id) demoSyncInvoice(i.origin_id);
+  return i;
+}
+export function demoSyncInvoice(id: string): void {
+  const d = db(), i = d.invoices.find((x) => x.id === id), patch = i ? paidPatch(i, d.payments, d.invoices) : null;
+  if (i && patch) Object.assign(i, patch, { updated_at: now() });
+}
+
 const now = () => new Date().toISOString();
 const byDateDesc = <T extends { created_at: string }>(a: T, b: T) => b.created_at.localeCompare(a.created_at);
 
 export function demoSession(persona: string): Session | null {
   // Lit le profil dans la base démo vivante (et non la graine) pour refléter nom, fonction, photo et droits.
-  // persona : "agency" | "client" | "member:<id>" (aperçu du studio avec les droits d'un membre).
-  const id = persona === "agency" ? seed.DEMO_IDS.ibra : persona === "client" ? seed.DEMO_IDS.clientUser : persona.startsWith("member:") ? persona.slice(7) : null;
+  // persona : "agency" | "client" | "finance" (comptable) | "member:<id>" (aperçu du studio avec les droits d'un membre).
+  const sales = /^marketing:(setter|closer|media_buyer)$/.exec(persona);
+  if (sales) {
+    const role = sales[1] as "setter" | "closer" | "media_buyer";
+    const label = role === "setter" ? "Setter" : role === "closer" ? "Closer" : "Media buyer";
+    return { user: { id: `demo-${role}`, email: `${role}@demo.invalid` }, demo: true,
+      profile: { id: `demo-${role}`, role: "marketing", client_id: null, display_name: `${label} (essai)`, email: `${role}@demo.invalid`, avatar_url: null, title: label, permissions: [...SALES_ROLE_MODULES[role]], disabled_at: null, invited_by: null, marketing_role: role, created_at: new Date(0).toISOString() } };
+  }
+  const id = persona === "agency" ? seed.DEMO_IDS.ibra : persona === "client" ? seed.DEMO_IDS.clientUser : persona === "finance" ? DEMO_ACCOUNTANT_ID : persona.startsWith("member:") ? persona.slice(7) : null;
   if (!id) return null;
   const profile = db().profiles.find((p) => p.id === id);
   if (!profile || profile.disabled_at) return null;
@@ -81,7 +132,8 @@ export function demoSession(persona: string): Session | null {
 }
 
 export class DemoStore implements DataStore {
-  constructor(public readonly session: Session) {}
+  /** `options.via` est ajouté au journal d'activité (ex. « via le cockpit (API) »). */
+  constructor(public readonly session: Session, private readonly options: { via?: string } = {}) {}
   private get isAgency() { return this.session.profile.role === "agency"; }
   private get myClient() { return this.session.profile.client_id; }
   private agencyOnly() { if (!this.isAgency) throw new StoreError("not_an_agency"); }
@@ -93,7 +145,7 @@ export class DemoStore implements DataStore {
     return clientId === undefined ? base : base.filter((r) => r.client_id === clientId);
   }
   private async log(kind: Activity["kind"], summary: string, client_id: string | null = null, entity_id: string | null = null) {
-    db().activity.unshift({ id: uid("ac"), kind, actor_id: this.session.user.id, client_id, entity_id, summary, created_at: now() });
+    db().activity.unshift({ id: uid("ac"), kind, actor_id: this.session.user.id, client_id, entity_id, summary: this.options.via ? `${summary} · ${this.options.via}` : summary, created_at: now() });
   }
 
   // People
@@ -102,9 +154,10 @@ export class DemoStore implements DataStore {
   async inviteMember(input: Parameters<DataStore["inviteMember"]>[0]) {
     this.agencyOnly();
     const email = input.email.trim().toLowerCase();
-    if (db().profiles.some((p) => p.email?.toLowerCase() === email)) throw new StoreError("email_taken");
+    const held = db().profiles.find((p) => p.email?.toLowerCase() === email), app = held && accountApp(held);
+    if (held) throw new StoreError(app && app !== "Studio" ? `${takenIn(app, null)} ${ONE_APP}` : "email_taken");
     if (input.role === "client" && !input.client_id) throw new StoreError("Choisis l'espace client à rattacher.");
-    const p: Profile = { id: uid("usr"), role: input.role, client_id: input.role === "client" ? input.client_id ?? null : null, display_name: input.full_name.trim() || email, email, avatar_url: null, title: input.title ?? null, permissions: input.role === "agency" ? input.permissions ?? null : null, disabled_at: null, invited_by: this.session.user.id, created_at: now() };
+    const p: Profile = { id: uid("usr"), role: input.role, client_id: input.role === "client" ? input.client_id ?? null : null, display_name: input.full_name.trim() || email, email, avatar_url: null, title: input.title ?? null, permissions: input.role === "agency" ? (input.permissions ? input.permissions.filter((k) => !isMarketingModule(k as ModuleKey)) : null) : null, disabled_at: null, invited_by: this.session.user.id, created_at: now() };
     db().profiles.push(p);
     await this.log("note", `${p.display_name} invité${input.role === "client" ? " (compte client)" : " dans l'équipe"}`, p.client_id, p.id);
     return p;
@@ -163,7 +216,7 @@ export class DemoStore implements DataStore {
   async client(id: string) { this.scope(id); return db().clients.find((c) => c.id === id) ?? null; }
   async createClient(input: Parameters<DataStore["createClient"]>[0]) {
     this.agencyOnly();
-    const slug = input.name.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+    const slug = slugify(input.slug ?? input.name);
     if (!slug) throw new StoreError("Le nom doit contenir au moins une lettre ou un chiffre.");
     if (db().clients.some((c) => c.slug === slug)) throw new StoreError("23505");
     const c: Client = {
@@ -204,6 +257,7 @@ export class DemoStore implements DataStore {
     return m;
   }
   async contacts(clientId: string) { this.scope(clientId); return db().contacts.filter((c) => c.client_id === clientId); }
+  async contactEmails() { this.agencyOnly(); return db().contacts.flatMap((c) => (c.email ? [{ client_id: c.client_id, email: c.email }] : [])); }
   async upsertContact(input: Parameters<DataStore["upsertContact"]>[0]) {
     this.agencyOnly();
     if ("id" in input && input.id) { const c = db().contacts.find((x) => x.id === input.id)!; Object.assign(c, input); return c; }
@@ -514,31 +568,42 @@ export class DemoStore implements DataStore {
   async fileUrl() { return null; }
 
   // Facturation
+  private get books() { return readsAllPieces(this.session.profile); }
   async invoices(opts?: { clientId?: string }) {
-    let rows = this.visible(db().invoices as Array<Invoice & { client_id: string }>, opts?.clientId);
-    if (!this.isAgency) rows = rows.filter((i) => i.status !== "brouillon");
+    let rows = this.books ? db().invoices.filter((i) => !opts?.clientId || i.client_id === opts.clientId) : this.visible(db().invoices as Array<Invoice & { client_id: string }>, opts?.clientId);
+    if (!this.books) rows = rows.filter((i) => i.status !== "brouillon");
     return rows.sort((a, b) => b.issue_date.localeCompare(a.issue_date));
   }
-  async invoice(id: string) { const i = db().invoices.find((x) => x.id === id); if (!i) return null; this.scope(i.client_id); if (!this.isAgency && i.status === "brouillon") return null; return i; }
+  async invoice(id: string) { const i = db().invoices.find((x) => x.id === id); if (!i || this.books) return i ?? null; return i.client_id === this.myClient && i.status !== "brouillon" ? i : null; }
   async createInvoice(input: Parameters<DataStore["createInvoice"]>[0]) {
     this.agencyOnly();
-    const seq = ++db().invoiceSeq; const prefix = input.type === "devis" ? "D" : input.type === "avoir" ? "A" : "F";
-    const issue = input.issue_date ?? now().slice(0, 10);
-    const due = input.due_date ?? new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
-    const i: Invoice = { id: uid("i"), number: `${prefix}-${new Date().getFullYear()}-${String(seq).padStart(4, "0")}`, type: input.type, client_id: input.client_id, status: input.status ?? "brouillon", issue_date: issue, due_date: due, lines: input.lines ?? [], notes: input.notes ?? null, paid_at: null, created_by: this.session.user.id, created_at: now(), updated_at: now() };
-    db().invoices.unshift(i); return i;
+    const lines = input.lines ?? [], refused = input.status && input.status !== "brouillon" ? issueError({ ...input, status: "brouillon", number: "", lines }) : null;
+    if (refused) throw new StoreError(refused);
+    const base = { type: input.type, client_id: input.client_id, status: "brouillon" as const, notes: null, issue_date: now().slice(0, 10), due_date: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10) };
+    const i: Invoice = { id: uid("i"), number: "", ...base, ...studioFields(input), lines, paid_at: null, created_by: this.session.user.id, created_at: now(), updated_at: now() };
+    db().invoices.unshift(i); return demoPatchInvoice(i, {});
   }
   async updateInvoice(id: string, patch: Patch<Invoice>) {
     this.agencyOnly();
-    const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("Facture introuvable.");
-    const sent = patch.status === "envoyee" && i.status === "brouillon"; const paid = patch.status === "payee" && i.status !== "payee";
-    Object.assign(i, patch, { updated_at: now() });
-    if (paid) i.paid_at = now();
-    if (sent) await this.log("invoice.sent", `${i.number} envoyée`, i.client_id, i.id);
-    if (paid) await this.log("invoice.paid", `${i.number} payée`, i.client_id, i.id);
+    const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("invoice_not_found");
+    const before = { ...i }, values = invoiceChange(i, patch, { payments: this.paid(id), credits: db().invoices.some((c) => c.type === "avoir" && c.origin_id === id && c.status !== "annulee") });
+    if (!values) return i;
+    demoPatchInvoice(i, values);
+    const event = statusEvent(before, i);
+    if (event) await this.log(event.kind, event.summary, i.client_id, i.id);
     return i;
   }
-  async deleteInvoice(id: string) { this.agencyOnly(); db().invoices = db().invoices.filter((i) => i.id !== id); }
+  async deleteInvoice(id: string) {
+    this.agencyOnly();
+    const i = db().invoices.find((x) => x.id === id); if (!i) throw new StoreError("invoice_not_found");
+    const refused = deleteError(i, this.paid(id)) ?? holeError(i, db().invoices.map((x) => x.number)); if (refused) throw new StoreError(refused);
+    db().invoices = db().invoices.filter((x) => x.id !== id);
+  }
+  private paid(id: string) { return db().payments.some((p) => p.invoice_id === id); }
+  async invoicePayments(opts?: { invoiceIds?: string[] }): Promise<InvoicePayment[]> {
+    const mine = new Set((await this.invoices()).map((i) => i.id)), ids = opts?.invoiceIds;
+    return db().payments.filter((p) => mine.has(p.invoice_id) && (!ids || ids.includes(p.invoice_id))).map((p) => (this.books ? p : { invoice_id: p.invoice_id, amount: p.amount, paid_on: p.paid_on }));
+  }
 
   // Étapes du pipeline
   async stages() { return [...db().stages].sort((a, b) => a.position - b.position); }
@@ -579,7 +644,10 @@ export class DemoStore implements DataStore {
     d.contacts = d.contacts.filter((x) => x.client_id !== id);
     d.documents = d.documents.filter((x) => x.client_id !== id);
     d.folders = d.folders.filter((x) => x.client_id !== id);
+    // Comme en base (invoices_keep_number) : les numéros des pièces supprimées avec leur client ne resservent pas.
+    for (const i of d.invoices) { const n = i.client_id === id ? numberParts(i.number) : null; if (n) { const years = (d.numbering[i.type] ??= {}); years[n.year] = Math.max(years[n.year] ?? 1, n.rank + 1); } }
     d.invoices = d.invoices.filter((x) => x.client_id !== id);
+    d.payments = d.payments.filter((p) => d.invoices.some((i) => i.id === p.invoice_id));
     d.messages = d.messages.filter((x) => x.client_id !== id);
     d.events = d.events.filter((x) => x.client_id !== id);
     d.integrations = d.integrations.filter((x) => x.client_id !== id);
@@ -724,13 +792,13 @@ export class DemoStore implements DataStore {
       briefs: db().briefs.filter((b) => b.status === "attente_ibra").length,
       livrables: db().livrables.filter((l) => l.status === "en_controle" || l.status === "correction").length,
       taches: db().tasks.filter((t) => t.status !== "termine" && !!t.due_date && t.due_date <= today).length,
-      factures: db().invoices.filter((i) => i.status === "en_retard").length,
+      factures: lateInvoices(buildLedger(db().invoices, db().payments, dayOf(new Date()))).length,
       validations: 0,
     };
   }
   async activity(opts?: { clientId?: string; actorId?: string; limit?: number }) {
     let rows = this.visible(db().activity, opts?.clientId);
-    if (!this.isAgency) rows = rows.filter(isClientVisibleActivity); // événements internes à l'agence
+    if (!this.isAgency) rows = clientActivity(rows); // sans les événements internes à l'agence ni la mention du cockpit (API)
     if (opts?.actorId) rows = rows.filter((a) => a.actor_id === opts.actorId);
     return rows.sort(byDateDesc).slice(0, opts?.limit ?? 50);
   }
@@ -742,6 +810,7 @@ export class DemoStore implements DataStore {
     if (opts?.to) rows = rows.filter((e) => e.starts_at <= opts.to!);
     return rows.sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   }
+  async event(id: string) { return (await this.events()).find((e) => e.id === id) ?? null; }
   async createEvent(input: Parameters<DataStore["createEvent"]>[0]) { this.agencyOnly(); const e: CalendarEvent = { id: uid("e"), created_by: this.session.user.id, link: null, ...input }; db().events.push(e); return e; }
   async deleteEvent(id: string) { this.agencyOnly(); db().events = db().events.filter((e) => e.id !== id); }
   async metrics(opts?: { clientId?: string; from?: string; to?: string }) {

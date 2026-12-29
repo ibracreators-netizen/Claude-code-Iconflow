@@ -33,10 +33,17 @@ const MIGRATION_OF: Record<string, string> = {
   agency_delete_client: "0006", agency_delete_stage: "0006", items: "0006", link: "0006", folder_id: "0006", dashboard_url: "0006",
   // 0007 — partage public des briefs
   public_token: "0007", published_at: "0007",
+  // 0030 — IconFlow Finance (`invoices.prospect_id` n'y est pas : des tables de Marketing ont une colonne du même nom)
+  finance_payments: "0030", finance_expenses: "0030", finance_client_billing: "0030", finance_settings: "0030", origin_id: "0030", paid_from_payments: "0030",
+  finance_clients: "0030", finance_sales: "0030", finance_members: "0030", my_invoice_payments: "0030", my_has_finance: "0030", my_has_any_module: "0030",
+  finance_sync_invoice: "0030", invoice_ttc: "0030", "bucket:finance": "0030",
 };
+/** Seule l'app Finance a besoin de cette migration : Studio, Marketing et l'espace client marchent sans elle. */
+const FINANCE = "0030";
 
 export const MIGRATION_FILES: Record<string, string> = {
   "0001": "0001_baseline.sql", "0002": "0002_studio_v2.sql", "0003": "0003_avatars.sql", "0004": "0004_team.sql", "0005": "0005_access_rls.sql", "0006": "0006_product.sql", "0007": "0007_brief_share.sql",
+  "0030": "0030_finance.sql",
 };
 
 export function migrationFor(kind: InfraKind, object: string | null): string | null {
@@ -60,7 +67,7 @@ export function classifyInfra(code: string | undefined, message: string): InfraI
   if ((r = m.match(/function "?([a-z_.]+)"?\(/i)) && /does not exist/i.test(m) || (r = m.match(/Could not find the function "?([a-z_.]+)"?/i)) || code === "42883" || code === "PGRST202") {
     return info("function", r ? clean(r[1]) : null);
   }
-  if (/bucket not found/i.test(m)) return info("bucket", /avatars/i.test(m) ? "avatars" : /studio/i.test(m) ? "studio" : null);
+  if (/bucket not found/i.test(m)) return info("bucket", /avatars/i.test(m) ? "avatars" : /finance/i.test(m) ? "finance" : /studio/i.test(m) ? "studio" : null);
   if (code === "42P17" || /infinite recursion detected in policy/i.test(m)) return info("policy", (r = m.match(/for relation "?([a-z_]+)"?/i)) ? clean(r[1]) : null);
   if (code === "57014" || /statement timeout|canceling statement/i.test(m)) return info("timeout", null);
   if (code === "42501" || /permission denied|row-level security/i.test(m)) return info("permission", (r = m.match(/permission denied for (?:table|relation|function|schema|sequence) "?([a-z_]+)"?/i)) ? clean(r[1]) : null);
@@ -85,8 +92,15 @@ export interface InfraExplanation { title: string; description: string; steps: s
 export function explainInfra(i: InfraInfo): InfraExplanation {
   const migration = migrationFor(i.kind, i.object);
   const file = migration ? MIGRATION_FILES[migration] : null;
-  const run = file ? `Dans Supabase → SQL Editor, exécute supabase/migrations/${file} (puis les migrations suivantes dans l'ordre), et recharge la page.` : "Exécute les migrations supabase/migrations/0002 → 0006 dans l'ordre (Supabase → SQL Editor), puis recharge la page.";
+  const run = file ? `Dans Supabase → SQL Editor, exécute supabase/migrations/${file} (puis les migrations suivantes dans l'ordre), et recharge la page.` : "Dans Supabase → SQL Editor, exécute les fichiers de supabase/migrations qui manquent, dans l'ordre, puis recharge la page.";
   const cache = "Si tu viens d'exécuter la migration : Supabase recharge son cache de schéma en quelques secondes, attends dix secondes et recharge.";
+  if (migration === FINANCE && i.kind === "permission") {
+    // Les droits de Finance sont précis (lecture par page, écriture limitée) : on relance le fichier qui les pose, jamais un « grant » à la main.
+    return { title: "Accès refusé par la base", description: `Postgres a refusé l'accès à « ${i.object} », utilisé par Finance.`, steps: [`Relance supabase/migrations/${file} dans Supabase → SQL Editor : il remet les droits prévus et ne touche pas aux données.`, cache], migration };
+  }
+  if (migration === FINANCE) {
+    return { title: "Finance n'est pas encore installé", description: "Ta base n'a pas encore ce qu'il faut pour Finance (paiements, dépenses, réglages). Studio, Marketing et l'espace client marchent sans.", steps: [run, cache, "Tu n'as pas accès à Supabase ? Envoie une capture de cette page à l'administrateur."], migration };
+  }
   switch (i.kind) {
     case "table":
       return { title: "La base de données n'est pas à jour", description: i.object ? `La table « ${i.object} » n'existe pas encore dans ton projet Supabase.` : "Une table attendue n'existe pas encore dans ton projet Supabase.", steps: [run, "Colle le fichier entier, sans rien sélectionner dans l'éditeur, puis Run : une erreur n'importe où dans le fichier annule tout le fichier.", cache], migration };

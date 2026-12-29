@@ -103,7 +103,7 @@ export default async function BriefPage({ params, searchParams }: { params: Prom
         actions={<><BriefShare briefId={brief.id} token={brief.public_token} /><Link href={`/studio/brain?client=${brief.client_id}`} className={buttonVariants({ variant: "secondary", size: "sm" })}><Brain />Brain {client?.name}</Link></>}
       />
 
-      <BriefWorkspace brief={brief} concepts={concepts} selectedId={selectedId} profiles={profiles.map((p) => ({ id: p.id, name: p.display_name ?? p.email ?? "Compte" }))} siblings={ordered} rail={rail} canUseFiles={canAccess(store.session.profile, "fichiers")} />
+      <BriefWorkspace brief={brief} concepts={concepts} selectedId={selectedId} profiles={profiles.filter((p) => p.role !== "finance").map((p) => ({ id: p.id, name: p.display_name ?? p.email ?? "Compte" }))} siblings={ordered} rail={rail} canUseFiles={canAccess(store.session.profile, "fichiers")} />
     </>
   );
 }

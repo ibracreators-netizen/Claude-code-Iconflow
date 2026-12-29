@@ -1,6 +1,7 @@
 "use client";
 import { Send } from "lucide-react";
 import { toast } from "sonner";
+import { SETTINGS_BUTTON } from "@/components/settings/kit";
 import { Button } from "@/components/ui/button";
 import { sendTestEmail } from "@/lib/actions/emails";
 import { useAction } from "@/lib/hooks/use-action";
@@ -10,8 +11,8 @@ export function EmailTestButton() {
   const { exec, pending } = useAction();
   return (
     <Button
-      variant="secondary"
-      size="sm"
+      variant="outline"
+      className={SETTINGS_BUTTON}
       loading={pending}
       onClick={() => exec(() => sendTestEmail(), {
         refresh: false,
@@ -21,7 +22,7 @@ export function EmailTestButton() {
         ),
       })}
     >
-      <Send />M&apos;envoyer un email de test
+      <Send />M&apos;envoyer un essai
     </Button>
   );
 }

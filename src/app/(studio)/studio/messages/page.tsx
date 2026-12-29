@@ -15,7 +15,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
     <>
       <PageHeader eyebrow="Clients" title="Messagerie" description="Un fil par client, partagé avec son espace. Les validations restent dans Briefs et Livrables." className="mb-4" />
       <Messenger previews={previews.sort((a, b) => (b.last?.at ?? "").localeCompare(a.last?.at ?? ""))} selectedId={selected} thread={thread} meId={store.session.user.id}
-        people={Object.fromEntries(profiles.map((p) => [p.id, { name: p.display_name ?? p.email ?? "—", role: p.role, avatar: p.avatar_url }]))} basePath="/studio/messages" />
+        people={Object.fromEntries(profiles.filter((p) => p.role !== "finance").map((p) => [p.id, { name: p.display_name ?? p.email ?? "—", role: p.role, avatar: p.avatar_url }]))} basePath="/studio/messages" />
     </>
   );
 }

@@ -27,7 +27,8 @@ function Tip({ active, payload, label, format }: { active?: boolean; payload?: A
   );
 }
 
-export interface SeriesDef { key: string; label: string }
+/** `color` : couleur imposée (une application qui n'a pas la palette de Studio, comme Finance) ; `dash` : trait pointillé, pour ne pas tout miser sur la couleur. */
+export interface SeriesDef { key: string; label: string; color?: string; dash?: string }
 
 /** Formats sérialisables : utilisables depuis un Server Component (une fonction ne peut pas traverser la frontière). */
 export type FormatPreset = "eur" | "eurCompact" | "num" | "compact" | "pct" | "pctRaw";
@@ -58,23 +59,23 @@ export function TrendChart({ data, series, xKey = "label", height = 240, format:
     <ResponsiveContainer width="100%" height={height}>
       {kind === "bar" ? (
         <BarChart {...common} barCategoryGap="28%">{grid}{x}{y}{tip}
-          {series.map((s, i) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={colors[i % colors.length]} radius={[4, 4, 0, 0]} stackId={stacked ? "a" : undefined} maxBarSize={36} stroke="var(--surface)" strokeWidth={stacked ? 2 : 0} />)}
+          {series.map((s, i) => <Bar key={s.key} dataKey={s.key} name={s.label} fill={s.color ?? colors[i % colors.length]} radius={[4, 4, 0, 0]} stackId={stacked ? "a" : undefined} maxBarSize={36} stroke="var(--surface)" strokeWidth={stacked ? 2 : 0} />)}
         </BarChart>
       ) : kind === "line" ? (
         <LineChart {...common}>{grid}{x}{y}{tip}
-          {series.map((s, i) => <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={colors[i % colors.length]} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }} />)}
+          {series.map((s, i) => <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color ?? colors[i % colors.length]} strokeDasharray={s.dash} strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }} />)}
         </LineChart>
       ) : (
         <AreaChart {...common}>
           <defs>
             {series.map((s, i) => (
               <linearGradient key={s.key} id={`grad-${s.key}`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={colors[i % colors.length]} stopOpacity={0.28} /><stop offset="100%" stopColor={colors[i % colors.length]} stopOpacity={0} />
+                <stop offset="0%" style={{ stopColor: s.color ?? colors[i % colors.length] }} stopOpacity={0.28} /><stop offset="100%" style={{ stopColor: s.color ?? colors[i % colors.length] }} stopOpacity={0} />
               </linearGradient>
             ))}
           </defs>
           {grid}{x}{y}{tip}
-          {series.map((s, i) => <Area key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={colors[i % colors.length]} strokeWidth={2} fill={`url(#grad-${s.key})`} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }} stackId={stacked ? "a" : undefined} />)}
+          {series.map((s, i) => <Area key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color ?? colors[i % colors.length]} strokeWidth={2} fill={`url(#grad-${s.key})`} dot={false} activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface)" }} stackId={stacked ? "a" : undefined} />)}
         </AreaChart>
       )}
     </ResponsiveContainer>
@@ -87,7 +88,7 @@ export function ChartLegend({ series }: { series: SeriesDef[] }) {
   if (series.length < 2) return null;
   return (
     <ul className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-fg-2">
-      {series.map((s, i) => <li key={s.key} className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: colors[i % colors.length] }} />{s.label}</li>)}
+      {series.map((s, i) => <li key={s.key} className="flex items-center gap-1.5">{s.dash ? <span className="w-4 border-t-2 border-dashed" style={{ borderColor: s.color ?? colors[i % colors.length] }} /> : <span className="size-2 rounded-full" style={{ background: s.color ?? colors[i % colors.length] }} />}{s.label}</li>)}
     </ul>
   );
 }

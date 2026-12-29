@@ -5,7 +5,9 @@ import { allowedModules, hasFullAccess, type ModuleKey } from "@/lib/permissions
 import { studioNav } from "@/components/layout/nav";
 import { RefusedBanner } from "./refused-banner";
 import { fmt } from "@/lib/utils";
+import { emptyLedger, invoiceLedger } from "@/lib/data/invoices";
 import { EVENT_KIND, computeKpis, stageLabel } from "@/lib/data/types";
+import { collected, outstanding } from "@/lib/finance/calc";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState, PageHeader, Stat, Td, Th, Tr } from "@/components/ui/misc";
@@ -16,7 +18,8 @@ import { DashboardChart } from "./dashboard-chart";
 import { MetaConnectionsCard } from "./_components/meta-connections";
 import { MetaFlash } from "./_components/meta-flash";
 import { isMetaConfigured } from "@/lib/integrations/meta";
-import { billed30, daysAgoIso, greeting, last30, nextAction, toTreat, upcomingWindow, weeklySeries } from "./_lib/insights";
+import { daysAgoIso, greeting, last30, last30Days, nextAction, toTreat, upcomingWindow, weeklySeries } from "./_lib/insights";
+import { SectionTabs } from "@/components/layout/section-tabs";
 
 export const metadata = { title: "Tableau de bord" };
 
@@ -32,16 +35,16 @@ export default async function StudioHome({ searchParams }: { searchParams: Promi
   const admin = hasFullAccess(me);
   // Un membre ne voit sur son tableau de bord que les modules qu'il a : rien n'est chargé pour les autres.
   const only = <T,>(ok: boolean, load: () => Promise<T[]>) => (ok ? load() : Promise.resolve([] as T[]));
-  const [clients, briefs, livrables, tasks, invoices, metrics, management, activity, events, stages, integrations] = await Promise.all([
+  const [clients, briefs, livrables, tasks, ledger, metrics, management, activity, events, stages, integrations] = await Promise.all([
     store.clients(), only(can("briefs"), () => store.briefs()), only(can("livrables"), () => store.livrables()), only(can("taches"), () => store.tasks()),
-    only(can("factures"), () => store.invoices()), only(can("performance"), () => store.metrics({ from: daysAgoIso(90) })),
+    can("factures") ? invoiceLedger(store) : emptyLedger(), only(can("performance"), () => store.metrics({ from: daysAgoIso(90) })),
     only(can("clients") || can("pipeline"), () => store.management()), store.activity({ limit: 8 }), only(can("planning"), () => store.events(upcomingWindow())),
     only(can("clients"), () => store.stages()), only(admin, () => store.integrations()),
   ]);
   const active = clients.filter((c) => c.status === "active" || c.status === "onboarding");
   const kpi = last30(metrics);
   const budget = active.reduce((a, c) => a + c.monthly_budget, 0);
-  const todo = toTreat(briefs, livrables, tasks, invoices);
+  const todo = toTreat(briefs, livrables, tasks, ledger);
   const clientNames = Object.fromEntries(clients.map((c) => [c.id, c.name]));
   const firstName = (me.display_name ?? "").split(" ")[0] || "Ibra";
   const greet = greeting();
@@ -56,7 +59,7 @@ export default async function StudioHome({ searchParams }: { searchParams: Promi
 
   const stats = [
     { key: "clients", show: true, node: <Stat label="Clients actifs" value={active.length} icon={Building2} hint={`${clients.filter((c) => c.status === "onboarding").length} en onboarding`} /> },
-    { key: "ca", show: can("factures"), node: <Stat label="CA facturé · 30 j" value={fmt.eur(billed30(invoices))} icon={Wallet} hint="Factures payées, HT" /> },
+    { key: "ca", show: can("factures"), node: <Stat label="Encaissé HT · 30 j" value={fmt.eur(collected(ledger, last30Days(ledger.today)).ht)} icon={Wallet} hint={`${fmt.eur(outstanding(ledger).due)} TTC à encaisser`} info="Paiements reçus ces 30 derniers jours, hors taxes. Une facture marquée payée à la main compte à sa date de paiement." /> },
     { key: "budget", show: true, node: <Stat label="Budget ads géré / mois" value={fmt.eur(budget)} icon={Target} hint={can("performance") ? `Spend 30 j : ${fmt.eur(kpi.spend)}` : `${active.length} compte${active.length > 1 ? "s" : ""} actif${active.length > 1 ? "s" : ""}`} /> },
     { key: "roas", show: can("performance"), node: <Stat label="ROAS global · 30 j" value={kpi.roas ? `${kpi.roas.toFixed(2).replace(".", ",")}x` : "—"} icon={TrendingUp} tone="accent" hint={`CPA ${kpi.cpa ? fmt.eurCents(kpi.cpa) : "—"} · Hook rate ${fmt.pct(kpi.hook_rate)}`} /> },
   ].filter((s) => s.show);
@@ -67,6 +70,7 @@ export default async function StudioHome({ searchParams }: { searchParams: Promi
     <>
       <PageHeader eyebrow="Espace agence" title={`${greet}, ${firstName}.`} description={todoCount ? `${todoCount} élément${todoCount > 1 ? "s" : ""} attendent ton intervention. Le reste tourne.` : "Rien n'attend ton intervention. Tout est sous contrôle."}
         actions={can("inbox") ? <Link href="/studio/inbox" className="inline-flex h-9 items-center gap-2 rounded-md bg-surface-2 px-3.5 text-sm font-medium hairline transition hover:bg-surface-3">Voir la file <ArrowRight className="size-4" /></Link> : undefined} />
+      <SectionTabs section="accueil" current="/studio" />
       {refuse ? <RefusedBanner module={refuse} /> : null}
       {admin ? <MetaFlash meta={meta} comptes={comptes} clientName={metaClient ? clientNames[metaClient] ?? null : null} /> : null}
 
