@@ -63,9 +63,11 @@ demander() {
 # Les droits de lecture dont l'application se sert. Un droit manquant se dit, sans bloquer.
 droits() {
   local manque=
-  droit "$1" "/payments?first=1" || manque="payment:basic:read"
+  # Sans lui, Whop ne dit pas à quel compte est la clé : deux comptes ne se distinguent plus dans l'application.
+  [ "$CODE" != 403 ] || manque="company:basic:read"
+  droit "$1" "/payments?first=1" || manque="${manque:+$manque et }payment:basic:read"
   droit "$1" "/payouts?first=1${COMPTE:+&account_id=$COMPTE}" || manque="${manque:+$manque et }payout:withdrawal:read"
-  [ -z "$manque" ] || dire "  Il lui manque un droit : $manque. Je l'enregistre quand même : ajoute ce droit à la clé dans Whop ensuite."
+  [ -z "$manque" ] || dire "  Il lui manque : $manque. Je l'enregistre quand même : ajoute-le à la clé dans Whop ensuite."
 }
 relancer() { docker compose up -d --no-build --force-recreate "$SERVICE" >/dev/null 2>&1 </dev/null; }
 conteneur() { docker compose ps -q "$SERVICE" 2>/dev/null </dev/null | head -n1; }

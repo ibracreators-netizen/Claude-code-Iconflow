@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { CreditCard, TriangleAlert } from "lucide-react";
 import { CARD, EmptyBlock } from "@/components/marketing/kit";
-import { euros, NONE, plural } from "../../_lib/format";
+import { NONE, plural } from "../../_lib/format";
 import type { WhopView } from "../../_lib/load";
-import { readMoment } from "../../_lib/transfers";
+import { readMoment, whopFigures } from "../../_lib/transfers";
 import { RefreshWhopButton } from "./transfer-actions";
 
 /** En tête de l'onglet Whop : le mois en cours (payé par les clients, gardé par Whop, ce qui te revient), l'heure de la lecture, et « Actualiser ». */
 export function WhopHead({ view: { summary: s }, admin }: { view: WhopView; admin: boolean }) {
   if (!s) return null;
   // Des frais inconnus ne valent pas zéro : la case reste vide.
-  const { month: m } = s, read = !!s.readAt, figures: [string, string][] = [["Payé ce mois-ci", read ? euros(m.amount) : NONE], ["Frais Whop", read && !m.unknown ? euros(m.fee) : NONE], ["Il te reste", read && !m.unknown ? euros(m.net) : NONE]];
+  const f = s.readAt ? whopFigures(s.month) : null, figures: [string, string][] = [["Payé ce mois-ci", f?.paid ?? NONE], ["Frais Whop", f?.fee ?? NONE], ["Il te reste", f?.net ?? NONE]];
   return (
     <section aria-label="Whop" className={`${CARD} overflow-hidden`}>
       <div className="flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3.5 sm:px-5 sm:py-4">

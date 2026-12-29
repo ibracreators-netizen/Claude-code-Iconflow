@@ -8,13 +8,13 @@ import { displayNumber } from "@/lib/finance/rules";
 import { issuerMissing, type Expense, type FinanceClient, type FinanceSettings, type Sale } from "@/lib/finance/types";
 import { euros, plural } from "../_lib/format";
 import { together, type Part } from "../_lib/part";
-import { sumLeft, type TransferGroups } from "../_lib/transfers";
+import { sumLeft, sums, type TransferGroups } from "../_lib/transfers";
 
 interface Task { key: string; icon: LucideIcon; title: string; detail: string; href: string; module: ModuleKey; late?: boolean }
-export interface TodoParts { today: string; pieces: Part<Ledger>; sales: Part<Sale[]>; expenses: Part<Expense[]>; clients: Part<FinanceClient[]>; settings: Part<FinanceSettings>; /** Les virements rangés par ce qu'ils demandent ; null sans banque reliée. */ transfers: TransferGroups | null; /** Les paiements Whop, rangés pareil. */ whop: TransferGroups | null; /** Virements que l'application n'a pas su lire. */ unread: number }
+export interface TodoParts { today: string; pieces: Part<Ledger>; sales: Part<Sale[]>; expenses: Part<Expense[]>; clients: Part<FinanceClient[]>; settings: Part<FinanceSettings>; /** Les virements rangés par ce qu'ils demandent ; null sans banque reliée. */ transfers: TransferGroups | null; /** Les paiements Whop, rangés pareil. */ whop: TransferGroups | null; /** Ventes Whop contestées. */ disputes: number; /** Virements que l'application n'a pas su lire. */ unread: number }
 
 /** Ce qui attend quelqu'un, le plus pressé d'abord. Seulement ce que le compte peut ouvrir ; une partie illisible n'invente rien (la page le dit). */
-export function tasks({ today, pieces, sales, expenses, clients, settings, transfers: g, whop: w, unread }: TodoParts, me: Pick<Profile, "role" | "permissions">): Task[] {
+export function tasks({ today, pieces, sales, expenses, clients, settings, transfers: g, whop: w, disputes, unread }: TodoParts, me: Pick<Profile, "role" | "permissions">): Task[] {
   const out: Task[] = [], month = today.slice(0, 7), one = (list: { invoice: { id: string } }[], href: string) => (list.length === 1 ? `/finance/factures/${list[0].invoice.id}` : href);
   if (g) {
     const to = { href: "/finance/encaissements?vue=virements", module: "finance_encaissements" as const };
@@ -22,13 +22,14 @@ export function tasks({ today, pieces, sales, expenses, clients, settings, trans
     if (back) out.push({ key: "taken", icon: Undo2, late: true, title: plural(back, "virement repris par la banque", "virements repris par la banque"), detail: back > 1 ? "Leurs paiements sont à retirer" : "Un paiement à retirer", ...to });
     if (less) out.push({ key: "changed", icon: Undo2, late: true, title: plural(less, "virement au montant baissé par la banque", "virements au montant baissé par la banque"), detail: less > 1 ? "Leurs paiements sont à refaire" : "Son paiement est à refaire", ...to });
     if (g.open.length) out.push({ key: "transfers", icon: ArrowDownToLine, title: plural(g.open.length, "virement à rattacher", "virements à rattacher"), detail: `${euros(sumLeft(g.open))} reçus, sans facture encore`, ...to });
-    if (g.own.length) out.push({ key: "own", icon: ArrowLeftRight, title: plural(g.own.length, "virement de toi à toi", "virements de toi à toi"), detail: `${euros(sumLeft(g.own))} à ranger`, ...to });
+    if (g.own.length) out.push({ key: "own", icon: ArrowLeftRight, title: plural(g.own.length, "virement à ranger", "virements à ranger"), detail: `${sums(g.own.map((m) => ({ amount: m.left, currency: m.currency })))}, pas une vente`, ...to });
     if (unread) out.push({ key: "unread", icon: TriangleAlert, title: plural(unread, "virement illisible", "virements illisibles"), detail: "À regarder dans Airwallex", ...to });
     if (g.foreign.length) out.push({ key: "foreign", icon: ArrowDownToLine, title: plural(g.foreign.length, "virement dans une autre devise", "virements dans une autre devise"), detail: "À saisir en euros", ...to });
   }
   if (w) {
     const to = { href: "/finance/encaissements?vue=whop", module: "finance_encaissements" as const };
     if (w.taken.length) out.push({ key: "whop-back", icon: Undo2, late: true, title: plural(w.taken.length, "paiement Whop remboursé", "paiements Whop remboursés"), detail: w.taken.length > 1 ? "Ils comptent encore sur des factures" : "Il compte encore sur une facture", ...to });
+    if (disputes) out.push({ key: "whop-dispute", icon: TriangleAlert, late: true, title: plural(disputes, "paiement Whop contesté", "paiements Whop contestés"), detail: "À traiter dans Whop", ...to });
     if (w.open.length) out.push({ key: "whop", icon: CreditCard, title: plural(w.open.length, "paiement Whop à rattacher", "paiements Whop à rattacher"), detail: `${euros(sumLeft(w.open))} reçus, sans facture encore`, ...to });
     if (w.foreign.length) out.push({ key: "whop-foreign", icon: CreditCard, title: plural(w.foreign.length, "paiement Whop dans une autre devise", "paiements Whop dans une autre devise"), detail: "À saisir en euros", ...to });
   }

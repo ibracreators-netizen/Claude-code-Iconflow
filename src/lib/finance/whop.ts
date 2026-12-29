@@ -27,8 +27,12 @@ export interface WhopPayment {
   dispute: boolean;
 }
 /** Un versement de Whop vers la banque. Il arrive ensuite sur Airwallex, où ce n'est pas une nouvelle vente. */
-export interface WhopPayout { id: string; amounts: { amount: number; currency: string }[]; sent_on: string; arrives_on: string | null; status: "en_route" | "arrive" | "annule" }
-export interface WhopAccount { id: string; name: string; payments: WhopPayment[]; /** null : la clé n'a pas le droit de les lire. */ payouts: WhopPayout[] | null; /** Ventes plus anciennes que la dernière page lue. */ cut: boolean }
+export interface WhopPayout { id: string; amounts: { amount: number; currency: string }[]; sent_on: string; arrives_on: string | null; status: "en_route" | "arrive" | "annule"; /** Ce que la banque peut recopier dans le libellé du virement. */ marks: string[] }
+export interface WhopAccount {
+  /** « biz_… », ou « cle-1 » tant que Whop ne le dit pas. */ id: string; name: string; /** Whop a donné son nom : il faut pour ça le droit « company:basic:read ». */ named: boolean; payments: WhopPayment[];
+  /** null : la clé n'a pas le droit de les lire. `late` : ils n'ont pas répondu cette fois, ceux d'avant restent bons. */ payouts: WhopPayout[] | null; late: boolean;
+  /** Ventes plus anciennes que la dernière page lue. */ cut: boolean;
+}
 
 /** Un message prêt à montrer. `refused` : la clé elle-même, inutile d'insister. */
 export class WhopError extends Error { constructor(message: string, readonly refused = false) { super(message); this.name = "WhopError"; } }
@@ -82,30 +86,33 @@ async function get(slot: WhopSlot, what: keyof typeof READ, params: Record<strin
   }
 }
 
+const biz = (v: unknown): string | null => { const id = str(v); return id && /^biz_[A-Za-z0-9]{1,60}$/.test(id) ? id : null; };
 /** Le compte, ses ventes sur un an (les plus récentes d'abord) et ses versements. */
 export async function readWhop(slot: WhopSlot, until: number, today = dayOf(new Date())): Promise<WhopAccount> {
   const since = addDays(today, -HISTORY_DAYS), me = await get(slot, "compte", {}, until);
   // 403 : la clé marche, mais ne dit pas à qui elle est.
   if (me.status >= 300 && me.status !== 403) throw new WhopError(UNREADABLE);
-  const id = str(me.body.id) ?? `cle-${slot}`, name = cleanText(me.body.title).slice(0, 80) || `Whop ${slot}`, payments: WhopPayment[] = [];
-  let after: string | null = null, cut = false;
+  const title = cleanText(me.body.title).slice(0, 80), name = title || `Whop ${slot}`, payments: WhopPayment[] = [];
+  let id = biz(me.body.id), after: string | null = null, cut = false;
   for (let page = 1; ; page++) {
     const r = await get(slot, "ventes", { first: String(PAGE), order: "created_at", direction: "desc", created_after: `${since}T00:00:00Z`, ...(after ? { after } : {}) }, until);
-    if (r.status === 403) throw new WhopError(`Il manque un droit à la clé de « ${name} » : « payment:basic:read ». Ajoute-le dans Whop.`, true);
+    if (r.status === 403) throw new WhopError(`Il manque un droit à la clé${title ? ` de « ${title} »` : ` du compte ${slot}`} : « payment:basic:read ». Ajoute-le dans Whop.`, true);
     if (r.status >= 300 || !Array.isArray(r.body.data)) throw new WhopError(UNREADABLE);
-    for (const raw of list(r.body.data)) { const p = toPayment(raw); if (p) payments.push(p); }
+    // Sans le droit de lire le compte, ses ventes disent quand même à qui il est.
+    for (const raw of list(r.body.data)) { id ??= biz(raw.account_id); const p = toPayment(raw); if (p) payments.push(p); }
     const info = obj(r.body.page_info), next = str(info.end_cursor); if (info.has_next_page !== true || !next || next === after) break;
     if (page === MAX_PAGES) { cut = true; break; }
     after = next;
   }
-  return { id, name, payments, payouts: await readPayouts(slot, id, since, until), cut };
+  const sent = await readPayouts(slot, id, since, until);
+  return { id: id ?? `cle-${slot}`, name, named: !!title, payments, payouts: sent === "panne" ? null : sent, late: sent === "panne", cut };
 }
-/** Les versements ne servent qu'à reconnaître leur arrivée sur Airwallex : sans le droit de les lire, ou en cas de panne, les ventes restent justes. */
-async function readPayouts(slot: WhopSlot, account: string, since: string, until: number): Promise<WhopPayout[] | null> {
+/** Les versements ne servent qu'à reconnaître leur arrivée sur Airwallex : sans le droit de les lire (null) ou en cas de panne, les ventes restent justes. */
+async function readPayouts(slot: WhopSlot, account: string | null, since: string, until: number): Promise<WhopPayout[] | null | "panne"> {
   try {
-    const r = await get(slot, "versements", { first: String(PAGE), created_after: `${since}T00:00:00Z`, ...(account.startsWith("biz_") ? { account_id: account } : {}) }, until);
-    return r.status < 300 && Array.isArray(r.body.data) ? list(r.body.data).flatMap((x) => toPayout(x) ?? []) : null;
-  } catch (e) { if (e instanceof WhopError && !e.refused) return null; throw e; }
+    const r = await get(slot, "versements", { first: String(PAGE), created_after: `${since}T00:00:00Z`, ...(account ? { account_id: account } : {}) }, until);
+    return r.status >= 300 ? null : Array.isArray(r.body.data) ? list(r.body.data).flatMap((x) => toPayout(x) ?? []) : "panne";
+  } catch (e) { if (e instanceof WhopError && !e.refused) return "panne"; throw e; }
 }
 
 /* ─── Traduire ─────────────────────────────────────────────────────────── */
@@ -129,7 +136,9 @@ export function toPayment(raw: Json): WhopPayment | null {
   const own = money(raw.total), shown = money(raw.presentment_total), local = own?.currency !== "EUR" && shown?.currency === "EUR", total = local ? shown : own ?? shown; if (!total || total.amount <= 0) return null;
   const paid = day(raw.paid_at), sub = str(raw.substatus) ?? "", clearing = !paid && raw.status === "pending"; if (!paid && !clearing) return null;
   const back = money(local ? raw.presentment_refunded_amount : raw.refunded_amount), kept = money(raw.amount_after_fees);
-  const refunded = Math.min(total.amount, back && back.currency === total.currency && back.amount > 0 ? back.amount : GONE.has(sub) ? total.amount : 0), lost = LOST.has(sub) || cents(refunded) >= cents(total.amount);
+  // Un remboursement se convertit au taux de son jour : « tout remboursé » se lit dans l'état, et une part se calcule dans la devise du client.
+  const paidIn = shown && shown.currency !== total.currency && shown.amount > 0 ? shown : null, backIn = paidIn && money(raw.presentment_refunded_amount), part = paidIn && backIn?.currency === paidIn.currency ? round2((total.amount * backIn.amount) / paidIn.amount) : back && back.currency === total.currency ? back.amount : 0;
+  const lost = LOST.has(sub) || GONE.has(sub) || cents(part) >= cents(total.amount), refunded = GONE.has(sub) ? total.amount : Math.min(total.amount, Math.max(0, part));
   const user = obj(raw.user), item = list(raw.line_items)[0] ?? {}, title = [...new Set([item.label, item.product_title, item.variant_title].map((x) => cleanText(x)).filter(Boolean))].slice(0, 2).join(" · "), handle = cleanText(user.username);
   return {
     id, status: lost ? "annule" : paid ? "recu" : "en_attente", gross: total.amount, refunded, amount: lost ? total.amount : round2(total.amount - refunded), currency: total.currency,
@@ -144,5 +153,5 @@ export function toPayout(raw: Json): WhopPayout | null {
   const at = (amount: unknown, currency: unknown): { amount: number; currency: string }[] => { const n = number(amount), c = String(currency ?? "").toUpperCase(); return n && /^[A-Z]{3}$/.test(c) ? [{ amount: n, currency: c }] : []; };
   // Ce qui arrive à la banque : le montant converti s'il l'est, sinon le net. Le brut aussi : tous les virements n'en retirent pas les frais.
   const amounts = [...at(raw.destination_amount, raw.destination_currency), ...at(raw.net_amount, raw.currency), ...at(raw.amount, raw.currency)];
-  return { id, amounts, sent_on: sent, arrives_on: day(raw.estimated_arrival), status: raw.status === "completed" ? "arrive" : ["canceled", "failed", "denied", "reversed"].includes(String(raw.status)) ? "annule" : "en_route" };
+  return { id, amounts, sent_on: sent, arrives_on: day(raw.estimated_arrival), marks: [raw.statement_descriptor, raw.trace_code].flatMap((x) => cleanText(x) || []), status: raw.status === "completed" ? "arrive" : ["canceled", "failed", "denied", "reversed"].includes(String(raw.status)) ? "annule" : "en_route" };
 }

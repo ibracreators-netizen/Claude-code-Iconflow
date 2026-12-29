@@ -99,9 +99,10 @@ export const updatePaymentSchema = z.object({
 /* ─── Virements de la banque ───────────────────────────────────────────── */
 
 export const matchTransferSchema = z.object({ id: newId, movement_id: ref, invoice_id: ref, amount: positive("Saisis le montant à rattacher."), confirm: z.boolean().optional() });
+export const movementSchema = z.object({ movement_id: ref });
 export const undoMatchSchema = z.object({ payment_id: ref });
 export const linkTransferSchema = z.object({ movement_id: ref, payment_id: ref });
-export const whopAccountSchema = z.object({ account: z.string().regex(/^[A-Za-z0-9_-]{3,80}$/, "Ce compte n'existe plus. Recharge la page."), on: z.boolean() });
+export const whopAccountSchema = z.object({ slot: z.union([z.literal(1), z.literal(2)], { error: "Ce compte n'existe plus. Recharge la page." }), on: z.boolean() });
 export const notIncomeSchema = z.object({ movement_id: ref, reason: z.union([oneOf<Filed>(FILED, "Choisis une raison."), z.null()]) });
 
 /* ─── Dépenses ─────────────────────────────────────────────────────────── */

@@ -3,6 +3,7 @@ import { cents } from "@/lib/data/money";
 import { isShort, isTaken } from "@/lib/finance/bank";
 import { FILED, type Bank, type Movement, type Suggestion } from "@/lib/finance/bank-types";
 import { dayOf } from "@/lib/finance/calc";
+import { worded, type WhopMonth } from "@/lib/finance/whop-bank";
 import { dateFr, euros } from "./format";
 import type { Payable } from "./payable";
 
@@ -27,7 +28,7 @@ export function transferGroups(bank: Pick<Bank, "movements">, isOwn: (m: Movemen
     if (isTaken(m) || isShort(m)) g.taken.push(m);
     else if (m.status === "en_attente") g.pending.push(m);
     else if (m.status === "annule" || m.reason || m.left <= 0) g.filed.push(m);
-    else (m.currency !== "EUR" ? g.foreign : isOwn(m) ? g.own : g.open).push(m);
+    else (isOwn(m) ? g.own : m.currency !== "EUR" ? g.foreign : g.open).push(m); // « de toi à toi » d'abord : un versement en dollars ne se saisit pas comme un paiement
   }
   return g;
 }
@@ -42,7 +43,18 @@ export function money(amount: number, currency: string): string {
 }
 /** Nom du payeur, tel que la banque le donne. */
 export const payerName = (m: Pick<Movement, "payer">): string => m.payer?.trim() || "Payeur non précisé";
-export const reasonLabel = (m: Movement): string => (m.status === "annule" ? (m.provider === "whop" ? "Remboursé" : "Annulé par la banque") : m.reason ? FILED[m.reason] : "");
+/** Pourquoi il est rangé. `payout` : un versement de Whop vers la banque. */
+export const reasonLabel = (m: Movement, payout = false): string => (m.status === "annule" ? (m.provider === "whop" ? "Remboursé" : "Annulé par la banque") : m.reason === "moi" && payout ? "Versement de Whop" : m.reason ? worded(FILED[m.reason], m.provider === "whop") : "");
+/** « 1 500,00 € », « 1 500,00 € + 1 000,00 $US » : une somme par devise, jamais mélangées. */
+export function sums(list: readonly { amount: number; currency: string }[]): string {
+  const by = new Map<string, number>(); for (const x of list) by.set(x.currency, (by.get(x.currency) ?? 0) + cents(x.amount));
+  return [...by].sort(([a], [b]) => Number(b === "EUR") - Number(a === "EUR") || a.localeCompare(b)).map(([currency, n]) => money(n / 100, currency)).join(" + ") || euros(0);
+}
+/** Ce que les clients ont payé sur Whop dans le mois, ce que Whop a gardé, ce qui reste. null : des frais sont inconnus. */
+export function whopFigures(m: WhopMonth): { paid: string; fee: string | null; net: string | null } {
+  const all = [...(m.amount || !m.others.length ? [{ currency: "EUR", amount: m.amount, fee: m.unknown ? null : m.fee }] : []), ...m.others], known = all.every((x) => x.fee !== null);
+  return { paid: sums(all), fee: known ? sums(all.map((x) => ({ currency: x.currency, amount: x.fee! }))) : null, net: known ? sums(all.map((x) => ({ currency: x.currency, amount: x.amount - x.fee! }))) : null };
+}
 
 const S = "\u00a0", clock = new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 /** « aujourd'hui à 14 h 32 », « hier à 9 h 05 », « le 12 déc. 2026 à 8 h 00 », à l'heure de Paris. `short` : « à 14 h 32 » pour aujourd'hui. */

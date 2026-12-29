@@ -77,7 +77,7 @@ export function buildCockpit(facts: CockpitFacts): CockpitView {
     says: stops(dayLine({ score, pillars, weak, appointments: ahead, done: appointments - ahead, checkin, gaps: { fortune: raw.fortune.gap, liberte: raw.liberte.gap }, nights: s.measure?.("sommeil").days(span(today, 7)).length ?? 0, old: body.length && body.every((x) => x.asOf) ? body.map((x) => x.asOf!).sort().at(-1)! : null, silent: measuredOnce && pillars.sante.value === null, recovery: s.measure?.("recuperation").days(span(today, 1)).at(-1)?.value ?? null, marketing: !!m && !!m.since, personal: !!s.measure })),
     chain: chainOf(s, facts), passages: passagesOf(s, rolling(facts.now, W), raw), links: healthLinks(s.measure, m, today),
     wealth: s.books ? wealth(s.books, today, raw.fortune.history, s.till?.replaced) : NO_WEALTH(raw.fortune.history),
-    ...(s.bank ? { bank: bankView(s.bank, today) } : {}), ...(sold ? { whop: whopView(sold, today) } : {}),
+    ...(s.bank ? { bank: bankView(s.bank, today) } : {}), ...(sold ? { whop: whopView(sold, today) } : facts.finance.ok && facts.finance.data.whop_off ? { whop_off: true } : {}),
     day: { appointments, checkin, mornings, steps: !!s.measure?.("pas").since }, sources: sourcesOf(facts, s),
   };
 }

@@ -101,13 +101,22 @@ export const withCountry = (prefs: FinancePrefs, issuer: Pick<Issuer, "country">
 
 /** Prochain numéro choisi, par type de pièce puis par année : { facture: { "2026": 58 } }. */
 export type Numbering = Partial<Record<Invoice["type"], Record<string, number>>>;
-/** Whop : comptes à ne pas compter (« biz_… »), et ventes rangées à la main avec leur raison. */
-export interface WhopPrefs { off: string[]; filed: Record<string, Filed> }
+/** Un compte Whop éteint : son identifiant quand Whop l'a donné, et le rang de sa clé, pour le reconnaître même quand il ne se lit plus. */
+export interface WhopOff { id: string | null; slot: number }
+/**
+ * Whop : les comptes éteints, et les ventes rangées à la main avec leur raison. « saisi@30 » : saisie en euros quand 30 étaient déjà
+ * remboursés ; au-delà, son paiement est à corriger.
+ */
+export interface WhopPrefs { off: WhopOff[]; filed: Record<string, string> }
 export const DEFAULT_WHOP: WhopPrefs = { off: [], filed: {} };
+const FILED_AS = /^([a-z]+)(?:@(\d{1,10}(?:\.\d{1,2})?))?$/;
+/** La raison d'une vente rangée, et ce qui en était déjà remboursé ce jour-là. */
+export function filedAs(v: string | undefined): { reason: Filed; refunded: number } | null { const r = FILED_AS.exec(v ?? ""); return r && r[1] in FILED ? { reason: r[1] as Filed, refunded: Number(r[2] ?? 0) } : null; }
 /** Réglage relu depuis la base : ce qui n'a pas la bonne forme est ignoré. */
 export function readWhopPrefs(v: unknown): WhopPrefs {
   const o = (v && typeof v === "object" ? v : {}) as { off?: unknown; filed?: unknown }, filed = o.filed && typeof o.filed === "object" ? Object.entries(o.filed) : [];
-  return { off: Array.isArray(o.off) ? o.off.filter((x): x is string => typeof x === "string" && x.length <= 80) : [], filed: Object.fromEntries(filed.filter((e): e is [string, Filed] => typeof e[1] === "string" && e[1] in FILED)) };
+  const off = (Array.isArray(o.off) ? o.off : []).flatMap((x: unknown): WhopOff[] => { const { id, slot } = (x && typeof x === "object" ? x : {}) as Record<string, unknown>; return (slot === 1 || slot === 2) && (id === null || (typeof id === "string" && id.length <= 80)) ? [{ id, slot }] : []; });
+  return { off, filed: Object.fromEntries(filed.filter((e): e is [string, string] => typeof e[1] === "string" && filedAs(e[1]) !== null)) };
 }
 export interface FinanceSettings { issuer: Issuer; prefs: FinancePrefs; numbering: Numbering; whop: WhopPrefs }
 

@@ -296,7 +296,7 @@ phrase ([docs/features/cockpit.md](features/cockpit.md)). Le cockpit lu et rempl
 - **Le compte de l'agence relié à Finance** (Airwallex) suit la règle de la trésorerie : il sort avec ou sans autorisation, dans
   `compte_relie` (`solde`, `releve`, `sans_facture`, `dit`…), absent sans banque reliée. Ni nom de payeur, ni libellé. Il se lit
   tout seul : ne l'envoie pas dans `cockpit-soldes`.
-- **Whop** suit la même règle, dans `whop` : `ce_mois` (`paiements`, `paye`, `frais`, `reste`), `sans_facture`, `contestes`, `releve`,
+- **Whop** suit la même règle, dans `whop` : `ce_mois` (`paiements`, `paye`, `frais`, `reste` en euros, `autres_devises` à part), `sans_facture`, `contestes`, `releve`,
   `dit`… Absent si Whop n'est pas relié. Ni nom de client, ni produit. `frais` et `reste` valent `null` quand Whop ne dit pas ses frais en euros.
 - `cle` : `ig_vues`, `ig_abonnes`, `ig_visites`, `pub_depense` (€), `pub_clics`, `pub_leads`, `sommeil` (heures),
   `recuperation` (%), `vfc` (ms), `fc_repos` (bpm), `activite` (minutes), `pas`, `energie` (1 à 5), `verse` (€).

@@ -68,8 +68,8 @@ function says(bank: BankFacts, today: string): string {
   if (changed) return changed === 1 ? "La banque a baissé le montant d'un virement. Son paiement est à refaire." : `La banque a baissé le montant de ${inWords(changed)} virements. Leurs paiements sont à refaire.`;
   if (waiting.count) return waiting.count === 1 ? `${eur(waiting.amount)} reçu${s(waiting.amount)} ${s(waiting.amount, "attendent leur", "attend sa")} facture.` : `${eur(waiting.amount)} reçu${s(waiting.amount)} en ${inWords(waiting.count)} virements attendent leurs factures.`;
   if (foreign) return foreign === 1 ? "Un virement dans une autre devise est à saisir en euros." : `${cap(inWords(foreign))} virements dans une autre devise sont à saisir en euros.`;
-  // Jamais « attend sa facture » : l'argent que l'agence se verse n'est pas du chiffre d'affaires.
-  if (own.count) return `On dirait que ${eur(own.amount)} ${s(own.amount, "viennent", "vient")} de toi. Range${s(own.amount, "-les", "-le")} dans Finance, d'un toucher.`;
+  // Jamais « attend sa facture » : l'argent que l'agence se verse, ou que Whop lui verse, n'est pas une nouvelle vente.
+  if (own.count) return own.count === 1 ? "Un virement est à ranger dans Finance : ce n'est pas une vente." : `${cap(inWords(own.count))} virements sont à ranger dans Finance : ce ne sont pas des ventes.`;
   if (!readAt) return error ? `${name} est relié, mais ne se lit pas encore.` : `${name} est relié. Le premier relevé arrive dans quelques minutes.`;
   if (isStale({ readAt }, today)) return `Le dernier relevé date du ${shortDay(dayOf(readAt))}.`;
   if (balance && balance.amount < 0) return `Le compte est à découvert de ${eur(-balance.amount)}.`;
@@ -104,6 +104,8 @@ function whopSays(w: WhopSummary, today: string): string {
   if (error) return dot(error);
   if (isStale({ readAt }, today)) return `La dernière lecture date du ${shortDay(dayOf(readAt))}.`;
   if (!month.count) return "Aucun paiement ce mois-ci pour l'instant.";
-  return month.unknown ? `${cap(inWords(month.count))} paiement${s(month.count)} ce mois-ci.` : `Il te reste ${eur(month.net)}, frais Whop déduits.`;
+  return month.unknown || month.others.length ? `${cap(inWords(month.count))} paiement${s(month.count)} ce mois-ci.` : `Il te reste ${eur(month.net)}, frais Whop déduits.`;
 }
+/** « 3 950 € », « 5 000 $US », « 3 950 € + 5 000 $US » : chaque devise à part. */
+export const whopPaid = ({ amount, others }: WhopSummary["month"]): string => [...(amount || !others.length ? [eur(amount)] : []), ...others.map((o) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: o.currency, maximumFractionDigits: 0 }).format(o.amount))].join(" + ");
 export const whopView = (w: WhopSummary, today: string): Sold => ({ ...w, href: WHOP_HREF, says: whopSays(w, today) });

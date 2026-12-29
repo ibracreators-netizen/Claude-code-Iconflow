@@ -9,9 +9,8 @@ import { canAccess, hasFullAccess } from "@/lib/permissions";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import { redirect } from "next/navigation";
 import { ReadError } from "../../_components/read-error";
-import { euros } from "../../_lib/format";
 import { loadFinance } from "../../_lib/load";
-import { readMoment } from "../../_lib/transfers";
+import { readMoment, whopFigures } from "../../_lib/transfers";
 import { AirwallexCard } from "./airwallex-card";
 import { CompanyForm } from "./company-form";
 import { NumbersCard, type Series } from "./numbers-card";
@@ -66,7 +65,7 @@ export async function Connections() {
   const { bank, whop } = await loadFinance(store, { bank: true, whop: true }), w = whop.ok ? whop.data : null, read = w?.summary?.readAt ?? null;
   return (
     <SettingsPage title="Connexions">
-      <WhopCard configured={!!w?.configured} accounts={w?.bank?.accounts ?? []} month={w?.summary ? euros(w.summary.month.amount) : null} readAt={read ? readMoment(read) : null} />
+      <WhopCard configured={!!w?.configured} accounts={w?.bank?.accounts ?? []} month={w?.summary ? whopFigures(w.summary.month).paid : null} readAt={read ? readMoment(read) : null} />
       <AirwallexCard part={bank} gap={store.session.demo ? null : await bankGap()} />
     </SettingsPage>
   );

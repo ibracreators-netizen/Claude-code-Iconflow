@@ -5,7 +5,7 @@
  */
 import { bankSummary, looksOwn } from "@/lib/finance/bank";
 import type { Bank } from "@/lib/finance/bank-types";
-import { payoutOf, whopSummary, type WhopBank } from "@/lib/finance/whop-bank";
+import { payoutsAmong, whopSummary, type WhopBank } from "@/lib/finance/whop-bank";
 import { addDays, buildLedger, dayOf } from "@/lib/finance/calc";
 import { financeError } from "@/lib/finance/errors";
 import type { FinanceStore } from "@/lib/finance/store";
@@ -98,7 +98,7 @@ export async function financeFacts(store: FinanceStore, today: string, sales: ()
   const sold = whop && whopSummary(whop, today);
   // Les mêmes noms que dans Finance : un virement de l'agence à elle-même n'attend pas de facture.
   const owners = [settings.issuer?.legal_name, store.session?.profile.display_name, ...members].flatMap((n) => n?.trim() || []);
-  return { ledger, expenses, sales: signed, prefs: settings.prefs, ...bankFacts(bank, today, (m) => looksOwn(m, { ledger, owners, isPayout: payoutOf(whop) })), ...(sold ? { whop: sold } : {}) };
+  return { ledger, expenses, sales: signed, prefs: settings.prefs, ...bankFacts(bank, today, (m) => looksOwn(m, { ledger, owners, isPayout: payoutsAmong(whop).sure })), ...(sold ? { whop: sold } : whop ? { whop_off: true } : {}) };
 }
 /** L'équipe, pour reconnaître un virement de l'agence à elle-même. Illisible : on s'en passe. */
 async function names(store: FinanceStore): Promise<string[]> { try { return (await store.members()).map((m) => m.display_name); } catch (e) { if (isNextSignal(e)) throw e; return []; } }

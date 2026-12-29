@@ -27,7 +27,7 @@ export default async function ConnexionsPage() {
     <div className="mx-auto max-w-[760px] space-y-10">
       <SettingsPage title="Connexions">
         <AppleHealth mine={!sharing.from?.accepted} linked={!!sante} url={`${await appUrl()}/api/cockpit/sante`} received={received} refused={sante?.last_error ? tidy(sante.last_error) : null} />
-        <WhopCard whop={view.whop ?? null} keys={whopConfigured()} />
+        <WhopCard whop={view.whop ?? null} keys={whopConfigured()} off={view.whop_off === true} />
         <BankCard bank={view.bank ?? null} keys={bankConfigured()} stuck={gap !== null} />
         <ClaudeCard ask={ASK} access={settings.prefs.claude_private} />
         <ChannelsCard all={channels} off={settings.prefs.accounts_off} today={view.today} />

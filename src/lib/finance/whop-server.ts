@@ -15,14 +15,18 @@ const memory = (): Memory => { const g = globalThis as unknown as { __iconflowWh
 /** Au moins une clé est posée chez l'hébergeur (jamais sa valeur). */
 export const whopConfigured = (): boolean => whopSlots().length > 0;
 
-const failing = (m: Memory): boolean => [...m.accounts.values()].some((a) => a.error);
+/** Une panne, même partielle, se retente plus vite. */
+const failing = (m: Memory): boolean => [...m.accounts.values()].some((a) => a.error || a.account?.late);
 /** Relit tous les comptes. Une seule lecture à la fois ; ne lève jamais. */
 function refresh(m: Memory, budgetMs: number): Promise<void> {
   return (m.busy ??= (async () => {
     m.triedAt = Date.now(); const until = Date.now() + budgetMs, slots = whopSlots();
     await Promise.all(slots.map(async (slot) => {
-      try { m.accounts.set(slot, { account: await readWhop(slot, until), readAt: new Date().toISOString(), error: null }); }
-      catch (e) {
+      try {
+        const account = await readWhop(slot, until), before = m.accounts.get(slot)?.account;
+        if (account.late && before?.id === account.id) account.payouts = before.payouts;
+        m.accounts.set(slot, { account, readAt: new Date().toISOString(), error: null });
+      } catch (e) {
         // Le texte d'une erreur inattendue peut contenir une donnée : seul son nom est noté.
         if (!(e instanceof WhopError)) console.error(`[whop] lecture impossible (${(e as Error | null)?.name ?? "inconnue"})`);
         const known = m.accounts.get(slot); m.accounts.set(slot, { account: known?.account ?? null, readAt: known?.readAt ?? null, error: e instanceof WhopError ? e.message : "La lecture de Whop n'a pas abouti. Nouvel essai dans quelques minutes." });
@@ -52,7 +56,7 @@ function snapshot(m: Memory, slots: WhopSlot[]): WhopRead {
     const { account, readAt, error } = m.accounts.get(slot) ?? { account: null, readAt: null, error: null };
     if (account && seen.has(account.id)) return []; // les deux clés ouvrent le même compte : une seule fois
     if (account) seen.add(account.id);
-    return [{ ...(account ?? { id: `cle-${slot}`, name: `Whop ${slot}`, payments: [], payouts: null, cut: false }), slot, readAt, error }];
+    return [{ ...(account ?? { id: `cle-${slot}`, name: `Whop ${slot}`, named: false, payments: [], payouts: null, late: false, cut: false }), slot, readAt, error }];
   });
   return { accounts };
 }

@@ -4,7 +4,7 @@ import { CARD } from "@/components/marketing/kit";
 import { cn } from "@/lib/utils";
 import { euros, NONE, plural } from "../_lib/format";
 import type { BankView, WhopView } from "../_lib/load";
-import { money, readMoment } from "../_lib/transfers";
+import { money, readMoment, whopFigures } from "../_lib/transfers";
 
 /** L'argent sur le compte de l'agence, là, maintenant : il ne dépend pas de la période choisie, il passe donc avant elle. */
 export function BankStrip({ view: { summary: s }, open: n, href }: { view: BankView; /** Virements qui attendent leur facture. */ open: number; href: string | null }) {
@@ -34,7 +34,7 @@ export function WhopStrip({ view: { summary: s }, open: n, href }: { view: WhopV
       <span className="hidden size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent-2 sm:flex"><CreditCard className="size-[21px]" strokeWidth={1.8} aria-hidden /></span>
       <div className="min-w-0 flex-1">
         <p className="text-[14px] font-medium leading-5 text-mk-sub">Whop ce mois-ci</p>
-        <p className="text-[22px] font-semibold leading-8 tracking-[-0.01em] text-mk-strong tabular-nums lg:text-[24px]">{s.readAt ? euros(s.month.amount) : NONE}</p>
+        <p className="text-[22px] font-semibold leading-8 tracking-[-0.01em] text-mk-strong tabular-nums lg:text-[24px]">{s.readAt ? whopFigures(s.month).paid : NONE}</p>
         {s.error ? <p className="text-[13px] leading-5 text-mk-warn-strong">{s.error}</p> : null}
       </div>
       {n ? <span className="inline-flex h-8 shrink-0 items-center rounded-full bg-mk-warn-soft px-3 text-[14px] font-medium text-mk-warn-strong"><span className="sm:hidden">{n} à rattacher</span><span className="hidden sm:inline">{plural(n, "paiement à rattacher", "paiements à rattacher")}</span></span> : null}

@@ -124,11 +124,11 @@ function whopSeed(today: string): WhopRead {
   const sale = (n: number, day: number, gross: number, payer: string, email: string, label: string, over: Partial<WhopPayment> = {}): WhopPayment =>
     ({ id: `pay_exemple${n}`, status: "recu", gross, refunded: 0, amount: gross, currency: "EUR", fee: round2(gross * 0.029 + 0.3), paid_on: D(day), payer, email, label, dispute: false, ...over });
   return {
-    accounts: [{ id: "biz_exemple1", name: "Agence (exemple)", slot: 1, readAt: now, error: null, cut: false, payments: [
+    accounts: [{ id: "biz_exemple1", name: "Agence (exemple)", named: true, slot: 1, readAt: now, error: null, late: false, cut: false, payments: [
       sale(1, -1, 2000, "Camille D. (exemple)", "camille@lashea.fr", "Solde de facture"), sale(2, -2, 450, "Studio Voltige (exemple)", "bonjour@voltige.example", "Dépôt de sécurité"),
       sale(3, -4, 1500, "Maison Alma (exemple)", "alma@exemple.example", "Accompagnement mensuel"), sale(4, -9, 300, "Client remboursé (exemple)", "retour@exemple.example", "Atelier", { status: "annule", refunded: 300 }),
       sale(5, -12, 500, "Northlight LLC (exemple)", "team@northlight.example", "Consulting", { currency: "USD", fee: null }), sale(6, -34, 1500, "Maison Alma (exemple)", "alma@exemple.example", "Accompagnement mensuel"),
-    ], payouts: [{ id: "wdrl_exemple1", amounts: [{ amount: 1900, currency: "EUR" }], sent_on: D(-1), arrives_on: D(2), status: "en_route" }] }],
+    ], payouts: [{ id: "wdrl_exemple1", amounts: [{ amount: 1900, currency: "EUR" }], sent_on: D(-1), arrives_on: D(2), status: "en_route", marks: [] }] }],
   };
 }
 

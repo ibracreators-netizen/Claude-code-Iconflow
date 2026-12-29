@@ -18,6 +18,8 @@ export interface MatchInput {
   emails?: (id: string) => readonly string[];
   /** Ce virement est un versement de Whop : ses ventes sont déjà comptées. */
   isPayout?: (m: Movement) => boolean;
+  /** Whop a versé ce montant-là ces jours-ci : le jour de ce versement, ou null. Un indice, pas une preuve. */
+  sameAsPayout?: (m: Movement) => string | null;
 }
 /** Un paiement saisi à la main à ce nombre de jours du virement est sans doute le même argent. */
 export const SAME_MONEY_DAYS = 10;
@@ -25,7 +27,7 @@ const MAX_CHOICES = 5;
 const euros = (n: number): string => (cents(n) % 100 === 0 ? fmt.eur(n) : fmt.eurCents(n));
 
 /** Une ligne de la base (ou de la démo) avec ses rattachements. `left` : ce qui reste à expliquer. */
-export function toMovement(r: Omit<Movement, "matches" | "left">, matches: MovementMatch[], sale: Pick<Movement, "email" | "fee" | "refunded" | "dispute"> = {}): Movement {
+export function toMovement(r: Omit<Movement, "matches" | "left">, matches: MovementMatch[], sale: Pick<Movement, "email" | "fee" | "refunded" | "dispute" | "lowered"> = {}): Movement {
   const used = matches.reduce((a, x) => a + cents(x.amount), 0), closed = r.reason !== null || r.status === "annule";
   return {
     id: r.id, provider: r.provider, external_id: r.external_id, status: r.status, amount: r.amount, currency: r.currency, received_on: r.received_on, arrived_on: r.arrived_on ?? null, payer: r.payer, reference: r.reference,
@@ -39,7 +41,7 @@ export const isForeign = (m: Movement): boolean => m.status === "recu" && m.curr
 /** L'argent est reparti alors qu'un paiement le compte encore : rattaché, ou saisi en euros à la main. */
 export const isTaken = (m: Movement): boolean => m.status === "annule" && (m.matches.length > 0 || m.reason === "saisi");
 /** La banque a baissé le montant après coup : les paiements comptent plus que ce qui est arrivé. */
-export const isShort = (m: Movement): boolean => m.status === "recu" && m.matches.reduce((a, x) => a + cents(x.amount), 0) > cents(m.amount);
+export const isShort = (m: Movement): boolean => m.status === "recu" && (m.lowered === true || m.matches.reduce((a, x) => a + cents(x.amount), 0) > cents(m.amount));
 
 /* ─── Reconnaître un numéro dans un libellé ────────────────────────────── */
 
@@ -122,13 +124,24 @@ const isOpen = (v: InvoiceView): boolean => v.invoice.type === "facture" && isIs
 /** L'agence se verse de l'argent à elle-même, et aucune facture à payer n'est citée. */
 export const looksOwn = (m: Movement, { ledger, owners, isPayout }: Pick<MatchInput, "ledger" | "owners" | "isPayout">): boolean => (m.own === true || isPayout?.(m) === true || owners.some((o) => isOwner(m.payer, o))) && !cited(m.reference, ledger).views.some(isOpen);
 
+/** Les clients que ce payeur peut être, d'après le nom donné par la banque ou l'e-mail donné par Whop. */
+function payersOf(m: Movement, input: MatchInput): Set<string> {
+  if (!m.payer && !m.email) return new Set();
+  const isPayer = (id: string) => (!!m.email && !!input.emails?.(id).includes(m.email)) || sameName(m.payer, input.clientName(id)) || sameName(m.payer, input.legalName?.(id) ?? null);
+  return new Set([...new Set([...(input.clients ?? []), ...input.ledger.views.map((v) => v.invoice.client_id)])].filter(isPayer));
+}
 /** La meilleure proposition pour un virement reçu qui a encore un reste. */
 export function suggest(m: Movement, input: MatchInput): Suggestion {
+  const best = propose(m, input), sent = best.kind === "aucune" && m.status === "recu" && !m.reason && cents(m.left) > 0 ? input.sameAsPayout?.(m) : null;
+  // Le même montant qu'un versement de Whop ne se dit que si rien d'autre n'explique ce virement : ni une facture, ni un client connu.
+  if (!sent || payersOf(m, input).size) return best;
+  return { kind: "moi", payout: true, why: `Whop t'a versé ce montant le ${fmt.date(`${sent}T12:00:00Z`, { day: "numeric", month: "long" })}. Si c'est ce versement, range-le : ses ventes sont déjà comptées.` };
+}
+function propose(m: Movement, input: MatchInput): Suggestion {
   const none = (why: string, more: { create?: boolean; client_id?: string; draft_id?: string } = {}): Suggestion => ({ kind: "aucune", why, ...more });
   if (m.reason) return none(`${FILED[m.reason]}.`);
   if (m.status === "en_attente") return none("Ta banque le contrôle encore. Tu pourras le rattacher quand il sera crédité.");
   if (m.status === "annule") return none("Refusé ou repris par la banque.");
-  if (m.currency !== "EUR") return none(`Reçu en ${m.currency} : saisis le paiement en euros à la main, sur sa facture.`);
   const left = cents(m.left); if (left <= 0) return none("Déjà rattaché en entier.");
 
   const { ledger } = input, open = ledger.views.filter(isOpen).sort(oldest), read = cited(m.reference, ledger);
@@ -137,10 +150,10 @@ export function suggest(m: Movement, input: MatchInput): Suggestion {
   if (!named.length && input.isPayout?.(m)) return { kind: "moi", payout: true, why: "C'est un versement de Whop : tes ventes y sont déjà comptées." };
   const mine = m.own === true || input.owners.some((o) => isOwner(m.payer, o));
   if (mine && !named.length) return { kind: "moi", why: "On dirait un virement de toi à toi." };
+  // Après « de toi à toi » : un versement en dollars n'est pas le paiement d'un client.
+  if (m.currency !== "EUR") return none(`Reçu en ${m.currency} : saisis le paiement en euros à la main, sur sa facture.`);
 
-  // Le client qui paie, d'après le nom donné par la banque.
-  const isPayer = (id: string) => (!!m.email && !!input.emails?.(id).includes(m.email)) || sameName(m.payer, input.clientName(id)) || sameName(m.payer, input.legalName?.(id) ?? null);
-  const payers = new Set(m.payer || m.email ? [...new Set([...(input.clients ?? []), ...ledger.views.map((v) => v.invoice.client_id)])].filter(isPayer) : []), client_id = payers.size === 1 ? [...payers][0] : undefined, who = m.payer ?? "Ce client";
+  const payers = payersOf(m, input), client_id = payers.size === 1 ? [...payers][0] : undefined, who = m.payer ?? "Ce client";
 
   const same = alreadyEntered(m, input, label.views, payers); if (same) return same;
 
@@ -263,13 +276,13 @@ function lastBalances(bank: Bank, day: string): Map<string, BankBalance> {
 /** null : aucune banque reliée (rien n'a jamais été essayé). `isOwn` : les virements de l'agence à elle-même ; sans les noms, ceux qu'elle a tirés d'un autre compte. */
 export function bankSummary(bank: Bank, today: string, isOwn: (m: Movement) => boolean = (m) => m.own === true): BankSummary | null {
   if (!bank.state?.last_try_at && !bank.balances.length && !bank.movements.length) return null;
-  const last = lastBalances(bank, today), eur = last.get("EUR"), loose = bank.movements.filter(isWaiting), waiting = loose.filter((m) => !isOwn(m)), own = loose.filter(isOwn), provider = bank.state?.provider ?? "airwallex";
+  const last = lastBalances(bank, today), eur = last.get("EUR"), loose = bank.movements.filter((m) => isWaiting(m) || isForeign(m)), rest = loose.filter((m) => !isOwn(m)), waiting = rest.filter(isWaiting), own = loose.filter(isOwn), provider = bank.state?.provider ?? "airwallex";
   const sum = (list: Movement[]) => list.reduce((a, m) => a + cents(m.left), 0) / 100;
   return {
     provider, label: BANK_PROVIDERS[provider], balance: eur ? { amount: eur.amount, day: eur.day } : null,
     others: [...last.values()].filter((b) => b.currency !== "EUR" && cents(b.amount) !== 0).map((b) => ({ currency: b.currency, amount: b.amount })).sort((a, b) => a.currency.localeCompare(b.currency)),
     waiting: { count: waiting.length, amount: sum(waiting), oldest: waiting.reduce<string | null>((a, m) => (a === null || m.received_on < a ? m.received_on : a), null) },
-    own: { count: own.length, amount: sum(own) }, foreign: bank.movements.filter(isForeign).length, taken: bank.movements.filter(isTaken).length, changed: bank.movements.filter(isShort).length, unread: bank.state?.unread ?? 0,
+    own: { count: own.length, amount: sum(own.filter(isWaiting)) }, foreign: rest.filter(isForeign).length, taken: bank.movements.filter(isTaken).length, changed: bank.movements.filter(isShort).length, unread: bank.state?.unread ?? 0,
     readAt: bank.state?.last_sync_at ?? null, error: bank.state?.last_error ?? null,
   };
 }

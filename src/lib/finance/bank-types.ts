@@ -34,6 +34,8 @@ export interface Movement {
   own?: boolean;
   /** Whop seulement : l'e-mail du client, ce que Whop a gardé (null : inconnu), ce qui a déjà été remboursé, et si le client conteste. */
   email?: string | null; fee?: number | null; refunded?: number; dispute?: boolean;
+  /** Whop seulement : remboursée en partie depuis qu'on l'a saisie en euros à la main. */
+  lowered?: boolean;
   matches: MovementMatch[];
   /** Ce qui reste à expliquer, en devise du virement. 0 : tout est rattaché, ou ce n'est pas un revenu. */
   left: number;

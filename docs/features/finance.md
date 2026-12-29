@@ -124,11 +124,12 @@ que Whop a gardé. L'application relit Whop toutes les dix minutes, et tout de s
 - **Rien ne se rattache tout seul.** Finance propose la facture (e-mail du client, sinon son nom, sinon le montant) et une personne touche
   « Oui ». La vente devient un paiement par carte, dont la référence est son numéro Whop : c'est ce numéro qui empêche de la compter deux fois.
 - **Déjà saisi à la main** : Finance propose de relier. Le numéro Whop s'ajoute à la référence, rien n'est compté en plus.
-- **Remboursé** chez Whop après avoir payé une facture : Finance le signale, une personne retire le paiement. Un remboursement partiel baisse
-  le montant. **Contesté** : dit sur la vente, à traiter dans Whop.
-- **Payé ce mois-ci, frais, ce qui te reste** : remboursements déduits. Des frais comptés dans une autre devise restent « — ».
-- **Un versement de Whop qui arrive sur Airwallex** est reconnu (le nom, ou le même montant dans les deux semaines) : il est « à ranger »,
-  jamais à facturer, puisque ses ventes sont déjà là.
+- **Remboursé** chez Whop après avoir payé une facture : Finance le signale, une personne retire le paiement. Remboursé en partie : un bouton
+  ramène le paiement à ce qui reste. **Contesté** : signalé à l'accueil et sur la vente, à traiter dans Whop.
+- **Tant qu'il porte son numéro Whop**, un paiement ne se modifie pas : on défait d'abord son rattachement.
+- **Payé ce mois-ci, frais, ce qui te reste** : remboursements déduits, une somme par devise. Des frais inconnus restent « — ».
+- **Un versement de Whop qui arrive sur Airwallex**, en euros ou en dollars, est « à ranger », jamais à facturer : ses ventes sont déjà là. Le
+  nom de Whop suffit. Le même montant dans les deux semaines n'est qu'un indice : Finance pose la question, et jamais si le payeur est un client.
 - **Une autre devise que l'euro** se saisit en euros à la main, comme pour un virement. Payée en euros mais gardée en dollars par Whop : c'est
   le montant en euros qui compte, celui de la facture.
 
@@ -137,9 +138,10 @@ Mêmes droits que la banque. « Pas un revenu » et l'interrupteur de chaque com
 ### Relier Whop
 
 Les étapes sont dans l'application : Réglages › **Connexions**, « Relier ». Une clé par compte, deux au plus (`WHOP_API_KEY`, `WHOP_API_KEY_2`),
-avec trois droits de lecture : `payment:basic:read`, `member:email:read` (reconnaître le client) et `payout:withdrawal:read` (reconnaître les
-versements). Les deux derniers sont facultatifs : sans eux, les ventes restent justes. Aucune migration. Un compte qui ne sert pas à
-l'agence s'éteint dans Connexions : ses ventes sortent de Finance et du Cockpit.
+avec quatre droits de lecture : `company:basic:read` (le nom du compte), `payment:basic:read` (ses ventes), `member:email:read` (reconnaître le
+client) et `payout:withdrawal:read` (reconnaître les versements). Seul `payment:basic:read` est indispensable. Aucune migration. Un compte qui
+ne sert pas à l'agence s'éteint dans Connexions : ses ventes sortent de Finance et du Cockpit. Pour le couper, l'éteindre, puis supprimer sa
+clé dans Whop.
 
 ## Pour les développeurs
 

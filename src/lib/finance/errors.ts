@@ -31,6 +31,7 @@ export const FINANCE_ERRORS: Record<string, string> = {
   movement_hands_off: "Ce virement a déjà été traité à la main.",
   payment_already_matched: "Ce paiement est déjà relié à un autre virement.",
   payment_mismatch: "Ce paiement a changé entre-temps, ou n'est pas sur cette facture. Recharge la page.",
+  payment_from_whop: "Ce paiement vient de Whop : défais d'abord son rattachement pour le changer.",
   payment_from_bank: "Ce paiement vient d'un virement : son montant ne change pas. Défais le rattachement, puis rattache le virement autrement.",
 };
 

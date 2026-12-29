@@ -99,7 +99,7 @@ export interface DailyRead { day: string; body: string; source: "claude" | "toi"
 export interface MarketingFacts { prospects: FactProspect[]; appointments: FactAppointment[]; stages: PipelineStage[]; insights: AdInsight[] }
 /** Le compte de l'agence relié à Finance, en euros. */
 export interface BankFacts { label: string; balances: { day: string; amount: number }[]; summary: BankSummary }
-export interface FinanceFacts { ledger: Ledger; expenses: Expense[]; sales: Sale[]; prefs: FinancePrefs; /** Absent ou null : aucune banque reliée. */ bank?: BankFacts | null; /** Elle est peut-être reliée, mais sa lecture en base a échoué : ne rien additionner sans elle. */ bank_down?: boolean; /** Absent ou null : Whop n'est pas relié. */ whop?: WhopSummary | null }
+export interface FinanceFacts { ledger: Ledger; expenses: Expense[]; sales: Sale[]; prefs: FinancePrefs; /** Absent ou null : aucune banque reliée. */ bank?: BankFacts | null; /** Elle est peut-être reliée, mais sa lecture en base a échoué : ne rien additionner sans elle. */ bank_down?: boolean; /** Absent ou null : Whop n'est pas relié. */ whop?: WhopSummary | null; /** Relié, mais éteint dans les réglages. */ whop_off?: boolean }
 export interface PersonalFacts { measures: Measure[]; accounts: Account[]; balances: Balance[]; read: DailyRead | null; connections: Connection[] }
 export interface CockpitFacts {
   /** Aujourd'hui (AAAA-MM-JJ, heure de Paris) et maintenant (ISO). */
@@ -190,6 +190,7 @@ export interface CockpitView {
   bank?: (BankSummary & { href: string; says: string }) | null;
   /** Whop : ce que les clients y ont payé ce mois-ci, et ce qui attend encore sa facture. */
   whop?: (WhopSummary & { href: string; says: string }) | null;
+  whop_off?: boolean;
   /** Aujourd'hui dans l'agenda, et ce qui a déjà été noté ce matin. */
   day: {
     appointments: number; checkin: Checkin;

@@ -15,7 +15,7 @@ import * as op from "@/lib/finance/operations";
 import * as S from "@/lib/finance/schemas";
 import { getFinanceStoreFor } from "@/lib/finance/session";
 import type { FinanceStore } from "@/lib/finance/store";
-import { isWhop, worded } from "@/lib/finance/whop-bank";
+import { isOff, isWhop, switched, worded } from "@/lib/finance/whop-bank";
 import { whopRead } from "@/lib/finance/whop-server";
 import { run, type ActionResult } from "./result";
 
@@ -41,6 +41,8 @@ export async function linkTransfer(input: { movement_id: string; payment_id: str
 export async function undoMatch(input: { payment_id: string }): Promise<ActionResult<{ kept: boolean }>> { return act(S.undoMatchSchema, input, op.undoMatch); }
 /** « Ce n'est pas un revenu », ou « saisi en euros » pour une autre devise ; `reason` null pour revenir dessus. */
 export async function setNotIncome(input: { movement_id: string; reason: Filed | null }): Promise<ActionResult<{ movement_id: string }>> { return act(S.notIncomeSchema, input, op.setNotIncome); }
+/** Whop a remboursé une partie d'une vente déjà rattachée : ses paiements redescendent à ce qui a été reçu. */
+export async function lowerSale(input: { movement_id: string }): Promise<ActionResult<{ amount: number }>> { return act(S.movementSchema, input, op.lowerSale); }
 /** Relit la banque maintenant. Une lecture ratée rend { ok: false, error } ; `message` : à montrer quand tout va bien (lecture déjà en cours, démonstration). */
 export async function refreshBank(): Promise<ActionResult<BankSync>> {
   return run(async () => {
@@ -62,19 +64,20 @@ export async function refreshWhop(): Promise<ActionResult<{ message: string }>> 
       if (store.session.demo) return { message: "Démonstration : ces ventes sont des exemples." };
       const read = await whopRead({ force: true }); if (!read) throw refuse("Whop n'est pas encore relié : l'administrateur suit les étapes dans Réglages › Connexions.");
       revalidatePath("/", "layout");
-      const { whop } = await store.settings(), error = read.accounts.find((a) => a.error && !whop.off.includes(a.id))?.error; if (error) throw refuse(error);
+      const { whop } = await store.settings(), error = read.accounts.find((a) => a.error && !isOff(a, whop.off))?.error; if (error) throw refuse(error);
       return { message: "Whop est à jour" };
     } catch (e) { throw financeError(e); }
   });
 }
-/** Compter ou non les ventes d'un compte Whop. */
-export async function setWhopAccount(input: { account: string; on: boolean }): Promise<ActionResult<{ account: string }>> {
+/** Compter ou non les ventes d'un compte Whop. `slot` : le rang de sa clé ; le compte derrière est relu ici, jamais donné par la page. */
+export async function setWhopAccount(input: { slot: number; on: boolean }): Promise<ActionResult<{ slot: number }>> {
   return run(async () => {
     try {
-      const store = await getFinanceStoreFor("finance_reglages"), { account, on } = S.parse(S.whopAccountSchema, input), { whop } = await store.settings();
-      await store.saveSettings("whop", { ...whop, off: on ? whop.off.filter((x) => x !== account) : [...new Set([...whop.off, account])] });
+      const store = await getFinanceStoreFor("finance_reglages"), { slot, on } = S.parse(S.whopAccountSchema, input), [bank, { whop }] = await Promise.all([store.whop(), store.settings()]), account = bank?.accounts.find((a) => a.slot === slot);
+      if (!account) throw refuse("Ce compte n'est plus relié. Recharge la page.");
+      await store.saveSettings("whop", { ...whop, off: switched(whop.off, account, on) });
       revalidatePath("/", "layout");
-      return { account };
+      return { slot };
     } catch (e) { throw financeError(e); }
   });
 }

@@ -5,6 +5,7 @@ import { EmptyBlock, CARD } from "@/components/marketing/kit";
 import { PageHeader } from "@/components/ui/misc";
 import { pieceState } from "@/lib/data/invoices";
 import { canWrite } from "@/lib/finance/access";
+import { isShort } from "@/lib/finance/bank";
 import { aging, collected, outstanding, pieceTotals, shiftPeriod, type InvoiceView, type Receipt } from "@/lib/finance/calc";
 import { bankConfigured, refreshBankAfterResponse } from "@/lib/finance/bank-server";
 import { requireFinance } from "@/lib/finance/session";
@@ -19,7 +20,7 @@ import { ReadError, ReadErrors } from "../_components/read-error";
 import { StatCard, StatGrid } from "../_components/stat";
 import { StatePill } from "../_components/state-pill";
 import { dateFr, euros, NONE, plural } from "../_lib/format";
-import { loadFinance, ownTransfers, proposer } from "../_lib/load";
+import { loadFinance, ownTransfers, payoutLabel, proposer } from "../_lib/load";
 import { choice, inPeriod, matches, param, posed, readPeriod, readShown, sinceName, type Params } from "../_lib/params";
 import { figure, mapPart } from "../_lib/part";
 import { awaiting, editable, payable } from "../_lib/payable";
@@ -28,7 +29,7 @@ import { MailButton } from "../factures/_components/mail-button";
 import { UndoPaidButton } from "../factures/_components/piece-actions";
 import { pieceMail } from "../factures/_lib/mail";
 import { PayFab } from "./_components/pay-fab";
-import { UndoMatchButton } from "./_components/transfer-actions";
+import { UndoMatchButton, LowerButton } from "./_components/transfer-actions";
 import { Balance, Nothing, TransfersView } from "./_components/transfers";
 import { WhopHead, WhopNothing } from "./_components/whop-head";
 
@@ -72,7 +73,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
     return (
       <>
         {top()}
-        {pieces.ok ? <TransfersView {...shared} groups={groups} propose={proposer(view.bank!, pieces.data, { settings, members, clients, billing, whop })} head={<Balance view={view} admin={admin} />} nothing={<Nothing view={view} admin={admin} />} /> : <ReadError message={pieces.message} />}
+        {pieces.ok ? <TransfersView {...shared} groups={groups} payout={payoutLabel(whop, view.bank!.movements)} propose={proposer(view.bank!, pieces.data, { settings, members, clients, billing, whop })} head={<Balance view={view} admin={admin} />} nothing={<Nothing view={view} admin={admin} />} /> : <ReadError message={pieces.message} />}
       </>
     );
   }
@@ -167,7 +168,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Par
           { key: "ht", head: "HT", align: "right", cell: (r) => euros(r.ht) }, { key: "tva", head: "TVA", align: "right", wide: true, cell: (r) => euros(r.tva) }, { key: "ttc", head: "Reçu TTC", align: "right", cell: (r) => <b className="font-semibold text-mk-strong">{euros(r.amount)}</b> },
         ]}
         phone={(r) => ({ title: nameOf(of(r)), sub: <>{dateFr(r.paid_on)} · {of(r).invoice.number}<br />{[r.amount < 0 ? "Remboursement" : null, methodName(r), refOf(r)].filter(Boolean).join(" · ")}</>, value: euros(r.amount) })}
-        action={pay ? (r) => { const e = editable(r), v = of(r), from = fromBank.get(r.id); return e && from ? <UndoMatchButton matches={[from.match]} what={v.invoice.number} /> : e ? <><PaymentButton invoice={payable(v, nameOf(v))} payment={e} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Modifier</PaymentButton><RemovePaymentButton payment={e} variant="ghost" className="text-mk-logout max-lg:border max-lg:border-mk-input" /></> : <PaymentButton invoice={payable(v, nameOf(v))} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Préciser</PaymentButton>; } : undefined}
+        action={pay ? (r) => { const e = editable(r), v = of(r), from = fromBank.get(r.id); return e && from ? (from.m.provider === "whop" && isShort(from.m) ? <LowerButton small id={from.m.id} amount={from.m.amount} /> : <UndoMatchButton whop={from.m.provider === "whop"} matches={[from.match]} what={v.invoice.number} />) : e ? <><PaymentButton invoice={payable(v, nameOf(v))} payment={e} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Modifier</PaymentButton><RemovePaymentButton payment={e} variant="ghost" className="text-mk-logout max-lg:border max-lg:border-mk-input" /></> : <PaymentButton invoice={payable(v, nameOf(v))} today={today} variant="ghost" className="max-lg:border max-lg:border-mk-input">Préciser</PaymentButton>; } : undefined}
         total={sum && rows.length ? { label: plural(sum.count, "paiement"), cells: { ht: euros(sum.ht), tva: euros(sum.tva), ttc: euros(sum.ttc) } } : undefined}
         filters={posed(params, ["q", "moyen"])} empty={{ icon: Banknote, title: "Aucun paiement sur cette période", description: "Change de période, ou enregistre un paiement sur une facture émise.", action: pay && open.length ? <PaymentButton variant="primary" invoices={open} today={today} /> : undefined }} />
       {pay && open.length ? <PayFab invoices={open} today={today} /> : null}

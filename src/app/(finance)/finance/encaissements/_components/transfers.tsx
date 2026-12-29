@@ -16,13 +16,15 @@ import { matches } from "../../_lib/params";
 import type { Payable } from "../../_lib/payable";
 import { exactPair, money, payerName, readMoment, reasonLabel, sumLeft, type TransferGroups } from "../../_lib/transfers";
 import { ButtonLink } from "../../factures/_components/button-link";
-import { AgainButton, BackDoneButton, ForeignButton, ForeignDoneButton, MineButton, NotIncomeButton, OverpaidButton, PickButton, RefreshBankButton, SamePaymentButton, TakenButton, Transfers, UndoMatchButton, UndoReasonButton, YesButton, type Transfer } from "./transfer-actions";
+import { AgainButton, BackDoneButton, ForeignButton, ForeignDoneButton, LowerButton, MineButton, NotIncomeButton, OverpaidButton, PickButton, RefreshBankButton, SamePaymentButton, TakenButton, Transfers, UndoMatchButton, UndoReasonButton, YesButton, type Transfer } from "./transfer-actions";
 
 export interface TransfersProps {
   /** Le compte en tête, et ce qui s'affiche quand il n'y a rien. */
   head: React.ReactNode; nothing: React.ReactNode;
   /** Des ventes Whop : les mots changent, et « Pas un revenu » demande le droit aux Réglages (`file`). */
   whop?: boolean; file?: boolean;
+  /** Ce virement est un versement de Whop, sûr ou sans doute : c'est ainsi qu'il s'appelle une fois rangé. */
+  payout?: (m: Movement) => boolean;
   groups: TransferGroups; propose: (m: Movement) => Suggestion;
   /** Toutes les factures par identifiant, et celles qui attendent un paiement. */
   byId: ReadonlyMap<string, Payable>; open: Payable[];
@@ -126,7 +128,7 @@ function Card({ m, p }: { m: Movement; p: TransfersProps }) {
           <h3 className="min-w-0 text-[15px] font-medium leading-snug text-mk-strong [overflow-wrap:anywhere]">{payerName(m)}</h3>
           <span className={cn("shrink-0 text-[20px] font-semibold leading-7 tracking-[-0.01em] tabular-nums", m.status === "annule" ? "text-mk-sub line-through" : "text-mk-strong")}>{money(m.left || m.amount, m.currency)}</span>
         </div>
-        <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-mk-sub [overflow-wrap:anywhere]">{dateFr(m.received_on)}{m.reference ? ` · ${m.reference}` : ""}{m.fee ? ` · ${euros(m.fee)} de frais` : ""}{m.dispute ? <span className="font-medium text-mk-warn-strong"> · contesté</span> : null}</p>
+        <p className="mt-0.5 line-clamp-2 text-[14px] leading-snug text-mk-sub [overflow-wrap:anywhere]">{dateFr(m.received_on)}{m.reference ? ` · ${m.reference}` : ""}{m.fee ? ` · ${money(m.fee, m.currency)} de frais` : ""}{m.dispute ? <span className="font-medium text-mk-warn-strong"> · contesté</span> : null}</p>
         {used.length ? <div className="mt-1 flex items-center justify-between gap-x-2 text-[14px] leading-snug text-mk-sub"><span>Sur {money(m.amount, m.currency)}, {euros(used.reduce((a, x) => a + x.amount, 0))} déjà pour {whole(names(used.map((x) => x.invoice_id), p))}</span><UndoMatchButton matches={used} what={names(used.map((x) => x.invoice_id), p)} bare /></div> : null}
       </div>
       {hint}
@@ -143,16 +145,22 @@ function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: 
     hint: <Hint tone="danger" title={p.whop ? "Whop a remboursé ce client" : "La banque a repris cet argent"}><p>Tu l&apos;avais saisi en euros à la main. Retire ce paiement, puis touche « C&apos;est retiré ».</p></Hint>,
     main: <ButtonLink href={`/finance/encaissements?vue=recus&p=${m.received_on.slice(0, 7)}`} className={THUMB}>Voir les paiements reçus</ButtonLink>, quiet: <BackDoneButton id={m.id} />,
   };
+  if (m.lowered) return {
+    hint: <Hint tone="danger" title="Une partie a été remboursée"><p>Il reste {money(m.amount, m.currency)}. Tu l&apos;avais saisi en euros à la main : corrige ce paiement, puis touche « C&apos;est corrigé ».</p></Hint>,
+    main: <ButtonLink href={`/finance/encaissements?vue=recus&p=${m.received_on.slice(0, 7)}`} className={THUMB}>Voir les paiements reçus</ButtonLink>, quiet: p.file ? <ForeignDoneButton transfer={t} fixed /> : null,
+  };
   if (isShort(m)) {
     const what = names(m.matches.map((x) => x.invoice_id), p), counted = m.matches.reduce((a, x) => a + cents(x.amount), 0) / 100;
-    return { hint: <Hint tone="danger" title={p.whop ? "Une partie a été remboursée" : "La banque a baissé ce montant"}><p>{money(m.amount, m.currency)} reçus, mais {euros(counted)} comptés pour {whole(what)}. Défais, puis rattache-le de nouveau.</p></Hint>, main: <UndoMatchButton wide matches={m.matches} what={what} /> };
+    const said = <>{money(m.amount, m.currency)} reçus, mais {euros(counted)} comptés pour {whole(what)}.</>;
+    if (p.whop) return { hint: <Hint tone="danger" title="Une partie a été remboursée"><p>{said}</p></Hint>, main: <LowerButton id={m.id} amount={m.amount} /> };
+    return { hint: <Hint tone="danger" title="La banque a baissé ce montant"><p>{said} Défais, puis rattache-le de nouveau.</p></Hint>, main: <UndoMatchButton wide matches={m.matches} what={what} /> };
   }
   if (m.status === "annule") {
     const what = names(m.matches.map((x) => x.invoice_id), p), many = m.matches.length > 1;
     return { hint: <Hint tone="danger" title={p.whop ? "Whop a remboursé ce client" : "La banque a repris cet argent"}><p>{what} {many ? "sont encore comptées comme payées" : "le compte encore comme reçu"}. Retire le paiement pour {many ? "les" : "la"} remettre à encaisser.</p></Hint>, main: <TakenButton payments={m.matches.map((x) => x.payment_id)} what={`${what} ${many ? "sont" : "est"}`} /> };
   }
-  if (m.currency !== "EUR") return { hint: <Hint tone="ask"><p>{w("Finance compte en euros. Saisis ce que ce virement vaut une fois converti.")}</p></Hint>, main: p.whop && !p.file ? null : <ForeignButton transfer={t} />, quiet: p.whop && !p.file ? null : <><ForeignDoneButton transfer={t} />{income}</> };
   const s = p.propose(m), other = (first?: string[], label = "Autre facture") => (p.open.length ? <PickButton transfer={t} first={first}>{label}</PickButton> : null);
+  if (m.currency !== "EUR" && s.kind !== "moi") return { hint: <Hint tone="ask"><p>{w("Finance compte en euros. Saisis ce que ce virement vaut une fois converti.")}</p></Hint>, main: p.whop && !p.file ? null : <ForeignButton transfer={t} />, quiet: p.whop && !p.file ? null : <><ForeignDoneButton transfer={t} />{income}</> };
   if (s.kind === "certain" || s.kind === "probable") {
     const i = p.byId.get(s.invoice_id);
     if (i) return {
@@ -191,9 +199,10 @@ function advice(m: Movement, p: TransfersProps): { hint: React.ReactNode; main: 
 
 function Filed({ p }: { p: TransfersProps }) {
   const all = p.groups.filed, clients = (m: Movement) => [...new Set(m.matches.map((x) => p.byId.get(x.invoice_id)?.client).filter(Boolean))].join(", ");
-  const where = (m: Movement) => (m.matches.length ? names(m.matches.map((x) => x.invoice_id), p) : reasonLabel(m));
-  const rows = all.filter((m) => matches(p.q, payerName(m), m.reference, money(m.amount, m.currency), where(m), clients(m)));
-  const pill = (m: Movement) => (m.matches.length ? <Pill tone="success" className="text-accent-2">{m.matches.some((x) => x.auto) ? "Rattaché tout seul" : "Rattaché"}</Pill> : <Pill>{reasonLabel(m)}</Pill>);
+  const label = (m: Movement) => reasonLabel(m, p.payout?.(m)), disputed = (m: Movement) => m.dispute === true && m.status === "recu";
+  const where = (m: Movement) => (m.matches.length ? names(m.matches.map((x) => x.invoice_id), p) : label(m));
+  const rows = all.filter((m) => matches(p.q, payerName(m), m.reference, money(m.amount, m.currency), where(m), clients(m))).sort((a, b) => Number(disputed(b)) - Number(disputed(a))); // un client qui conteste passe devant
+  const pill = (m: Movement) => (disputed(m) ? <Pill tone="warn">Contesté</Pill> : m.matches.length ? <Pill tone="success" className="text-accent-2">{m.matches.some((x) => x.auto) ? "Rattaché tout seul" : "Rattaché"}</Pill> : <Pill>{label(m)}</Pill>);
   const undo = (m: Movement, bare = false) => (m.matches.length ? <UndoMatchButton bare={bare} matches={m.matches} what={names(m.matches.map((x) => x.invoice_id), p)} /> : m.reason && (!p.whop || p.file) ? <UndoReasonButton bare={bare} id={m.id} /> : null);
   return (
     <section aria-labelledby="ranges">

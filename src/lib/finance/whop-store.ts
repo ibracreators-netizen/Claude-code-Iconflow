@@ -39,7 +39,7 @@ export async function matchWhop(store: Store, v: MatchInput): Promise<void> {
 }
 /** Sépare une vente d'un paiement saisi à la main avant elle : le paiement reste, sans le numéro Whop. */
 export async function unlinkWhop(store: Pick<FinanceStore, "updatePayment">, p: Payment): Promise<void> {
-  if (p.note === WHOP_NOTE) throw new StoreError("payment_from_bank");
+  if (p.note === WHOP_NOTE) throw new StoreError("payment_from_whop");
   await store.updatePayment(p.id, { reference: withoutRef(p.reference) }, { amount: p.amount, paid_on: p.paid_on });
 }
 /** « Ce n'est pas un revenu », ou l'inverse. Gardé avec les réglages de Finance. */
@@ -47,6 +47,6 @@ export async function decideWhop(store: Store, id: string, reason: Filed | null)
   const bank = await store.whop(), m = bank?.movements.find((x) => x.id === id); if (!bank) throw new StoreError("whop_not_ready"); if (!m) throw new StoreError("movement_not_found");
   if (reason && m.matches.length) throw new StoreError("movement_matched");
   const { whop } = await store.settings(), known = new Set(bank.movements.map((x) => x.external_id)), many = Object.keys(whop.filed).length > FILED_MAX && !bank.state?.last_error;
-  const filed = Object.fromEntries(Object.entries(whop.filed).filter(([k]) => !many || known.has(k))); if (reason) filed[m.external_id] = reason; else delete filed[m.external_id];
+  const filed = Object.fromEntries(Object.entries(whop.filed).filter(([k]) => !many || known.has(k))); if (reason) filed[m.external_id] = reason === "saisi" && m.refunded ? `saisi@${m.refunded}` : reason; else delete filed[m.external_id];
   await store.saveSettings("whop", { ...whop, filed });
 }

@@ -7,7 +7,7 @@ import { BTN, BTN_GHOST, BTN_LIGHT, INPUT } from "@/components/marketing/kit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { removePayment } from "@/lib/actions/finance";
-import { linkTransfer, matchTransfer, refreshBank, refreshWhop, setNotIncome, undoMatch } from "@/lib/actions/finance-bank";
+import { linkTransfer, lowerSale, matchTransfer, refreshBank, refreshWhop, setNotIncome, undoMatch } from "@/lib/actions/finance-bank";
 import type { ActionResult } from "@/lib/actions/result";
 import { cents } from "@/lib/data/money";
 import type { BankSync } from "@/lib/finance/bank-server";
@@ -82,7 +82,8 @@ export function OverpaidButton({ transfer, invoice_id, amount }: { transfer: Tra
   return <ActionButton variant="primary" className={THUMB} success={matchedText(w)} run={(confirm, id) => matchAll(transfer.id, [{ id, invoice_id, amount }], confirm)}>Oui, il a payé deux fois</ActionButton>;
 }
 export function MineButton({ transfer, payout }: { transfer: Transfer; /** Un versement de Whop vers la banque. */ payout?: boolean }) {
-  return <ActionButton variant="primary" className={THUMB} success={payout ? "Rangé : versement de Whop" : "Rangé : virement de toi à toi"} run={() => setNotIncome({ movement_id: transfer.id, reason: "moi" })}>{payout ? "Oui, range-le" : <>Oui, c&apos;est moi</>}</ActionButton>;
+  const w = useWord();
+  return <ActionButton variant="primary" className={THUMB} success={payout ? "Rangé : versement de Whop" : w("Rangé : virement de toi à toi")} run={() => setNotIncome({ movement_id: transfer.id, reason: "moi" })}>{payout ? "Oui, range-le" : <>Oui, c&apos;est moi</>}</ActionButton>;
 }
 
 /* ─── Choisir la facture ───────────────────────────────────────────────── */
@@ -215,11 +216,15 @@ async function undoAll(ids: readonly string[]) {
  * « Défaire » un rattachement : le virement revient dans la liste. Le paiement né du virement est retiré et la facture se rouvre ; celui
  * que quelqu'un avait saisi à la main avant reste.
  */
-export function UndoMatchButton({ matches, what, bare, wide, className }: { matches: readonly Pick<MovementMatch, "payment_id" | "linked">[]; /** « F-2026-0012 », « F-2026-0012 et F-2026-0013 ». */ what: string; /** Sous une pastille : le mot seul, sans cadre. */ bare?: boolean; /** Le geste principal de la carte. */ wide?: boolean; className?: string }) {
-  const w = useWord(), kept = matches.every((x) => x.linked), some = !kept && matches.some((x) => x.linked);
+export function UndoMatchButton({ matches, what, bare, wide, whop, className }: { /** Une vente Whop, hors de son onglet. */ whop?: boolean; matches: readonly Pick<MovementMatch, "payment_id" | "linked">[]; /** « F-2026-0012 », « F-2026-0012 et F-2026-0013 ». */ what: string; /** Sous une pastille : le mot seul, sans cadre. */ bare?: boolean; /** Le geste principal de la carte. */ wide?: boolean; className?: string }) {
+  const word = useWord(), w = (text: string) => (whop ? worded(text, true) : word(text)), kept = matches.every((x) => x.linked), some = !kept && matches.some((x) => x.linked);
   const effect = kept ? `Le paiement que tu avais saisi sur ${what} reste.` : some ? `Les paiements nés de cet argent seront retirés de ${what}. Ceux que tu avais saisis à la main restent.` : `Le paiement sera retiré de ${what}.`;
   return <ActionButton variant={wide ? "outline" : "ghost"} className={cn(wide ? THUMB : bare ? BARE : FRAMED, className)} danger={!kept} success={w("C'est défait : le virement est de nouveau à rattacher")} run={() => undoAll(matches.map((x) => x.payment_id))}
     ask={{ title: "Défaire ce rattachement ?", description: w(`${effect} Le virement reviendra dans «\u00a0À rattacher\u00a0».`), confirmLabel: "Défaire" }}>Défaire</ActionButton>;
+}
+/** Whop a remboursé une partie : le paiement redescend à ce qui a été reçu, et la facture attend le reste. */
+export function LowerButton({ id, amount, small }: { id: string; amount: number; /** Dans une ligne de liste. */ small?: boolean }) {
+  return <ActionButton variant="outline" className={small ? "shrink-0" : THUMB} success={`Paiement ramené à ${euros(amount)}`} run={() => lowerSale({ movement_id: id })}>{small ? "Corriger" : `Ramener à ${euros(amount)}`}</ActionButton>;
 }
 /** La banque a repris l'argent : la facture n'est plus payée. */
 export function TakenButton({ payments, what, small }: { payments: readonly string[]; /** « F-2026-0012 est ». */ what: string; /** Dans une ligne de liste. */ small?: boolean }) {
@@ -250,9 +255,9 @@ export function ForeignButton({ transfer: t }: { transfer: Transfer }) {
     </>
   );
 }
-export function ForeignDoneButton({ transfer }: { transfer: Transfer }) {
+export function ForeignDoneButton({ transfer, fixed }: { transfer: Transfer; /** Après un remboursement : le paiement en euros vient d'être corrigé. */ fixed?: boolean }) {
   const w = useWord();
-  return <ActionButton variant="ghost" className={QUIET} success={w("Virement rangé")} run={() => setNotIncome({ movement_id: transfer.id, reason: "saisi" })}>C&apos;est déjà saisi</ActionButton>;
+  return <ActionButton variant="ghost" className={QUIET} success={w("Virement rangé")} run={() => setNotIncome({ movement_id: transfer.id, reason: "saisi" })}>{fixed ? <>C&apos;est corrigé</> : <>C&apos;est déjà saisi</>}</ActionButton>;
 }
 
 /* ─── Relire la banque ─────────────────────────────────────────────────── */

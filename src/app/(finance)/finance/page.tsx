@@ -39,7 +39,7 @@ export default async function FinanceHome({ searchParams }: { searchParams: Prom
   const last = p.to.slice(0, 7) < today.slice(0, 7) ? p.to.slice(0, 7) : p.from > today ? p.from.slice(0, 7) : today.slice(0, 7);
   const months = mapPart(all, ([l, list, s]) => monthlySeries(l, list, s.prefs, last, 12).map((m) => ({ key: m.key, label: fmt.date(`${m.key}-15`, { month: "short", year: "numeric" }), collected: m.collected, spent: m.spent, result: m.result })));
   const view = bank.ok && bank.data.shown ? bank.data : null, transfers = view?.bank ? transferGroups(view.bank, ownTransfers(pieces, { settings, members }, whop)) : null, sold = whop.ok && whop.data.summary ? whop.data : null, paid = sold?.bank ? transferGroups(sold.bank) : null;
-  const todo = tasks({ ...parts, transfers, whop: paid, unread: view?.bank?.state?.unread ?? 0 }, me);
+  const todo = tasks({ ...parts, transfers, whop: paid, disputes: sold?.summary?.dispute ?? 0, unread: view?.bank?.state?.unread ?? 0 }, me);
 
   return (
     <>

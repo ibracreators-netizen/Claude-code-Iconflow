@@ -10,7 +10,7 @@ import { buildLedger, dayOf, type Ledger } from "@/lib/finance/calc";
 import { FINANCE_ERRORS, financeError } from "@/lib/finance/errors";
 import type { FinanceStore } from "@/lib/finance/store";
 import type { ClientBilling, Expense, FinanceClient, FinanceSettings, Sale } from "@/lib/finance/types";
-import { payoutOf, whopSummary, type WhopBank, type WhopSummary } from "@/lib/finance/whop-bank";
+import { payoutsAmong, whopSummary, type WhopBank, type WhopSummary } from "@/lib/finance/whop-bank";
 import { whopConfigured } from "@/lib/finance/whop-server";
 import type { Part } from "./part";
 
@@ -81,15 +81,17 @@ const ownersOf = ({ settings, members }: Who): string[] => [settings.ok ? settin
 /** Les virements que l'agence s'est faits à elle-même, d'après ces noms. Sans les factures, seulement ceux qu'elle a tirés elle-même. */
 export function ownTransfers(pieces: Part<Ledger>, who: Who, whop?: Part<WhopView>): (m: Movement) => boolean {
   if (!pieces.ok) return (m) => m.own === true;
-  const input = { ledger: pieces.data, owners: ownersOf(who), isPayout: payoutOf(whop?.ok ? whop.data.bank : null) }; return (m) => looksOwn(m, input);
+  const input = { ledger: pieces.data, owners: ownersOf(who), isPayout: payoutsAmong(whop?.ok ? whop.data.bank : null).sure }; return (m) => looksOwn(m, input);
 }
+/** Ce virement rangé est-il un versement de Whop ? Pour l'appeler par son nom. */
+export function payoutLabel(whop: Part<WhopView>, movements: readonly Movement[]): (m: Movement) => boolean { const { sure, same } = payoutsAmong(whop.ok ? whop.data.bank : null, movements); return (m) => sure(m) || same(m) !== null; }
 /** Ce que l'application propose pour chaque virement, ou pour chaque vente Whop. Les deux sont lus ensemble : un paiement déjà rattaché d'un côté n'est plus à relier de l'autre. */
 export function proposer(bank: Bank | null, ledger: Ledger, who: Who & { clients: Part<FinanceClient[]>; billing: Part<ClientBilling[]>; whop?: Part<WhopView> }): (m: Movement) => Suggestion {
   const names = new Map(who.clients.ok ? who.clients.data.map((c) => [c.id, c.name]) : []), legal = new Map(who.billing.ok ? who.billing.data.map((b) => [b.client_id, b.legal_name]) : []);
   const whop = who.whop?.ok ? who.whop.data.bank : null, emails = new Map<string, string[]>(), mail = (id: string, e: string | null | undefined) => { const v = e?.trim().toLowerCase(); if (v) emails.set(id, [...(emails.get(id) ?? []), v]); };
   if (who.clients.ok) for (const c of who.clients.data) mail(c.id, c.contact_email);
   if (who.billing.ok) for (const b of who.billing.data) mail(b.client_id, b.email);
-  const input = { bank: { movements: [...(bank?.movements ?? []), ...(whop?.movements ?? [])] }, emails: (id: string) => emails.get(id) ?? [], isPayout: payoutOf(whop), ledger, today: ledger.today, owners: ownersOf(who), clients: [...names.keys()], clientName: (id: string) => names.get(id) ?? null, legalName: (id: string) => legal.get(id) ?? null };
+  const payouts = payoutsAmong(whop, bank?.movements), input = { bank: { movements: [...(bank?.movements ?? []), ...(whop?.movements ?? [])] }, emails: (id: string) => emails.get(id) ?? [], isPayout: payouts.sure, sameAsPayout: payouts.same, ledger, today: ledger.today, owners: ownersOf(who), clients: [...names.keys()], clientName: (id: string) => names.get(id) ?? null, legalName: (id: string) => legal.get(id) ?? null };
   return (m) => suggest(m, input);
 }
 

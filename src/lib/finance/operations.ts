@@ -391,6 +391,8 @@ export async function addPayment(store: FinanceStore, v: In<typeof S.paymentSche
 export async function updatePayment(store: FinanceStore, v: In<typeof S.updatePaymentSchema>, ctx: Ctx): Promise<Confirmable<{ payment_id: string; invoice: PaidState }>> {
   const p = await store.payment(v.id); if (!p) throw new StoreError("payment_not_found");
   if (cents(p.amount) !== cents(v.seen.amount) || p.paid_on !== v.seen.paid_on) throw new StoreError("changed");
+  // Son numéro Whop est ce qui empêche de le compter deux fois : tant qu'il y est, le paiement ne se retouche pas.
+  if (refOf(p.reference)) throw new StoreError("payment_from_whop");
   if (v.paid_on && v.paid_on !== p.paid_on && v.paid_on > ctx.today) throw refuse(FUTURE);
   const before = await piece(store, p.invoice_id);
   if (v.amount !== undefined && cents(v.amount) !== cents(p.amount)) {
@@ -416,8 +418,8 @@ export async function removePayment(store: FinanceStore, v: In<typeof S.idSchema
 /** Virements et ventes Whop ensemble : un paiement déjà rattaché d'un côté n'est plus « saisi à la main » de l'autre. */
 async function allMovements(store: FinanceStore): Promise<Movement[]> { const [bank, whop] = await Promise.all([store.bank(), store.whop()]); return [...(bank?.movements ?? []), ...(whop?.movements ?? [])]; }
 async function movementOf(store: FinanceStore, id: string): Promise<{ bank: Pick<Bank, "movements">; m: Movement }> {
-  const one = await (isWhop(id) ? store.whop() : store.bank()); if (!one) throw new StoreError(isWhop(id) ? "whop_not_ready" : "bank_not_ready");
-  const bank = { movements: await allMovements(store) };
+  const [transfers, whop] = await Promise.all([store.bank(), store.whop()]); if (!(isWhop(id) ? whop : transfers)) throw new StoreError(isWhop(id) ? "whop_not_ready" : "bank_not_ready");
+  const bank = { movements: [...(transfers?.movements ?? []), ...(whop?.movements ?? [])] };
   const m = bank.movements.find((x) => x.id === id); if (!m) throw new StoreError("movement_not_found");
   return { bank, m };
 }
@@ -468,11 +470,31 @@ export async function undoMatch(store: FinanceStore, v: In<typeof S.undoMatchSch
   return { kept: match.linked };
 }
 
+/**
+ * Whop a remboursé une partie d'une vente déjà rattachée : ses paiements redescendent à ce qui a vraiment été reçu, saisis à la main ou non.
+ * « Défaire » n'irait pas : un paiement saisi à la main resterait au montant plein, et la vente redemanderait une facture.
+ */
+export async function lowerSale(store: FinanceStore, v: In<typeof S.movementSchema>, ctx: Ctx): Promise<{ amount: number }> {
+  if (!isWhop(v.movement_id)) throw new StoreError("movement_not_found");
+  const { m } = await movementOf(store, v.movement_id); let extra = m.matches.reduce((a, x) => a + cents(x.amount), 0) - cents(m.amount);
+  if (m.status !== "recu") throw new StoreError("movement_not_received");
+  // Le dernier rattaché baisse d'abord. Un paiement qui tomberait à zéro s'en va.
+  for (const x of [...m.matches].reverse()) {
+    if (extra <= 0) break;
+    const p = await store.payment(x.payment_id); if (!p) continue;
+    const cut = Math.min(extra, cents(p.amount)); extra -= cut;
+    if (cut === cents(p.amount)) { await removePayment(store, { id: p.id }, ctx); continue; }
+    const amount = (cents(p.amount) - cut) / 100, error = overRefunded(await paidView(store, p.invoice_id, ctx.today, p.id), amount); if (error) throw refuse(error);
+    await store.updatePayment(p.id, { amount }, { amount: p.amount, paid_on: p.paid_on });
+  }
+  return { amount: m.amount };
+}
+
 /** « Ce n'est pas un revenu », avec sa raison, ou « saisi en euros » pour une autre devise ; `reason` null pour revenir dessus. */
 export async function setNotIncome(store: FinanceStore, v: In<typeof S.notIncomeSchema>): Promise<{ movement_id: string }> {
   const { m } = await movementOf(store, v.movement_id);
   if (v.reason === "saisi" && m.currency === "EUR") throw refuse("Ce virement est déjà en euros : rattache-le à sa facture.");
-  if (m.reason !== v.reason) await store.decideMovement(m.id, v.reason);
+  if (m.reason !== v.reason || m.lowered) await store.decideMovement(m.id, v.reason);
   return { movement_id: m.id };
 }
 
