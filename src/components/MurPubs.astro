@@ -202,6 +202,7 @@ const colonnes: Tuile[][] = [
   /* Bandeau en verre, au centre du mur, calé sur les deux colonnes du milieu */
   .bandeau {
     position: absolute;
+    z-index: 1; /* garde le verre dans le bandeau */
     left: 50%;
     top: 51%;
     translate: -50% -50%;
@@ -213,15 +214,23 @@ const colonnes: Tuile[][] = [
     padding: clamp(18px, 1.7vw, 24px) clamp(20px, 2vw, 28px);
     border: 1.5px solid rgba(255, 255, 255, 0.75);
     border-radius: clamp(12px, 1.1vw, 16px);
-    /* Verre clair : les couleurs des pubs passent. L'assombrissement garde le texte blanc lisible. */
-    background: rgba(20, 28, 23, 0.2);
-    -webkit-backdrop-filter: blur(22px) saturate(1.6) brightness(0.68);
-    backdrop-filter: blur(22px) saturate(1.6) brightness(0.68);
+    overflow: hidden;
     box-shadow: 0 30px 60px -30px rgba(14, 15, 12, 0.6);
     color: #fff;
   }
+  /* Verre clair : les couleurs des pubs passent, l'assombrissement garde le texte blanc lisible.
+     Il dépasse du bandeau (qui le découpe) : le flou reste entier jusqu'aux bords. */
+  .bandeau::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: -70px;
+    background: rgba(20, 28, 23, 0.2);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6) brightness(0.68);
+    backdrop-filter: blur(22px) saturate(1.6) brightness(0.68);
+  }
   @supports not ((backdrop-filter: blur(2px)) or (-webkit-backdrop-filter: blur(2px))) {
-    .bandeau {
+    .bandeau::before {
       background: rgba(20, 28, 23, 0.78);
     }
   }
