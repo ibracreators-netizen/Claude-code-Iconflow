@@ -76,6 +76,7 @@ cache des fichiers.
 | « Ce qu'on crée pour votre marque » (accueil : trois cartes animées, visuels et vitesses) | `src/components/Creations.astro` |
 | Mur de pubs qui défile et son bandeau (accueil, avant les cas clients) | `src/components/MurPubs.astro`, boucles vidéo dans `public/creas/mur/` |
 | Questions fréquentes (page FAQ, accueil, pages de service) | `src/config/faq.ts` ; `accueil: true` montre la question sur l'accueil |
+| Page de vente de l'app interne pour agences (`/agences/`) | `public/agences/` : page posée telle quelle, avec ses extraits vidéo et l'image qui s'affiche quand on partage le lien |
 | Un cas client | un fichier dans `src/content/cas/` |
 | Un témoignage | un fichier dans `src/content/temoignages/` |
 | Couleurs, polices, espacements | `src/styles/tokens.css` |
